@@ -23,7 +23,7 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot) {T0 : Type _}
       (core.result.Result Unit anyhow.Error))
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_helper.watchdog.WatchPoint)
+    (w : Option watchdog_rs.WatchPoint)
     (r : core.result.Result Unit anyhow.Error)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key") = ok w)
     (hwt : database.KeystoreDB.with_transaction (unbindFn inst) self

@@ -23,7 +23,7 @@ theorem load_key_entry_success {T0 : Type _}
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_helper.watchdog.WatchPoint)
+    (w : Option watchdog_rs.WatchPoint)
     (x : database.KeyIdGuard × database.KeyEntry)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
@@ -44,7 +44,7 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type 
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_helper.watchdog.WatchPoint) (e : anyhow.Error)
+    (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
@@ -68,7 +68,7 @@ theorem load_key_entry_locked_retry {T0 : Type _}
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_helper.watchdog.WatchPoint) (e : anyhow.Error)
+    (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits

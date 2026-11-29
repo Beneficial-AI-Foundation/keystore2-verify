@@ -18,7 +18,7 @@ returns `(r, self1)`; `format` and `from_str_nonconst` do not panic; the `contex
 `anyhow::Error`. -/
 theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (self self1 : database.KeystoreDB) (key_id : Std.I64)
-    (w : Option watchdog_helper.watchdog.WatchPoint)
+    (w : Option watchdog_rs.WatchPoint)
     (r : core.result.Result (Option KeyDesc) anyhow.Error)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
     (hwt : database.KeystoreDB.with_transaction descriptorFn self

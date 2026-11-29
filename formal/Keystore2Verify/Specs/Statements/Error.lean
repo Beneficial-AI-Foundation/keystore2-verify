@@ -6,7 +6,6 @@ import Keystore2Verify.Proofs.Error.FromRkpdError
 import Keystore2Verify.Proofs.Error.FromPostProcessorError
 import Keystore2Verify.Proofs.Error.MapBinderStatusCode
 import Keystore2Verify.Proofs.Error.LogClientError
-import Keystore2Verify.Proofs.Error.AnyhowErrorToCstring
 import Keystore2Verify.Proofs.Error.IntoBinder
 import Keystore2Verify.Proofs.Error.SerializedError
 import Keystore2Verify.Proofs.Error.ErrorToSerializedError
@@ -165,28 +164,6 @@ recall log_client_error_some (l : log.Level) (e : anyhow.Error) (u : Std.U32)
     error.log_client_error (some l) e = ok ()
 
 end LogClientError
-
-section AnyhowErrorToCstring
-open alloc.ffi.c_str (CString NulError)
-open alloc.ffi.c_str.CString renaming new → cstringNew
-open alloc.vec.VecU8.Insts renaming CoreConvertFromString → vecFromString
-open Aeneas.Std.core.result.Result renaming Ok → rOk, Err → rErr
-
-recall anyhow_error_to_cstring_ok (e : anyhow.Error) (s : String)
-    (msg : CString)
-    (hfmt : alloc.fmt.format () = ok s)
-    (hnew : cstringNew (core.convert.IntoFrom vecFromString) s = ok (rOk msg)) :
-    error.anyhow_error_to_cstring e = ok (some msg)
-
-recall anyhow_error_to_cstring_err (e : anyhow.Error) (s : String)
-    (n : NulError)
-    (hfmt : alloc.fmt.format () = ok s)
-    (hnew : cstringNew (core.convert.IntoFrom vecFromString) s = ok (rErr n))
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) :
-    error.anyhow_error_to_cstring e = ok none
-
-end AnyhowErrorToCstring
 
 section IntoBinder
 open alloc.ffi.c_str (CString)

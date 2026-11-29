@@ -32,13 +32,49 @@ byte-identical.
 ## Input
 
 The extraction applies the patches in `translation-patches/series` to a copy of the tree and selects the
-`keystore2` crate. Cargo arguments: `--locked --lib --package keystore2 --no-default-features`.
+`keystore2` crate. Cargo arguments: `--locked --lib --package keystore2 --no-default-features --features watchdog`.
 
-The publication records neither the host triple nor the effective Cargo target; it also does not
-record whether the [macOS-only clock patch](../fvs-harness/host-patches/macos-clock-boottime.patch) was applied. A successful build on another host does
-not recover that information. For regeneration, record `rustc -vV`, the effective target
-(including Cargo configuration and environment), and the applied patch list, then compare both
-output hashes with `Extraction/.fvs-publication.json`.
+## Build configuration
+
+- **Features.** Soong builds `libkeystore2` with the `watchdog` feature (`keystore2/Android.bp`, lines 77-79), so
+  the translation follows that build: `--no-default-features --features watchdog`. The other feature,
+  `keystore2_blob_test_utils`, is for tests and is off. Charon runs Cargo itself (`charon cargo`) and receives the
+  same Cargo arguments, so Cargo and Charon see the same feature selection.
+- **The watchdog.** `watchdog_rs` is the model in [`fvs-harness/models/watchdog_rs`](../fvs-harness/models/watchdog_rs):
+  the public API of `keystore2/watchdog` (`Watchdog::new`, `Watchdog::watch`, `Watchdog::watch_with` and the
+  `WatchPoint` guard, which is neither `Send` nor `Sync`), with opaque types and no bodies. keystore2's global
+  watchdog `watchdog_helper::watchdog::WD` (a `LazyLock<Arc<Watchdog>>`) is excluded, because Aeneas cannot
+  translate its `fn() -> _` type, so the three helpers that read it (`watch`, `watch_millis`, `watch_millis_with`)
+  are opaque. In Lean they return `Option watchdog_rs.WatchPoint`, and nothing more is known about them.
+- **Target.** The host, `aarch64-unknown-linux-gnu`; no Cargo configuration file or environment variable selects
+  another target, and the [macOS-only clock patch](../fvs-harness/host-patches/macos-clock-boottime.patch) was not
+  applied. `rustc +nightly-2026-09-17 -vV` printed `rustc 1.100.0-nightly (923c95cdf 2026-09-16)`, commit
+  `923c95cdf5ba65cea505aa2ea829f578e1506ed8`, LLVM 23.1.1.
+- **Tools.** Aeneas `nightly-2026.11.09-5a392f4`, Charon 0.1.315, Rust `nightly-2026-09-17` and FVS 3.0.0-rc3 (table
+  above).
+
+To regenerate on another host, record the same facts and compare both output hashes with
+`Extraction/.fvs-publication.json`.
+
+## `format!` arguments
+
+The Aeneas Lean library models `core::fmt::Arguments` as `Unit`, so `format!(..)` translates to
+`alloc.fmt.format ()`, whose result cannot depend on the values being formatted. Where such a string reaches SQL, a
+file path or a Binder service name, the translation would give one result for inputs that Rust tells apart.
+
+- **Patched.** The 12 calls of this kind in translated functions are rewritten by the translation patches `04` to
+  `11` (one per function: `KeystoreDB::delete_received_grants` and `KeystoreDB::pragma` in `database.rs`,
+  `get_remotely_provisioned_component_name` in `globals.rs`, and `make_legacy_keystore_entry_filename`,
+  `make_blob_filename`, `make_chr_filename`, `make_user_path_name` and `is_empty_user` in `legacy_blob.rs`). Each
+  builds the same string with `to_owned`, `push_str` and `to_string`, which translate as calls on their inputs.
+- **Inside opaque functions.** The same kind of call at `database.rs` lines 2657, 2722, 2816 and 3069 (SQL),
+  `legacy_blob.rs` lines 856 and 1066 (path prefixes), `globals.rs` lines 207, 214 and 386 and
+  `shared_secret_negotiation.rs` line 165 (service names), and `super_key.rs` line 904 (a key descriptor) is in a
+  function that is opaque for another reason, so no erased string reaches a Lean definition from there.
+- **`error::anyhow_error_to_cstring`** (`error.rs` lines 234-235) is opaque: its result is the formatted error, and
+  the translated body ignored the error.
+- **Diagnostics.** Every other `format!` builds text for logs, error contexts or metrics output. In the translation
+  that text does not depend on its arguments.
 
 ## Charon arguments
 
@@ -661,6 +697,10 @@ and included items; each one has a row in [`EXTRACTION-ISSUES.md`](EXTRACTION-IS
 --exclude crate::key_parameter::serialize_primitive
 --exclude crate::key_parameter::deserialize_primitive
 --opaque crate::error::_::fmt
+--opaque crate::error::anyhow_error_to_cstring
+--exclude crate::watchdog_helper::watchdog::WD
+--opaque crate::watchdog_helper::watchdog::watch_millis
+--opaque crate::watchdog_helper::watchdog::watch_millis_with
 ```
 
 Aeneas arguments: `-backend lean -emit-json -filter-trait-methods`.
@@ -698,11 +738,32 @@ are opaque for the same reasons as before:
 | the `Debug` and `Display` impls of `keystore2::error::Error` | Kept opaque so that the axiom lists printed after the statements of the first stage stay as they were merged. |
 
 Items of the standard library and of the other crates that have no Lean model are axioms in the
-generated file as well: 931 axioms in all. A statement that depends on one of them says so.
+generated file as well: 932 axioms in all. A statement that depends on one of them says so.
 
 An external call is a Lean function application. Equal arguments (including any explicit state) give
 the same result; policy, randomness or resource outcomes that change between identical calls are not
 represented. This is a limit of the model, not a determinism claim about a running Android system.
+
+## What the model does not represent
+
+The translation differs from Rust in the ways listed here. A statement that reaches one of them writes
+the restriction in Lean (a hypothesis, a premise or a label in its docstring); no entry is a blanket
+assumption. Unproved assumptions about keystore2's own opaque functions, and the statements that stop at
+an effect the translation does not show, are listed in
+[`EXTRACTION-ISSUES.md`](EXTRACTION-ISSUES.md#unproved-assumptions-about-keystore2-code).
+
+| Id | What the translation does | What Rust does | Restriction written in Lean |
+|---|---|---|---|
+| I1 | Dropping a value has no effect and cannot panic. | Destructors run: a context, temporary, unused closure, guard, service handle or `WatchPoint` can run code on drop, for example the APC handle close, the release of a key-id lock and the watch-point disarm. | A drop-safe premise on generic owned parameters; `dropped effect:` in the docstring of a statement whose function loses such an effect. |
+| I2 | A write through `&self` is discarded: `Mutex`, `RwLock` and `RefCell` guards, the key-id lock set, atomics, channels, and maps and queues behind `&self`. | The write changes shared state. | `dropped write:` in the docstring; no statement claims the update, exclusivity or a release. |
+| I3 | An external read is a function of its arguments: the clock, the random number generator, a system property, the file system, Binder, SQLite. | Two reads can differ. | One read per statement, bound by a hypothesis; no statement relates two reads. |
+| I4 | A retry loop sees the same external result on every attempt. | A later attempt can succeed after an interruption. | Statements cover the case where the first attempt is final, and cite that premise. |
+| I5 | Allocation never fails, and `Vec::with_capacity` has no check that the byte size fits in `isize::MAX`. | An allocation failure aborts; a capacity over `isize::MAX` bytes panics. | A `≤ isize::MAX` bytes hypothesis where Rust would panic. The seeding of a hash map's `RandomState` from the OS is not idealised: the empty-map assumptions take an explicit premise that seeding returns. |
+| I6 | Diagnostic log events, watchdog reports and the text of error and context messages are not specified. | They are produced. | `termination only` in the docstring of a log-only function; "message text not specified" where a statement leaves the text open. Security audit events are not covered by this entry. |
+| I7 | Statements describe runs that return. | A wait or a retry may not return. | No statement about a run that does not return. |
+| I8 | The build is Android's, with the `watchdog` feature on; `WD` is excluded and `watch`, `watch_millis` and `watch_millis_with` are opaque. | The helpers return `None` when the deadline overflows, can panic while arming, and arm a watch point that reports when it is not dropped in time. | No statement assumes that the helpers return: a caller takes the watch-point result as a hypothesis on its returning path. One boundary row. |
+| I9 | A call that returns `Result<()>` and changes ambient state (the file system, the property store, the thread priority, the audit queue) has no post-state. | The state changes. | `boundary(g):` in the docstring, with every argument of the call pinned. |
+| I10 | `core::fmt::Arguments` is `Unit`. The `format!` calls whose text reaches SQL, a path or a service name are rewritten by translation patches `04` to `11`; the remaining diagnostic formatting stays erased. | The text depends on the arguments. | A per-site formatting premise with a `Domain:` line that lists the call sites. |
 
 ## What the statement milestone leaves open
 

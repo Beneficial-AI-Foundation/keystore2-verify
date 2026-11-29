@@ -16,7 +16,7 @@ the transaction closure stores the blob under the key id `-1`; no statement here
 `with_transaction` is not translated. -/
 theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     (self self1 : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
-    (w : Option watchdog_helper.watchdog.WatchPoint)
+    (w : Option watchdog_rs.WatchPoint)
     (r : core.result.Result Unit anyhow.Error)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::set_deleted_blob") = ok w)
     (hwt : database.KeystoreDB.with_transaction deletedBlobFn self
