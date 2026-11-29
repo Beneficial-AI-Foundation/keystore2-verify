@@ -24,13 +24,13 @@ section AuthRequestOpAuth
 open alloc.sync
 open std.sync.poison.mutex
 
-recall auth_request_op_auth (m : Mutex (Option AuthToken))
-    (a : alloc.sync.Arc enforcements.AuthRequest)
-    (hm : Mutex.new (none : Option AuthToken) = ok m)
-    (ha : Arc.new
-      ({ state := enforcements.AuthRequestState.OpAuth, hat := m } : enforcements.AuthRequest)
-      = ok a) :
-    enforcements.AuthRequest.op_auth = ok a
+recall auth_request_op_auth
+    (slot : Mutex (Option AuthToken) → Option AuthToken)
+    (hslot : ExternalsMore.MutexNewSpec (Option AuthToken) slot)
+    (target : alloc.sync.Arc enforcements.AuthRequest → enforcements.AuthRequest)
+    (harc : ExternalsMore.ArcNewSpec enforcements.AuthRequest target) :
+    ∃ a, enforcements.AuthRequest.op_auth = ok a ∧
+      (target a).state = enforcements.AuthRequestState.OpAuth ∧ slot (target a).hat = none
 
 end AuthRequestOpAuth
 
@@ -38,15 +38,15 @@ section AuthRequestTimestamp
 open alloc.sync
 open std.sync.poison.mutex
 
-recall auth_request_timestamp (hat : AuthToken)
-    (receiver : TsReceiver)
-    (m : Mutex (TsReceiver))
-    (m1 : Mutex (Option AuthToken)) (a : alloc.sync.Arc enforcements.AuthRequest)
-    (hm : Mutex.new receiver = ok m) (hm1 : Mutex.new (some hat) = ok m1)
-    (ha : Arc.new
-      ({ state := enforcements.AuthRequestState.TimeStamp m, hat := m1 }
-        : enforcements.AuthRequest) = ok a) :
-    enforcements.AuthRequest.timestamp hat receiver = ok a
+recall auth_request_timestamp (hat : AuthToken) (receiver : TsReceiver)
+    (slot : Mutex (Option AuthToken) → Option AuthToken)
+    (hslot : ExternalsMore.MutexNewSpec (Option AuthToken) slot)
+    (held : Mutex TsReceiver → TsReceiver) (hheld : ExternalsMore.MutexNewSpec TsReceiver held)
+    (target : alloc.sync.Arc enforcements.AuthRequest → enforcements.AuthRequest)
+    (harc : ExternalsMore.ArcNewSpec enforcements.AuthRequest target) :
+    ∃ a m, enforcements.AuthRequest.timestamp hat receiver = ok a ∧
+      (target a).state = enforcements.AuthRequestState.TimeStamp m ∧ held m = receiver ∧
+      slot (target a).hat = some hat
 
 end AuthRequestTimestamp
 
@@ -165,15 +165,14 @@ open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
   default → tokenReceiverMapDefault
 
 recall token_receiver_map_default
-    (hm : HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global)
-    (m : Mutex ((HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global) × Std.U8))
-    (hnew : HashMapKVRandomStateGlobal.new utils.Challenge
-      enforcements.TokenReceiver = ok hm)
-    (hmutex : Mutex.new (hm, 26#u8) = ok m) :
-    tokenReceiverMapDefault
-      = ok { map_and_cleanup_counter := m }
+    (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewAssumption ents
+      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (hseed : ExternalsMore.HasherSeeded)
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
+    ∃ m, tokenReceiverMapDefault = ok { map_and_cleanup_counter := m } ∧
+      ents (held m).1 = [] ∧ (held m).2 = 26#u8
 
 end TokenReceiverMapDefault
 
@@ -331,21 +330,34 @@ open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
 open enforcements.Enforcements.Insts.CoreDefaultDefault renaming default → enforcementsDefault
 
 recall enforcements_default
-    (m : mutex.Mutex (HashSet utils.AndroidUserId RandomState alloc.alloc.Global))
-    (rl : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)))
-    (hm : HashMap utils.Challenge enforcements.TokenReceiver RandomState alloc.alloc.Global)
-    (m2 : mutex.Mutex ((HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global) × Std.U8))
-    (a : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)))
-    (hmd : mutexDefault (hashSetDefaultInst utils.AndroidUserId randomStateDefaultInst) = ok m)
-    (hrl : rwLockDefault (optionDefaultInst (alloc.sync.Arc async_task.AsyncTask)) = ok rl)
-    (hnew : HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver = ok hm)
-    (hmutex : mutex.Mutex.new (hm, 26#u8) = ok m2)
-    (ha : arcDefault (mutexDefaultInst (optionDefaultInst ByteReceiver)) = ok a) :
-    enforcementsDefault
+    (users : UserSet → List utils.AndroidUserId) (husers : UserSetDefaultSpec users)
+    (unlocked : mutex.Mutex UserSet → UserSet)
+    (hunlocked : ExternalsMore.MutexDefaultSpec
+      (hashSetDefaultInst utils.AndroidUserId randomStateDefaultInst) unlocked)
+    (task : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (htask : ExternalsMore.RwLockDefaultSpec
+      (optionDefaultInst (alloc.sync.Arc async_task.AsyncTask)) task)
+    (hnone : Globals.OptionDefaultSpec (alloc.sync.Arc async_task.AsyncTask))
+    (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewAssumption ents
+      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (held : mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held)
+    (slot : mutex.Mutex (Option ByteReceiver) → Option ByteReceiver)
+    (hslot : ExternalsMore.MutexDefaultSpec (optionDefaultInst ByteReceiver) slot)
+    (hnone1 : Globals.OptionDefaultSpec ByteReceiver)
+    (target : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)) →
+      mutex.Mutex (Option ByteReceiver))
+    (harc : ExternalsMore.ArcDefaultSpec (mutexDefaultInst (optionDefaultInst ByteReceiver))
+      target)
+    (hseed : ExternalsMore.HasherSeeded) :
+    ∃ m rl m2 a, enforcementsDefault
       = ok { device_unlocked_set := m, lock_state_task := rl,
              op_auth_map := { map_and_cleanup_counter := m2 },
-             confirmation_token_receiver := a }
+             confirmation_token_receiver := a } ∧
+      users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧ (held m2).2 = 26#u8 ∧
+      slot (target a) = none
 
 end EnforcementsDefault
 
@@ -538,32 +550,34 @@ recall enforcements_get_auth_tokens_by_challenge_clock_err (root : anyhow.Error 
 recall enforcements_get_auth_tokens_age_zero (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (rc : AuthzResponseCode)
     (hany : authTypeAny = ok any)
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hrc : noAuthTokenFound = ok rc) :
+      = ok none) :
     ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid 0#i64 = ok (.Err e) ∧
-      root e = ErrRoot.other
+      root e = ErrRoot.other ∧
+      detail e = .authz (authorization.Error.Rc 1#i32)
 
 recall enforcements_get_auth_tokens_not_found (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
     (now : database.BootTime)
-    (rc : AuthzResponseCode)
     (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
       = ok none)
     (hnow : database.BootTime.now = ok now)
     (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
-      = ok none)
-    (hrc : noAuthTokenFound = ok rc) :
+      = ok none) :
     ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e) ∧
-      root e = ErrRoot.other
+      root e = ErrRoot.other ∧
+      detail e = .authz (authorization.Error.Rc 1#i32)
 
 recall enforcements_get_auth_tokens_by_age (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)

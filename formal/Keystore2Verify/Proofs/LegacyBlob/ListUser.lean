@@ -17,9 +17,15 @@ makes, which returns `Ok dir` (the statement covers a run whose first call is no
 the whole sequence of results of `next`; the calls that give the name of each entry; the
 assumption about `to_string` of a `&str`; the assumption that a successful `OsStr::to_str`
 returns valid UTF-8; the `context` assumption for an `io::Error`; the message assumptions; and
-that the list has at most `Usize.max` names. -/
+that the list has at most `Usize.max` names.
+The assumption about `OsStr::to_str` is exact for the bytes `osBytes` of a file name: a valid UTF-8
+name is kept with its bytes and any other name gives `None`.
+Intent: doc comment legacy_blob.rs:1011-1012 (all entries of the user, the unchanged file names). -/
 theorem list_user_ok (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.DirEntry) (hts : StrToStringSpec) (hto : OsStrToStrSpec)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (osBytes : std.ffi.os_str.OsStr → List Std.U8)
+    (hto : OsStrToStrSpec osBytes)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
@@ -38,9 +44,19 @@ followed by an entry that is the error `e`, `list_user` returns an error whose r
 function returns at the error, so the iterator is not called again and nothing is assumed about
 what it would yield. Hypotheses: those of `list_user_ok`, with the calls of `next` for `pre`
 (`NextPrefix`, which leaves the iterator `dir1`), one call of `next` on `dir1` that returns `Err
-e`, and a call of each entry of `pre` that returns a name. -/
+e`, and a call of each entry of `pre` that returns a name.
+Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
+error and reaches the caller as `SYSTEM_ERROR`.
+The assumption about `OsStr::to_str` is exact for the bytes `osBytes` of a file name.
+Intent: the Binder conversion at error.rs:113-120: a failure to read a directory entry is not a
+keystore2 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.DirEntry) (hts : StrToStringSpec) (hto : OsStrToStrSpec)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (osBytes : std.ffi.os_str.OsStr → List Std.U8)
+    (hto : OsStrToStrSpec osBytes)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
@@ -48,7 +64,8 @@ theorem list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpe
     (pre : List std.fs.DirEntry) (dir1 dir2 : std.fs.ReadDir) (e : IoError)
     (hpre : NextPrefix readDirNext dir (pre.map okEntry) dir1)
     (hn : readDirNext dir1 = ok (some (.Err e), dir2))
-    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max) :
+    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 
@@ -69,15 +86,21 @@ theorem list_user_not_found (hdef : VecStringDefaultSpec)
 `NotFound`, `list_user` returns an error whose root cause is an `io::Error` (class `other`).
 Hypotheses: the outcome of `make_user_path_name`; `as_path` of the path; the call `fs::read_dir`
 that the retry loop makes returns `Err e`; the kind `k` of `e` is neither `NotFound` nor
-`Interrupted`; the `context` assumption for an `io::Error`; and the assumption about `format`. -/
+`Interrupted`; the `context` assumption for an `io::Error`; and the assumption about `format`.
+Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
+error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
-    (hctx : IoErrCtxLaw root (alloc.vec.Vec String))
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root (alloc.vec.Vec String))
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (e : IoError)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
     (hr : readDirCall q = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k)
-    (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted) :
+    (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 

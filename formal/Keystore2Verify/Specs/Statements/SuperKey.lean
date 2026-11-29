@@ -127,7 +127,8 @@ open super_key.SkmState.Insts
 recall SkmState_default (entsU : UserKeyEntries)
     (entsK : Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global))
     (hu : UserKeysEmptySpec entsU) (hk : KeyIndexEmptySpec entsK)
-    (hm : OptionDefaultSpec (Mutex boot_level_keys.BootLevelKeyCache)) :
+    (hm : OptionDefaultSpec (Mutex boot_level_keys.BootLevelKeyCache))
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ s, CoreDefaultDefault.default = ok s ∧
       entsU s.user_keys = [] ∧ entsK s.key_index = [] ∧ s.boot_level_key_cache = none
 
@@ -141,7 +142,8 @@ open super_key.SuperKeyManager.Insts
 recall SuperKeyManager_default (entsU : UserKeyEntries)
     (entsK : Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global))
     (hu : UserKeysEmptySpec entsU) (hk : KeyIndexEmptySpec entsK)
-    (hm : OptionDefaultSpec (Mutex boot_level_keys.BootLevelKeyCache)) :
+    (hm : OptionDefaultSpec (Mutex boot_level_keys.BootLevelKeyCache))
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ m, CoreDefaultDefault.default = ok m ∧
       entsU m.data.user_keys = [] ∧ entsK m.data.key_index = [] ∧
       m.data.boot_level_key_cache = none

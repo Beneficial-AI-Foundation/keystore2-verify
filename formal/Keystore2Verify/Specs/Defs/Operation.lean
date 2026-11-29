@@ -40,17 +40,14 @@ def AnyhowMustUseAssumption (must_use : anyhow.Error → Result anyhow.Error) : 
 this external function, `ExternalsMore.AnyhowMustUseSpec`. -/
 abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
-/-- Assumption about an external function, over the function `and_then` and the closure instance
-`inst`: on `None` the call returns `None`; on `Some x` it returns the result of calling the
-closure on `x`.
-Record `ks2-ext-core-option-option-and-then`. -/
-def OptionAndThenAssumption {T U F : Type} (inst : core.ops.function.FnOnce F T (Option U))
-    (and_then : Option T → F → Result (Option U)) : Prop :=
-  ∀ f, and_then none f = ok none ∧ ∀ x, and_then (some x) f = inst.call_once f x
+/-- The closure of `OperationDb::get` captures nothing: dropping it does nothing. -/
+instance : ExternalsMore.DropSafe operation.OperationDb.get.closure := ⟨⟩
 
-/-- The closed instance of `OptionAndThenAssumption` for `Option::and_then` at the closure of
-`OperationDb::get` (record `ks2-ext-core-option-option-and-then`). -/
+/-- The closed instance of the shared assumption `ExternalsMore.OptionAndThenAssumption` for
+`Option::and_then` at the closure of `OperationDb::get` (record
+`ks2-ext-core-option-option-and-then`).
+Domain: the closure of `OperationDb::get`; call sites: operation.rs:596. -/
 def OptionAndThenSpec : Prop :=
-  OptionAndThenAssumption getClosure (core.option.Option.and_then getClosure)
+  ExternalsMore.OptionAndThenAssumption getClosure (core.option.Option.and_then getClosure)
 
 end Keystore2Verify.Operation

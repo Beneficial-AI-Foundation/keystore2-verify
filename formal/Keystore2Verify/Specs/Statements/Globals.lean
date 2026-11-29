@@ -12,12 +12,14 @@ namespace Keystore2Verify.Globals
 section DevByUuid
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
-recall DevicesMap_dev_by_uuid_found {T : Type} (inst : binder.FromIBinder T)
+recall DevicesMap_dev_by_uuid_found {T β : Type} (inst : binder.FromIBinder T)
     (ents : Entries database.Uuid (Device T)) (hget : DevicesGetSpec ents)
-    (hdev : StrongCloneSpec inst) (hhw : KmHwInfoCloneSpec)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (hdev : StrongCloneSpec inst proxy ident) (hhw : KmHwInfoCloneSpec)
     (self : globals.DevicesMap T) (uuid : database.Uuid) (dev : binder.Strong T) (hw : KmHwInfo)
-    (h : (uuid, (dev, hw)) ∈ ents self.devices_by_uuid) :
-    globals.DevicesMap.dev_by_uuid inst self uuid = ok (some (dev, hw, uuid))
+    (h : (uuid, (dev, hw)) ∈ ents self.devices_by_uuid) (hp : proxy dev) :
+    ∃ dev', globals.DevicesMap.dev_by_uuid inst self uuid = ok (some (dev', hw, uuid)) ∧
+      proxy dev' ∧ ident dev' = ident dev
 
 recall DevicesMap_dev_by_uuid_missing {T : Type} (inst : binder.FromIBinder T)
     (ents : Entries database.Uuid (Device T)) (hget : DevicesGetSpec ents)
@@ -30,15 +32,17 @@ end DevByUuid
 section DevBySecLevel
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
-recall DevicesMap_dev_by_sec_level_found {T : Type} (inst : binder.FromIBinder T)
+recall DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBinder T)
     (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
     (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
-    (hdev : StrongCloneSpec inst) (hhw : KmHwInfoCloneSpec)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (hdev : StrongCloneSpec inst proxy ident) (hhw : KmHwInfoCloneSpec)
     (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
     (dev : binder.Strong T) (hw : KmHwInfo)
     (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
-    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) :
-    globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev, hw, uuid))
+    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) (hp : proxy dev) :
+    ∃ dev', globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev', hw, uuid)) ∧
+      proxy dev' ∧ ident dev' = ident dev
 
 recall DevicesMap_dev_by_sec_level_unknown {T : Type} (inst : binder.FromIBinder T)
     (entsS : Entries SecLevel database.Uuid) (hS : SecLevelGetSpec entsS)
@@ -60,15 +64,18 @@ end DevBySecLevel
 section Devices
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
-recall DevicesMap_devices {T : Type} (inst : binder.FromIBinder T)
+recall DevicesMap_devices {T β : Type} (inst : binder.FromIBinder T)
     (ents : Entries database.Uuid (Device T))
     (elems : Vals database.Uuid (Device T) → List (Device T))
     (hvals : DevicesValuesSpec ents elems) (hnext : DevicesValuesNextSpec elems)
     (hmap : DevicesMapSpec inst) (hmapnext : DevicesMapNextSpec inst)
-    (hdev : StrongCloneSpec inst)
-    (self : globals.DevicesMap T) (hlen : (ents self.devices_by_uuid).length ≤ Std.Usize.max) :
-    ∃ r, globals.DevicesMap.devices inst self = ok r ∧
-      r.val.Perm ((ents self.devices_by_uuid).map fun e => (e.2.1, e.2.2.securityLevel))
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (hdev : StrongCloneSpec inst proxy ident)
+    (self : globals.DevicesMap T) (hlen : (ents self.devices_by_uuid).length ≤ Std.Usize.max)
+    (hp : ∀ e ∈ ents self.devices_by_uuid, proxy e.2.1) :
+    ∃ r, globals.DevicesMap.devices inst self = ok r ∧ (∀ x ∈ r.val, proxy x.1) ∧
+      (r.val.map fun x => (ident x.1, x.2)).Perm
+        ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel))
 
 end Devices
 
@@ -101,7 +108,8 @@ recall DevicesMap_default {T : Type} (inst : binder.FromIBinder T)
       (HashMapKVRandomStateGlobal.new database.Uuid (Device T)))
     (hS : HashMapDefaultAssumption entsS
       (CoreDefaultDefault.default SecLevel
-        database.Uuid Insts.CoreDefaultDefault)) :
+        database.Uuid Insts.CoreDefaultDefault))
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ d, CoreDefaultDefault.default inst = ok d ∧
       entsD d.devices_by_uuid = [] ∧ entsS d.uuid_by_sec_level = []
 

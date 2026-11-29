@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Globals
 
 /-!
 # Definitions for the statements about `metrics_store.rs`
@@ -170,17 +172,12 @@ def DurationAsMillisAssumption (millis : core.time.Duration → Nat)
 def DurationAsMillisSpec (millis : core.time.Duration → Nat) : Prop :=
   DurationAsMillisAssumption millis durationAsMillis
 
-/-- Assumption about an external function `format_err`: it never panics. The error it returns
-comes from a message, so its root cause is not one of the error types that `root` names: the
-class is `other`. -/
-def AnyhowFormatErrAssumption (root : anyhow.Error → ErrRoot)
-    (format_err : core.fmt.Arguments → Result anyhow.Error) : Prop :=
-  ∀ a, ∃ e, format_err a = ok e ∧ root e = ErrRoot.other
-
-/-- Closed instance of `AnyhowFormatErrAssumption` for `anyhow::__private::format_err` (record id
-`ks2-ext-anyhow-private-format-err`). -/
-def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  AnyhowFormatErrAssumption root anyhow.__private.format_err
+/-- `anyhow::__private::format_err` at the call site `site`: the shared assumption about this
+external function, `ExternalsMore.AnyhowFormatErrSpec`.
+Domain: the literal site `crashCountNotSet`; call sites: metrics_store.rs:152. -/
+abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : ExternalsMore.FormatErrSite) :
+    Prop :=
+  ExternalsMore.AnyhowFormatErrSpec root site
 
 /-- Assumption about an external function `must_use` on errors: it never panics and the error it
 returns has the same class under `root` as its argument. -/
@@ -261,16 +258,23 @@ def IteratorMapSpec : Prop :=
       atomClosureFnMut)
 
 /-- Assumption about an external function `Map::next` at the iterator of an inner map and the
-closure of `get_atoms`. If the iterator has nothing left, `next` returns `none`. Otherwise, if the
-closure gives `a` for the next pair `p`, `next` returns `a` and the iterator that has the rest
-still to yield. -/
-def MapNextAssumption (seqOf : AtomIter → List (AtomPayload × Std.I32))
-    (next : Map AtomIter Unit →
-      Result (Option Atom × Map AtomIter Unit)) : Prop :=
-  ∀ it : AtomIter,
-    (seqOf it = [] → ∃ it', next ⟨it, ()⟩ = ok (none, ⟨it', ()⟩)) ∧
+closure of `get_atoms`. If the iterator has nothing left, `next` returns `none` and an iterator that
+still has nothing left (the iterator of a `HashMap` is fused). Otherwise, if the closure gives `a`
+for the next pair `p`, `next` returns `a` and the iterator that has the rest still to yield; if
+the closure fails, `next` fails with the same error.
+Source: `core/src/iter/adapters/map.rs`, `Map::next`, and `std/src/collections/hash/map.rs`,
+`FusedIterator for Iter`.
+Domain: the iterator of an inner map and the closure of `get_atoms`; call sites:
+metrics_store.rs:170-176. -/
+def MapNextAssumption {I : Type} (seqOf : I → List (AtomPayload × Std.I32))
+    (next : Map I Unit →
+      Result (Option Atom × Map I Unit)) : Prop :=
+  ∀ it : I,
+    (seqOf it = [] → ∃ it', next ⟨it, ()⟩ = ok (none, ⟨it', ()⟩) ∧ seqOf it' = []) ∧
     (∀ p rest a, seqOf it = p :: rest → atomClosureFnMut.call_mut () p = ok (a, ()) →
-      ∃ it', next ⟨it, ()⟩ = ok (some a, ⟨it', ()⟩) ∧ seqOf it' = rest)
+      ∃ it', next ⟨it, ()⟩ = ok (some a, ⟨it', ()⟩) ∧ seqOf it' = rest) ∧
+    (∀ p rest err, seqOf it = p :: rest → atomClosureFnMut.call_mut () p = fail err →
+      next ⟨it, ()⟩ = fail err)
 
 /-- Closed instance of `MapNextAssumption` for `Map::next` (record id
 `ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`). -/
@@ -296,14 +300,25 @@ open metrics_store.MetricsStore.get_atoms.closure.Insts renaming
 
 /-- Assumption about an external function `Option::map_or`, for a closure whose call is
 `call_once`. For `None` it returns the default value. For `Some x` it returns what the closure
-gives for `x`. The call itself does not panic. Idealisation: destruction never panics (the value
-that is not used is dropped). -/
-def OptionMapOrAssumption {T U F : Type} (call_once : F → T → Result U)
+gives for `x`. The call itself does not panic. The value that is not used is dropped, so the
+closure type and the default type must be `DropSafe`.
+Domain: closure and default types with a `DropSafe` instance; call sites: metrics_store.rs:167
+(through `OptionMapOrSpec`). -/
+def OptionMapOrAssumption {T U F : Type} [ExternalsMore.DropSafe U] [ExternalsMore.DropSafe F]
+    (call_once : F → T → Result U)
     (map_or : Option T → U → F → Result U) : Prop :=
   (∀ d f, map_or none d f = ok d) ∧ (∀ x d f, map_or (some x) d f = call_once f x)
 
+/-- The closure of `get_atoms` captures nothing: dropping it does nothing. -/
+instance : ExternalsMore.DropSafe metrics_store.MetricsStore.get_atoms.closure := ⟨⟩
+
+/-- The default that `get_atoms` passes to `map_or` is `Ok` of an empty vector of atoms; its
+destructor frees a buffer and runs no code of another crate. -/
+instance : ExternalsMore.DropSafe (core.result.Result (alloc.vec.Vec Atom) anyhow.Error) := ⟨⟩
+
 /-- Closed instance of `OptionMapOrAssumption` for `Option::map_or` at the closure that
-`get_atoms` passes (record id `ks2-ext-core-option-option-map-or`). -/
+`get_atoms` passes (record id `ks2-ext-core-option-option-map-or`).
+Domain: the closure and the default of `get_atoms`; call sites: metrics_store.rs:167. -/
 def OptionMapOrSpec : Prop :=
   OptionMapOrAssumption mapClosureFnOnce.call_once (optionMapOr mapClosureFnOnce)
 

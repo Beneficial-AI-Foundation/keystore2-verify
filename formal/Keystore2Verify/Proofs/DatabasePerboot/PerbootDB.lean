@@ -69,15 +69,6 @@ theorem perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail e := by
   sorry
 
-/-- conditional: if `write` gives a guard `g` and `deref_mut` fails with `e`,
-`insert_auth_token_entry` fails with `e`. Hypotheses: the two calls return as stated. -/
-theorem perboot_db_insert_auth_token_entry_deref_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (g : RwLockWriteGuard TokenSet) (e : Error)
-    (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e := by
-  sorry
-
 /-- conditional: if `write` gives a guard `g`, `deref_mut` gives the set `hs` and `replace` fails
 with `e`, `insert_auth_token_entry` fails with `e`. Hypotheses: the three calls return as
 stated. -/
@@ -113,23 +104,6 @@ theorem perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
 returns `fail e`. -/
 theorem perboot_db_auth_tokens_len_read_fails (self : PerbootDB) (e : Error)
     (hr : RwLock.read self.auth_tokens = fail e) :
-    PerbootDB.auth_tokens_len self = fail e := by
-  sorry
-
-/-- conditional: if `read` gives a guard `g` and `deref` fails with `e`, `auth_tokens_len` fails
-with `e`. Hypotheses: the two calls return as stated. -/
-theorem perboot_db_auth_tokens_len_deref_fails (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (e : Error) (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = fail e) :
-    PerbootDB.auth_tokens_len self = fail e := by
-  sorry
-
-/-- conditional: if `read` gives a guard `g`, `deref` gives the set `hs` and `len hs` fails with
-`e`, `auth_tokens_len` fails with `e`. Hypotheses: the three calls return as stated. -/
-theorem perboot_db_auth_tokens_len_len_fails (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (hs : TokenSet) (e : Error)
-    (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = ok hs) (hl : HashSet.len hs = fail e) :
     PerbootDB.auth_tokens_len self = fail e := by
   sorry
 

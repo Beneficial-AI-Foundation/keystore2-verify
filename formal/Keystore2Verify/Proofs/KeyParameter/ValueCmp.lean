@@ -79,87 +79,110 @@ theorem key_parameter_value_cmp_i64 (c : Std.I64 → KeyParameterValue) (hc : Is
     valueCmp (c x) (c y) = ok (compare x.val y.val) := by
   sorry
 
-/-- conditional: two values of the same variant with a `Vec<u8>` payload are ordered as the `Ord` of
-`Vec<u8>` says. If that comparison returns `o`, the result is `o`. Hypothesis: the outcome of
-the comparison of the two payloads. -/
+/-- conditional: two values of the same variant with a `Vec<u8>` payload are ordered by the
+lexicographic order of the bytes, a proper prefix first. Hypothesis: the assumption about the
+`Ord` of `Vec<u8>`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and the `Ord` of `Vec`
+(`alloc/src/vec/mod.rs`, lexicographic). -/
 theorem key_parameter_value_cmp_vec (c : alloc.vec.Vec Std.U8 → KeyParameterValue)
-    (hc : IsVecCtor c) (x y : alloc.vec.Vec Std.U8) (o : Ordering)
-    (h : vecCmp alloc.alloc.Global core.cmp.OrdU8 x y = ok o) :
-    valueCmp (c x) (c y) = ok o := by
+    (hc : IsVecCtor c) (x y : alloc.vec.Vec Std.U8) (h : Database.VecU8CmpSpec) :
+    valueCmp (c x) (c y) = ok (Database.lexCmp x.val y.val) := by
   sorry
 
-/-- conditional: two `KeyPurpose` values are ordered as the `Ord` of `KeyPurpose` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_key_purpose (a b : KeyPurpose.KeyPurpose) (o : Ordering)
-    (h : keyPurposeCmp a b = ok o) :
-    valueCmp (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) = ok o := by
+/-- conditional: two `KeyPurpose` values are ordered by the signed order of their `KeyPurpose`
+payloads. Hypothesis: the assumption about the traits of `KeyPurpose`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_key_purpose (a b : KeyPurpose.KeyPurpose)
+    (h : KeyPurposeTraitsSpec) :
+    valueCmp (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `Algorithm` values are ordered as the `Ord` of `Algorithm` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_algorithm (a b : Algorithm.Algorithm) (o : Ordering)
-    (h : algorithmCmp a b = ok o) :
-    valueCmp (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) = ok o := by
+/-- conditional: two `Algorithm` values are ordered by the signed order of their `Algorithm`
+payloads. Hypothesis: the assumption about the traits of `Algorithm`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_algorithm (a b : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
+    valueCmp (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `BlockMode` values are ordered as the `Ord` of `BlockMode` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_block_mode (a b : BlockMode.BlockMode) (o : Ordering)
-    (h : blockModeCmp a b = ok o) :
-    valueCmp (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) = ok o := by
+/-- conditional: two `BlockMode` values are ordered by the signed order of their `BlockMode`
+payloads. Hypothesis: the assumption about the traits of `BlockMode`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_block_mode (a b : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
+    valueCmp (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `Digest` values are ordered as the `Ord` of `Digest` says. If that comparison
-returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_digest (a b : Digest.Digest) (o : Ordering)
-    (h : digestCmp a b = ok o) :
-    valueCmp (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) = ok o := by
+/-- conditional: two `Digest` values are ordered by the signed order of their `Digest` payloads.
+Hypothesis: the assumption about the traits of `Digest`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
+    valueCmp (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `RsaOaepMgfDigest` values are ordered as the `Ord` of `Digest` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_rsa_oaep_mgf_digest (a b : Digest.Digest) (o : Ordering)
-    (h : digestCmp a b = ok o) :
-    valueCmp (KeyParameterValue.RsaOaepMgfDigest a) (KeyParameterValue.RsaOaepMgfDigest b) = ok o
-        := by
+/-- conditional: two `RsaOaepMgfDigest` values are ordered by the signed order of their `Digest`
+payloads. Hypothesis: the assumption about the traits of `Digest`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_rsa_oaep_mgf_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
+    valueCmp (KeyParameterValue.RsaOaepMgfDigest a) (KeyParameterValue.RsaOaepMgfDigest b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `PaddingMode` values are ordered as the `Ord` of `PaddingMode` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_padding_mode (a b : PaddingMode.PaddingMode) (o : Ordering)
-    (h : paddingModeCmp a b = ok o) :
-    valueCmp (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) = ok o := by
+/-- conditional: two `PaddingMode` values are ordered by the signed order of their `PaddingMode`
+payloads. Hypothesis: the assumption about the traits of `PaddingMode`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_padding_mode (a b : PaddingMode.PaddingMode)
+    (h : PaddingModeTraitsSpec) :
+    valueCmp (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `EcCurve` values are ordered as the `Ord` of `EcCurve` says. If that comparison
-returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_ec_curve (a b : EcCurve.EcCurve) (o : Ordering)
-    (h : ecCurveCmp a b = ok o) :
-    valueCmp (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) = ok o := by
+/-- conditional: two `EcCurve` values are ordered by the signed order of their `EcCurve` payloads.
+Hypothesis: the assumption about the traits of `EcCurve`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_ec_curve (a b : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
+    valueCmp (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `MlDsaVariant` values are ordered as the `Ord` of `MlDsaVariant` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant) (o : Ordering)
-    (h : mlDsaVariantCmp a b = ok o) :
-    valueCmp (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) = ok o := by
+/-- conditional: two `MlDsaVariant` values are ordered by the signed order of their `MlDsaVariant`
+payloads. Hypothesis: the assumption about the traits of `MlDsaVariant`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant)
+    (h : MlDsaVariantTraitsSpec) :
+    valueCmp (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `HardwareAuthenticatorType` values are ordered as the `Ord` of
-`HardwareAuthenticatorType` says. If that comparison returns `o`, the result is `o`. Hypothesis:
-the outcome of the comparison. -/
-theorem key_parameter_value_cmp_hardware_authenticator_type (a b :
-    HardwareAuthenticatorType.HardwareAuthenticatorType) (o : Ordering)
-    (h : hardwareAuthenticatorTypeCmp a b = ok o) :
+/-- conditional: two `HardwareAuthenticatorType` values are ordered by the signed order of their
+payloads. Hypothesis: the assumption about the traits of `HardwareAuthenticatorType`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_hardware_authenticator_type
+    (a b : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
     valueCmp (KeyParameterValue.HardwareAuthenticatorType a)
-        (KeyParameterValue.HardwareAuthenticatorType b) = ok o := by
+        (KeyParameterValue.HardwareAuthenticatorType b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
-/-- conditional: two `KeyOrigin` values are ordered as the `Ord` of `KeyOrigin` says. If that
-comparison returns `o`, the result is `o`. Hypothesis: the outcome of the comparison. -/
-theorem key_parameter_value_cmp_key_origin (a b : KeyOrigin.KeyOrigin) (o : Ordering)
-    (h : keyOriginCmp a b = ok o) :
-    valueCmp (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) = ok o := by
+/-- conditional: two `KeyOrigin` values are ordered by the signed order of their `KeyOrigin`
+payloads. Hypothesis: the assumption about the traits of `KeyOrigin`.
+Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+theorem key_parameter_value_cmp_key_origin (a b : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
+    valueCmp (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) =
+      ok (compare (a : Std.I32).val (b : Std.I32).val) := by
   sorry
 
 end Keystore2Verify.KeyParameter

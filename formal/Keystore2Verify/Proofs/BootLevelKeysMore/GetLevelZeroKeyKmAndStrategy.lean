@@ -64,13 +64,6 @@ theorem get_level_zero_key_km_and_strategy_from_property_get_fails
     levelZero = fail x := by
   sorry
 
-/-- conditional: if the property gives nothing and evaluating `SecurityLevel::TRUSTED_ENVIRONMENT`
-fails with `x`, the result fails with `x`. Hypotheses: the two calls return as stated. -/
-theorem get_level_zero_key_km_and_strategy_tee_level_fails
-    (x : Error) (hl : lookupLevel = ok (ROk none)) (hT : teeLevel = fail x) :
-    levelZero = fail x := by
-  sorry
-
 /-- conditional: if the property gives nothing and `KeyMintDevice::get` of the TEE level returns the
 error `e`, the result is an error with the context "Get TEE instance failed." and the same root
 cause as `e`. Hypotheses: `AllocFmtFormatSpec` and `CoreFmtArgumentsFromStrNonconstSpec` (the
@@ -91,21 +84,6 @@ theorem get_level_zero_key_km_and_strategy_tee_get_fails
     levelZero = fail x := by
   sorry
 
-/-- conditional: if the property gives nothing, the TEE device is `tee` and `version tee` fails with
-`x`, the result fails with `x`. Hypotheses: `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the code builds the message before `context` runs);
-`AnyCtxLaw root KM`; `lookup_level_zero_km_and_strategy` returns `ok (Ok none)`;
-`SecurityLevel::TRUSTED_ENVIRONMENT` evaluates to `ok sl`; `get sl` returns `ok (Ok tee)`; and
-`version tee` returns `fail x`. -/
-theorem get_level_zero_key_km_and_strategy_tee_version_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (sl : SecurityLevel.SecurityLevel) (tee : KM) (hl : lookupLevel = ok (ROk none))
-    (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (x : Error)
-    (hv : kmVersion tee = fail x) :
-    levelZero = fail x := by
-  sorry
-
 /-- conditional: if the property gives nothing and the TEE device `tee` has a version of at least 41
 (KeyMaster 4.1), the result is `(tee, EarlyBootOnly)`. In the Rust source the Strongbox device
 is not asked on this path. Hypotheses: `AllocFmtFormatSpec` and
@@ -120,21 +98,6 @@ theorem get_level_zero_key_km_and_strategy_tee_new_enough
     (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (i : Std.I32)
     (hv : kmVersion tee = ok i) (hi : 41 ≤ i.val) :
     levelZero = ok (ROk (tee, boot_level_keys.DenyLaterStrategy.EarlyBootOnly)) := by
-  sorry
-
-/-- conditional: if the TEE device is older than 41 and evaluating `SecurityLevel::STRONGBOX` fails
-with `x`, the result fails with `x`. Hypotheses: `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the code builds the message before `context` runs);
-`AnyCtxLaw root KM`; `lookup_level_zero_km_and_strategy` returns `ok (Ok none)`;
-`SecurityLevel::TRUSTED_ENVIRONMENT` evaluates to `ok sl`; `get sl` returns `ok (Ok tee)`;
-`version tee` returns `ok i` with `i < 41`; and `SecurityLevel::STRONGBOX` returns `fail x`. -/
-theorem get_level_zero_key_km_and_strategy_strongbox_level_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (sl : SecurityLevel.SecurityLevel) (tee : KM) (hl : lookupLevel = ok (ROk none))
-    (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (i : Std.I32)
-    (hv : kmVersion tee = ok i) (hi : i.val < 41) (x : Error) (hS : strongboxLevel = fail x) :
-    levelZero = fail x := by
   sorry
 
 /-- conditional: if the TEE device is older than 41 and `KeyMintDevice::get_or_none` of the
@@ -189,24 +152,6 @@ theorem get_level_zero_key_km_and_strategy_no_strongbox
     (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2)
     (hs : kmGetOrNone sl2 = ok (ROk none)) :
     levelZero = ok (ROk (tee, boot_level_keys.DenyLaterStrategy.MaxUsesPerBoot)) := by
-  sorry
-
-/-- conditional: if the TEE device is older than 41, the Strongbox device is `sb` and `version sb`
-fails with `x`, the result fails with `x`. Hypotheses: `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the code builds the message before `context` runs);
-`AnyCtxLaw root KM`; `AnyCtxLaw root (Option KM)`; `lookup_level_zero_km_and_strategy` returns
-`ok (Ok none)`; `SecurityLevel::TRUSTED_ENVIRONMENT` evaluates to `ok sl`; `get sl` returns `ok
-(Ok tee)`; `version tee` returns `ok i` with `i < 41`; `STRONGBOX` evaluates to `ok sl2`;
-`get_or_none sl2` returns `ok (Ok (some sb))`; `version sb` returns `fail x`. -/
-theorem get_level_zero_key_km_and_strategy_strongbox_version_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (hCtx2 : AnyCtxLaw root (Option KM)) (sl : SecurityLevel.SecurityLevel) (tee : KM)
-    (hl : lookupLevel = ok (ROk none)) (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee))
-    (i : Std.I32) (hv : kmVersion tee = ok i) (hi : i.val < 41)
-    (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2) (sb : KM)
-    (hs : kmGetOrNone sl2 = ok (ROk (some sb))) (x : Error) (hv2 : kmVersion sb = fail x) :
-    levelZero = fail x := by
   sorry
 
 /-- conditional: if the TEE device is older than 41 and the Strongbox device `sb` has a version of

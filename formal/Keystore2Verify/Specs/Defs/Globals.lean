@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-! # Definitions for the statements about `globals.rs` and `super_key.rs`
 
@@ -42,10 +43,15 @@ abbrev HMap (K V : Type) : Type :=
 /-- The observation of a hash map: the list of its entries. -/
 abbrev Entries (K V : Type) : Type := HMap K V → List (K × V)
 
+/-- The keys of the entries `l` are pairwise different: a hash map has at most one entry for each
+key. -/
+def NodupKeys {K V : Type} (l : List (K × V)) : Prop := (l.map Prod.fst).Nodup
+
 /-- The entries of `m'` are those of `m` with the key `k` bound to `v`: every entry of `m` with
-another key stays, and the entry with the key `k` is `(k, v)`. -/
-def MapUpdate {K V : Type} (ents : Entries K V) (m m' : HMap K V) (k : K) (v : V) : Prop :=
-  ∀ e, e ∈ ents m' ↔ e = (k, v) ∨ (e ∈ ents m ∧ e.1 ≠ k)
+another key stays, the entry with the key `k` is `(k, v)`, and `m'` has one entry for each key.
+Up to the order of the entries this fixes the list `ents m'`. -/
+def MapUpdate {K V M : Type} (ents : M → List (K × V)) (m m' : M) (k : K) (v : V) : Prop :=
+  (∀ e, e ∈ ents m' ↔ e = (k, v) ∨ (e ∈ ents m ∧ e.1 ≠ k)) ∧ NodupKeys (ents m')
 
 /-- Assumption about `HashMap::get` (register record
 `ks2-ext-std-collections-hash-map-hashmap-get`). `get m k` never panics, and it returns `some v`
@@ -56,31 +62,45 @@ def HashMapGetAssumption {K V : Type} (ents : Entries K V)
   ∀ m k, ∃ r, get m k = ok r ∧ ∀ v, r = some v ↔ (k, v) ∈ ents m
 
 /-- Assumption about `HashMap::insert` (register record
-`ks2-ext-std-collections-hash-map-hashmap-insert`). `insert m k v` never panics, and the map it
-returns binds `k` to `v` and keeps every other entry. The returned old value is not assumed.
-Idealisation: allocation never fails, and a full map can grow. -/
-def HashMapInsertAssumption {K V : Type} (ents : Entries K V)
-    (insert : HMap K V → K → V → Result (Option V × HMap K V)) : Prop :=
-  ∀ m k v, ∃ old m', insert m k v = ok (old, m') ∧ MapUpdate ents m m' k v
+`ks2-ext-std-collections-hash-map-hashmap-insert`). Every map has one entry for each key.
+`insert m k v` never panics, the map it returns binds `k` to `v` and keeps every other entry, and
+it returns the value that `m` bound to `k`, if any. Idealisation: allocation never fails, and a
+full map can grow. Source: `std/src/collections/hash/map.rs`, `HashMap::insert`.
+Domain: maps whose keys are compared by an `Eq` that is equality of values; call sites:
+globals.rs:134, 135; database/utils.rs:227. -/
+def HashMapInsertAssumption {K V M : Type} (ents : M → List (K × V))
+    (insert : M → K → V → Result (Option V × M)) : Prop :=
+  (∀ m, NodupKeys (ents m)) ∧
+  ∀ m k v, ∃ old m', insert m k v = ok (old, m') ∧ MapUpdate ents m m' k v ∧
+    ∀ x, old = some x ↔ (k, x) ∈ ents m
 
-/-- The function `mk` makes a hash map from nothing: the call never panics and the map it returns
-has no entry. The random state is not observed. This predicate cites no record; the two
-assumptions below do. -/
-def HashMapEmptyAssumption {K V : Type} (ents : Entries K V) (mk : Result (HMap K V)) : Prop :=
-  ∃ m, mk = ok m ∧ ents m = []
+/-- The function `mk` makes a hash map from nothing: if the call `seed` that gets the random seed
+returns, the call never panics and the map it returns has no entry. The random state is not
+observed. This predicate cites no record; the two assumptions below do.
+Domain: every key and value type; call sites: globals.rs:142, 143; super_key.rs:284 (through the
+two assumptions below). -/
+def HashMapEmptyAssumption {K V M S : Type} (ents : M → List (K × V)) (seed : Result S)
+    (mk : Result M) : Prop :=
+  (∃ s, seed = ok s) → ∃ m, mk = ok m ∧ ents m = []
 
 /-- Assumption about `HashMap::new` (register record
-`ks2-ext-std-collections-hash-map-hashmapkvrandomstateglobal-new`): the call never panics and the
-map it returns has no entry. -/
-def HashMapNewAssumption {K V : Type} (ents : Entries K V) (mk : Result (HMap K V)) : Prop :=
-  HashMapEmptyAssumption ents mk
+`ks2-ext-std-collections-hash-map-hashmapkvrandomstateglobal-new`): if the hasher seed is
+available (`RandomState::default` returns), the call never panics and the map it returns has no
+entry. Idealisation: allocation never fails (an empty map does not allocate).
+Source: `std/src/collections/hash/map.rs`, `HashMap::new` (`Default::default()`, which calls
+`RandomState::new`).
+Domain: every key and value type; call sites: globals.rs:142; enforcements.rs:164. -/
+def HashMapNewAssumption {K V M : Type} (ents : M → List (K × V)) (mk : Result M) : Prop :=
+  HashMapEmptyAssumption ents std.hash.random.RandomState.Insts.CoreDefaultDefault.default mk
 
 /-- Assumption about `Default::default` of a hash map (register record
-`ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`): the call
-never panics and the map it returns has no entry. -/
-def HashMapDefaultAssumption {K V : Type} (ents : Entries K V) (mk : Result (HMap K V)) :
-    Prop :=
-  HashMapEmptyAssumption ents mk
+`ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`): if the
+hasher seed is available (`RandomState::default` returns), the call never panics and the map it
+returns has no entry. Source: `std/src/collections/hash/map.rs`, `Default for HashMap`.
+Domain: every key and value type; call sites: globals.rs:143; super_key.rs:284 (the derived
+`Default` of `SkmState`); metrics_store.rs:94; entropy.rs:31; apc.rs:167. -/
+def HashMapDefaultAssumption {K V M : Type} (ents : M → List (K × V)) (mk : Result M) : Prop :=
+  HashMapEmptyAssumption ents std.hash.random.RandomState.Insts.CoreDefaultDefault.default mk
 
 /-- The iterator over the values of a hash map. -/
 abbrev Vals (K V : Type) : Type := Values K V
@@ -96,10 +116,13 @@ def HashMapValuesAssumption {K V : Type} (ents : Entries K V) (elems : Vals K V 
 /-- Assumption about `next` of the `Values` iterator (register record
 `ks2-ext-std-collections-hash-map-values-insts-coreitertraitsiteratoriteratorsharedav-next`).
 `next it` never panics. It returns the first value that is left and an iterator that has the
-rest, or `None` when no value is left. -/
-def ValuesNextAssumption {K V : Type} (elems : Vals K V → List V)
-    (next : Vals K V → Result (Option V × Vals K V)) : Prop :=
-  ∀ it, (elems it = [] → ∃ it', next it = ok (none, it')) ∧
+rest, or `None` when no value is left, with an iterator that still has no value left (`Values`
+is fused). Source: `std/src/collections/hash/map.rs`, `Iterator for Values` and `FusedIterator for
+Values`.
+Domain: every `Values` iterator; call sites: globals.rs:122. -/
+def ValuesNextAssumption {V I : Type} (elems : I → List V)
+    (next : I → Result (Option V × I)) : Prop :=
+  ∀ it, (elems it = [] → ∃ it', next it = ok (none, it') ∧ elems it' = []) ∧
     ∀ x xs, elems it = x :: xs → ∃ it', next it = ok (some x, it') ∧ elems it' = xs
 
 /-! ## Iterator adapters -/
@@ -129,12 +152,6 @@ def IterMapNextAssumption {I F A B : Type} (it : Iterator I A)
 
 /-! ## `Option` helpers and clones -/
 
-/-- Assumption about `Option::and_then` (register record `ks2-ext-core-option-option-and-then`).
-`and_then none f` is `None`, and `and_then (some x) f` is the result of calling `f` on `x`. -/
-def OptionAndThenAssumption {T U F : Type} (fo : FnOnce F T (Option U))
-    (and_then : Option T → F → Result (Option U)) : Prop :=
-  ∀ f, and_then none f = ok none ∧ ∀ x, and_then (some x) f = fo.call_once f x
-
 /-- Assumption about `Option::as_ref` (register record `ks2-ext-core-option-option-as-ref`). The
 call never panics and returns the same option. -/
 def OptionAsRefSpec (T : Type) : Prop :=
@@ -142,15 +159,34 @@ def OptionAsRefSpec (T : Type) : Prop :=
 
 /-- Assumption about `Option::default` (register record
 `ks2-ext-core-option-option-insts-coredefaultdefault-default`). The call never panics and returns
-`None`. -/
+`None`. Source: `core/src/option.rs`, `Default for Option`.
+Domain: every type; call sites: super_key.rs:264, 302; enforcements.rs:368. -/
 def OptionDefaultSpec (T : Type) : Prop :=
   CoreDefaultDefault.default T = ok none
 
+/-- Assumption about an external function, over the clone `clone` of a Binder handle, a predicate
+`proxy` on handles and an observation `ident` of the Binder object behind a handle: the clone of a
+handle `d` that satisfies `proxy` never panics, and returns a handle that satisfies `proxy` and
+refers to the same Binder object.
+Domain: handles that satisfy `proxy`; call sites: globals.rs:117, 123 (through
+`StrongCloneSpec`). -/
+def StrongCloneAssumption {H β : Type} (proxy : H → Prop) (ident : H → β)
+    (clone : H → Result H) : Prop :=
+  ∀ d, proxy d → ∃ d', clone d = ok d' ∧ proxy d' ∧ ident d' = ident d
+
 /-- Assumption about the clone of a binder handle (register record
-`ks2-ext-binder-strong-insts-corecloneclone-clone`). The call never panics and returns the same
-handle. Idealisation: the count of references does not overflow. -/
-def StrongCloneSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
-  ∀ d, CoreCloneClone.clone inst d = ok d
+`ks2-ext-binder-strong-insts-corecloneclone-clone`): `StrongCloneAssumption` at the extracted
+symbol. `proxy d` says that `d` is a handle of a generated AIDL interface (a proxy of a remote
+object or a local stub): for such a handle `FromIBinder::try_from(d.as_binder())` succeeds and
+gives a handle of the same Binder object. `ident` observes that object, which is what `Strong`
+compares in its `PartialEq` (`as_binder()`). Source: AOSP `libs/binder/rust/src/binder.rs`,
+`Clone for Strong<I>` (`FromIBinder::try_from(self.0.as_binder()).unwrap()`). Idealisation: the
+count of references does not overflow.
+Domain: handles that satisfy `proxy`: the KeyMint devices that keystore2 stores, all of which come
+from the service manager as generated AIDL proxies; call sites: globals.rs:117, 123. -/
+def StrongCloneSpec {T β : Type} (inst : binder.FromIBinder T) (proxy : binder.Strong T → Prop)
+    (ident : binder.Strong T → β) : Prop :=
+  StrongCloneAssumption proxy ident (CoreCloneClone.clone inst)
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 /-- The hardware information of a KeyMint device. -/
@@ -203,12 +239,17 @@ open SecurityLevel.Insts renaming CoreCmpEq → secEq, CoreHashHash → secHash 
 abbrev SecLevelInsertSpec (ents : Entries SecLevel database.Uuid) : Prop :=
   HashMapInsertAssumption ents (HashMap.insert secEq secHash rsHasher)
 
+/-- The closure of `dev_by_sec_level` captures only `&self`: dropping it does nothing. -/
+instance (T : Type) : ExternalsMore.DropSafe (globals.DevicesMap.dev_by_sec_level.closure T) := ⟨⟩
+
 open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
 in
-/-- `Option::and_then` at the call of `dev_by_sec_level`. -/
+/-- `Option::and_then` at the call of `dev_by_sec_level`: the shared assumption
+`ExternalsMore.OptionAndThenAssumption` at this closure.
+Domain: the closure of `dev_by_sec_level`; call sites: globals.rs:111. -/
 abbrev DevBySecLevelAndThenSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
-  OptionAndThenAssumption (bySecLevelFnOnce inst)
+  ExternalsMore.OptionAndThenAssumption (bySecLevelFnOnce inst)
     (Option.and_then (bySecLevelFnOnce inst))
 
 open globals.DevicesMap.devices.closure.Insts renaming
@@ -265,7 +306,11 @@ open rustutils.android.system_properties.PropertyWatcherError.Insts
   renaming CoreErrorError → WatcherErrorError in
 /-- A call `r.context(..)` with a `String` message on a result that holds a `T` and a property
 watcher error. The new error has no class that the model knows (`ErrRoot.other`), and an `Ok`
-stays `Ok`. -/
+stays `Ok`.
+Domain: the errors that `PropertyWatcher::new` and `PropertyWatcher::wait_for_value` return. In
+rustutils `system_properties.rs` at android-17.0.0_r1 no variant of `PropertyWatcherError` has a
+source, and `wait_for_value` wraps the result of its read callback in `Ok`, so no keystore2 error
+can be the root cause; call sites: globals.rs:486, 487. -/
 abbrev WatcherCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket WatcherErrorError) StringDisplay)

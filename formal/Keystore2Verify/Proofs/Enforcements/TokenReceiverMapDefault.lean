@@ -8,20 +8,20 @@ open std.sync.poison.mutex
 open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
   default → tokenReceiverMapDefault
 
-/-- conditional: `default` stores the pair of a new `HashMap` and the cleanup counter
-`CLEANUP_PERIOD + 1` in a mutex. The counter is 26: the `u8` addition cannot overflow, and the
-statement names the pair `(hm, 26)` that goes into the mutex. What the map holds (it is empty in the
-Rust source) and what the mutex holds are not observable: both types are opaque. Hypotheses: the
-outcome of `HashMap::new` (it returns `hm`) and of `Mutex::new((hm, 26))` (it returns `m`). The
-result is then the map whose field `map_and_cleanup_counter` is `m`. -/
+/-- conditional: `default` returns the map whose mutex holds an empty map of challenges and the
+cleanup counter `CLEANUP_PERIOD + 1`, which is 26 (the `u8` addition cannot overflow). `ents`
+observes the entries of a map of challenges and `held` the value in the mutex. Hypotheses: the
+assumptions about `HashMap::new` and `Mutex::new`, and that the hasher seed is available.
+Intent: the doc comment of `map_and_cleanup_counter` (enforcements.rs:150-159: the counter is
+"reset to TokenReceiverMap::CLEANUP_PERIOD + 1 after each cleanup") and the `Default` impl
+(enforcements.rs:162-166): no challenge is outstanding at the start. -/
 theorem token_receiver_map_default
-    (hm : HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global)
-    (m : Mutex ((HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global) × Std.U8))
-    (hnew : HashMapKVRandomStateGlobal.new utils.Challenge
-      enforcements.TokenReceiver = ok hm)
-    (hmutex : Mutex.new (hm, 26#u8) = ok m) :
-    tokenReceiverMapDefault
-      = ok { map_and_cleanup_counter := m } := by
+    (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewAssumption ents
+      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (hseed : ExternalsMore.HasherSeeded)
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
+    ∃ m, tokenReceiverMapDefault = ok { map_and_cleanup_counter := m } ∧
+      ents (held m).1 = [] ∧ (held m).2 = 26#u8 := by
   sorry

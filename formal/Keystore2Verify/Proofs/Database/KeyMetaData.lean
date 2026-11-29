@@ -27,9 +27,13 @@ theorem key_meta_data_add (view : MetaView database.KeyMetaEntry)
   sorry
 
 /-- conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
-for the view `view`. -/
+for the view `view`.
+Premise `HasherSeeded`: the hasher seed of the thread is available.
+Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
+gives no random seed, so the statement takes `HasherSeeded`. -/
 theorem key_meta_data_default (view : MetaView database.KeyMetaEntry)
-    (hdef : HashMapDefaultSpec database.KeyMetaEntry view) :
+    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ md, keyMetaDataDefault = ok md ∧ ∀ k, view md.data k = none := by
   sorry
 

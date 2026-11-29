@@ -58,23 +58,22 @@ theorem key_parameter_eq_value_ne (a b : key_parameter.KeyParameter)
     paramEq a b = ok false := by
   sorry
 
-/-- conditional: if the values of two parameters are equal, the parameters are equal as the equality
-of the security levels says. If that equality returns `r`, the result is `r`. Hypotheses: the
-values are equal, and the outcome of the equality of the security levels. -/
-theorem key_parameter_eq_value_eq (a b : key_parameter.KeyParameter) (r : Bool)
-    (hv : valueEq a.value b.value = ok true)
-    (hs : securityLevelEq a.security_level b.security_level = ok r) :
-    paramEq a b = ok r := by
+/-- conditional: when the two values are equal, two key parameters are equal exactly when their
+security levels are equal. Hypotheses: the outcome of the equality of the values; the
+assumption about the traits of `SecurityLevel`.
+Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
+theorem key_parameter_eq_value_eq (a b : key_parameter.KeyParameter)
+    (hv : valueEq a.value b.value = ok true) (hs : SecurityLevelTraitsSpec) :
+    ∃ r, paramEq a b = ok r ∧ (r = true ↔ a.security_level = b.security_level) := by
   sorry
 
-/-- conditional: cloning a parameter clones its value and its security level. If the two clones
-return `v` and `s`, the result is the parameter with value `v` and security level `s`.
-Hypotheses: the outcomes of the two clones. -/
+/-- conditional: if the clone of the value returns `v`, the clone of the key parameter is the
+parameter with the value `v` and the same security level. Hypotheses: the outcome of the clone
+of the value; the assumption about the traits of `SecurityLevel`.
+Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
 theorem key_parameter_clone_ok (a : key_parameter.KeyParameter)
-    (v : KeyParameterValue) (s : SecurityLevel.SecurityLevel)
-    (hv : valueClone a.value = ok v)
-    (hs : securityLevelClone a.security_level = ok s) :
-    paramClone a = ok { value := v, security_level := s } := by
+    (v : KeyParameterValue) (hv : valueClone a.value = ok v) (hs : SecurityLevelTraitsSpec) :
+    paramClone a = ok { value := v, security_level := a.security_level } := by
   sorry
 
 /-- conditional: if the values of two parameters are ordered `lt`, so are the parameters. In the
@@ -92,13 +91,14 @@ theorem key_parameter_cmp_value_gt (a b : key_parameter.KeyParameter)
     paramCmp a b = ok Ordering.gt := by
   sorry
 
-/-- conditional: if the values of two parameters compare equal, the parameters are ordered as their
-security levels are. If that comparison returns `o`, the result is `o`. Hypotheses: the values
-compare equal, and the outcome of the comparison of the security levels. -/
-theorem key_parameter_cmp_value_eq (a b : key_parameter.KeyParameter) (o : Ordering)
-    (hv : valueCmp a.value b.value = ok Ordering.eq)
-    (hs : securityLevelCmp a.security_level b.security_level = ok o) :
-    paramCmp a b = ok o := by
+/-- conditional: when the two values compare equal, two key parameters are ordered by the signed
+order of their security levels. Hypotheses: the outcome of the comparison of the values; the
+assumption about the traits of `SecurityLevel`.
+Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
+theorem key_parameter_cmp_value_eq (a b : key_parameter.KeyParameter)
+    (hv : valueCmp a.value b.value = ok Ordering.eq) (hs : SecurityLevelTraitsSpec) :
+    paramCmp a b =
+      ok (compare (a.security_level : Std.I32).val (b.security_level : Std.I32).val) := by
   sorry
 
 /-- conditional: `partial_cmp` of two parameters is always `Some`, and it holds the result of `cmp`.

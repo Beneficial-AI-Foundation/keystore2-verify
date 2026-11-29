@@ -57,10 +57,6 @@ recall get_level_zero_key_km_and_strategy_from_property_get_fails
     (x : Error) (hl : lookupLevel = ok (ROk (some (level, strategy)))) (hg : kmGet level = fail x) :
     levelZero = fail x
 
-recall get_level_zero_key_km_and_strategy_tee_level_fails
-    (x : Error) (hl : lookupLevel = ok (ROk none)) (hT : teeLevel = fail x) :
-    levelZero = fail x
-
 recall get_level_zero_key_km_and_strategy_tee_get_error
     (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
@@ -73,14 +69,6 @@ recall get_level_zero_key_km_and_strategy_tee_get_fails
     (hT : teeLevel = ok sl) (hg : kmGet sl = fail x) :
     levelZero = fail x
 
-recall get_level_zero_key_km_and_strategy_tee_version_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (sl : SecurityLevel.SecurityLevel) (tee : KM) (hl : lookupLevel = ok (ROk none))
-    (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (x : Error)
-    (hv : kmVersion tee = fail x) :
-    levelZero = fail x
-
 recall get_level_zero_key_km_and_strategy_tee_new_enough
     (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
@@ -88,14 +76,6 @@ recall get_level_zero_key_km_and_strategy_tee_new_enough
     (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (i : Std.I32)
     (hv : kmVersion tee = ok i) (hi : 41 ≤ i.val) :
     levelZero = ok (ROk (tee, boot_level_keys.DenyLaterStrategy.EarlyBootOnly))
-
-recall get_level_zero_key_km_and_strategy_strongbox_level_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (sl : SecurityLevel.SecurityLevel) (tee : KM) (hl : lookupLevel = ok (ROk none))
-    (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee)) (i : Std.I32)
-    (hv : kmVersion tee = ok i) (hi : i.val < 41) (x : Error) (hS : strongboxLevel = fail x) :
-    levelZero = fail x
 
 recall get_level_zero_key_km_and_strategy_strongbox_error
     (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
@@ -125,16 +105,6 @@ recall get_level_zero_key_km_and_strategy_no_strongbox
     (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2)
     (hs : kmGetOrNone sl2 = ok (ROk none)) :
     levelZero = ok (ROk (tee, boot_level_keys.DenyLaterStrategy.MaxUsesPerBoot))
-
-recall get_level_zero_key_km_and_strategy_strongbox_version_fails
-    (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)
-    (hArg : CoreFmtArgumentsFromStrNonconstSpec) (hCtx : AnyCtxLaw root KM)
-    (hCtx2 : AnyCtxLaw root (Option KM)) (sl : SecurityLevel.SecurityLevel) (tee : KM)
-    (hl : lookupLevel = ok (ROk none)) (hT : teeLevel = ok sl) (hg : kmGet sl = ok (ROk tee))
-    (i : Std.I32) (hv : kmVersion tee = ok i) (hi : i.val < 41)
-    (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2) (sb : KM)
-    (hs : kmGetOrNone sl2 = ok (ROk (some sb))) (x : Error) (hv2 : kmVersion sb = fail x) :
-    levelZero = fail x
 
 recall get_level_zero_key_km_and_strategy_strongbox_new_enough
     (root : anyhow.Error → ErrRoot) (hFmt : AllocFmtFormatSpec)

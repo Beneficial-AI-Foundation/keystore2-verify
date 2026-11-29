@@ -7,16 +7,22 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 the device `dev` with the hardware information `hw`, the function returns `Some((dev, hw, uuid))`.
 The map is not changed (the Rust takes `&self`). Hypotheses: the assumptions for `HashMap::get` on
 both maps (read through `entsS` and `entsD`), for `Option::and_then` at the closure of this
-function, and for the clones of the handle and of the hardware information. -/
-theorem DevicesMap_dev_by_sec_level_found {T : Type} (inst : binder.FromIBinder T)
+function, and for the clones of the handle and of the hardware information.
+The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
+stored handle that satisfies `proxy` (a generated AIDL handle).
+Intent: the caller `get_keymint_device` (globals.rs:345-352) returns the device registered for the
+security level, and Binder calls on the clone reach that device. -/
+theorem DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBinder T)
     (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
     (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
-    (hdev : StrongCloneSpec inst) (hhw : KmHwInfoCloneSpec)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (hdev : StrongCloneSpec inst proxy ident) (hhw : KmHwInfoCloneSpec)
     (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
     (dev : binder.Strong T) (hw : KmHwInfo)
     (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
-    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) :
-    globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev, hw, uuid)) := by
+    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) (hp : proxy dev) :
+    ∃ dev', globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev', hw, uuid)) ∧
+      proxy dev' ∧ ident dev' = ident dev := by
   sorry
 
 /-- conditional: if `sec` is not a key of `uuid_by_sec_level`, the function returns `None`.

@@ -9,7 +9,7 @@ through an abbreviation of their own. Nothing here is an axiom and nothing is pr
 -/
 
 namespace Keystore2Verify.ExternalsMore
-open Aeneas Aeneas.Std Result keystore2
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
 /-- Assumption about an external function, over the function `clone`: `clone t` never panics and
@@ -37,5 +37,357 @@ def AnyhowMustUseAssumption (must_use : anyhow.Error → Result anyhow.Error) : 
 `AnyhowMustUseAssumption` at the extracted symbol. Source: anyhow's `must_use` returns the error it
 is given. -/
 def AnyhowMustUseSpec : Prop := AnyhowMustUseAssumption anyhow.__private.must_use
+
+/-! ## Values that are dropped
+
+The translation runs no destructor: dropping a value has no effect in the model and cannot panic.
+A Rust destructor can panic or have an effect, so an assumption about a function that drops a
+value it was given (an unused closure, an unused default) is asserted only at types that carry a
+`DropSafe` instance. -/
+
+/-- Dropping a value of type `T` has no effect and does not panic. There is an instance only for
+a type whose destructor is known to do nothing that matters: a closure that captures only
+references or `Copy` values, or a value that keystore2 builds itself. Each instance says why. -/
+class DropSafe (T : Type) : Prop
+
+/-- Assumption about an external function, over the function `and_then` and the closure instance
+`inst`: on `None` the call returns `None` and drops the closure; on `Some x` it returns the result
+of calling the closure on `x`. The closure type must be `DropSafe`, because the `None` case drops
+it. Source: `core/src/option.rs`, `Option::and_then`.
+Domain: closure types with a `DropSafe` instance; call sites: database.rs:463, 469;
+globals.rs:111; legacy_blob.rs:823; operation.rs:596; super_key.rs:429. -/
+def OptionAndThenAssumption {T U F : Type} [DropSafe F]
+    (inst : core.ops.function.FnOnce F T (Option U))
+    (and_then : Option T → F → Result (Option U)) : Prop :=
+  (∀ f, and_then none f = ok none) ∧ (∀ x f, and_then (some x) f = inst.call_once f x)
+
+/-! ## The seed of the hash maps -/
+
+/-- The thread's random seed for hash maps is available: `RandomState::default` returns. In Rust
+the first `RandomState::new` of a thread asks the OS for random data and panics if it gets none
+(`std/src/sys/random`, `hashmap_random_keys`); `HashMap::new` and `HashMap::default` call it. A
+statement that makes an empty map takes this as a premise; it is not an idealisation of
+allocation. -/
+def HasherSeeded : Prop := ∃ s, std.hash.random.RandomState.Insts.CoreDefaultDefault.default = ok s
+
+/-! ## Constructors of locks and shared pointers
+
+The translation keeps `Mutex<T>`, `RwLock<T>` and `Arc<T>` opaque. A statement about the state that
+a constructor builds observes the value inside through a parameter `inner`: `inner c` is the value
+that `c` holds when it is built (for a lock, the value that the first lock of `c` gives; for an
+`Arc`, the value that `deref` gives). Nothing is said about later changes through a guard. -/
+
+/-- Assumption about an external function, over a constructor `new` of a container and the
+observation `inner` of the value it holds: `new v` never panics and returns a container that holds
+`v`. Idealisation: allocation never fails.
+Domain: every value and observation; call sites: enforcements.rs:71, 78, 79, 80, 164 (through
+`MutexNewSpec` and `ArcNewSpec`). -/
+def ContainerNewAssumption {T C : Type} (inner : C → T) (new : T → Result C) : Prop :=
+  ∀ v, ∃ c, new v = ok c ∧ inner c = v
+
+/-- Assumption about an external function, over the `Default` of a container, the call `dflt`
+that makes the default of the value type, and the observation `inner`: when `dflt` returns `v`,
+the default container is built without a panic and holds `v`. Idealisation: allocation never fails.
+Domain: every value type and observation; call sites: enforcements.rs:368; metrics_store.rs:94
+(through `MutexDefaultSpec`, `RwLockDefaultSpec` and `ArcDefaultSpec`). -/
+def ContainerDefaultAssumption {T C : Type} (inner : C → T) (dflt : Result T) (mk : Result C) :
+    Prop :=
+  ∀ v, dflt = ok v → ∃ c, mk = ok c ∧ inner c = v
+
+/-- Assumption about an external function: `Mutex::new` (record
+`ks2-ext-std-sync-poison-mutex-mutex-new`), with the observation `inner` of the value in the
+mutex. It is `ContainerNewAssumption` at the extracted symbol. Source:
+`std/src/sync/poison/mutex.rs`, `Mutex::new` (a new unlocked, unpoisoned mutex that holds `t`).
+Domain: every value type; call sites: enforcements.rs:71, 79, 80, 164. -/
+def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
+  ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
+
+/-- Assumption about an external function: `Default` of `Mutex` (record
+`ks2-ext-std-sync-poison-mutex-mutex-insts-coredefaultdefault-default`), at the `Default` instance
+`inst` of the value type and with the observation `inner`. It is `ContainerDefaultAssumption` at
+the extracted symbol. Source: `std/src/sync/poison/mutex.rs`, `Default for Mutex`
+(`Mutex::new(Default::default())`).
+Domain: every value type with a `Default`; call sites: enforcements.rs:368 (the derived `Default`
+of `Enforcements`); metrics_store.rs:94 (the derived `Default` of `MetricsStore`). -/
+def MutexDefaultSpec {T : Type} (inst : core.default.Default T)
+    (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
+  ContainerDefaultAssumption inner inst.default
+    (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default inst)
+
+/-- Assumption about an external function: `Default` of `RwLock` (record
+`ks2-ext-std-sync-poison-rwlock-rwlock-insts-coredefaultdefault-default`), at the `Default`
+instance `inst` of the value type and with the observation `inner`. It is
+`ContainerDefaultAssumption` at the extracted symbol. Source: `std/src/sync/poison/rwlock.rs`,
+`Default for RwLock` (`RwLock::new(Default::default())`).
+Domain: every value type with a `Default`; call sites: enforcements.rs:368. -/
+def RwLockDefaultSpec {T : Type} (inst : core.default.Default T)
+    (inner : std.sync.poison.rwlock.RwLock T → T) : Prop :=
+  ContainerDefaultAssumption inner inst.default
+    (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default inst)
+
+/-- Assumption about an external function: `Arc::new` (record `ks2-ext-alloc-sync-arc-new`), with
+the observation `inner` of the value behind the pointer. It is `ContainerNewAssumption` at the
+extracted symbol. Source: `alloc/src/sync.rs`, `Arc::new`. Idealisation: allocation never fails.
+Domain: every value type; call sites: enforcements.rs:71, 78. -/
+def ArcNewSpec (T : Type) (inner : alloc.sync.Arc T → T) : Prop :=
+  ContainerNewAssumption inner (alloc.sync.Arc.new (T := T))
+
+/-- Assumption about an external function: `Default` of `Arc` (record
+`ks2-ext-alloc-sync-arc-insts-coredefaultdefault-default`), at the `Default` instance `inst` of
+the value type and with the observation `inner`. It is `ContainerDefaultAssumption` at the
+extracted symbol. Source: `alloc/src/sync.rs`, `Default for Arc` (`Arc::new(Default::default())`).
+Idealisation: allocation never fails.
+Domain: every value type with a `Default`; call sites: enforcements.rs:368. -/
+def ArcDefaultSpec {T : Type} (inst : core.default.Default T) (inner : alloc.sync.Arc T → T) :
+    Prop :=
+  ContainerDefaultAssumption inner inst.default
+    (alloc.sync.Arc.Insts.CoreDefaultDefault.default inst)
+
+/-! ## A finer view of the root cause of an error
+
+`ErrRoot` (in `Externals.lean`, fixed) puts every error type other than the three it names in
+`other`. The callers and tests of keystore2 also look at the root cause as an
+`authorization::Error`, a `legacy_blob::Error` or a `FromUtf8Error`. A statement that needs one
+of these takes an observation `detail : anyhow.Error → ErrDetail` beside `root`. -/
+
+/-- The root cause of an error, for the three error types that `ErrRoot` puts in `other` and that
+keystore2 code or its tests downcast to. -/
+inductive ErrDetail where
+  /-- `keystore2::authorization::Error` -/
+  | authz (e : authorization.Error)
+  /-- `keystore2::legacy_blob::Error` -/
+  | legacy (e : legacy_blob.Error)
+  /-- `std::string::FromUtf8Error` -/
+  | utf8 (e : alloc.string.FromUtf8Error)
+  /-- any other error type -/
+  | unknown
+
+/-- Assumption about an external function, over a `context` call on a `Result` and an observation
+`obs` of the root cause of the new error (`obsE` for the error of the input): an `Ok v` stays
+`Ok v`, and an `Err x` becomes an `Err e` whose root cause, seen through `obs`, is `obsE x`. The
+call never panics. This is `ResultContextLaw` with another observation than `ErrRoot`.
+Idealisation: allocation never fails.
+Domain: every input error and observation; call sites: enforcements.rs:820-821, 825-830;
+legacy_blob.rs:355, 360, 363. -/
+def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err → O)
+    (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
+  (∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
+  (∀ x c, ∃ e, context (.Err x) c = ok (.Err e) ∧ obs e = obsE x)
+
+/-! ## Constants of the AIDL stand-ins
+
+The translation declares the constants of the AIDL enums as `Result` values. The generated Rust
+code defines each one as a fixed number; the assumption below gives that number. -/
+
+/-- Assumption about an external constant `c`: it is defined, and its value is `v`.
+Domain: the AIDL constants of its closed instances; call sites: apc.rs:57, 62, 67, 72;
+enforcements.rs:820, 825. -/
+def AidlConstAssumption {α : Type} (c : Result α) (v : α) : Prop := c = ok v
+
+open android_security_apc.aidl.android.security.apc.ResponseCode.ResponseCode in
+/-- Assumption about four external constants of the APC `ResponseCode` (records
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-operation-pending`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-ignored`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-system-error`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-unimplemented`):
+`OPERATION_PENDING` is 3, `IGNORED` is 4, `SYSTEM_ERROR` is 5 and `UNIMPLEMENTED` is 6.
+Source: keystore2/aidl/android/security/apc/ResponseCode.aidl:43-55.
+Domain: the four constants; call sites: apc.rs:57, 62, 67, 72. -/
+def ApcResponseCodesSpec : Prop :=
+  AidlConstAssumption OPERATION_PENDING 3#i32 ∧ AidlConstAssumption IGNORED 4#i32 ∧
+  AidlConstAssumption SYSTEM_ERROR 5#i32 ∧ AidlConstAssumption UNIMPLEMENTED 6#i32
+
+/-! ## The traits of the AIDL enums
+
+The generated code declares each AIDL enum as a newtype over `i32` with derived `PartialEq`,
+`Clone` and `Ord` (`declare_binder_enum!`, fvs-harness/binder/src/lib.rs:471, as in the real
+`binder` crate). The translation makes each enum type `Std.I32` and keeps the three trait functions
+opaque. The assumptions below say that they are the traits of the backing `i32`. -/
+
+/-- Assumption about an external function, over the `eq` of an AIDL enum: it never panics and
+returns `true` exactly when the two backing values are equal.
+Domain: every AIDL enum; call sites: key_parameter.rs:825, 1059; database/perboot.rs:28 (through
+the `TraitsSpec` assumptions). -/
+def AidlEqAssumption (eq : Std.I32 → Std.I32 → Result Bool) : Prop :=
+  ∀ a b, ∃ r, eq a b = ok r ∧ (r = true ↔ a = b)
+
+/-- Assumption about an external function, over the `clone` of an AIDL enum: it never panics and
+returns its argument.
+Domain: every AIDL enum; call sites: key_parameter.rs:825, 1059 (through the `TraitsSpec`
+assumptions). -/
+def AidlCloneAssumption (clone : Std.I32 → Result Std.I32) : Prop :=
+  ∀ a, clone a = ok a
+
+/-- Assumption about an external function, over the `cmp` of an AIDL enum: it never panics and
+returns the signed order of the two backing values.
+Domain: every AIDL enum; call sites: key_parameter.rs:825, 1059; database/perboot.rs:28 (through
+the `TraitsSpec` assumptions). -/
+def AidlCmpAssumption (cmp : Std.I32 → Std.I32 → Result Ordering) : Prop :=
+  ∀ a b, cmp a b = ok (compare a.val b.val)
+
+/-- Assumption about external functions: the derived `Clone` and `Ord` of the AIDL enum
+`HardwareAuthenticatorType` (records
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecloneclone-clone`,
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecmpord-cmp`).
+It is `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols; its equality is
+`DatabasePerboot.HardwareAuthenticatorTypeEqSpec`. Source: `declare_binder_enum!`
+(fvs-harness/binder/src/lib.rs:471), the traits of the backing `i32`.
+Domain: every `HardwareAuthenticatorType`; call sites: key_parameter.rs:825 (the derived traits of
+`KeyParameterValue`); database/perboot.rs:28 (the derived `Ord` of `AuthTokenId`). -/
+def HardwareAuthenticatorTypeTraitsSpec : Prop :=
+  AidlCloneAssumption
+      HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCloneClone.clone ∧
+    AidlCmpAssumption HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd.cmp
+
+/-! ## Strings
+
+In the translation a Rust `String` is a Lean `String`, and a `&str` is a `Str`: a slice of bytes.
+`utf8Bytes s` is the UTF-8 encoding of `s`, so a `Str` holds the text `s` when its bytes are
+`utf8Bytes s`. A Rust `&str` is always valid UTF-8; the assumptions below say nothing about a
+`Str` whose bytes are not the encoding of a string. Idealisation: allocation never fails. -/
+
+/-- The bytes of the UTF-8 encoding of a string. -/
+def utf8Bytes (s : String) : List Std.U8 :=
+  List.map (fun b => ⟨b.toBitVec⟩) s.toByteArray.data.toList
+
+/-- The decimal text of an integer, as Rust's `Display` for integers writes it: the digits without
+leading zeros (`0` for zero), after a `-` for a negative number. -/
+def decimal (n : Int) : String := toString n
+
+/-- Assumption about an external function, over the function `to_owned` of `&str`: for a `Str`
+that holds the text `s`, the call never panics and returns `s`.
+Domain: every `&str`; call sites: database.rs:1177, 2488, 3128; globals.rs:433, 441;
+legacy_blob.rs:933, 942, 952, 954, 966, 990 (through `StrToOwnedSpec`). -/
+def StrToOwnedAssumption (to_owned : Str → Result String) : Prop :=
+  ∀ (t : Str) (s : String), utf8Bytes s = t.val → to_owned t = ok s
+
+/-- Assumption about an external function: `str::to_owned` (record
+`ks2-ext-str-insts-allocborrowtoownedstring-to-owned`). It is `StrToOwnedAssumption` at the
+extracted symbol. Source: `alloc/src/str.rs`, `ToOwned for str`, which copies the bytes into a new
+`String`. Idealisation: allocation never fails.
+Domain: every `&str`; call sites: database.rs:1177, 2488, 3128; globals.rs:433, 441;
+legacy_blob.rs:933, 942, 952, 954, 966, 990. -/
+def StrToOwnedSpec : Prop := StrToOwnedAssumption Str.Insts.AllocBorrowToOwnedString.to_owned
+
+/-- Assumption about an external function, over the function `push_str`: for a `Str` that holds
+the text `s`, `push_str a t` never panics and returns `a ++ s`.
+Domain: every `String` and `&str`; call sites: database.rs:1178, 2488, 3128; globals.rs:433, 441;
+legacy_blob.rs:933, 934, 942, 944, 952, 954, 966, 990 (through `StringPushStrSpec`). -/
+def StringPushStrAssumption (push_str : String → Str → Result String) : Prop :=
+  ∀ (a s : String) (t : Str), utf8Bytes s = t.val → push_str a t = ok (a ++ s)
+
+/-- Assumption about an external function: `String::push_str` (record
+`ks2-ext-alloc-string-string-push-str`). It is `StringPushStrAssumption` at the extracted symbol.
+Source: `alloc/src/string.rs`, `String::push_str`, which appends the bytes of the `&str`.
+Idealisation: allocation never fails.
+Domain: every `String` and `&str`; call sites: database.rs:1178, 2488, 3128; globals.rs:433, 441;
+legacy_blob.rs:933, 934, 942, 944, 952, 954, 966, 990. -/
+def StringPushStrSpec : Prop := StringPushStrAssumption alloc.string.String.push_str
+
+/-- Assumption about an external function, over the function `deref` of `String`: for a string
+whose encoding fits in a slice, the call never panics and returns the `Str` of its bytes.
+Domain: strings of at most `usize::MAX` bytes; call sites: database.rs:1952-2005, 2031-2054,
+2488, 3128; globals.rs:433, 441; legacy_blob.rs:921-998; metrics_store.rs:837;
+remote_provisioning.rs:147-159 (through `StringDerefSpec`). -/
+def StringDerefAssumption (deref : String → Result Str) : Prop :=
+  ∀ s : String, (utf8Bytes s).length ≤ Std.Usize.max → ∃ t, deref s = ok t ∧ t.val = utf8Bytes s
+
+/-- Assumption about an external function: `Deref<Target = str>` of `String` (record
+`ks2-ext-alloc-string-string-insts-coreopsderefderefstr-deref`). It is `StringDerefAssumption` at
+the extracted symbol. Source: `alloc/src/string.rs`, `Deref for String`, which views the bytes of
+the string as a `&str` without copying.
+Domain: strings of at most `usize::MAX` bytes (every Rust `String`); call sites:
+database.rs:1952-2005, 2031-2054, 2488, 3128; globals.rs:433, 441; legacy_blob.rs:921-998;
+metrics_store.rs:837; remote_provisioning.rs:147-159. -/
+def StringDerefSpec : Prop :=
+  StringDerefAssumption alloc.string.String.Insts.CoreOpsDerefDerefStr.deref
+
+/-- Assumption about an external function, over `to_string` at the four `Display` instances that
+the translation uses: for a `Str` that holds the text `s` it returns `s`, and for an `i32`, `i64`
+or `u32` it returns the decimal text of the number. None of the calls panics.
+Domain: the four `Display` instances; call sites: legacy_blob.rs:933, 934, 944, 954, 966, 990,
+1029; metrics_store.rs:837, 1103; database.rs:2488 (through `ToStringSpec`). -/
+def ToStringAssumption (ofStr : Str → Result String) (ofI32 : Std.I32 → Result String)
+    (ofI64 : Std.I64 → Result String) (ofU32 : Std.U32 → Result String) : Prop :=
+  (∀ (t : Str) (s : String), utf8Bytes s = t.val → ofStr t = ok s) ∧
+  (∀ x, ofI32 x = ok (decimal x.val)) ∧ (∀ x, ofI64 x = ok (decimal x.val)) ∧
+  (∀ x, ofU32 x = ok (decimal x.val))
+
+/-- Assumption about an external function: `ToString::to_string` (record
+`ks2-ext-alloc-string-tostring-blanket-to-string`) at the `Display` of `&str`, `i32`, `i64` and
+`u32`. It is `ToStringAssumption` at the extracted symbol. Source: `alloc/src/string.rs`, the
+blanket `ToString` and its specialisations for `str` and the integers, and `core/src/fmt/num.rs`,
+the decimal `Display` of the integers. Idealisation: allocation never fails.
+Domain: the four `Display` instances above; call sites: `&str` at legacy_blob.rs:1029 and
+metrics_store.rs:1103 (in `show_purpose`, `show_padding`, `show_digest`, `show_blockmode`); `i32` at
+legacy_blob.rs:933, 966, 990 and metrics_store.rs:837; `i64` at legacy_blob.rs:934, 944, 954;
+`u32` at database.rs:2488. -/
+def ToStringSpec : Prop :=
+  ToStringAssumption (alloc.string.ToString.Blanket.to_string Str.Insts.CoreFmtDisplay)
+    (alloc.string.ToString.Blanket.to_string I32.Insts.CoreFmtDisplay)
+    (alloc.string.ToString.Blanket.to_string I64.Insts.CoreFmtDisplay)
+    (alloc.string.ToString.Blanket.to_string U32.Insts.CoreFmtDisplay)
+
+/-! ## The root cause of an `io::Error`
+
+`anyhow` finds the root cause of an error by following `source` to its end. An `io::Error` built
+by the OS (`ErrorData::Os`, `Simple`, `SimpleMessage`) has no source, so it is its own root cause;
+a custom `io::Error` hands `source` on to the error it wraps, which can be a keystore2 error. The
+statements classify the root cause of an `io::Error` by a parameter `rootIo`, and a statement
+that concludes the class `other` takes the premise `IoNoSource` for the error it is about. -/
+
+/-- The `io::Error` `e` has no source: `Error::source` returns `None`, as it does for the OS errors
+that `std::fs` returns. -/
+def IoNoSource (e : core.io.error.Error) : Prop :=
+  core.io.error.Error.Insts.CoreErrorError.source.{0} e = ok none
+
+/-- Assumption about an external function, over `source` of `io::Error` and the classifier
+`rootIo` of the root cause: an error whose `source` returns `None` is its own root cause, an
+`io::Error`, which is none of the classified types.
+Domain: every error whose `source` returns `None`; call sites: legacy_blob.rs:842, 995, 1021,
+1027, 1172; id_rotation.rs:76, 83, 86 (through `IoRootSpec`). -/
+def IoRootAssumption {IoErr : Type} {D : Type _} (source : IoErr → Result (Option D))
+    (rootIo : IoErr → ErrRoot) : Prop :=
+  ∀ e, source e = ok none → rootIo e = ErrRoot.other
+
+/-- Assumption about an external function: `Error::source` of `io::Error` (record
+`ks2-ext-core-io-error-error-insts-coreerrorerror-source`), with the classifier `rootIo`. It is
+`IoRootAssumption` at the extracted symbol. Source: `std/src/io/error.rs`, `impl Error for
+io::Error`, `source` (`None` for the OS and simple variants), and `anyhow` 1.0.102 `root_cause`
+(`self.chain().last()`), with keystore2's classifier at error.rs:113-120.
+Domain: every `io::Error` whose `source` returns `None`; call sites: legacy_blob.rs:842, 995,
+1021, 1027, 1172; id_rotation.rs:76, 83, 86 (the `context` calls on an `io::Error`). -/
+def IoRootSpec (rootIo : core.io.error.Error → ErrRoot) : Prop :=
+  IoRootAssumption core.io.error.Error.Insts.CoreErrorError.source.{0} rootIo
+
+/-! ## `anyhow!` on a string literal -/
+
+/-- The calls of `anyhow::__private::format_err` in the translation. Both build an error from a
+string literal with no formatting argument. `core.fmt.Arguments` is `Unit` in the model, so the
+literal is not visible in Lean: a statement names the call it relies on. -/
+inductive FormatErrSite where
+  /-- `Err(anyhow!("Crash count property is not set"))`, metrics_store.rs:152. -/
+  | crashCountNotSet
+  /-- `Err(anyhow!("In update_version: No rows were updated."))`, database/versioning.rs:72. -/
+  | noRowsUpdated
+
+/-- Assumption about an external function, over the function `format_err`, at one of its call
+sites: the call never panics, and the error it returns comes from a message, so its class under
+`root` is `other`.
+Domain: the two literal sites of `FormatErrSite`; call sites: metrics_store.rs:152,
+database/versioning.rs:72 (through `AnyhowFormatErrSpec`). -/
+def AnyhowFormatErrAssumption {Err : Type} (root : Err → ErrRoot)
+    (format_err : core.fmt.Arguments → Result Err) (_site : FormatErrSite) : Prop :=
+  ∃ e, format_err () = ok e ∧ root e = ErrRoot.other
+
+/-- Assumption about an external function: `anyhow::__private::format_err` (record
+`ks2-ext-anyhow-private-format-err`) at the call site `site`. It is `AnyhowFormatErrAssumption`
+at the extracted symbol. Source: `anyhow` 1.0.102, `src/lib.rs`, `__private::format_err`: when
+the arguments are a literal (`args.as_str()` is `Some`), it calls `Error::msg` on that `&str` and
+does not format, so it cannot reach a `Display` that fails. Idealisation: allocation never fails.
+Domain: the two literal sites of `FormatErrSite`; call sites: metrics_store.rs:152,
+database/versioning.rs:72. -/
+def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : FormatErrSite) : Prop :=
+  AnyhowFormatErrAssumption root anyhow.__private.format_err site
 
 end Keystore2Verify.ExternalsMore

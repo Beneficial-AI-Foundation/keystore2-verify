@@ -17,29 +17,44 @@ open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
   default → tokenReceiverMapDefault
 open enforcements.Enforcements.Insts.CoreDefaultDefault renaming default → enforcementsDefault
 
-/-- conditional: forwarding result. `default` builds the four fields with the `default` of each
-field type, in the order of the declaration. The theorem states which values the generated body
-passes on. It does not state the contents of the opaque wrappers: that the set of unlocked users is
-empty, that the lock-state task and the confirmation token slots are absent, and what the map holds
-are not observable here. The map field is composed from its own translated `default`: it is the
-`TokenReceiverMap` whose mutex `m2` holds the pair of a new `HashMap` `hm` and the counter 26.
-Hypotheses: the outcomes of `Mutex::default` for the set (it returns `m`), `RwLock::default` (it
-returns `rl`), `HashMap::new` (it returns `hm`), `Mutex::new((hm, 26))` (it returns `m2`) and
-`Arc::default` for the slot (it returns `a`). The result is then the struct with those fields. -/
+/-- conditional: the derived `default` returns the struct whose set of unlocked users is empty,
+whose lock-state task is absent, whose map of challenges is empty with the cleanup counter 26
+(as in `token_receiver_map_default`), and whose confirmation token slot is empty. `users`
+observes the elements of a set of users, `unlocked`, `task`, `held` and `slot` the values in
+the locks, and `target` the mutex behind the `Arc` of the slot. Hypotheses: the assumptions
+about `HashSet::default`, `Mutex::default`, `RwLock::default`, `Option::default`,
+`HashMap::new`, `Mutex::new` and `Arc::default`, and that the hasher seed is available.
+Intent: the doc comments of the fields (enforcements.rs:370-384): a user that is not in the set
+is locked, so every user starts locked; no challenge is outstanding; the confirmation token
+receiver is absent until `install_confirmation_token_receiver` (enforcements.rs:387-396) sets
+it. -/
 theorem enforcements_default
-    (m : mutex.Mutex (HashSet utils.AndroidUserId RandomState alloc.alloc.Global))
-    (rl : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)))
-    (hm : HashMap utils.Challenge enforcements.TokenReceiver RandomState alloc.alloc.Global)
-    (m2 : mutex.Mutex ((HashMap utils.Challenge enforcements.TokenReceiver
-      RandomState alloc.alloc.Global) × Std.U8))
-    (a : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)))
-    (hmd : mutexDefault (hashSetDefaultInst utils.AndroidUserId randomStateDefaultInst) = ok m)
-    (hrl : rwLockDefault (optionDefaultInst (alloc.sync.Arc async_task.AsyncTask)) = ok rl)
-    (hnew : HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver = ok hm)
-    (hmutex : mutex.Mutex.new (hm, 26#u8) = ok m2)
-    (ha : arcDefault (mutexDefaultInst (optionDefaultInst ByteReceiver)) = ok a) :
-    enforcementsDefault
+    (users : UserSet → List utils.AndroidUserId) (husers : UserSetDefaultSpec users)
+    (unlocked : mutex.Mutex UserSet → UserSet)
+    (hunlocked : ExternalsMore.MutexDefaultSpec
+      (hashSetDefaultInst utils.AndroidUserId randomStateDefaultInst) unlocked)
+    (task : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (htask : ExternalsMore.RwLockDefaultSpec
+      (optionDefaultInst (alloc.sync.Arc async_task.AsyncTask)) task)
+    (hnone : Globals.OptionDefaultSpec (alloc.sync.Arc async_task.AsyncTask))
+    (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewAssumption ents
+      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (held : mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held)
+    (slot : mutex.Mutex (Option ByteReceiver) → Option ByteReceiver)
+    (hslot : ExternalsMore.MutexDefaultSpec (optionDefaultInst ByteReceiver) slot)
+    (hnone1 : Globals.OptionDefaultSpec ByteReceiver)
+    (target : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)) →
+      mutex.Mutex (Option ByteReceiver))
+    (harc : ExternalsMore.ArcDefaultSpec (mutexDefaultInst (optionDefaultInst ByteReceiver))
+      target)
+    (hseed : ExternalsMore.HasherSeeded) :
+    ∃ m rl m2 a, enforcementsDefault
       = ok { device_unlocked_set := m, lock_state_task := rl,
              op_auth_map := { map_and_cleanup_counter := m2 },
-             confirmation_token_receiver := a } := by
+             confirmation_token_receiver := a } ∧
+      users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧ (held m2).2 = 26#u8 ∧
+      slot (target a) = none := by
   sorry

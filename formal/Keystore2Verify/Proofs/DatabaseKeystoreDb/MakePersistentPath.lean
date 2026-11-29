@@ -5,13 +5,40 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 
 /-- conditional: `make_persistent_path` never returns an error. The result is `"file:"` followed
-by the lossy string form `u` of `db_root` joined with `persistent.sqlite`. Hypotheses: the path
-calls (see `persistentPathLossy`) return the view of a string `u`; the assumptions about
-external functions `StrToOwnedSpec` and `StringPushStrSpec`. A path that is not valid UTF-8 is
-changed by the lossy conversion before this point. -/
-theorem make_persistent_path_ok (db_root : std.path.Path) (u : String)
-    (h : u.toByteArray.size ≤ U32.max)
+by the text `u` of `db_root` joined with `persistent.sqlite`, for a root whose joined path is valid
+UTF-8 with the bytes of `u` (`pathPush` covers an empty root and a trailing `/`). Hypotheses: the
+assumptions about the external functions `str::to_owned`, `String::push_str`,
+`Path::to_path_buf`, `PathBuf::push`, the dereference of `PathBuf`, `Path::to_string_lossy` and
+the dereference of `Cow<str>`, with the observations `pview` and `view` of the bytes of paths.
+Intent: the code database.rs:1171-1180 and the constant `PERSISTENT_DB_FILENAME`
+(database.rs:934): the database file is `persistent.sqlite` in the database directory, opened by
+an SQLite `file:` URI. -/
+theorem make_persistent_path_ok (db_root : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hto : StrToOwnedSpec) (hpush : StringPushStrSpec)
-    (hpath : persistentPathLossy db_root = ok (toStr u h)) :
+    (hpb : LegacyBlob.PathToPathBufSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view)
+    (hder : LegacyBlob.PathBufDerefSpec pview view)
+    (hlossy : LegacyBlob.PathToStringLossySpec pview)
+    (hcow : LegacyBlob.CowStrDerefSpec) (u : String)
+    (hu : ExternalsMore.utf8Bytes u = LegacyBlob.pathPush (pview db_root)
+    (toStr "persistent.sqlite").val)
+    (hlen : (ExternalsMore.utf8Bytes u).length ≤ Std.Usize.max) :
     database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u)) := by
+  sorry
+
+/-- conditional: when `db_root` joined with `persistent.sqlite` is not valid UTF-8,
+`make_persistent_path` still returns `"file:"` followed by some text (the lossy conversion
+replaces each invalid sequence by U+FFFD; the text is not stated). Hypotheses: those of
+`make_persistent_path_ok`, without the text `u`.
+Intent: the code database.rs:1171-1180 (`to_string_lossy` never fails). -/
+theorem make_persistent_path_not_utf8 (db_root : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec)
+    (hpb : LegacyBlob.PathToPathBufSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view)
+    (hder : LegacyBlob.PathBufDerefSpec pview view)
+    (hlossy : LegacyBlob.PathToStringLossySpec pview)
+    (hcow : LegacyBlob.CowStrDerefSpec)
+    (hbad : ¬ LegacyBlob.ValidUtf8
+      (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val)) :
+    ∃ u, database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u)) := by
   sorry

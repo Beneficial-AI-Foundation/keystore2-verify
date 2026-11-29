@@ -52,8 +52,28 @@ def AsDerefAssumption {T U : Type} (deref : T → Result U)
 
 /-- Assumption about an external function (`Option::as_deref` at `CString`, register record
 `ks2-ext-core-option-option-as-deref`). It returns `None` for `None`, and `Some` of the
-dereferenced string for `Some`. -/
+dereferenced string for `Some`. With `CStringDerefSpec` the dereference always returns, so a
+present message is never dropped.
+Source: `core/src/option.rs`, `Option::as_deref` (`self.as_ref().map(|t| t.deref())`).
+Domain: `Option<CString>`; call sites: error.rs:247. -/
 def CStringAsDerefSpec : Prop :=
   AsDerefAssumption cstringDeref.deref (optionAsDeref cstringDeref)
+
+/-- Assumption about an external function, over the dereference `deref` of a C string and the
+observations `sBytes` (the bytes of a `CString`, with the final NUL) and `cBytes` (the bytes of a
+`CStr`, with the final NUL): the call never panics and returns a view of the same bytes.
+Domain: every `CString`; call sites: error.rs:247 (through `CStringDerefSpec`). -/
+def CStringDerefAssumption {S C : Type} (sBytes : S → List Std.U8) (cBytes : C → List Std.U8)
+    (deref : S → Result C) : Prop :=
+  ∀ x, ∃ y, deref x = ok y ∧ cBytes y = sBytes x
+
+/-- Assumption about an external function: `Deref<Target = CStr>` of `CString` (register record
+`ks2-ext-alloc-ffi-c-str-cstring-insts-coreopsderefderefcstr-deref`). It is
+`CStringDerefAssumption` at the extracted symbol. Source: `alloc/src/ffi/c_str.rs`, `Deref for
+CString` (`CStr::from_bytes_with_nul_unchecked(self.as_bytes_with_nul())`).
+Domain: every `CString`; call sites: error.rs:247. -/
+def CStringDerefSpec (sBytes : alloc.ffi.c_str.CString → List Std.U8)
+    (cBytes : core.ffi.c_str.CStr → List Std.U8) : Prop :=
+  CStringDerefAssumption sBytes cBytes cstringDeref.deref
 
 end Keystore2Verify.Error

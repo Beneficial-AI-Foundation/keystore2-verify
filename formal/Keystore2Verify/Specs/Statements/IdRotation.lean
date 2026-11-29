@@ -12,11 +12,11 @@ recall id_rotation_state_clone (self : id_rotation.IdRotationState) (pb : std.pa
     (h : std.path.PathBuf.Insts.CoreCloneClone.clone self.timestamp_path = ok pb) :
     stateClone self = ok { timestamp_path := pb }
 
-recall id_rotation_state_new (keystore_db_path : std.path.Path) (p0 p1 : std.path.PathBuf)
-    (h0 : std.path.Path.Insts.AllocBorrowToOwnedPathBuf.to_owned keystore_db_path = ok p0)
-    (h1 : std.path.PathBuf.push (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
-      p0 (toStr "timestamp") = ok p1) :
-    stateNew keystore_db_path = ok { timestamp_path := p1 }
+recall id_rotation_state_new (keystore_db_path : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hown : LegacyBlob.PathToOwnedSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view) :
+    ∃ p1, stateNew keystore_db_path = ok { timestamp_path := p1 } ∧
+      view p1 = LegacyBlob.pathPush (pview keystore_db_path) (toStr "timestamp").val
 
 recall id_rotation_state_clone_view {β : Type} (view : std.path.PathBuf → β)
     (hp : PathBufCloneSpec view) (self : id_rotation.IdRotationState) :
@@ -32,7 +32,8 @@ open id_rotation.IdRotationState renaming had_factory_reset_since_id_rotation �
 recall had_factory_reset_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (hio : IoCtxAssumption root std.time.SystemTime)
+    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
     (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
@@ -98,18 +99,21 @@ recall had_factory_reset_no_period_start (root : anyhow.Error → ErrRoot)
 recall had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (hio : IoCtxAssumption root std.time.SystemTime)
+    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
     (st : std.time.SystemTime) (d p : core.time.Duration) (i i1 q : Std.U128)
     (n32 : Std.U32) (d1 : core.time.Duration) (t : std.time.SystemTime)
     (hpath : SuccessPath creation st d p i i1 q n32 d1 t)
-    (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie)) :
+    (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie))
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ie) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 recall had_factory_reset_created (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root std.fs.File) (hany : AnyCtxLaw root Bool)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.fs.File) (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
@@ -118,20 +122,24 @@ recall had_factory_reset_created (root : anyhow.Error → ErrRoot)
 
 recall had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root std.fs.File)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.fs.File)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
-    (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce)) :
+    (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce))
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ce) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 recall had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root Bool) (hany : AnyCtxLaw root Bool)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root Bool) (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
-    (hnf : k ≠ core.io.error.ErrorKind.NotFound) :
+    (hnf : k ≠ core.io.error.ErrorKind.NotFound)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e0) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 end HadFactoryResetSinceIdRotation

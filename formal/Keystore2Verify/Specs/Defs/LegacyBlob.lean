@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `legacy_blob.rs`
@@ -167,9 +168,8 @@ def flagSet (b : legacy_blob.Blob) (i : Nat) : Bool := Nat.testBit b.flags.val i
 
 /-! ## Text helpers -/
 
-/-- The bytes of the UTF-8 encoding of a string. -/
-def utf8Bytes (s : String) : List Std.U8 :=
-  List.map (fun b => ⟨b.toBitVec⟩) s.toUTF8.toList
+/-- The bytes of the UTF-8 encoding of a string: `ExternalsMore.utf8Bytes`. -/
+abbrev utf8Bytes (s : String) : List Std.U8 := ExternalsMore.utf8Bytes s
 
 /-- A byte list is valid UTF-8 when some string has it as its encoding. -/
 def ValidUtf8 (bs : List Std.U8) : Prop := ∃ s, utf8Bytes s = bs
@@ -222,9 +222,28 @@ abbrev LegacyErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
 abbrev Utf8ErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw utf8ErrorInst (fun _ => ErrRoot.other) root T
 
-/-- The `context` assumption for an `io::Error` (class `other`). -/
-abbrev IoErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  BlanketCtxLaw ioErrorInst (fun _ => ErrRoot.other) root T
+/-- The `context` assumption for an `io::Error`. The class of the new error is `rootIo x`, the
+class of the root cause of the `io::Error` `x`: a custom `io::Error` can wrap another error, so
+the class is a parameter. `ExternalsMore.IoRootSpec` gives the class `other` for an error with no
+source.
+Domain: every `io::Error` and every `T`; call sites: legacy_blob.rs:842, 995, 1021, 1027, 1172. -/
+abbrev IoErrCtxLaw (rootIo : IoError → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) :
+    Prop :=
+  BlanketCtxLaw ioErrorInst rootIo root T
+
+/-- The `context` assumption for a `legacy_blob::Error`, seen through the finer observation
+`detail`: the root cause of the new error is that `legacy_blob::Error`.
+Domain: `legacy_blob::Error` inputs; call sites: legacy_blob.rs:355, 360. -/
+abbrev LegacyErrDetailCtxLaw (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
+  ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.legacy detail
+    (context (T := T) (Blanket legacyErrorInst) StringDisplay)
+
+/-- The `context` assumption for a `FromUtf8Error`, seen through the finer observation `detail`:
+the root cause of the new error is that `FromUtf8Error`.
+Domain: `FromUtf8Error` inputs; call sites: legacy_blob.rs:363. -/
+abbrev Utf8ErrDetailCtxLaw (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
+  ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.utf8 detail
+    (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `keystore2::error::Error` (class `ks`). -/
 abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
@@ -304,6 +323,87 @@ def PathBufPushStrSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
   PathBufPushAssumption view (fun s : Str => s.val)
     (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
 
+/-- Assumption about an external function, over a conversion `own` of a `Path` into a `PathBuf`
+and the observations `pview` of a `Path` and `view` of a `PathBuf` (their bytes): the call never
+panics and returns a buffer with the same bytes. Idealisation: allocation never fails.
+Domain: every `Path`; call sites: database.rs:1173; legacy_blob.rs:294; id_rotation.rs:47
+(through `PathToPathBufSpec` and `PathToOwnedSpec`). -/
+def PathToPathBufAssumption {P B : Type} (pview : P → List Std.U8) (view : B → List Std.U8)
+    (own : P → Result B) : Prop :=
+  ∀ p, ∃ q, own p = ok q ∧ view q = pview p
+
+/-- Assumption about an external function: `Path::to_path_buf` (register record
+`ks2-ext-std-path-path-to-path-buf`). It is `PathToPathBufAssumption` at the extracted symbol.
+Source: `std/src/path.rs`, `Path::to_path_buf` (`PathBuf::from(self.inner.to_os_string())`).
+Domain: every `Path`; call sites: database.rs:1173. -/
+def PathToPathBufSpec (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) :
+    Prop :=
+  PathToPathBufAssumption pview view std.path.Path.to_path_buf
+
+/-- Assumption about an external function: `ToOwned for Path` (register record
+`ks2-ext-std-path-path-insts-allocborrowtoownedpathbuf-to-owned`). It is
+`PathToPathBufAssumption` at the extracted symbol. Source: `std/src/path.rs`, `ToOwned for Path`
+(`self.to_path_buf()`).
+Domain: every `Path`; call sites: legacy_blob.rs:294, id_rotation.rs:47. -/
+def PathToOwnedSpec (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8) :
+    Prop :=
+  PathToPathBufAssumption pview view std.path.Path.Insts.AllocBorrowToOwnedPathBuf.to_owned
+
+/-- Assumption about an external function, over the view `deref` of a `PathBuf` as a `Path` and
+the observations `pview` and `view` of their bytes: the call never panics and returns a path with
+the same bytes.
+Domain: every `PathBuf`; call sites: database.rs:1178 (through `PathBufDerefSpec`). -/
+def PathBufDerefAssumption {P B : Type} (pview : P → List Std.U8) (view : B → List Std.U8)
+    (deref : B → Result P) : Prop :=
+  ∀ b, ∃ p, deref b = ok p ∧ pview p = view b
+
+/-- Assumption about an external function: `Deref<Target = Path>` of `PathBuf` (register record
+`ks2-ext-std-path-pathbuf-insts-coreopsderefderefpath-deref`). It is `PathBufDerefAssumption` at
+the extracted symbol. Source: `std/src/path.rs`, `Deref for PathBuf`
+(`Path::new(&self.inner)`).
+Domain: every `PathBuf`; call sites: database.rs:1178. -/
+def PathBufDerefSpec (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8) :
+    Prop :=
+  PathBufDerefAssumption pview view pathBufDerefFn
+
+/-- Assumption about an external function, over `to_string_lossy` of a path and the observation
+`pview` of its bytes: the call never panics; when the bytes are valid UTF-8 (and fit in a slice)
+it borrows them unchanged, and otherwise it returns an owned string (the bytes with each invalid
+sequence replaced by U+FFFD; that text is not stated).
+Domain: Unix paths (byte strings); call sites: database.rs:1178 (through
+`PathToStringLossySpec`). -/
+def PathToStringLossyAssumption {P : Type} (pview : P → List Std.U8)
+    (lossy : P → Result (alloc.borrow.Cow Str String)) : Prop :=
+  ∀ p, (ValidUtf8 (pview p) → (pview p).length ≤ Std.Usize.max →
+      ∃ t, lossy p = ok (.Borrowed t) ∧ t.val = pview p) ∧
+    (¬ ValidUtf8 (pview p) → ∃ s, lossy p = ok (.Owned s))
+
+/-- Assumption about an external function: `Path::to_string_lossy` (register record
+`ks2-ext-std-path-path-to-string-lossy`). It is `PathToStringLossyAssumption` at the extracted
+symbol. Source: `std/src/path.rs`, `Path::to_string_lossy`, and `alloc/src/string.rs`,
+`String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise).
+Domain: Unix paths (byte strings); call sites: database.rs:1178. -/
+def PathToStringLossySpec (pview : std.path.Path → List Std.U8) : Prop :=
+  PathToStringLossyAssumption pview std.path.Path.to_string_lossy
+
+/-- Assumption about an external function, over the view `deref` of a `Cow<str>` as a `&str`: a
+borrowed `&str` is returned unchanged, and an owned string whose encoding fits in a slice gives
+the `Str` of its bytes. The call never panics.
+Domain: `Cow<str>`; call sites: database.rs:1178 (through `CowStrDerefSpec`). -/
+def CowStrDerefAssumption (deref : alloc.borrow.Cow Str String → Result Str) : Prop :=
+  (∀ t, deref (.Borrowed t) = ok t) ∧
+  (∀ s, (utf8Bytes s).length ≤ Std.Usize.max → ∃ t, deref (.Owned s) = ok t ∧ t.val = utf8Bytes s)
+
+/-- Assumption about an external function: `Deref` of `Cow<str>` (register record
+`ks2-ext-alloc-borrow-cow-insts-coreopsderefderef-deref`). It is `CowStrDerefAssumption` at the
+extracted symbol. Source: `alloc/src/borrow.rs`, `Deref for Cow` (`Borrowed(b) => b`,
+`Owned(o) => o.borrow()`).
+Domain: `Cow<str>`; call sites: database.rs:1178. -/
+def CowStrDerefSpec : Prop :=
+  CowStrDerefAssumption
+    (alloc.borrow.Cow.Insts.CoreOpsDerefDeref.deref Str.Insts.AllocBorrowToOwnedString)
+
 /-! ## Other standard-library calls -/
 
 /-- Assumption about an external function (register record
@@ -312,28 +412,50 @@ def PathBufPushStrSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
 def VecStringDefaultSpec : Prop :=
   ∃ v, vecDefault String = ok v ∧ v.val = []
 
-/-- Assumption about an external function (register record
-`ks2-ext-alloc-string-tostring-blanket-to-string`), for `&str`.
-For a `&str` whose bytes are valid UTF-8, `to_string` never panics and returns a string with the
-bytes of the `&str`. Nothing is said for other byte lists: the Rust type `&str` is always valid
-UTF-8, but the translated type is a slice of bytes. Idealisation: allocation never fails, and
-formatting never panics. -/
-def StrToStringSpec : Prop :=
-  ∀ f : Str, ValidUtf8 f.val → ∃ s, toStringBlanket Str.Insts.CoreFmtDisplay f = ok s ∧
-    utf8Bytes s = f.val
+/-- `ToString::to_string`: the shared assumption about this external function,
+`ExternalsMore.ToStringSpec`. For a `&str` that holds the text `s` (its bytes are valid UTF-8 and
+are `utf8Bytes s`), `to_string` never panics and returns `s`; nothing is said for other byte
+lists: the Rust type `&str` is always valid UTF-8, but the translated type is a slice of bytes.
+It also gives the decimal text of `i32`, `i64` and `u32`.
+Domain: the four `Display` instances; call sites: legacy_blob.rs:933, 934, 944, 954, 966, 990,
+1029. -/
+abbrev StrToStringSpec : Prop := ExternalsMore.ToStringSpec
 
-/-- Assumption about an external function (register record `ks2-ext-std-ffi-os-str-osstr-to-str`).
-If `OsStr::to_str` returns `Some f`, the bytes of `f` are valid UTF-8. Source: the result is a
-`&str`. -/
-def OsStrToStrSpec : Prop :=
-  ∀ os f, osStrToStr os = ok (some f) → ValidUtf8 f.val
+/-- Assumption about an external function, over `to_str` of an OS string and the observation
+`bytes` of its encoded bytes: the call never panics; it returns `Some` of a `Str` with exactly
+those bytes when they are valid UTF-8 (and fit in a slice), and `None` when they are not valid
+UTF-8.
+Domain: every `OsStr` (Unix byte strings); call sites: legacy_blob.rs:1028 (through
+`OsStrToStrSpec`). -/
+def OsStrToStrAssumption {O : Type} (bytes : O → List Std.U8) (to_str : O → Result (Option Str)) :
+    Prop :=
+  ∀ os, (ValidUtf8 (bytes os) → (bytes os).length ≤ Std.Usize.max →
+      ∃ f, to_str os = ok (some f) ∧ f.val = bytes os) ∧
+    (¬ ValidUtf8 (bytes os) → to_str os = ok none)
+
+/-- Assumption about an external function (register record `ks2-ext-std-ffi-os-str-osstr-to-str`):
+`OsStrToStrAssumption` at the extracted symbol, with the observation `bytes` of the bytes of an
+`OsStr`. On Android an `OsStr` is a byte string. Source: `std/src/ffi/os_str.rs`, `OsStr::to_str`
+(`self.inner.to_str().ok()`), and `std/src/sys/os_str/bytes.rs`, `Slice::to_str`
+(`str::from_utf8`).
+Domain: every `OsStr` (Unix byte strings); call sites: legacy_blob.rs:1028 (the file names of
+`list_user`). -/
+def OsStrToStrSpec (bytes : std.ffi.os_str.OsStr → List Std.U8) : Prop :=
+  OsStrToStrAssumption bytes osStrToStr
+
+/-- The closure of `read_legacy_keystore_entry` captures nothing: dropping it does nothing. -/
+instance (F : Type) :
+    ExternalsMore.DropSafe (legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure F) :=
+  ⟨⟩
 
 /-- Assumption about an external function (register record `ks2-ext-core-option-option-and-then`).
-`and_then` keeps `none`, and applies the closure to the value of a `some`. The statement
-holds for a closure whose call has no side effect other than the call itself. -/
-def OptionAndThenSpec {T U F : Type} (inst : FnOnceTrait F T (Option U)) : Prop :=
-  ∀ f : F, optionAndThen inst none f = ok none ∧
-    ∀ x, optionAndThen inst (some x) f = inst.call_once f x
+`and_then` keeps `none`, and applies the closure to the value of a `some`: the shared assumption
+`ExternalsMore.OptionAndThenAssumption`. The closure type must be `DropSafe`.
+Domain: the closure of `read_legacy_keystore_entry`; call sites: legacy_blob.rs:823. -/
+def OptionAndThenSpec {T U F : Type} [ExternalsMore.DropSafe F]
+    (inst : FnOnceTrait F T (Option U)) :
+    Prop :=
+  ExternalsMore.OptionAndThenAssumption inst (optionAndThen inst)
 
 /-! ## Iterators over directory entries
 

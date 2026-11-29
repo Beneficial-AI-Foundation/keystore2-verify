@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `km_compat.rs`
@@ -47,5 +48,12 @@ def Shared0SliceEqAssumption (f : Slice Std.U8 → alloc.vec.Vec Std.U8 → Resu
 allocator. -/
 def Shared0SliceEqSpec : Prop :=
   Shared0SliceEqAssumption (sliceVecEq alloc.alloc.Global core.cmp.PartialEqU8)
+
+/-- Assumption about an external constant: `keystore2_crypto::HMAC_SHA256_LEN` (record
+`ks2-ext-keystore2-crypto-hmac-sha256-len`) is 32. Source: keystore2/src/crypto/lib.rs:43
+(`pub const HMAC_SHA256_LEN: usize = 32;`).
+Domain: the constant; call sites: km_compat.rs:92, 108, 111. -/
+def HmacSha256LenSpec : Prop :=
+  ExternalsMore.AidlConstAssumption keystore2_crypto.HMAC_SHA256_LEN 32#usize
 
 end Keystore2Verify.KmCompat

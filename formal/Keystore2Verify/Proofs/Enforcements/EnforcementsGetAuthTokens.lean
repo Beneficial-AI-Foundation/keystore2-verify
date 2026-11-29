@@ -64,19 +64,26 @@ theorem enforcements_get_auth_tokens_by_challenge_clock_err (root : anyhow.Error
 Rust source this path returns before the clock is read and before the second search. Hypotheses:
 the outcomes of the constant `ANY` (it returns `any`), of the search by challenge (`none`) and of
 the constant `NO_AUTH_TOKEN_FOUND`; the shared assumptions about `from_str_nonconst` and `format`;
-and the `context` assumption at the call that adds the message to an authorization error. -/
+and the `context` assumption at the call that adds the message to an authorization error.
+The root cause is also stated through the finer observation `detail`: it is
+`authorization::Error::Rc(NO_AUTH_TOKEN_FOUND)`, with `NO_AUTH_TOKEN_FOUND = 1`
+(`NoAuthTokenFoundSpec`), the code that the Binder conversion of `authorization.rs` returns.
+Intent: IKeystoreAuthorization.aidl:169-180 (`getAuthTokensForCredStore` returns
+`ResponseCode::NO_AUTH_TOKEN_FOUND` when no matching token is found) and the conversion at
+authorization.rs:87-96. -/
 theorem enforcements_get_auth_tokens_age_zero (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (rc : AuthzResponseCode)
     (hany : authTypeAny = ok any)
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hrc : noAuthTokenFound = ok rc) :
+      = ok none) :
     ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid 0#i64 = ok (.Err e) ∧
-      root e = ErrRoot.other := by
+      root e = ErrRoot.other ∧
+      detail e = .authz (authorization.Error.Rc 1#i32) := by
   sorry
 
 /-- conditional: if the search by challenge finds nothing, the maximum age is not 0, and the search
@@ -84,23 +91,30 @@ by age finds nothing, `get_auth_tokens` returns an error whose root cause is the
 `authorization::Error::Rc` of `NO_AUTH_TOKEN_FOUND` (class `other`, as in
 `enforcements_get_auth_tokens_age_zero`). In the Rust source the timestamp token is not requested.
 Hypotheses: those of `enforcements_get_auth_tokens_age_zero` for the first search, `max_age` is not
-0, `BootTime::now()` returns `now`, and the search by age is `none`. -/
+0, `BootTime::now()` returns `now`, and the search by age is `none`.
+The root cause is also stated through the finer observation `detail`: it is
+`authorization::Error::Rc(NO_AUTH_TOKEN_FOUND)`, with `NO_AUTH_TOKEN_FOUND = 1`
+(`NoAuthTokenFoundSpec`), the code that the Binder conversion of `authorization.rs` returns.
+Intent: IKeystoreAuthorization.aidl:169-180 (`getAuthTokensForCredStore` returns
+`ResponseCode::NO_AUTH_TOKEN_FOUND` when no matching token is found) and the conversion at
+authorization.rs:87-96. -/
 theorem enforcements_get_auth_tokens_not_found (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
     (now : database.BootTime)
-    (rc : AuthzResponseCode)
     (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
       = ok none)
     (hnow : database.BootTime.now = ok now)
     (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
-      = ok none)
-    (hrc : noAuthTokenFound = ok rc) :
+      = ok none) :
     ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e) ∧
-      root e = ErrRoot.other := by
+      root e = ErrRoot.other ∧
+      detail e = .authz (authorization.Error.Rc 1#i32) := by
   sorry
 
 /-- conditional: if the search by challenge finds nothing, the maximum age is not 0, and the search

@@ -166,7 +166,8 @@ recall key_meta_data_add (view : MetaView database.KeyMetaEntry)
       view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
 
 recall key_meta_data_default (view : MetaView database.KeyMetaEntry)
-    (hdef : HashMapDefaultSpec database.KeyMetaEntry view) :
+    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ md, keyMetaDataDefault = ok md ∧ ∀ k, view md.data k = none
 
 recall key_meta_data_eq (view : MetaView database.KeyMetaEntry)
@@ -361,7 +362,8 @@ recall blob_meta_data_add (view : MetaView database.BlobMetaEntry)
       view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
 
 recall blob_meta_data_default (view : MetaView database.BlobMetaEntry)
-    (hdef : HashMapDefaultSpec database.BlobMetaEntry view) :
+    (hdef : HashMapDefaultSpec database.BlobMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ md, blobMetaDataDefault = ok md ∧ ∀ k, view md.data k = none
 
 recall blob_meta_data_eq (view : MetaView database.BlobMetaEntry)
@@ -576,9 +578,7 @@ recall date_time_try_into_earlier
     (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceSub)
     (hsub : SystemTimeCheckedSubSpec nanos dnanos)
     (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hok : ∀ dd, (dnanos dd : Int) = nanos t - d.val * 1000000 →
-      ∃ t', SystemTime.checked_sub t dd = ok (some t')) :
+    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000
 
 recall date_time_try_into_not_earlier
@@ -589,34 +589,8 @@ recall date_time_try_into_not_earlier
     (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceAdd)
     (hadd : SystemTimeCheckedAddSpec nanos dnanos)
     (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hok : ∀ dd, (dnanos dd : Int) = d.val * 1000000 - nanos t →
-      ∃ t', SystemTime.checked_add t dd = ok (some t')) :
+    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000
-
-recall date_time_try_into_earlier_overflow
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceSub)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hnone : ∀ dd, (dnanos dd : Int) = nanos t - d.val * 1000000 →
-      SystemTime.checked_sub t dd = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic)
-
-recall date_time_try_into_not_earlier_overflow
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceAdd)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hnone : ∀ dd, (dnanos dd : Int) = d.val * 1000000 - nanos t →
-      SystemTime.checked_add t dd = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic)
 
 recall date_time_try_into_earlier_duration_none
     (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
@@ -813,7 +787,8 @@ recall key_entry_default (view : MetaView database.KeyMetaEntry)
     (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
     (hparams : VecDefaultSpec key_parameter.KeyParameter)
-    (hmap : HashMapDefaultSpec database.KeyMetaEntry view) :
+    (hmap : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ e, keyEntryDefault = ok e ∧ e.id.val = 0 ∧ e.key_blob_info = none ∧ e.cert = none ∧
       e.cert_chain = none ∧ e.km_uuid.val = List.replicate 16 (0#u8) ∧ e.parameters.val = [] ∧
       (∀ k, view e.metadata.data k = none) ∧ e.pure_cert = false

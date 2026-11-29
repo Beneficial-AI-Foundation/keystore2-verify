@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `database/versioning.rs`
@@ -34,5 +35,17 @@ noncomputable def updateParams (new_version : Std.U32) :=
 noncomputable def updateExecute (c : rusqlite.Connection) (new_version : Std.U32) :=
   rusqlite.Connection.execute Shared0SliceShared1P.Insts.RusqliteParamsParams c
     (toStr "UPDATE persistent.version SET version = ? WHERE id = 0;") (updateParams new_version)
+
+/-- `anyhow::__private::format_err` at the call site `site`: the shared assumption about this
+external function, `ExternalsMore.AnyhowFormatErrSpec`.
+Domain: the literal site `noRowsUpdated`; call sites: database/versioning.rs:72. -/
+abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : ExternalsMore.FormatErrSite) :
+    Prop :=
+  ExternalsMore.AnyhowFormatErrSpec root site
+
+/-- `anyhow::__private::must_use` never panics and returns its argument: the shared assumption
+about this external function, `ExternalsMore.AnyhowMustUseSpec`.
+Domain: every `anyhow::Error`; call sites: database/versioning.rs:72. -/
+abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
 end Keystore2Verify.DatabaseVersioning

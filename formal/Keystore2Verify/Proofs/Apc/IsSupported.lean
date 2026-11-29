@@ -15,8 +15,11 @@ open keystore2.std.collections.hash.map (HashMap)
 open keystore2.std.hash.random (RandomState)
 open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
 
-/-- conditional: if `ApcHal::try_get_service` returns `o`, then `is_supported` returns `Ok b`, where
-`b` is `true` exactly when a service was found. Hypothesis: the outcome of `try_get_service`. -/
+/-- dropped effect: handle close. conditional: if `ApcHal::try_get_service` returns `o`, then
+`is_supported` returns `Ok b`, where `b` is `true` exactly when a service was found. Hypothesis:
+the outcome of `try_get_service`. In Rust the service handle in `o` is dropped at the end of the
+call, which closes it; the translation runs no destructor, so the close is not stated (see "What
+the model does not represent" in `formal/EXTRACTION.md`). -/
 theorem apc_manager_is_supported_ok (o : Option keystore2_apc_compat.ApcHal)
     (h : keystore2_apc_compat.ApcHal.try_get_service = ok o) :
     ∃ b, apc.ApcManager.is_supported = ok (.Ok b) ∧ (b = true ↔ o ≠ none) := by

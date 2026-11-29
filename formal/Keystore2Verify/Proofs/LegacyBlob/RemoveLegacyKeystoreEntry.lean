@@ -64,15 +64,21 @@ theorem remove_legacy_keystore_entry_not_found (self : legacy_blob.LegacyBlobLoa
 `remove_legacy_keystore_entry` returns an error whose root cause is an `io::Error` (class
 `other`). In the Rust source this path does not touch the user directory. Hypotheses: those of
 `remove_legacy_keystore_entry_not_found`, with the kind of `e` any kind other than `NotFound`
-and `Interrupted`; the `context` assumption for an `io::Error`; and the message assumptions. -/
+and `Interrupted`; the `context` assumption for an `io::Error`; and the message assumptions.
+Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
+error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem remove_legacy_keystore_entry_io_err (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Bool)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Bool)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
     (path : std.path.PathBuf) (q : std.path.Path) (e : IoError)
     (k : IoErrorKind)
     (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
     (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Err e))
-    (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted) :
+    (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧
       root e' = ErrRoot.other := by
   sorry

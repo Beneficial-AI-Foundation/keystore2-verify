@@ -22,9 +22,15 @@ open std.collections.hash.map.HashMapKVSGlobal.Insts renaming CoreDefaultDefault
 open std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
 open metrics_store.MetricsStore.Insts.CoreDefaultDefault renaming default → metricsStoreDefault
 
-recall MetricsStore_default_ok (m : Mutex AtomStore)
-    (hm : mutexDefault (hashMapDefault AtomID.AtomID AtomMap randomStateDefault) = ok m) :
-    metricsStoreDefault = ok { metrics_store := m }
+recall MetricsStore_default_ok
+    (ents : AtomStore → List (Std.I32 × AtomMap))
+    (hdef : Globals.HashMapDefaultAssumption ents
+      (hashMapDefault AtomID.AtomID AtomMap randomStateDefault).default)
+    (hseed : ExternalsMore.HasherSeeded)
+    (held : Mutex AtomStore → AtomStore)
+    (hheld : ExternalsMore.MutexDefaultSpec
+      (hashMapDefault AtomID.AtomID AtomMap randomStateDefault) held) :
+    ∃ m, metricsStoreDefault = ok { metrics_store := m } ∧ ents (held m) = []
 
 end Default
 
@@ -107,7 +113,7 @@ recall MetricsStore_get_atoms_crash_stats_some
         ({ count_of_crash_events := count } : CrashStats.CrashStats)) }]
 
 recall MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
-    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
+    (hfe : AnyhowFormatErrSpec root .crashCountNotSet) (hmu : AnyhowMustUseSpec root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10125#i32)
     (hw : ∃ w, watchdog_helper.watchdog.watch

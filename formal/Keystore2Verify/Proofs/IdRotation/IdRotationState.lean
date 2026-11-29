@@ -13,15 +13,16 @@ theorem id_rotation_state_clone (self : id_rotation.IdRotationState) (pb : std.p
     stateClone self = ok { timestamp_path := pb } := by
   sorry
 
-/-- conditional: if `Path::to_owned` of the database path returns `p0`, and pushing the file name
-`"timestamp"` (`TIMESTAMP_FILE_NAME`) onto `p0` returns `p1`, `new` returns the state
-`{ timestamp_path := p1 }`. Hypotheses: the outcomes of `Path::to_owned` and `PathBuf::push`. No
-other state is kept. -/
-theorem id_rotation_state_new (keystore_db_path : std.path.Path) (p0 p1 : std.path.PathBuf)
-    (h0 : std.path.Path.Insts.AllocBorrowToOwnedPathBuf.to_owned keystore_db_path = ok p0)
-    (h1 : std.path.PathBuf.push (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
-      p0 (toStr "timestamp") = ok p1) :
-    stateNew keystore_db_path = ok { timestamp_path := p1 } := by
+/-- conditional: `new` never fails and returns the state whose path is the database path joined
+with the file name `"timestamp"` (`TIMESTAMP_FILE_NAME`). No other state is kept. Hypotheses: the
+assumptions about `Path::to_owned` and `PathBuf::push` with a `&str`, with the observations
+`pview` and `view` of the bytes of paths.
+Intent: doc comment id_rotation.rs:45 (the state holds the path to the timestamp file). -/
+theorem id_rotation_state_new (keystore_db_path : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hown : LegacyBlob.PathToOwnedSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view) :
+    ∃ p1, stateNew keystore_db_path = ok { timestamp_path := p1 } ∧
+      view p1 = LegacyBlob.pathPush (pview keystore_db_path) (toStr "timestamp").val := by
   sorry
 
 /-- conditional: `clone self` returns a state whose path has the same observation `view` as the

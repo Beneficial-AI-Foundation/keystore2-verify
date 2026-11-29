@@ -31,9 +31,12 @@ theorem is_empty_user_not_dir (self : legacy_blob.LegacyBlobLoader) (user : util
 `true`; `pathBufDeref` of `up` returns `pd` and the call `Path::read_dir` that the retry loop
 makes returns `Ok dir` (the statement covers a run whose first call is not interrupted); the
 outcome of the first call of `next`; the `context` assumption for an `io::Error`; and the
-message assumptions. -/
+message assumptions.
+Intent: the doc comment of `is_empty_user` (legacy_blob.rs:986-987): the user is empty when the
+directory has no entry. -/
 theorem is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
     (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
@@ -48,16 +51,22 @@ theorem is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs
 /-- conditional: if that path is a directory and reading it returns the error `e`, `is_empty_user`
 returns an error whose root cause is an `io::Error` (class `other`). Hypotheses: those of
 `is_empty_user_dir`, with the call `Path::read_dir` returning `Err e` whose kind `k` is not
-`Interrupted`, and no call of `next`. -/
+`Interrupted`, and no call of `next`.
+Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
+error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
     (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
     (hpush : pathPushString p0 s = ok up) (hasp : pathBufAsPath up = ok p)
     (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
     (e : IoError) (hrd : pathReadDirCall pd = ok (.Err e)) (k : IoErrorKind)
-    (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted) :
+    (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', is_empty_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 

@@ -18,45 +18,17 @@ open keystore2.std.collections.hash.map (HashMap)
 open keystore2.std.hash.random (RandomState)
 open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
 
-recall apc_error_sys_ok (c : ResponseCode.ResponseCode)
-    (h :
-      ResponseCode.ResponseCode.SYSTEM_ERROR = ok c) :
-    apc.Error.sys = ok (apc.Error.Rc c)
+recall apc_error_sys_ok (h : ExternalsMore.ApcResponseCodesSpec) :
+    apc.Error.sys = ok (apc.Error.Rc 5#i32)
 
-recall apc_error_sys_fail (x : Error)
-    (h :
-      ResponseCode.ResponseCode.SYSTEM_ERROR = fail x) :
-    apc.Error.sys = fail x
+recall apc_error_pending_ok (h : ExternalsMore.ApcResponseCodesSpec) :
+    apc.Error.pending = ok (apc.Error.Rc 3#i32)
 
-recall apc_error_pending_ok (c : ResponseCode.ResponseCode)
-    (h :
-      ResponseCode.ResponseCode.OPERATION_PENDING = ok c) :
-    apc.Error.pending = ok (apc.Error.Rc c)
+recall apc_error_ignored_ok (h : ExternalsMore.ApcResponseCodesSpec) :
+    apc.Error.ignored = ok (apc.Error.Rc 4#i32)
 
-recall apc_error_pending_fail (x : Error)
-    (h :
-      ResponseCode.ResponseCode.OPERATION_PENDING = fail x) :
-    apc.Error.pending = fail x
-
-recall apc_error_ignored_ok (c : ResponseCode.ResponseCode)
-    (h :
-      ResponseCode.ResponseCode.IGNORED = ok c) :
-    apc.Error.ignored = ok (apc.Error.Rc c)
-
-recall apc_error_ignored_fail (x : Error)
-    (h :
-      ResponseCode.ResponseCode.IGNORED = fail x) :
-    apc.Error.ignored = fail x
-
-recall apc_error_unimplemented_ok (c : ResponseCode.ResponseCode)
-    (h :
-      ResponseCode.ResponseCode.UNIMPLEMENTED = ok c) :
-    apc.Error.unimplemented = ok (apc.Error.Rc c)
-
-recall apc_error_unimplemented_fail (x : Error)
-    (h :
-      ResponseCode.ResponseCode.UNIMPLEMENTED = fail x) :
-    apc.Error.unimplemented = fail x
+recall apc_error_unimplemented_ok (h : ExternalsMore.ApcResponseCodesSpec) :
+    apc.Error.unimplemented = ok (apc.Error.Rc 6#i32)
 
 recall rate_info_one_day_eq :
     apc.RateInfo.ONE_DAY = durationFromSecs 86400#u64
@@ -97,12 +69,14 @@ recall rate_info_get_remaining_back_off_17_up (self : apc.RateInfo)
 
 recall apc_state_new_ok
     (sender : Sender (alloc.vec.Vec Std.U8))
-    (hm : HashMap utils.AppUid apc.RateInfo
-      RandomState alloc.alloc.Global)
-    (h : hashMapDefault utils.AppUid apc.RateInfo
-      randomStateDefault = ok hm) :
-    apc.ApcState.new sender =
-      ok { session := none, rate_limiting := hm, confirmation_token_sender := sender }
+    (ents : HashMap utils.AppUid apc.RateInfo RandomState alloc.alloc.Global →
+      List (utils.AppUid × apc.RateInfo))
+    (hdef : Globals.HashMapDefaultAssumption ents
+      (hashMapDefault utils.AppUid apc.RateInfo randomStateDefault))
+    (hseed : ExternalsMore.HasherSeeded) :
+    ∃ hm, apc.ApcState.new sender =
+      ok { session := none, rate_limiting := hm, confirmation_token_sender := sender } ∧
+      ents hm = []
 
 recall apc_state_new_fail
     (sender : Sender (alloc.vec.Vec Std.U8)) (x : Error)

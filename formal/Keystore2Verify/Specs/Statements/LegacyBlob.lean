@@ -235,13 +235,10 @@ section LoaderNew
 open legacy_blob.LegacyBlobLoader
 open std.path.Path.Insts.AllocBorrowToOwnedPathBuf renaming to_owned → pathToOwned
 
-recall legacy_blob_loader_new_ok (path : std.path.Path) (pb : std.path.PathBuf)
-    (h : pathToOwned path = ok pb) :
-    legacy_blob.LegacyBlobLoader.new path = ok { path := pb }
-
-recall legacy_blob_loader_new_fail (path : std.path.Path) (x : Error)
-    (h : pathToOwned path = fail x) :
-    legacy_blob.LegacyBlobLoader.new path = fail x
+recall legacy_blob_loader_new_ok (path : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hown : PathToOwnedSpec pview view) :
+    ∃ pb, legacy_blob.LegacyBlobLoader.new path = ok { path := pb } ∧ view pb = pview path
 
 end LoaderNew
 
@@ -251,9 +248,12 @@ open legacy_blob.LegacyBlobLoader
 recall decode_alias_bad_encoding (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hmsg : MessageSpecs)
-    (hctx : LegacyErrCtxLaw root String) (nm : Str)
+    (hctx : LegacyErrCtxLaw root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : LegacyErrDetailCtxLaw detail String)
+    (nm : Str)
     (hbad : decodeNat none (nm.val.map (·.val)) [] = none) :
-    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other
+    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
+      detail e = .legacy legacy_blob.Error.BadEncoding
 
 recall decode_alias_ok (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
@@ -266,10 +266,13 @@ recall decode_alias_ok (root : anyhow.Error → ErrRoot)
 recall decode_alias_invalid_utf8 (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
-    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (nm : Str) (acc : List Nat)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : Utf8ErrDetailCtxLaw detail String)
+    (nm : Str) (acc : List Nat)
     (hdec : decodeNat none (nm.val.map (·.val)) [] = some acc)
     (hvalid : ¬ ∃ s, (utf8Bytes s).map (·.val) = acc) :
-    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other
+    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
+      ∃ u, detail e = .utf8 u
 
 end DecodeAlias
 
@@ -537,13 +540,15 @@ recall remove_legacy_keystore_entry_not_found (self : legacy_blob.LegacyBlobLoad
     remove_legacy_keystore_entry self uid al = ok (.Ok false)
 
 recall remove_legacy_keystore_entry_io_err (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Bool)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Bool)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
     (path : std.path.PathBuf) (q : std.path.Path) (e : IoError)
     (k : IoErrorKind)
     (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
     (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Err e))
-    (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted) :
+    (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧
       root e' = ErrRoot.other
 
@@ -652,7 +657,8 @@ recall is_empty_user_not_dir (self : legacy_blob.LegacyBlobLoader) (user : utils
     is_empty_user self user = ok (.Ok true)
 
 recall is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
     (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
@@ -664,14 +670,16 @@ recall is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     is_empty_user self user = ok (.Ok o.isNone)
 
 recall is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
     (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
     (hpush : pathPushString p0 s = ok up) (hasp : pathBufAsPath up = ok p)
     (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
     (e : IoError) (hrd : pathReadDirCall pd = ok (.Err e)) (k : IoErrorKind)
-    (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted) :
+    (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', is_empty_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 end IsEmptyUser
@@ -683,7 +691,10 @@ open std.fs.ReadDir.Insts renaming
   CoreIterTraitsIteratorIteratorResultDirEntryError.next → readDirNext
 
 recall list_user_ok (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.DirEntry) (hts : StrToStringSpec) (hto : OsStrToStrSpec)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (osBytes : std.ffi.os_str.OsStr → List Std.U8)
+    (hto : OsStrToStrSpec osBytes)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
@@ -696,7 +707,10 @@ recall list_user_ok (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
       v.val.map utf8Bytes = (entries.filterMap nm).map (·.val)
 
 recall list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : IoErrCtxLaw root std.fs.DirEntry) (hts : StrToStringSpec) (hto : OsStrToStrSpec)
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (osBytes : std.ffi.os_str.OsStr → List Std.U8)
+    (hto : OsStrToStrSpec osBytes)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
@@ -704,7 +718,8 @@ recall list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpec
     (pre : List std.fs.DirEntry) (dir1 dir2 : std.fs.ReadDir) (e : IoError)
     (hpre : NextPrefix readDirNext dir (pre.map okEntry) dir1)
     (hn : readDirNext dir1 = ok (some (.Err e), dir2))
-    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max) :
+    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 recall list_user_not_found (hdef : VecStringDefaultSpec)
@@ -716,13 +731,15 @@ recall list_user_not_found (hdef : VecStringDefaultSpec)
     ∃ v, list_user self user = ok (.Ok v) ∧ v.val = []
 
 recall list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
-    (hctx : IoErrCtxLaw root (alloc.vec.Vec String))
+    (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root (alloc.vec.Vec String))
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
     (hp : make_user_path_name self user = ok path) (e : IoError)
     (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
     (hr : readDirCall q = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k)
-    (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted) :
+    (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 end ListUser
@@ -749,7 +766,8 @@ open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
 recall move_keystore_file_if_exists_ok {F : Type} (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Unit)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Unit)
     (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
     (src dest : std.path.PathBuf)
@@ -771,7 +789,8 @@ recall move_keystore_file_if_exists_not_found {F : Type} (hkeq : IoKindEqSpec)
       ok (.Ok ())
 
 recall move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Unit) (hkeq : IoKindEqSpec)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Unit) (hkeq : IoKindEqSpec)
     (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
     (src dest : std.path.PathBuf)
@@ -779,7 +798,8 @@ recall move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrR
     (hdest : inst.call mk (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound)
-    (hni : k ≠ ioInterrupted) :
+    (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
       ok (.Err e') ∧ root e' = ErrRoot.other
 

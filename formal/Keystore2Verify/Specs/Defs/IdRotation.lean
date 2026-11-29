@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.LegacyBlob
 
 /-!
 # Definitions for the statements about `id_rotation.rs`
@@ -16,11 +18,15 @@ open anyhow.context.ext.StdError
 open alloc.string.String.Insts renaming CoreFmtDisplay → StringDisplay
 
 /-- The `context` assumption at the call `result.context(s)` where `result` holds an
-`io::Error` and a value of type `T`, and `s` is a `String`. The model observes the root cause of
-an `io::Error` only as `ErrRoot.other`.
-Record `ks2-ext-core-result-result-insts-anyhowcontext-context`. -/
-abbrev IoCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+`io::Error` and a value of type `T`, and `s` is a `String`. The class of the new error is the
+class `rootIo x` of the root cause of the `io::Error` `x`: an `io::Error` can wrap another error,
+so its class is a parameter, as for `rusqlite` errors. `ExternalsMore.IoRootSpec` gives the class
+`other` for an error with no source.
+Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
+Domain: every `io::Error` and every `T`; call sites: id_rotation.rs:76, 83, 86. -/
+abbrev IoCtxAssumption (rootIo : core.io.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
+    (T : Type) : Prop :=
+  ResultContextLaw rootIo root
     (context (T := T) (Blanket core.io.error.Error.Insts.CoreErrorError) StringDisplay)
 
 /-- The `context` assumption at the call `result.context(s)` where `result` holds a

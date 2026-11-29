@@ -40,8 +40,9 @@ recall auth_token_id_cmp_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = b
     idCmp a b = ok (compare (idNum a.auth_id) (idNum b.auth_id))
 
 recall auth_token_id_cmp_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) :
-    idCmp a b = hatyCmp a.authenticator_type b.authenticator_type
+    (h2 : a.auth_id = b.auth_id) (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
+    idCmp a b = ok (compare (a.authenticator_type : Std.I32).val
+      (b.authenticator_type : Std.I32).val)
 
 recall auth_token_id_partial_cmp_ok (a b : AuthTokenId) (o : Ordering)
     (h : idCmp a b = ok o) :
@@ -155,12 +156,6 @@ recall perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
     (hw : RwLock.write self.auth_tokens = fail e) :
     PerbootDB.insert_auth_token_entry self entry = fail e
 
-recall perboot_db_insert_auth_token_entry_deref_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (g : RwLockWriteGuard TokenSet) (e : Error)
-    (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e
-
 recall perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
     (entry : database.AuthTokenEntry) (g : RwLockWriteGuard TokenSet) (hs : TokenSet)
     (back : TokenSet → RwLockWriteGuard TokenSet) (e : Error)
@@ -183,17 +178,6 @@ recall perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
 
 recall perboot_db_auth_tokens_len_read_fails (self : PerbootDB) (e : Error)
     (hr : RwLock.read self.auth_tokens = fail e) :
-    PerbootDB.auth_tokens_len self = fail e
-
-recall perboot_db_auth_tokens_len_deref_fails (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (e : Error) (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = fail e) :
-    PerbootDB.auth_tokens_len self = fail e
-
-recall perboot_db_auth_tokens_len_len_fails (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (hs : TokenSet) (e : Error)
-    (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = ok hs) (hl : HashSet.len hs = fail e) :
     PerbootDB.auth_tokens_len self = fail e
 
 end PerbootDB

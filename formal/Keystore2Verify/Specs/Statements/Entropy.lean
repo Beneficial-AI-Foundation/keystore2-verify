@@ -10,11 +10,15 @@ open entropy.FeederInfo.Insts.CoreDefaultDefault renaming default → feederDefa
 open std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
   renaming default → hashMapDefault
 
-recall feeder_info_default (hm : std.collections.hash.map.HashMap SecurityLevel.SecurityLevel
-      std.time.Instant std.hash.random.RandomState alloc.alloc.Global)
-    (h : hashMapDefault SecurityLevel.SecurityLevel std.time.Instant
-      std.hash.random.RandomState.Insts.CoreDefaultDefault = ok hm) :
-    feederDefault = ok { last_feed := hm }
+recall feeder_info_default
+    (ents : std.collections.hash.map.HashMap SecurityLevel.SecurityLevel std.time.Instant
+      std.hash.random.RandomState alloc.alloc.Global →
+      List (SecurityLevel.SecurityLevel × std.time.Instant))
+    (hdef : Globals.HashMapDefaultAssumption ents
+      (hashMapDefault SecurityLevel.SecurityLevel std.time.Instant
+        std.hash.random.RandomState.Insts.CoreDefaultDefault))
+    (hseed : ExternalsMore.HasherSeeded) :
+    ∃ hm, feederDefault = ok { last_feed := hm } ∧ ents hm = []
 
 end FeederInfo
 

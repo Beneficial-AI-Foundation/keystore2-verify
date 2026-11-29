@@ -21,11 +21,28 @@ open Keystore2Verify.Externals
 
 section MakePersistentPath
 
-recall make_persistent_path_ok (db_root : std.path.Path) (u : String)
-    (h : u.toByteArray.size ≤ U32.max)
+recall make_persistent_path_ok (db_root : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hto : StrToOwnedSpec) (hpush : StringPushStrSpec)
-    (hpath : persistentPathLossy db_root = ok (toStr u h)) :
+    (hpb : LegacyBlob.PathToPathBufSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view)
+    (hder : LegacyBlob.PathBufDerefSpec pview view)
+    (hlossy : LegacyBlob.PathToStringLossySpec pview)
+    (hcow : LegacyBlob.CowStrDerefSpec) (u : String)
+    (hu : ExternalsMore.utf8Bytes u = LegacyBlob.pathPush (pview db_root)
+    (toStr "persistent.sqlite").val)
+    (hlen : (ExternalsMore.utf8Bytes u).length ≤ Std.Usize.max) :
     database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u))
+
+recall make_persistent_path_not_utf8 (db_root : std.path.Path)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec)
+    (hpb : LegacyBlob.PathToPathBufSpec pview view) (hjoin : LegacyBlob.PathBufPushStrSpec view)
+    (hder : LegacyBlob.PathBufDerefSpec pview view)
+    (hlossy : LegacyBlob.PathToStringLossySpec pview)
+    (hcow : LegacyBlob.CowStrDerefSpec)
+    (hbad : ¬ LegacyBlob.ValidUtf8
+      (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val)) :
+    ∃ u, database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u))
 
 end MakePersistentPath
 

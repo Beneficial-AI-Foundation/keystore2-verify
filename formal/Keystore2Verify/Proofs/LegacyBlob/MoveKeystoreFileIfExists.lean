@@ -11,9 +11,12 @@ Rust source computes the source name first and then the destination name; the na
 results `src` and `dest` of the closure `make_filename`. Hypotheses: the outcomes of the two
 calls of `make_filename` and of the call `fs::rename` from the source to the destination, which
 the retry loop makes and which returns `Ok` (the statement covers a run whose first call is not
-interrupted); the `context` assumption for an `io::Error`; and the message assumptions. -/
+interrupted); the `context` assumption for an `io::Error`; and the message assumptions.
+Intent: the doc comment of `move_keystore_file_if_exists` (legacy_blob.rs:1153-1156): the file is
+moved from the source name to the destination name, which is overwritten silently. -/
 theorem move_keystore_file_if_exists_ok {F : Type} (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Unit)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Unit)
     (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
     (src dest : std.path.PathBuf)
@@ -45,9 +48,14 @@ theorem move_keystore_file_if_exists_not_found {F : Type} (hkeq : IoKindEqSpec)
 /-- conditional: if the rename returns an error `e` whose kind `k` is neither `NotFound` nor
 `Interrupted`, `move_keystore_file_if_exists` returns an error whose root cause is an
 `io::Error` (class `other`). Hypotheses: those of `move_keystore_file_if_exists_not_found`, with
-the kind `k`; the `context` assumption for an `io::Error`; and the message assumptions. -/
+the kind `k`; the `context` assumption for an `io::Error`; and the message assumptions.
+Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
+error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : IoErrCtxLaw root Unit) (hkeq : IoKindEqSpec)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxLaw rootIo root Unit) (hkeq : IoKindEqSpec)
     (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
     (src dest : std.path.PathBuf)
@@ -55,7 +63,8 @@ theorem move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → Err
     (hdest : inst.call mk (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound)
-    (hni : k ≠ ioInterrupted) :
+    (hni : k ≠ ioInterrupted)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
     ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
       ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry

@@ -19,7 +19,10 @@ a `keystore2_crypto` error. The empty `super_key` slice is not checked here. -/
 `m0` with the four entries added (an entry of `m0` with one of these tags is replaced). The
 view of `dk` as a slice is `s`. Hypotheses: the outcomes of the calls, the assumptions about
 `HashMap::insert` on the metadata map (read through `ents`), `format`, `from_str_nonconst` and
-`Result::context` at the three calls. -/
+`Result::context` at the three calls.
+The metadata map has one entry per tag, so `MetaEntriesAre` fixes the entries up to their order.
+Intent: doc comment super_key.rs:586-588 (the encrypted super key is stored in the database with
+this metadata). -/
 theorem SuperKeyManager_encrypt_with_password_ok (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
     (hc2 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)

@@ -30,11 +30,16 @@ theorem get_rkpd_attestation_key_ok (root : anyhow.Error → ErrRoot)
   sorry
 
 /-- conditional: if the lookup and the call that the function forwards to have the outcomes
-below and the final result is an error `e`, the function returns an error with the same root
-cause (nothing is added). Hypotheses: the name lookup returns `Ok nm`; the outcomes of
+below and the final result is an error `e`, the function returns the same error `e`. Hypotheses:
+the name lookup returns `Ok nm`; the outcomes of
 `String::deref` and of `rkpd_client::get_rkpd_attestation_key` (a binder call); `format` and
 `from_str_nonconst` do not fail; the assumption about `context` for an `anyhow::Error`
-(`AnyCtxLaw`). -/
+(`AnyCtxLaw`).
+The error is returned unchanged (no context is added), so a caller that downcasts it to
+`rkpd_client::Error` finds the error of `rkpd_client`.
+Intent: the caller `wrapped_rkpd_error_to_ks_error` (error.rs:163-172) downcasts this error to
+`rkpd_client::Error`; the code remote_provisioning.rs:158 returns the result of
+`rkpd_client::get_rkpd_attestation_key` as it is. -/
 theorem get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hany : AnyCtxLaw root String)
@@ -45,7 +50,7 @@ theorem get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot
     (e : anyhow.Error)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
       ok (.Err e)) :
-    ∃ e', getRkpdKey security_level caller_uid = ok (.Err e') ∧ root e' = root e := by
+    getRkpdKey security_level caller_uid = ok (.Err e) := by
   sorry
 
 /-- conditional: if the name lookup returns an error `e`, `get_rkpd_attestation_key` returns an

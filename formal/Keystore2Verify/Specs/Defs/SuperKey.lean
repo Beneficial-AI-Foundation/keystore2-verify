@@ -40,9 +40,10 @@ abbrev MetaInsertSpec (ents : MetaEntries) : Prop :=
 those of `new` and those of `m0` whose tag is not the tag of an entry of `new`. The tags are the
 numbers that the macro in `database.rs` gives in declaration order: `EncryptedBy` 0, `Salt` 1,
 `Iv` 2, `AeadTag` 3, `KmUuid` 4, `PublicKey` 5, `MaxBootLevel` 6. The list `new` has distinct
-tags. -/
+tags, and `m` has one entry for each tag, so this fixes the entries of `m` up to their order. -/
 def MetaEntriesAre (ents : MetaEntries) (m0 m : database.BlobMetaData)
     (new : List (Std.I64 × database.BlobMetaEntry)) : Prop :=
+  NodupKeys new ∧ NodupKeys (ents m.data) ∧
   ∀ e, e ∈ ents m.data ↔ e ∈ new ∨ (e ∈ ents m0.data ∧ e.1 ∉ new.map Prod.fst)
 
 /-! ## The super key manager -/
@@ -77,11 +78,19 @@ abbrev UserKeysGetSpec (ents : UserKeyEntries) : Prop :=
       Insts.CoreHashHash rsHasher (borrowSelf utils.AndroidUserId)
       Insts.CoreHashHash Insts.CoreCmpEq)
 
+/-- The closure of `get_credential_encrypted_key_by_user_id_internal` captures nothing: dropping
+it does nothing. -/
+instance : ExternalsMore.DropSafe
+    super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure := ⟨⟩
+
 open super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey → credentialFnOnce in
-/-- `Option::and_then` at the call of `get_credential_encrypted_key_by_user_id_internal`. -/
+/-- `Option::and_then` at the call of `get_credential_encrypted_key_by_user_id_internal`: the
+shared assumption `ExternalsMore.OptionAndThenAssumption` at this closure.
+Domain: the closure of `get_credential_encrypted_key_by_user_id_internal`; call sites:
+super_key.rs:429. -/
 abbrev CredentialAndThenSpec : Prop :=
-  OptionAndThenAssumption credentialFnOnce (Option.and_then credentialFnOnce)
+  ExternalsMore.OptionAndThenAssumption credentialFnOnce (Option.and_then credentialFnOnce)
 
 /-- The assumption for `Default::default` that makes the map `user_keys`. -/
 abbrev UserKeysEmptySpec (ents : UserKeyEntries) : Prop :=

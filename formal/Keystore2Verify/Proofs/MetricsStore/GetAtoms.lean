@@ -119,9 +119,13 @@ theorem MetricsStore_get_atoms_crash_stats_some
 /-- conditional: for the atom number 10125, if the read of the crash count returns `Ok none`,
 `get_atoms` returns an error built from a message. Its root cause is not a keystore2 error
 (`root e = ErrRoot.other`). Hypotheses: the outcomes of `watch` and of the read, and the
-assumptions about `format_err` and `must_use`. -/
+assumptions about `format_err` and `must_use`.
+The assumption about `format_err` is the one for this call, metrics_store.rs:152, whose argument is
+a string literal.
+Intent: the doc comment of `read_keystore_crash_count` and the caller `get_atoms`
+(metrics_store.rs:144-153): an unset crash-count property is an error, not an empty list. -/
 theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
-    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
+    (hfe : AnyhowFormatErrSpec root .crashCountNotSet) (hmu : AnyhowMustUseSpec root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10125#i32)
     (hw : ∃ w, watchdog_helper.watchdog.watch

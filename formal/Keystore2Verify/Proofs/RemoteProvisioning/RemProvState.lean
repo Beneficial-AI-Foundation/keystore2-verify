@@ -7,11 +7,12 @@ open remote_provisioning.RemProvState.Insts.CoreDefaultDefault renaming default 
 open remote_provisioning.RemProvState renaming new → provNew
 open SecurityLevel.SecurityLevel.Insts.CoreDefaultDefault renaming default → levelDefault
 
-/-- conditional: if the default `SecurityLevel` is `sl`, the default `RemProvState` is
-`{ security_level := sl }`. Hypothesis: the outcome of `SecurityLevel::default` (an external
-function). -/
-theorem rem_prov_state_default (sl : SecurityLevel.SecurityLevel) (h : levelDefault = ok sl) :
-    provDefault = ok { security_level := sl } := by
+/-- conditional: the derived `default` of `RemProvState` returns the state with the security level
+0, `SecurityLevel::SOFTWARE`. Hypothesis: the assumption about `SecurityLevel::default`.
+Intent: the derived `Default` of `RemProvState` (remote_provisioning.rs:43-46) and of the AIDL
+enum `SecurityLevel`, whose default is the backing value 0, `SOFTWARE` (SecurityLevel.aidl). -/
+theorem rem_prov_state_default (h : SecurityLevelDefaultSpec) :
+    provDefault = ok { security_level := (0#i32 : SecurityLevel.SecurityLevel) } := by
   sorry
 
 /-- exact: `RemProvState::new` never fails and keeps the security level. -/

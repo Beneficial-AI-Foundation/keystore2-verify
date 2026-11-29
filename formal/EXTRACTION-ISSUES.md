@@ -623,3 +623,4 @@ function should do there; no statement claims it.
 
 | Id | Callee or mechanism | Kind | Statements | Pinned arguments and outcomes | Unmodelled effect | Intended obligation |
 |---|---|---|---|---|---|---|
+| BD-001 | the destructor of the `ApcHal` service handle (`keystore2_apc_compat`), run when `ApcManager::is_supported` drops the result of `ApcHal::try_get_service` (`apc.rs:323-325`) | drop glue | `apc_manager_is_supported_ok` | the outcome `o` of `try_get_service`; the result `Ok b` with `b` true exactly when `o` is `Some` | closing the handle found by `try_get_service` | the handle is closed before `is_supported` returns |

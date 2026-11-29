@@ -10,11 +10,16 @@ the supplied outcome of comparing `t` and `m`. The value `t` is the `checked_add
 `SuccessPath`, and `m` is the supplied modification-time outcome. Hypotheses: the outcomes of
 `fs::metadata`, of the clock and duration calls (listed in `SuccessPath`), of `Metadata::modified`
 and of `SystemTime <=`; `format` and `from_str_nonconst` do not fail; the assumptions about
-`context` for a `SystemTimeError`, an `io::Error`, an `anyhow::Error` and an `Option`. -/
+`context` for a `SystemTimeError`, an `io::Error`, an `anyhow::Error` and an `Option`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52, "Returns true
+iff a factory reset has occurred since the last ID rotation") and the comment on the temporal
+counter at id_rotation.rs:59-62: the result compares the start of the current period with the
+modification time of the timestamp file. -/
 theorem had_factory_reset_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (hio : IoCtxAssumption root std.time.SystemTime)
+    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
     (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
@@ -107,27 +112,37 @@ theorem had_factory_reset_no_period_start (root : anyhow.Error → ErrRoot)
 (`Metadata::modified` returns an error), the result is an error. Hypotheses: the outcomes of
 `fs::metadata`, of the clock and duration calls (listed in `SuccessPath`) and of
 `Metadata::modified`; `format` and `from_str_nonconst` do not fail; the assumptions about
-`context` for a `SystemTimeError`, an `Option` and an `io::Error`. -/
+`context` for a `SystemTimeError`, an `Option` and an `io::Error`.
+Premises `IoRootSpec rootIo` and `IoNoSource ie`: the `io::Error` `ie` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
+conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
+caller as `SYSTEM_ERROR`. -/
 theorem had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (hio : IoCtxAssumption root std.time.SystemTime)
+    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
     (st : std.time.SystemTime) (d p : core.time.Duration) (i i1 q : Std.U128)
     (n32 : Std.U32) (d1 : core.time.Duration) (t : std.time.SystemTime)
     (hpath : SuccessPath creation st d p i i1 q n32 d1 t)
-    (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie)) :
+    (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie))
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ie) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
 /-- conditional: if the stat fails with the kind `NotFound` and `File::create` succeeds, the result
 is `Ok true`: the function reports a factory reset. Hypotheses: the outcomes of `fs::metadata`, of
 `io::Error::kind` and of `File::create`; `format` and `from_str_nonconst` do not fail; the
-assumptions about `context` for an `io::Error` and an `anyhow::Error`. -/
+assumptions about `context` for an `io::Error` and an `anyhow::Error`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52): with no
+timestamp file the function creates it and reports a factory reset. -/
 theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root std.fs.File) (hany : AnyCtxLaw root Bool)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.fs.File) (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
@@ -137,14 +152,21 @@ theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
 
 /-- conditional: if the stat fails with the kind `NotFound` and `File::create` fails, the result is
 an error. Hypotheses: the outcomes of `fs::metadata`, of `io::Error::kind` and of `File::create`;
-`format` and `from_str_nonconst` do not fail; the assumption about `context` for an `io::Error`. -/
+`format` and `from_str_nonconst` do not fail; the assumption about `context` for an `io::Error`.
+Premises `IoRootSpec rootIo` and `IoNoSource ce`: the `io::Error` `ce` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
+conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
+caller as `SYSTEM_ERROR`. -/
 theorem had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root std.fs.File)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root std.fs.File)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
-    (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce)) :
+    (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce))
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ce) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
@@ -152,13 +174,20 @@ theorem had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
 root class `ErrRoot.other`. In the Rust source this branch does not call `File::create`.
 Hypotheses: the outcomes of `fs::metadata` and of `io::Error::kind`; `format` and
 `from_str_nonconst` do not fail; the assumptions about `context` for an `io::Error` and an
-`anyhow::Error`. -/
+`anyhow::Error`.
+Premises `IoRootSpec rootIo` and `IoNoSource e0`: the `io::Error` `e0` comes from the OS and has no
+source, so its root cause is itself, of class `other`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
+conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
+caller as `SYSTEM_ERROR`. -/
 theorem had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hio : IoCtxAssumption root Bool) (hany : AnyCtxLaw root Bool)
+    (rootIo : core.io.error.Error → ErrRoot)
+    (hio : IoCtxAssumption rootIo root Bool) (hany : AnyCtxLaw root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
-    (hnf : k ≠ core.io.error.ErrorKind.NotFound) :
+    (hnf : k ≠ core.io.error.ErrorKind.NotFound)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e0) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry

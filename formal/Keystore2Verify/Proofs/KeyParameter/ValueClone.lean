@@ -74,82 +74,91 @@ theorem key_parameter_value_clone_vec (c : alloc.vec.Vec Std.U8 → KeyParameter
     ∃ y, valueClone (c x) = ok (c y) ∧ y.val = x.val := by
   sorry
 
-/-- conditional: cloning a `KeyPurpose` value clones its payload. If the clone of `KeyPurpose`
-returns `a'`, the result is `KeyPurpose a'`. Hypothesis: the outcome of the clone of
-`KeyPurpose`. -/
-theorem key_parameter_value_clone_key_purpose (a a' : KeyPurpose.KeyPurpose)
-    (h : keyPurposeClone a = ok a') :
-    valueClone (KeyParameterValue.KeyPurpose a) = ok (KeyParameterValue.KeyPurpose a') := by
+/-- conditional: cloning a `KeyPurpose` value returns the same value. Hypothesis: the assumption
+about the traits of `KeyPurpose`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_key_purpose (a : KeyPurpose.KeyPurpose)
+    (h : KeyPurposeTraitsSpec) :
+    valueClone (KeyParameterValue.KeyPurpose a) = ok (KeyParameterValue.KeyPurpose a) := by
   sorry
 
-/-- conditional: cloning a `Algorithm` value clones its payload. If the clone of `Algorithm` returns
-`a'`, the result is `Algorithm a'`. Hypothesis: the outcome of the clone of `Algorithm`. -/
-theorem key_parameter_value_clone_algorithm (a a' : Algorithm.Algorithm)
-    (h : algorithmClone a = ok a') :
-    valueClone (KeyParameterValue.Algorithm a) = ok (KeyParameterValue.Algorithm a') := by
+/-- conditional: cloning a `Algorithm` value returns the same value. Hypothesis: the assumption
+about the traits of `Algorithm`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_algorithm (a : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
+    valueClone (KeyParameterValue.Algorithm a) = ok (KeyParameterValue.Algorithm a) := by
   sorry
 
-/-- conditional: cloning a `BlockMode` value clones its payload. If the clone of `BlockMode` returns
-`a'`, the result is `BlockMode a'`. Hypothesis: the outcome of the clone of `BlockMode`. -/
-theorem key_parameter_value_clone_block_mode (a a' : BlockMode.BlockMode)
-    (h : blockModeClone a = ok a') :
-    valueClone (KeyParameterValue.BlockMode a) = ok (KeyParameterValue.BlockMode a') := by
+/-- conditional: cloning a `BlockMode` value returns the same value. Hypothesis: the assumption
+about the traits of `BlockMode`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_block_mode (a : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
+    valueClone (KeyParameterValue.BlockMode a) = ok (KeyParameterValue.BlockMode a) := by
   sorry
 
-/-- conditional: cloning a `Digest` value clones its payload. If the clone of `Digest` returns `a'`,
-the result is `Digest a'`. Hypothesis: the outcome of the clone of `Digest`. -/
-theorem key_parameter_value_clone_digest (a a' : Digest.Digest)
-    (h : digestClone a = ok a') :
-    valueClone (KeyParameterValue.Digest a) = ok (KeyParameterValue.Digest a') := by
+/-- conditional: cloning a `Digest` value returns the same value. Hypothesis: the assumption about
+the traits of `Digest`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_digest (a : Digest.Digest) (h : DigestTraitsSpec) :
+    valueClone (KeyParameterValue.Digest a) = ok (KeyParameterValue.Digest a) := by
   sorry
 
-/-- conditional: cloning a `RsaOaepMgfDigest` value clones its payload. If the clone of `Digest`
-returns `a'`, the result is `RsaOaepMgfDigest a'`. Hypothesis: the outcome of the clone of
-`Digest`. -/
-theorem key_parameter_value_clone_rsa_oaep_mgf_digest (a a' : Digest.Digest)
-    (h : digestClone a = ok a') :
-    valueClone (KeyParameterValue.RsaOaepMgfDigest a) = ok (KeyParameterValue.RsaOaepMgfDigest a')
-        := by
+/-- conditional: cloning a `RsaOaepMgfDigest` value returns the same value. Hypothesis: the
+assumption about the traits of `Digest`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_rsa_oaep_mgf_digest (a : Digest.Digest) (h : DigestTraitsSpec) :
+    valueClone (KeyParameterValue.RsaOaepMgfDigest a) =
+      ok (KeyParameterValue.RsaOaepMgfDigest a) := by
   sorry
 
-/-- conditional: cloning a `PaddingMode` value clones its payload. If the clone of `PaddingMode`
-returns `a'`, the result is `PaddingMode a'`. Hypothesis: the outcome of the clone of
-`PaddingMode`. -/
-theorem key_parameter_value_clone_padding_mode (a a' : PaddingMode.PaddingMode)
-    (h : paddingModeClone a = ok a') :
-    valueClone (KeyParameterValue.PaddingMode a) = ok (KeyParameterValue.PaddingMode a') := by
+/-- conditional: cloning a `PaddingMode` value returns the same value. Hypothesis: the assumption
+about the traits of `PaddingMode`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_padding_mode (a : PaddingMode.PaddingMode)
+    (h : PaddingModeTraitsSpec) :
+    valueClone (KeyParameterValue.PaddingMode a) = ok (KeyParameterValue.PaddingMode a) := by
   sorry
 
-/-- conditional: cloning a `EcCurve` value clones its payload. If the clone of `EcCurve` returns
-`a'`, the result is `EcCurve a'`. Hypothesis: the outcome of the clone of `EcCurve`. -/
-theorem key_parameter_value_clone_ec_curve (a a' : EcCurve.EcCurve)
-    (h : ecCurveClone a = ok a') :
-    valueClone (KeyParameterValue.EcCurve a) = ok (KeyParameterValue.EcCurve a') := by
+/-- conditional: cloning a `EcCurve` value returns the same value. Hypothesis: the assumption about
+the traits of `EcCurve`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_ec_curve (a : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
+    valueClone (KeyParameterValue.EcCurve a) = ok (KeyParameterValue.EcCurve a) := by
   sorry
 
-/-- conditional: cloning a `MlDsaVariant` value clones its payload. If the clone of `MlDsaVariant`
-returns `a'`, the result is `MlDsaVariant a'`. Hypothesis: the outcome of the clone of
-`MlDsaVariant`. -/
-theorem key_parameter_value_clone_ml_dsa_variant (a a' : MlDsaVariant.MlDsaVariant)
-    (h : mlDsaVariantClone a = ok a') :
-    valueClone (KeyParameterValue.MlDsaVariant a) = ok (KeyParameterValue.MlDsaVariant a') := by
+/-- conditional: cloning a `MlDsaVariant` value returns the same value. Hypothesis: the assumption
+about the traits of `MlDsaVariant`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_ml_dsa_variant (a : MlDsaVariant.MlDsaVariant)
+    (h : MlDsaVariantTraitsSpec) :
+    valueClone (KeyParameterValue.MlDsaVariant a) = ok (KeyParameterValue.MlDsaVariant a) := by
   sorry
 
-/-- conditional: cloning a `HardwareAuthenticatorType` value clones its payload. If the clone of
-`HardwareAuthenticatorType` returns `a'`, the result is `HardwareAuthenticatorType a'`.
-Hypothesis: the outcome of the clone of `HardwareAuthenticatorType`. -/
-theorem key_parameter_value_clone_hardware_authenticator_type (a a' :
-    HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (h : hardwareAuthenticatorTypeClone a = ok a') :
-    valueClone (KeyParameterValue.HardwareAuthenticatorType a) = ok
-        (KeyParameterValue.HardwareAuthenticatorType a') := by
+/-- conditional: cloning a `HardwareAuthenticatorType` value returns the same value. Hypothesis:
+the assumption about the traits of `HardwareAuthenticatorType`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_hardware_authenticator_type
+    (a : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
+    valueClone (KeyParameterValue.HardwareAuthenticatorType a) =
+      ok (KeyParameterValue.HardwareAuthenticatorType a) := by
   sorry
 
-/-- conditional: cloning a `KeyOrigin` value clones its payload. If the clone of `KeyOrigin` returns
-`a'`, the result is `KeyOrigin a'`. Hypothesis: the outcome of the clone of `KeyOrigin`. -/
-theorem key_parameter_value_clone_key_origin (a a' : KeyOrigin.KeyOrigin)
-    (h : keyOriginClone a = ok a') :
-    valueClone (KeyParameterValue.KeyOrigin a) = ok (KeyParameterValue.KeyOrigin a') := by
+/-- conditional: cloning a `KeyOrigin` value returns the same value. Hypothesis: the assumption
+about the traits of `KeyOrigin`.
+Intent: the derived `Clone` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL enum
+(fvs-harness/binder/src/lib.rs:471): a clone is an equal value. -/
+theorem key_parameter_value_clone_key_origin (a : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
+    valueClone (KeyParameterValue.KeyOrigin a) = ok (KeyParameterValue.KeyOrigin a) := by
   sorry
 
 end Keystore2Verify.KeyParameter

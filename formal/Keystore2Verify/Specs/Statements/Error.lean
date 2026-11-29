@@ -177,12 +177,12 @@ recall into_binder_no_message (e : anyhow.Error) (rc : error.SerializedError)
     error.into_binder e = binder.Status.new_service_specific_error rc none
 
 recall into_binder_message (e : anyhow.Error) (rc : error.SerializedError)
-    (msg : CString) (m : CStr)
+    (msg : CString) (sBytes : CString → List Std.U8) (cBytes : CStr → List Std.U8)
     (hrc : error.anyhow_error_to_serialized_error e = ok rc)
     (hmsg : error.anyhow_error_to_cstring e = ok (some msg))
-    (hd : cstringDeref.deref msg = ok m)
-    (hder : CStringAsDerefSpec) :
-    error.into_binder e = binder.Status.new_service_specific_error rc (some m)
+    (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes) :
+    ∃ m, error.into_binder e = binder.Status.new_service_specific_error rc (some m) ∧
+      cBytes m = sBytes msg
 
 end IntoBinder
 

@@ -68,8 +68,11 @@ def MapDefaultAssumption {A F : Type}
 
 /-- Assumption about an external function, over `Map::next` (`next`) with the closure `call`:
 one step of the adapter takes the next element `x` of the source and returns the closure result
-on it, with the new source and the new closure state; at the end of the source it returns
-`None`. Every statement is conditional on the calls inside the step returning normally. -/
+on it, with the new source and the new closure state; if the closure fails, the step fails with
+the same error; at the end of the source it returns `None` and keeps the exhausted source and the
+closure, so a later step returns `None` again (the adapter over a `Vec` iterator is fused).
+Source: `core/src/iter/adapters/map.rs`, `Map::next` (`self.iter.next().map(&mut self.f)`).
+Domain: the `Vec` iterator as source, every closure; call sites: utils.rs:255, 508. -/
 def MapNextAssumption {A B F : Type}
     (src : map.Map (into_iter.IntoIter A) F → into_iter.IntoIter A)
     (fn : map.Map (into_iter.IntoIter A) F → F)
@@ -79,8 +82,10 @@ def MapNextAssumption {A B F : Type}
   ∀ m i', (∀ x, into_iter.IteratorIntoIter.next (src m) = ok (some x, i') →
       ∀ y f', call (fn m) x = ok (y, f') →
         ∃ m', next m = ok (some y, m') ∧ src m' = i' ∧ fn m' = f') ∧
+    (∀ x err, into_iter.IteratorIntoIter.next (src m) = ok (some x, i') →
+      call (fn m) x = fail err → next m = fail err) ∧
     (into_iter.IteratorIntoIter.next (src m) = ok (none, i') →
-      ∃ m', next m = ok (none, m'))
+      ∃ m', next m = ok (none, m') ∧ src m' = i' ∧ fn m' = fn m)
 
 /-- Closed instance of `MapDefaultAssumption` at the extracted `Iterator::map`. Record id
 `ks2-ext-core-iter-traits-iterator-iterator-map-default`. -/
@@ -116,25 +121,31 @@ def FlatMapDefaultAssumption {A U F B : Type}
 iterator `j` (`front m = some j`), a step returns the next item of `j`; when `j` is exhausted the
 adapter goes on as if it had no inner iterator. While it has none, it takes the next element of
 the source and calls the closure, which gives the new inner iterator; at the end of the source
-it returns `None`. Every statement is conditional on the calls inside the step returning
-normally, and only for `valid` states: a step from a `valid` state that does not end the
-iteration leads to `valid` states. Nothing is said about the state after the final `None`. -/
-def FlatMapNextAssumption {A U F B : Type}
-    (src : flatten.FlatMap (into_iter.IntoIter A) U F B U → into_iter.IntoIter A)
-    (fn : flatten.FlatMap (into_iter.IntoIter A) U F B U → F)
-    (front : flatten.FlatMap (into_iter.IntoIter A) U F B U → Option U)
-    (valid : flatten.FlatMap (into_iter.IntoIter A) U F B U → Prop)
+it returns `None`, with no inner iterator and the exhausted source, in a `valid` state, so a later
+step returns `None` again (the adapter over a `Vec` iterator is fused). A failure of the inner
+`next` or of the closure is the failure of the step. Everything is said only for `valid` states:
+a step from a `valid` state that does not end the iteration leads to `valid` states.
+Source: `core/src/iter/adapters/flatten.rs`, `FlattenCompat::next`.
+Domain: the `Vec` iterator as source, every closure and inner iterator; call sites: utils.rs:250. -/
+def FlatMapNextAssumption {A U F B M : Type}
+    (src : M → into_iter.IntoIter A)
+    (fn : M → F)
+    (front : M → Option U)
+    (valid : M → Prop)
     (call : F → A → Result (U × F)) (innerNext : U → Result (Option B × U))
-    (next : flatten.FlatMap (into_iter.IntoIter A) U F B U →
-      Result (Option B × flatten.FlatMap (into_iter.IntoIter A) U F B U)) : Prop :=
+    (next : M →
+      Result (Option B × M)) : Prop :=
   ∀ m, valid m →
     (∀ j, front m = some j → ∀ y j', innerNext j = ok (some y, j') →
       ∃ m', next m = ok (some y, m') ∧ src m' = src m ∧ fn m' = fn m ∧ front m' = some j' ∧
         valid m') ∧
     (∀ j, front m = some j → ∀ j', innerNext j = ok (none, j') →
       ∃ m', src m' = src m ∧ fn m' = fn m ∧ front m' = none ∧ valid m' ∧ next m = next m') ∧
+    (∀ j err, front m = some j → innerNext j = fail err → next m = fail err) ∧
     (front m = none → ∀ i', into_iter.IteratorIntoIter.next (src m) = ok (none, i') →
-      ∃ m', next m = ok (none, m')) ∧
+      ∃ m', next m = ok (none, m') ∧ src m' = i' ∧ fn m' = fn m ∧ front m' = none ∧ valid m') ∧
+    (front m = none → ∀ x i' err, into_iter.IteratorIntoIter.next (src m) = ok (some x, i') →
+      call (fn m) x = fail err → next m = fail err) ∧
     (front m = none → ∀ x i', into_iter.IteratorIntoIter.next (src m) = ok (some x, i') →
       ∀ u f', call (fn m) x = ok (u, f') →
         ∃ m', src m' = i' ∧ fn m' = f' ∧ front m' = some u ∧ valid m' ∧ next m = next m')

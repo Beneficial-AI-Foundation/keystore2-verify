@@ -24,12 +24,16 @@ open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyM
 certificate, no certificate chain, the all-zero KeyMint uuid, no key parameters, empty metadata and
 `pure_cert` false. Hypotheses: `OptionDefaultSpec` for the key blob and for the certificate,
 `VecDefaultSpec` for the key parameters, and `HashMapDefaultSpec` for the view `view`
-of the metadata map. -/
+of the metadata map.
+Premise `HasherSeeded`: the hasher seed of the thread is available.
+Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
+gives no random seed, so the statement takes `HasherSeeded`. -/
 theorem key_entry_default (view : MetaView database.KeyMetaEntry)
     (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
     (hparams : VecDefaultSpec key_parameter.KeyParameter)
-    (hmap : HashMapDefaultSpec database.KeyMetaEntry view) :
+    (hmap : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ e, keyEntryDefault = ok e ∧ e.id.val = 0 ∧ e.key_blob_info = none ∧ e.cert = none ∧
       e.cert_chain = none ∧ e.km_uuid.val = List.replicate 16 (0#u8) ∧ e.parameters.val = [] ∧
       (∀ k, view e.metadata.data k = none) ∧ e.pure_cert = false := by

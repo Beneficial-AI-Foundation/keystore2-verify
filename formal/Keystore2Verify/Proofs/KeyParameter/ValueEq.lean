@@ -83,87 +83,121 @@ theorem key_parameter_value_eq_vec (c : alloc.vec.Vec Std.U8 → KeyParameterVal
     ∃ b, valueEq (c x) (c y) = ok b ∧ (b = true ↔ x.val = y.val) := by
   sorry
 
-/-- conditional: two `KeyPurpose` values are equal as the equality of `KeyPurpose` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `KeyPurpose`. -/
-theorem key_parameter_value_eq_key_purpose (a b : KeyPurpose.KeyPurpose) (r : Bool)
-    (h : keyPurposeEq a b = ok r) :
-    valueEq (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) = ok r := by
+/-- conditional: two `KeyPurpose` values are equal exactly when their `KeyPurpose` payloads are
+equal. Hypothesis: the assumption about the traits of `KeyPurpose`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_key_purpose (a b : KeyPurpose.KeyPurpose)
+    (h : KeyPurposeTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `Algorithm` values are equal as the equality of `Algorithm` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `Algorithm`. -/
-theorem key_parameter_value_eq_algorithm (a b : Algorithm.Algorithm) (r : Bool)
-    (h : algorithmEq a b = ok r) :
-    valueEq (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) = ok r := by
+/-- conditional: two `Algorithm` values are equal exactly when their `Algorithm` payloads are
+equal. Hypothesis: the assumption about the traits of `Algorithm`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_algorithm (a b : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `BlockMode` values are equal as the equality of `BlockMode` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `BlockMode`. -/
-theorem key_parameter_value_eq_block_mode (a b : BlockMode.BlockMode) (r : Bool)
-    (h : blockModeEq a b = ok r) :
-    valueEq (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) = ok r := by
+/-- conditional: two `BlockMode` values are equal exactly when their `BlockMode` payloads are
+equal. Hypothesis: the assumption about the traits of `BlockMode`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_block_mode (a b : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `Digest` values are equal as the equality of `Digest` says. If that equality
-returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality of
-`Digest`. -/
-theorem key_parameter_value_eq_digest (a b : Digest.Digest) (r : Bool)
-    (h : digestEq a b = ok r) :
-    valueEq (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) = ok r := by
+/-- conditional: two `Digest` values are equal exactly when their `Digest` payloads are equal.
+Hypothesis: the assumption about the traits of `Digest`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `RsaOaepMgfDigest` values are equal as the equality of `Digest` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `Digest`. -/
-theorem key_parameter_value_eq_rsa_oaep_mgf_digest (a b : Digest.Digest) (r : Bool)
-    (h : digestEq a b = ok r) :
-    valueEq (KeyParameterValue.RsaOaepMgfDigest a) (KeyParameterValue.RsaOaepMgfDigest b) = ok r
-        := by
+/-- conditional: two `RsaOaepMgfDigest` values are equal exactly when their `Digest` payloads are
+equal. Hypothesis: the assumption about the traits of `Digest`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_rsa_oaep_mgf_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.RsaOaepMgfDigest a)
+        (KeyParameterValue.RsaOaepMgfDigest b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `PaddingMode` values are equal as the equality of `PaddingMode` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `PaddingMode`. -/
-theorem key_parameter_value_eq_padding_mode (a b : PaddingMode.PaddingMode) (r : Bool)
-    (h : paddingModeEq a b = ok r) :
-    valueEq (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) = ok r := by
+/-- conditional: two `PaddingMode` values are equal exactly when their `PaddingMode` payloads are
+equal. Hypothesis: the assumption about the traits of `PaddingMode`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_padding_mode (a b : PaddingMode.PaddingMode)
+    (h : PaddingModeTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `EcCurve` values are equal as the equality of `EcCurve` says. If that equality
-returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality of
-`EcCurve`. -/
-theorem key_parameter_value_eq_ec_curve (a b : EcCurve.EcCurve) (r : Bool)
-    (h : ecCurveEq a b = ok r) :
-    valueEq (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) = ok r := by
+/-- conditional: two `EcCurve` values are equal exactly when their `EcCurve` payloads are equal.
+Hypothesis: the assumption about the traits of `EcCurve`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_ec_curve (a b : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `MlDsaVariant` values are equal as the equality of `MlDsaVariant` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `MlDsaVariant`. -/
-theorem key_parameter_value_eq_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant) (r : Bool)
-    (h : mlDsaVariantEq a b = ok r) :
-    valueEq (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) = ok r := by
+/-- conditional: two `MlDsaVariant` values are equal exactly when their `MlDsaVariant` payloads are
+equal. Hypothesis: the assumption about the traits of `MlDsaVariant`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant)
+    (h : MlDsaVariantTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `HardwareAuthenticatorType` values are equal as the equality of
-`HardwareAuthenticatorType` says. If that equality returns `r` on the payloads, the result is
-`r`. Hypothesis: the outcome of the equality of `HardwareAuthenticatorType`. -/
-theorem key_parameter_value_eq_hardware_authenticator_type (a b :
-    HardwareAuthenticatorType.HardwareAuthenticatorType) (r : Bool)
-    (h : hardwareAuthenticatorTypeEq a b = ok r) :
-    valueEq (KeyParameterValue.HardwareAuthenticatorType a)
-        (KeyParameterValue.HardwareAuthenticatorType b) = ok r := by
+/-- conditional: two `HardwareAuthenticatorType` values are equal exactly when their payloads are
+equal. Hypothesis: the assumption about the equality of `HardwareAuthenticatorType`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_hardware_authenticator_type
+    (a b : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (h : DatabasePerboot.HardwareAuthenticatorTypeEqSpec) :
+    ∃ r, valueEq (KeyParameterValue.HardwareAuthenticatorType a)
+        (KeyParameterValue.HardwareAuthenticatorType b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
-/-- conditional: two `KeyOrigin` values are equal as the equality of `KeyOrigin` says. If that
-equality returns `r` on the payloads, the result is `r`. Hypothesis: the outcome of the equality
-of `KeyOrigin`. -/
-theorem key_parameter_value_eq_key_origin (a b : KeyOrigin.KeyOrigin) (r : Bool)
-    (h : keyOriginEq a b = ok r) :
-    valueEq (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) = ok r := by
+/-- conditional: two `KeyOrigin` values are equal exactly when their `KeyOrigin` payloads are
+equal. Hypothesis: the assumption about the traits of `KeyOrigin`.
+Intent: the derived `PartialEq` of `KeyParameterValue` (key_parameter.rs:825) and of the AIDL
+enum (fvs-harness/binder/src/lib.rs:471), and the round-trip test
+`key_parameter_serialization_test` (key_parameter/generated_key_parameter_tests.rs:91-100),
+which compares parameters with `==`. -/
+theorem key_parameter_value_eq_key_origin (a b : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
+    ∃ r, valueEq (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) = ok r ∧
+      (r = true ↔ a = b) := by
   sorry
 
 end Keystore2Verify.KeyParameter

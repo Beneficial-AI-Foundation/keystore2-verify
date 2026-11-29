@@ -13,8 +13,8 @@ open remote_provisioning.RemProvState.Insts.CoreDefaultDefault renaming default 
 open remote_provisioning.RemProvState renaming new → provNew
 open SecurityLevel.SecurityLevel.Insts.CoreDefaultDefault renaming default → levelDefault
 
-recall rem_prov_state_default (sl : SecurityLevel.SecurityLevel) (h : levelDefault = ok sl) :
-    provDefault = ok { security_level := sl }
+recall rem_prov_state_default (h : SecurityLevelDefaultSpec) :
+    provDefault = ok { security_level := (0#i32 : SecurityLevel.SecurityLevel) }
 
 recall rem_prov_state_new (security_level : SecurityLevel.SecurityLevel) :
     provNew security_level = ok { security_level := security_level }
@@ -108,7 +108,7 @@ recall get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot)
     (e : anyhow.Error)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
       ok (.Err e)) :
-    ∃ e', getRkpdKey security_level caller_uid = ok (.Err e') ∧ root e' = root e
+    getRkpdKey security_level caller_uid = ok (.Err e)
 
 recall get_rkpd_attestation_key_name_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)

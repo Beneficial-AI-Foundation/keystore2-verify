@@ -148,9 +148,12 @@ then_epoch`), returns the time `now - (now_epoch - then_epoch)`, that is the tim
 `d` milliseconds after the epoch. Hypotheses: `SystemTime::now` returned `t`; the assumptions
 `UnixEpochSpec`, `DurationSinceSpec`, `U64TryFromI64Spec`, `DurationFromMillisSpec`,
 `DurationPartialCmpSpec`, `DurationCheckedSubSpec`, `OptionAndThenSpec` for the closure,
-`SystemTimeCheckedSubSpec`; and that `SystemTime::checked_sub` of `t` by the duration
-`now_epoch - then_epoch` (the one computed difference, `nanos t - d * 10^6` nanoseconds) returns a
-time (the subtraction does not overflow). -/
+`SystemTimeCheckedSubSpec`. The result of `checked_sub` is not a hypothesis: the target time, `d`
+milliseconds after the epoch, is in the range of a Unix `SystemTime`, so the assumption about the
+call gives `Some`.
+Intent: doc comment database.rs:393-394 (a `DateTime` is a Unix epoch time in milliseconds), the
+test `datetime` (database/tests.rs) that stores and loads times, and the comment
+database.rs:446-455 (`then = now ± (now_epoch - then_epoch)`). -/
 theorem date_time_try_into_earlier
     (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
@@ -159,9 +162,7 @@ theorem date_time_try_into_earlier
     (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceSub)
     (hsub : SystemTimeCheckedSubSpec nanos dnanos)
     (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hok : ∀ dd, (dnanos dd : Int) = nanos t - d.val * 1000000 →
-      ∃ t', SystemTime.checked_sub t dd = ok (some t')) :
+    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000 := by
   sorry
 
@@ -169,9 +170,12 @@ theorem date_time_try_into_earlier
 clock (`then_epoch >= now_epoch`, including equality, which takes this branch). The result is
 `now + (then_epoch - now_epoch)`, that is the time of `d` itself. Hypotheses: as for
 `date_time_try_into_earlier`, with `DurationCheckedSubSpec`, `OptionAndThenSpec` for the second
-closure and `SystemTimeCheckedAddSpec`; and that `SystemTime::checked_add` of `t` by the duration
-`then_epoch - now_epoch` (the one computed difference, `d * 10^6 - nanos t` nanoseconds) returns
-a time. -/
+closure and `SystemTimeCheckedAddSpec`. The result of `checked_add` is not a hypothesis: the
+target time, `d` milliseconds after the epoch, is in the range of a Unix `SystemTime`, so the
+assumption about the call gives `Some`.
+Intent: doc comment database.rs:393-394 (a `DateTime` is a Unix epoch time in milliseconds), the
+test `datetime` (database/tests.rs) that stores and loads times, and the comment
+database.rs:446-455 (`then = now ± (now_epoch - then_epoch)`). -/
 theorem date_time_try_into_not_earlier
     (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
@@ -180,46 +184,8 @@ theorem date_time_try_into_not_earlier
     (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceAdd)
     (hadd : SystemTimeCheckedAddSpec nanos dnanos)
     (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hok : ∀ dd, (dnanos dd : Int) = d.val * 1000000 - nanos t →
-      ∃ t', SystemTime.checked_add t dd = ok (some t')) :
+    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000 := by
-  sorry
-
-/-- conditional: in the branch `now_epoch > then_epoch` (the stored time is earlier than the
-clock), `TryInto<SystemTime> for DateTime` returns the error `TimeArithmetic` when
-`SystemTime::checked_sub` returns `None`. Hypotheses: as for `date_time_try_into_earlier`, without
-`SystemTimeCheckedSubSpec`, and with the outcome that `SystemTime::checked_sub` of `t` by the
-computed difference returns `None`. -/
-theorem date_time_try_into_earlier_overflow
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceSub)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hnone : ∀ dd, (dnanos dd : Int) = nanos t - d.val * 1000000 →
-      SystemTime.checked_sub t dd = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic) := by
-  sorry
-
-/-- conditional: in the branch `now_epoch <= then_epoch` (equality included),
-`TryInto<SystemTime> for DateTime` returns the error `TimeArithmetic` when
-`SystemTime::checked_add` returns `None`. Hypotheses: as for `date_time_try_into_not_earlier`,
-without `SystemTimeCheckedAddSpec`, and with the outcome that `SystemTime::checked_add` of `t` by
-the computed difference returns `None`. -/
-theorem date_time_try_into_not_earlier_overflow
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceAdd)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hnone : ∀ dd, (dnanos dd : Int) = d.val * 1000000 - nanos t →
-      SystemTime.checked_add t dd = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic) := by
   sorry
 
 /-- conditional: in the branch `now_epoch > then_epoch`, `TryInto<SystemTime> for DateTime`

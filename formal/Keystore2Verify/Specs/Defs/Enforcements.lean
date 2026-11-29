@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Specs.Defs.Globals
 
 /-!
 # Definitions for the statements about `enforcements.rs`
@@ -81,6 +82,25 @@ abbrev AuthzStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : P
     (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
+/-- The same call as `AuthzStringCtxAssumption`, seen through the finer observation `detail`: the
+root cause of the new error is the `authorization::Error` of the input.
+Record `ks2-ext-core-result-result-insts-anyhowcontext-context`. Source: `anyhow` 1.0.102,
+`src/context.rs` (the context wraps the error, whose `source` chain is kept).
+Domain: `authorization::Error` inputs; call sites: enforcements.rs:820-821, 825-830. -/
+abbrev AuthzDetailCtxAssumption (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) :
+    Prop :=
+  ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.authz detail
+    (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
+
+open android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode in
+/-- Assumption about an external constant: `ResponseCode::NO_AUTH_TOKEN_FOUND` of
+`android.security.authorization` (record
+`ks2-ext-android-security-authorization-aidl-android-security-authorization-responsecode-responsecode-no-auth-token-found`)
+is 1. Source: keystore2/aidl/android/security/authorization/ResponseCode.aidl:26.
+Domain: the constant; call sites: enforcements.rs:820, 825. -/
+def NoAuthTokenFoundSpec : Prop := ExternalsMore.AidlConstAssumption NO_AUTH_TOKEN_FOUND 1#i32
+
+open core.result.Result.Insts.AnyhowContext in
 /-- The call `recv.recv().context("..")` on a result that holds a `Result<TimeStampToken, Error>`
 or a `RecvError`. The class of the root cause of the new error is `other`: `ErrRoot` has no
 constructor for `RecvError`. -/
@@ -115,6 +135,32 @@ def sidVec (sid : utils.SecureUserId) : alloc.vec.Vec utils.SecureUserId :=
 
 /-- The type of the set of unlocked users that `set_device_locked` changes. -/
 abbrev UserSet : Type := HashSet utils.AndroidUserId RandomState alloc.alloc.Global
+
+/-- The type of the map of outstanding challenges of a `TokenReceiverMap`. -/
+abbrev ChallengeMap : Type :=
+  std.collections.hash.map.HashMap utils.Challenge enforcements.TokenReceiver RandomState
+    alloc.alloc.Global
+
+/-- Assumption about an external function, over the `Default` `mk` of a set, the call `seed` that
+gets the random seed, and the observation `elems` of the elements of a set: if `seed` returns, the
+call never panics and the set it returns has no element. Idealisation: allocation never fails.
+Domain: every element type and observation; call sites: enforcements.rs:368 (through
+`UserSetDefaultSpec`). -/
+def HashSetDefaultAssumption {E M S : Type} (elems : M → List E) (seed : Result S)
+    (mk : Result M) : Prop :=
+  (∃ s, seed = ok s) → ∃ m, mk = ok m ∧ elems m = []
+
+/-- Assumption about an external function: `Default` of `HashSet` (record
+`ks2-ext-std-collections-hash-set-hashsettsglobal-insts-coredefaultdefault-default`) for the set of
+unlocked users, with the seed `RandomState::default` and the observation `elems`. It is
+`HashSetDefaultAssumption` at the extracted symbol. Source: `std/src/collections/hash/set.rs`,
+`Default for HashSet` (an empty set with `S::default()`).
+Domain: sets of `AndroidUserId`; call sites: enforcements.rs:368 (the derived `Default` of
+`Enforcements`). -/
+def UserSetDefaultSpec (elems : UserSet → List utils.AndroidUserId) : Prop :=
+  HashSetDefaultAssumption elems RandomState.Insts.CoreDefaultDefault.default
+    (HashSetTSGlobal.Insts.CoreDefaultDefault.default utils.AndroidUserId
+      RandomState.Insts.CoreDefaultDefault)
 
 /-- The call `set.remove(&user)` of `set_device_locked`. The Lean function returns the new set, and
 the generated code drops it. -/

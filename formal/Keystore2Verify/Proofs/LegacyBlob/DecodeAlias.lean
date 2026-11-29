@@ -8,13 +8,20 @@ open legacy_blob.LegacyBlobLoader
 error whose root cause is a `legacy_blob::Error` (class `other`). The input is not in the
 encoding when the pure decoder `decodeNat` rejects its bytes. Hypotheses: the assumptions about
 the byte iterator of a string, the message assumptions, and the assumption `ResultContextLaw`
-about `context` for a `legacy_blob::Error`. -/
+about `context` for a `legacy_blob::Error`.
+The root cause is also stated through the finer observation `detail`: it is
+`legacy_blob::Error::BadEncoding`.
+Intent: the test `decode_encode_alias_test` of legacy_blob/tests.rs (the root cause of the error
+downcasts to `Error::BadEncoding`). -/
 theorem decode_alias_bad_encoding (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hmsg : MessageSpecs)
-    (hctx : LegacyErrCtxLaw root String) (nm : Str)
+    (hctx : LegacyErrCtxLaw root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : LegacyErrDetailCtxLaw detail String)
+    (nm : Str)
     (hbad : decodeNat none (nm.val.map (·.val)) [] = none) :
-    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other := by
+    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
+      detail e = .legacy legacy_blob.Error.BadEncoding := by
   sorry
 
 /-- conditional: if the alias is in the encoding and the decoded bytes are valid UTF-8,
@@ -33,14 +40,20 @@ theorem decode_alias_ok (root : anyhow.Error → ErrRoot)
 
 /-- conditional: if the alias is in the encoding but the decoded bytes are not valid UTF-8,
 `decode_alias` returns an error whose root cause is a `FromUtf8Error` (class `other`).
-Hypotheses: those of `decode_alias_ok`. -/
+Hypotheses: those of `decode_alias_ok`.
+The root cause is also stated through the finer observation `detail`: it is a `FromUtf8Error`.
+Intent: the test `decode_encode_alias_test` of legacy_blob/tests.rs (the root cause of the error
+downcasts to `FromUtf8Error`). -/
 theorem decode_alias_invalid_utf8 (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
-    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (nm : Str) (acc : List Nat)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : Utf8ErrDetailCtxLaw detail String)
+    (nm : Str) (acc : List Nat)
     (hdec : decodeNat none (nm.val.map (·.val)) [] = some acc)
     (hvalid : ¬ ∃ s, (utf8Bytes s).map (·.val) = acc) :
-    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other := by
+    ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
+      ∃ u, detail e = .utf8 u := by
   sorry
 
 end Keystore2Verify.LegacyBlob

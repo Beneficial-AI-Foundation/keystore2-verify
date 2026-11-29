@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 namespace Keystore2Verify.DatabasePerboot
 open Aeneas Aeneas.Std Result keystore2
@@ -52,11 +53,15 @@ theorem auth_token_id_cmp_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = 
     idCmp a b = ok (compare (idNum a.auth_id) (idNum b.auth_id)) := by
   sorry
 
-/-- exact: when `user_id` and `auth_id` are equal, `cmp` returns what the `cmp` of the two
-`authenticator_type` values returns (`ok` or `fail`). -/
+/-- conditional: when `user_id` and `auth_id` are equal, `cmp` returns the signed order of the two
+`authenticator_type` values. Hypothesis: the assumption about the traits of
+`HardwareAuthenticatorType`.
+Intent: the derived `Ord` of `AuthTokenId` (database/perboot.rs:28), field by field in order,
+and of the AIDL enum (fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
 theorem auth_token_id_cmp_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) :
-    idCmp a b = hatyCmp a.authenticator_type b.authenticator_type := by
+    (h2 : a.auth_id = b.auth_id) (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
+    idCmp a b = ok (compare (a.authenticator_type : Std.I32).val
+      (b.authenticator_type : Std.I32).val) := by
   sorry
 
 /-- exact: if `cmp` returns `ok o`, then `partial_cmp` returns `ok (some o)`. -/

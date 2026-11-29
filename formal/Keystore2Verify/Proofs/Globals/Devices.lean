@@ -12,16 +12,23 @@ hardware information, which can differ from the key of `uuid_by_sec_level`. The 
 `Values` iterator (both read through `ents` and `elems`, the values the iterator has left), for
 `Iterator::map` and for `next` of the `Map` adapter at the closure of this function, and for the
 clone of the binder handle; and that the map has at most `usize::MAX` entries (the conversion of the
-list into a `Vec` panics above this). -/
-theorem DevicesMap_devices {T : Type} (inst : binder.FromIBinder T)
+list into a `Vec` panics above this).
+The device handles are clones: they are stated through the Binder objects `ident` they refer to,
+for stored handles that satisfy `proxy` (generated AIDL handles).
+Intent: the caller `get_keymint_devices` (globals.rs:372-374) lists every registered device with its
+security level. -/
+theorem DevicesMap_devices {T β : Type} (inst : binder.FromIBinder T)
     (ents : Entries database.Uuid (Device T))
     (elems : Vals database.Uuid (Device T) → List (Device T))
     (hvals : DevicesValuesSpec ents elems) (hnext : DevicesValuesNextSpec elems)
     (hmap : DevicesMapSpec inst) (hmapnext : DevicesMapNextSpec inst)
-    (hdev : StrongCloneSpec inst)
-    (self : globals.DevicesMap T) (hlen : (ents self.devices_by_uuid).length ≤ Std.Usize.max) :
-    ∃ r, globals.DevicesMap.devices inst self = ok r ∧
-      r.val.Perm ((ents self.devices_by_uuid).map fun e => (e.2.1, e.2.2.securityLevel)) := by
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (hdev : StrongCloneSpec inst proxy ident)
+    (self : globals.DevicesMap T) (hlen : (ents self.devices_by_uuid).length ≤ Std.Usize.max)
+    (hp : ∀ e ∈ ents self.devices_by_uuid, proxy e.2.1) :
+    ∃ r, globals.DevicesMap.devices inst self = ok r ∧ (∀ x ∈ r.val, proxy x.1) ∧
+      (r.val.map fun x => (ident x.1, x.2)).Perm
+        ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel)) := by
   sorry
 
 end Keystore2Verify.Globals

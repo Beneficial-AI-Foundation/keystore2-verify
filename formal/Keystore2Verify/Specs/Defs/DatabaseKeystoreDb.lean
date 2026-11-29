@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.LegacyBlob
 
 /-! # Definitions for the statements about `KeystoreDB` (second half of `database.rs`)
 
@@ -54,36 +56,17 @@ def ContextOutcome {T : Type} (root : anyhow.Error → ErrRoot)
   (∀ x, r = .Ok x → r1 = .Ok x) ∧
   (∀ e, r = .Err e → ∃ e', r1 = .Err e' ∧ root e' = root e)
 
-/-! ## The path of the persistent database -/
-
-/-- The lossy string form of `db_root` joined with `persistent.sqlite`, as the path functions give
-it: `to_path_buf`, `push`, `deref`, `to_string_lossy` and the `deref` of the `Cow`. These are the
-calls of `make_persistent_path` before the string `"file:"` is extended. -/
-noncomputable def persistentPathLossy (db_root : std.path.Path) : Result Str := do
-  let pb ← pathToPathBuf db_root
-  let pb1 ←
-    pathBufPush (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath) pb
-      database.KeystoreDB.PERSISTENT_DB_FILENAME
-  let p ← pathBufDeref pb1
-  let c ← pathToStringLossy p
-  cowDeref Str.Insts.AllocBorrowToOwnedString c
-
 /-! ## New assumptions about external functions -/
 
-/-- Assumption about an external function: `str::to_owned` (register record
-`ks2-ext-str-insts-allocborrowtoownedstring-to-owned`).
-`to_owned` of the view of `"file:"` never panics and returns the string `"file:"`. Nothing is
-said for other strings. Idealisation: allocation never fails. -/
-def StrToOwnedSpec : Prop :=
-  strToOwned (toStr "file:") = ok "file:"
+/-- `str::to_owned`: the shared assumption about this external function,
+`ExternalsMore.StrToOwnedSpec`.
+Domain: every `&str`; call sites: database.rs:1177, 2488, 3128. -/
+abbrev StrToOwnedSpec : Prop := ExternalsMore.StrToOwnedSpec
 
-/-- Assumption about an external function: `String::push_str` (register record
-`ks2-ext-alloc-string-string-push-str`).
-`push_str "file:" (view of u)` never panics and returns `"file:" ++ u`. Nothing is said for other
-starting strings. Idealisation: allocation never fails. -/
-def StringPushStrSpec : Prop :=
-  ∀ (u : String) (h : u.toByteArray.size ≤ U32.max),
-    stringPushStr "file:" (toStr u h) = ok ("file:" ++ u)
+/-- `String::push_str`: the shared assumption about this external function,
+`ExternalsMore.StringPushStrSpec`.
+Domain: every `String` and `&str`; call sites: database.rs:1178, 2488, 3128. -/
+abbrev StringPushStrSpec : Prop := ExternalsMore.StringPushStrSpec
 
 /-- Assumption about an external function: `anyhow::Error::msg` at the type `String` (register
 record `ks2-ext-anyhow-error-error-msg`).

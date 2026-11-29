@@ -50,12 +50,15 @@ open SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel renaming eq
 open SecurityLevel.SecurityLevel.Insts.CoreCloneClone renaming clone → securityLevelClone
 open SecurityLevel.SecurityLevel.Insts.CoreCmpOrd renaming cmp → securityLevelCmp
 
-/-- exact: `KeyParameterValue::get_tag` returns the tag that the `tag = ...` attribute of the
-variant gives (`tagOf`), whatever the payload is. Of the 63 tags, 61 are constants of the
-translation, so the result is that constant (it can itself fail); `ALGORITHM` and `EC_CURVE` are
-`ok` of a number. -/
-theorem key_parameter_value_get_tag (v : KeyParameterValue) :
-    valueGetTag v = tagOf v := by
+/-- conditional: `get_tag` returns the number of the tag that the `tag = ...` attribute of the
+variant gives (`tagNum`), whatever the payload is. Hypothesis: the assumption about the values
+of the 61 `Tag` constants that are not plain numbers in the translation.
+Intent: the `#[key_param(tag = ...)]` attributes of `KeyParameterValue` (key_parameter.rs:825
+on) and the test `key_parameter_value_field_matches_tag_type`
+(key_parameter/generated_key_parameter_tests.rs:86-89), which checks each tag against its
+variant. -/
+theorem key_parameter_value_get_tag (v : KeyParameterValue) (h : TagConstantsSpec) :
+    valueGetTag v = ok (tagNum v) := by
   sorry
 
 /-- exact: for the `Algorithm` variant `get_tag` returns the tag number `0x10000002` (`268435458`),
