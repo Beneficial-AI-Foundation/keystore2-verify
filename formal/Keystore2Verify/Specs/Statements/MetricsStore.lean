@@ -386,8 +386,89 @@ recall insert_atom_full
     (hod2 : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 =
       ok (m2, odb2))
     (hlen2 : HashMap.len m2 = ok i1)
-    (hi1 : 250 ≤ i1.val) :
+    (hi1 : 250 ≤ i1.val)
+    (v2 : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (vb2 : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hnew2 : HashMap.entry payloadEq payloadHash buildHasher m2
+      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
+        ok (Entry.Vacant v2, vb2)) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = ok ()
+
+recall insert_atom_full_overflow_existing_ok
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
+    (hlog : LogPrivateApiLogSpec)
+    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
+    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
+    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
+    (hdm : guardDerefMut g = ok (hm, dmb))
+    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
+    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
+    (hlen : HashMap.len m = ok i)
+    (hi : 250 ≤ i.val)
+    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
+    (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
+    (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m2 : AtomMap) (odb2 : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global)
+    (i1 : Std.Usize)
+    (hdm2 : guardDerefMut (dmb (eb (odb m))) = ok (hm2, dmb2))
+    (hai : AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW = ok ai)
+    (he2 : HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai = ok (e2, eb2))
+    (hod2 : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 =
+      ok (m2, odb2))
+    (hlen2 : HashMap.len m2 = ok i1)
+    (hi1 : 250 ≤ i1.val)
+    (o2 : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (e3b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hent3 : HashMap.entry payloadEq payloadHash buildHasher m2
+      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
+        ok (Entry.Occupied o2, e3b))
+    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
+    (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
+    (hc : c.val < 2 ^ 31 - 1) :
+    metrics_store.MetricsStore.insert_atom self atom_id atom = ok ()
+
+recall insert_atom_full_overflow_existing_count_overflow
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
+    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
+    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
+    (hdm : guardDerefMut g = ok (hm, dmb))
+    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
+    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
+    (hlen : HashMap.len m = ok i)
+    (hi : 250 ≤ i.val)
+    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
+    (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
+    (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m2 : AtomMap) (odb2 : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global)
+    (i1 : Std.Usize)
+    (hdm2 : guardDerefMut (dmb (eb (odb m))) = ok (hm2, dmb2))
+    (hai : AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW = ok ai)
+    (he2 : HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai = ok (e2, eb2))
+    (hod2 : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 =
+      ok (m2, odb2))
+    (hlen2 : HashMap.len m2 = ok i1)
+    (hi1 : 250 ≤ i1.val)
+    (o2 : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (e3b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hent3 : HashMap.entry payloadEq payloadHash buildHasher m2
+      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
+        ok (Entry.Occupied o2, e3b))
+    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
+    (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
+    (hc : c.val = 2 ^ 31 - 1) :
+    metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow
 
 recall insert_atom_full_existing_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
