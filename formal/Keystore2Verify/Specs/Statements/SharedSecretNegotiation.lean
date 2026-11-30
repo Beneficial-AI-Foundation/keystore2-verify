@@ -8,10 +8,9 @@ open shared_secret_negotiation
 open Keystore2Verify.LegacyImporter
 open SharedSecretParticipant.Insts
 
-recall participant_clone_aidl (s s' : String)
-    (h : alloc.string.String.Insts.CoreCloneClone.clone s = ok s') :
+recall participant_clone_aidl (hs : StringCloneSpec) (s : String) :
     CoreCloneClone.clone (SharedSecretParticipant.Aidl s) =
-      ok (SharedSecretParticipant.Aidl s')
+      ok (SharedSecretParticipant.Aidl s)
 
 recall participant_clone_hidl (b : Bool) (p : Std.Usize × Std.Usize) :
     CoreCloneClone.clone (SharedSecretParticipant.Hidl b p) =
@@ -39,9 +38,9 @@ recall participant_cmp_variants_differ (s : String) (b : Bool) (p : Std.Usize ×
 recall participant_cmp_aidl (s t : String) :
     CoreCmpOrd.cmp (.Aidl s) (.Aidl t) = alloc.string.String.Insts.CoreCmpOrd.cmp s t
 
-recall participant_cmp_hidl_flag (b c : Bool) (p q : Std.Usize × Std.Usize) (o : Ordering)
-    (h : Bool.Insts.CoreCmpOrd.cmp b c = ok o) (ho : o ≠ Ordering.eq) :
-    CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) = ok o
+recall participant_cmp_hidl_flag (hb : BoolCmpSpec) (b c : Bool) (p q : Std.Usize × Std.Usize)
+    (h : b ≠ c) :
+    CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) = ok (compare b c)
 
 recall participant_cmp_hidl_pair (b c : Bool) (p q : Std.Usize × Std.Usize)
     (h : Bool.Insts.CoreCmpOrd.cmp b c = ok Ordering.eq) :

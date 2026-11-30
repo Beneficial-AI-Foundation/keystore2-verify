@@ -15,7 +15,10 @@ open keystore2.std.collections.hash.map (HashMap)
 open keystore2.std.hash.random (RandomState)
 open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
 
-/-- dropped effect: handle close. conditional: if `ApcHal::try_get_service` returns `o`, then
+/-- boundary(keystore2_apc_compat::ApcHal::try_get_service): the statement pins the outcome `o` of
+the service lookup (one lookup, idealisation I3); which APC service the device has is ambient
+state.
+dropped effect: handle close. conditional: if `ApcHal::try_get_service` returns `o`, then
 `is_supported` returns `Ok b`, where `b` is `true` exactly when a service was found. Hypothesis:
 the outcome of `try_get_service`. In Rust the service handle in `o` is dropped at the end of the
 call, which closes it; the translation runs no destructor, so the close is not stated (see "What

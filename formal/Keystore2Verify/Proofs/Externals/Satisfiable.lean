@@ -18,6 +18,13 @@ import Keystore2Verify.Specs.Defs.BootLevelKeysMore
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.LegacyImporter
+import Keystore2Verify.Specs.Defs.AttestationKeyUtils
+import Keystore2Verify.Specs.Defs.AsyncTask
+import Keystore2Verify.Specs.Defs.AuditLog
+import Keystore2Verify.Specs.Defs.IdRotation
+import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
+import Keystore2Verify.Specs.Defs.SwKeyblobMore
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -191,7 +198,7 @@ theorem context_laws_satisfiable (T E C O : Type) (rootE : E → ErrRoot) (obsE 
 theorem format_err_satisfiable :
     ∃ (Err : Type) (root : Err → ErrRoot) (format_err : core.fmt.Arguments → Result Err),
       AnyhowFormatErrAssumption root format_err :=
-  ⟨ErrRoot, id, fun _ => ok .other, ⟨_, rfl, rfl⟩⟩
+  ⟨ErrRoot, id, fun _ => ok .other, fun e h => by simp only [ok.injEq] at h; subst h; rfl⟩
 
 theorem aidl_const_satisfiable (α : Type) (v : α) : ∃ c, AidlConstAssumption c v :=
   ⟨ok v, rfl⟩
@@ -541,7 +548,8 @@ theorem aidl_enum_traits_satisfiable :
 theorem hmac_sha256_satisfiable : ∃ hmac, KmCompat.HmacSha256Assumption hmac :=
   ⟨fun _ _ => ok (.Ok (alloc.vec.Vec.from (List.replicate 32 0#u8)
       (by simp only [List.length_replicate]; scalar_tac))), fun _ _ =>
-    ⟨_, rfl, fun tag h => by simp only [core.result.Result.Ok.injEq] at h; subst h; simp⟩⟩
+    ⟨_, rfl, fun tag h => by simp only [core.result.Result.Ok.injEq] at h; subst h; simp,
+      fun _ h => by cases h⟩⟩
 
 end Keystore2Verify.WitnessB2
 
@@ -2649,3 +2657,298 @@ theorem utils_map_satisfiable (A B F : Type) (call : F → A → Result (B × F)
   exact ⟨fun it f => ok ⟨it, f⟩, next, fun _ _ => ⟨_, rfl, rfl, rfl⟩, hnext⟩
 
 end Keystore2Verify.WitnessRecon
+namespace Keystore2Verify.WitnessB8
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions of the remaining modules
+
+Each statement exhibits functions, and where the type of the external function is opaque a carrier
+type, that satisfy a group of assumptions together. Where an assumption is stated at an extracted
+symbol, the statement is about the assumption it instantiates.
+-/
+
+/-- The assumption about `format_err` is stated on its returning path, so it holds for a formatter
+that panics: the call on a value whose `Display` panics is in its domain. -/
+theorem format_err_panics_satisfiable :
+    ∃ (Err : Type) (root : Err → ErrRoot) (format_err : core.fmt.Arguments → Result Err),
+      AnyhowFormatErrAssumption root format_err ∧ format_err () = fail .panic :=
+  ⟨ErrRoot, id, fun _ => fail .panic, fun _ h => (fail_not_ok h).elim, rfl⟩
+
+/-- `must_use` that returns its argument satisfies the four forms of the assumption about
+`anyhow::__private::must_use`: the shared one, which the aliases in `Database`, `Operation` and
+`DatabaseVersioning` name, the copies in `Database` and `Operation`, and the form of
+`MetricsStore` for every classifier. -/
+theorem anyhow_must_use_satisfiable :
+    (∃ mu, ExternalsMore.AnyhowMustUseAssumption mu) ∧ (∃ mu, Database.AnyhowMustUseAssumption mu) ∧
+      (∃ mu, Operation.AnyhowMustUseAssumption mu) ∧
+      ∀ root : anyhow.Error → ErrRoot, ∃ mu, MetricsStore.AnyhowMustUseAssumption root mu :=
+  ⟨⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩,
+    fun _ => ⟨ok, fun e => ⟨e, rfl, rfl⟩⟩⟩
+
+/-- The two contracts of the helpers of `into_binder` and the assumption about
+`Status::new_service_specific_error`, together: a serializer that returns the wire code of the
+class of every error, a message helper that gives no message, and a status that is its code. The
+cause chain of every error is walked, and the message helper returns for every observation
+`formats`. -/
+theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop) (M : Type) :
+    ∃ (Err : Type) (walks : Err → Prop) (root : Err → ErrRoot) (ser : Err → Result Std.I32)
+      (cstr : anyhow.Error → Result (Option alloc.ffi.c_str.CString)) (S : Type)
+      (code : S → Std.I32) (new : Std.I32 → Option M → Result S),
+      Error.AnyhowErrorToSerializedErrorAssumption walks root ser ∧ (∀ e, walks e) ∧
+      Error.AnyhowErrorToCstringAssumption formats cstr ∧
+      StatusServiceSpecificAssumption code new :=
+  ⟨ErrRoot, fun _ => True, id, fun e => ok (Error.wireCode e), fun _ => ok none, Std.I32, id,
+    fun c _ => ok c, fun _ _ => rfl, fun _ => trivial, fun _ _ _ _ _ _ => ⟨none, rfl⟩,
+    fun c _ _ => ⟨c, rfl, rfl⟩⟩
+
+/-- The shapes of the assumptions about `Duration::from_secs`, `Duration::checked_mul` and
+`Duration * u32`, together with the shape of `Database.DurationCheckedSubAssumption` (written
+out, since that one is stated at the opaque type `Duration`), on durations that are numbers of
+nanoseconds. -/
+theorem duration_laws_satisfiable :
+    ∃ (Du : Type) (dnanos : Du → Nat) (from_secs : Std.U64 → Result Du)
+      (checked_mul : Du → Std.U32 → Result (Option Du)) (mul : Du → Std.U32 → Result Du)
+      (checked_sub : Du → Du → Result (Option Du)),
+      DurationFromSecsAssumption dnanos from_secs ∧
+      DurationCheckedMulAssumption dnanos checked_mul ∧ DurationMulU32Assumption dnanos mul ∧
+      ∀ a b,
+        (dnanos b ≤ dnanos a →
+          ∃ d, checked_sub a b = ok (some d) ∧ dnanos d + dnanos b = dnanos a) ∧
+        (dnanos a < dnanos b → checked_sub a b = ok none) := by
+  refine ⟨Nat, id, fun s => ok (s.val * 1000000000),
+    fun d m => if d * m.val ≤ durationNanosMax then ok (some (d * m.val)) else ok none,
+    fun d m => if d * m.val ≤ durationNanosMax then ok (d * m.val) else fail .panic,
+    fun a b => if b ≤ a then ok (some (a - b)) else ok none, fun s => ⟨_, rfl, rfl⟩, ?_, ?_, ?_⟩
+  · intro d m
+    refine ⟨fun h => ⟨_, by simp only [id] at *; simp [h], rfl⟩, fun h => ?_⟩
+    simp only [id] at *
+    simp [show ¬ (d * m.val ≤ durationNanosMax) by omega]
+  · intro d m
+    refine ⟨fun h => ⟨_, by simp only [id] at *; simp [h], rfl⟩, fun h => ?_⟩
+    simp only [id] at *
+    simp [show ¬ (d * m.val ≤ durationNanosMax) by omega]
+  · intro a b
+    refine ⟨fun h => ⟨a - b, by simp only [id] at *; simp [h], by simp only [id] at *; omega⟩,
+      fun h => ?_⟩
+    simp only [id] at *
+    simp [show ¬ (b ≤ a) by omega]
+
+/-- `u32::try_from(u128)` as the Aeneas library defines the checked conversions satisfies the
+assumption about it. -/
+theorem u32_try_from_u128_satisfiable :
+    ∃ try_from, IdRotation.U32TryFromU128Assumption try_from := by
+  refine ⟨core.num.tryFromUScalar .U32, fun m => ⟨fun h => ?_, fun h => ?_⟩⟩
+  · unfold core.num.tryFromUScalar
+    simp only [show m.val ≤ UScalar.max .U32 by scalar_tac, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    have hcast := UScalar.cast_inBounds_spec (src_ty := .U128) (tgt_ty := .U32) m (by scalar_tac)
+    simp only [lift, WP.spec_ok] at hcast
+    exact hcast
+  · unfold core.num.tryFromUScalar
+    simp only [show ¬ (m.val ≤ UScalar.max .U32) by scalar_tac, ↓reduceIte]
+    refine ⟨(), ?_⟩
+    simp
+
+/-- The assumptions that `had_factory_reset_ok` takes about times, together, on times that are
+numbers of nanoseconds since the epoch and durations that are numbers of nanoseconds: the order of
+times, `checked_add` on the Unix range, `from_secs`, `Duration * u32` and `u32::try_from`. -/
+theorem id_rotation_time_laws_satisfiable :
+    ∃ (Tm Du : Type) (nanos : Tm → Int) (dnanos : Du → Nat)
+      (partial_cmp : Tm → Tm → Result (Option Ordering)) (add : Tm → Du → Result (Option Tm))
+      (from_secs : Std.U64 → Result Du) (mul : Du → Std.U32 → Result Du)
+      (try_from : Std.U128 → Result (core.result.Result Std.U32 core.num.error.TryFromIntError)),
+      IdRotation.SystemTimePartialCmpAssumption nanos partial_cmp ∧
+      Database.SystemTimeCheckedAddAssumption nanos dnanos Database.unixNanosMin
+        Database.unixNanosMax add ∧
+      DurationFromSecsAssumption dnanos from_secs ∧ DurationMulU32Assumption dnanos mul ∧
+      IdRotation.U32TryFromU128Assumption try_from := by
+  obtain ⟨try_from, htf⟩ := u32_try_from_u128_satisfiable
+  refine ⟨Int, Nat, id, id, fun a b => ok (some (compare a b)),
+    fun t d => if Database.unixNanosMin ≤ t + d ∧ t + d ≤ Database.unixNanosMax then
+      ok (some (t + d)) else ok none,
+    fun s => ok (s.val * 1000000000),
+    fun d m => if d * m.val ≤ durationNanosMax then ok (d * m.val) else fail .panic, try_from,
+    fun _ _ => rfl, ?_, fun s => ⟨_, rfl, rfl⟩, ?_, htf⟩
+  · intro t d
+    refine ⟨fun h => ⟨_, by simp only [id] at *; simp [h], rfl⟩, fun h => ?_⟩
+    simp only [id] at *
+    have : ¬ (Database.unixNanosMin ≤ t + d ∧ t + d ≤ Database.unixNanosMax) := by omega
+    simp [this]
+  · intro d m
+    refine ⟨fun h => ⟨_, by simp only [id] at *; simp [h], rfl⟩, fun h => ?_⟩
+    simp only [id] at *
+    simp [show ¬ (d * m.val ≤ durationNanosMax) by omega]
+
+/-- An identity parser satisfies the assumption about `parse_subject_from_certificate`, for the
+observation that gives every byte slice as its own subject: a live model in which every input is
+accepted. A parser that rejects every input satisfies it for the observation `none`. -/
+theorem parse_subject_satisfiable :
+    (∃ (subject : List Std.U8 → Option (List Std.U8))
+      (parse : Slice Std.U8 →
+        Result (core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error)),
+      AttestationKeyUtils.ParseSubjectAssumption subject parse ∧
+        ∀ cert : Slice Std.U8, subject cert.val = some cert.val) ∧
+    ∃ (parse : Slice Std.U8 →
+        Result (core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error)),
+      AttestationKeyUtils.ParseSubjectAssumption (fun _ => none) parse := by
+  classical
+  refine ⟨⟨fun bs => if bs.length ≤ Std.Usize.max then some bs else none,
+    fun cert => ok (.Ok (alloc.vec.Vec.from cert.val cert.property)), fun cert => ⟨?_, ?_⟩,
+    fun cert => by simp [cert.property]⟩,
+    ⟨fun _ => ok (.Err keystore2_crypto.error.Error.ExtractSubjectFailed),
+      fun _ => ⟨fun _ h => by simp at h, fun _ => rfl⟩⟩⟩
+  · intro s hs
+    simp only [cert.property, ↓reduceIte, Option.some.injEq] at hs
+    exact ⟨_, rfl, by rw [alloc.vec.Vec.from_val, hs]⟩
+  · intro hs
+    simp [cert.property] at hs
+
+/-- The contract of `queue_if` at the condition of `AsyncTask::queue` holds for a `queue_if` that
+queues every job and returns `true`, for every job type. -/
+theorem queue_if_satisfiable (F : Type) :
+    ∃ q, AsyncTask.QueueIfAssumption (F := F) q :=
+  ⟨fun _ _ _ _ => ok true, fun _ _ _ =>
+    ⟨fun _ h => by simp only [ok.injEq] at h; exact h.symm, fun _ h => (ok_not_fail h).elim⟩⟩
+
+/-- The contract of `log_key_event` holds for every observation `queued` of the audit queue: for a
+`log_key_event` that panics, and, when every event counts as queued, for one that returns. -/
+theorem log_key_event_satisfiable (queued : AuditLog.AuditEvent → Prop) :
+    (∃ f, AuditLog.LogKeyEventAssumption queued f) ∧
+      ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f :=
+  ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
+      fun _ h => by simp only [Result.fail.injEq] at h; exact h.symm⟩⟩,
+   ⟨fun _ _ _ _ => ok (), fun _ _ _ _ _ =>
+      ⟨fun _ _ _ _ _ => trivial, fun _ h => (ok_not_fail h).elim⟩⟩⟩
+
+/-- `String::is_empty` as the test for the empty string satisfies the assumption about it. -/
+theorem string_is_empty_satisfiable :
+    ∃ is_empty, RemoteProvisioning.StringIsEmptyAssumption is_empty :=
+  ⟨fun s => ok (decide (s = "")), fun _ => rfl⟩
+
+/-- A clone that returns its argument satisfies the assumption about `PathBuf::clone`, for every
+observation of paths. -/
+theorem path_buf_clone_satisfiable {β : Type} (view : std.path.PathBuf → β) :
+    ∃ clone, IdRotation.PathBufCloneAssumption view clone :=
+  ⟨ok, fun p => ⟨p, rfl, rfl⟩⟩
+
+end Keystore2Verify.WitnessB8
+
+namespace Keystore2Verify.WitnessReconS
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions about equality, order, prefixes, clones and error conversions
+
+Each statement exhibits functions, and where an error type is a parameter of the shape that type,
+that satisfy one assumption or a group that the statements take together. Where an assumption is
+stated at an extracted symbol, the statement is about the shape it instantiates.
+-/
+
+/-- An `eq` that decides the equality of its two arguments satisfies the shape of the assumptions
+about the equality of the four codes that `keystore2::error::Error` wraps, at every type. -/
+theorem eq_satisfiable (A : Type) : ∃ eq : A → A → Result Bool, Error.EqAssumption eq := by
+  classical
+  exact ⟨fun a b => ok (decide (a = b)), fun a b => ⟨_, rfl, by simp⟩⟩
+
+/-- A clone that returns its argument satisfies the assumption about the clone of a
+`HardwareAuthToken`. -/
+theorem hardware_auth_token_clone_satisfiable :
+    ∃ clone, HardwareAuthTokenCloneAssumption clone :=
+  ⟨ok, fun _ => rfl⟩
+
+/-- The three `context` assumptions of the statements about `had_factory_reset_since_id_rotation`
+hold together, with one class `root` of the new errors and every classifier `rootIo` of an
+`io::Error`: `Option::context`, which gives the class `other` for `None`, `context` on an
+`io::Error`, which gives the class of its root cause, and `context` on a `SystemTimeError`, which
+gives `other`. In the model an error is its class. -/
+theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
+    (rootIo : core.io.error.Error → ErrRoot) :
+    ∃ (Err : Type) (root : Err → ErrRoot)
+      (optCtx : Option T₁ → C → Result (core.result.Result T₁ Err))
+      (ioCtx : core.result.Result T₂ core.io.error.Error → C →
+        Result (core.result.Result T₂ Err))
+      (timeCtx : core.result.Result T₃ std.time.SystemTimeError → C →
+        Result (core.result.Result T₃ Err)),
+      IdRotation.OptionContextAssumption root optCtx ∧ IoContextAssumption rootIo root ioCtx ∧
+        ResultContextLaw (fun _ => ErrRoot.other) root timeCtx :=
+  ⟨ErrRoot, id,
+    fun o _ => match o with
+      | some v => ok (.Ok v)
+      | none => ok (.Err ErrRoot.other),
+    fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err x => ok (.Err (rootIo x)),
+    fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err _ => ok (.Err ErrRoot.other),
+    ⟨fun _ _ => rfl, fun _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩,
+    ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩⟩
+
+/-- The prefix test and the comparison of a slice with a vector that `unwrap_keyblob` calls: a
+`starts_with` that decides the prefix relation and an `eq` that decides the equality of the bytes
+satisfy the two assumptions. -/
+theorem km_compat_byte_laws_satisfiable :
+    (∃ f, KmCompat.CoreSliceStartsWithAssumption f) ∧ ∃ f, KmCompat.Shared0SliceEqAssumption f := by
+  classical
+  exact ⟨⟨fun s p => ok (decide (p.val <+: s.val)), fun s p => ⟨_, rfl, by simp⟩⟩,
+    ⟨fun s v => ok (decide (s.val = v.val)), fun s v => ⟨_, rfl, by simp⟩⟩⟩
+
+/-- The conversion of a keystore2 error by `anyhow!`: a `new` that returns an error of the class of
+the keystore2 error satisfies the shape of the assumption, with the error type chosen as the
+classes. -/
+theorem anyhow_kind_trait_new_satisfiable :
+    ∃ (Err : Type) (root : Err → ErrRoot) (new : anyhow.kind.Trait → error.Error → Result Err),
+      Operation.AnyhowKindTraitNewAssumption root new :=
+  ⟨ErrRoot, id, fun _ x => ok (ErrRoot.ks x), fun _ _ => ⟨_, rfl, rfl⟩⟩
+
+/-- The two orders that the derived `Ord` of `SharedSecretParticipant` calls: the order of booleans
+and the lexicographic order of pairs of `usize`. -/
+theorem participant_order_laws_satisfiable :
+    (∃ cmp, SharedSecretNegotiation.BoolCmpAssumption cmp) ∧
+      ∃ cmp, SharedSecretNegotiation.PairCmpAssumption cmp :=
+  ⟨⟨fun a b => ok (compare a b), fun _ _ => rfl⟩,
+    ⟨fun p q => ok (SharedSecretNegotiation.pairOrd p q), fun _ _ => rfl⟩⟩
+
+/-- An `eq` that decides the equality of two KeyMint parameters satisfies the assumption about
+their equality. -/
+theorem key_parameter_eq_satisfiable : ∃ eq, SwKeyblob.KeyParameterEqAssumption eq := by
+  classical
+  exact ⟨fun x y => ok (decide (x = y)), fun x y => ⟨_, rfl, by simp⟩⟩
+
+end Keystore2Verify.WitnessReconS
+
+namespace Keystore2Verify.WitnessB8fix
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the restricted assumptions about the Binder status and the audit event
+
+Each statement exhibits a model in which the case that an assumption leaves out behaves otherwise,
+so the restriction is real.
+-/
+
+/-- A status constructor that puts another code (`i32::MIN`) in place of the code 0 and keeps every
+other code satisfies the assumption about
+`Status::new_service_specific_error`, which is stated for codes other than 0. -/
+theorem status_service_specific_zero_satisfiable (M : Type) :
+    ∃ new : Std.I32 → Option M → Result Std.I32,
+      StatusServiceSpecificAssumption id new ∧ new 0#i32 none = ok (-2147483648)#i32 :=
+  ⟨fun c _ => if c = 0#i32 then ok (-2147483648)#i32 else ok c,
+    fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
+
+/-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds for
+a `log_key_event` that returns for those keys, with every event counted as queued, and that fails
+with an error other than a panic for a key of any other domain: the contract says nothing about
+those keys. -/
+theorem log_key_event_other_domain_satisfiable :
+    ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f ∧
+      ∀ tag (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
+        calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
+        f tag key calling_app success = fail .undef := by
+  classical
+  exact ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
+    fun _ _ _ _ hd => ⟨fun _ _ _ _ _ => trivial, fun _ h => by simp [hd] at h⟩,
+    fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
+
+end Keystore2Verify.WitnessB8fix

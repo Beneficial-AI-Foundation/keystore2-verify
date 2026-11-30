@@ -13,14 +13,15 @@ theorem check_input_length_ok (data : Slice Std.U8) (h : data.length ≤ 32768) 
   sorry
 
 /-- conditional: an input of more than 32768 bytes (32769 is the smallest) is rejected with an
-error whose root cause is the keystore2 error `Rc(TOO_MUCH_DATA)`, with no context.
-Hypotheses: the external constant `ResponseCode::TOO_MUCH_DATA` is `rc`; the assumptions about
-`anyhow::kind::Trait::new` (`AnyhowKindTraitNewSpec`) and `anyhow::__private::must_use`
-(`AnyhowMustUseSpec`). -/
+error whose root cause is the keystore2 error `Rc(TOO_MUCH_DATA)`, the code 21, with no context.
+Hypotheses: the assumption about the `ResponseCode` constants (`KsResponseCodesSpec`); the
+assumptions about `anyhow::kind::Trait::new` (`AnyhowKindTraitNewSpec`) and
+`anyhow::__private::must_use` (`AnyhowMustUseSpec`).
+Intent: comment and body operation.rs:354-362 (an input longer than `MAX_RECEIVE_DATA` is rejected
+with `TOO_MUCH_DATA`) and ResponseCode.aidl (`TOO_MUCH_DATA = 21`). -/
 theorem check_input_length_too_long (root : anyhow.Error → ErrRoot)
     (hnew : AnyhowKindTraitNewSpec root) (hmust : AnyhowMustUseSpec)
-    (rc : ResponseCode.ResponseCode)
-    (hrc : ResponseCode.ResponseCode.TOO_MUCH_DATA = ok rc)
+    (hrc : ExternalsMore.KsResponseCodesSpec)
     (data : Slice Std.U8) (h : 32768 < data.length) :
-    ∃ e, checkInputLength data = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc) := by
+    ∃ e, checkInputLength data = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) := by
   sorry

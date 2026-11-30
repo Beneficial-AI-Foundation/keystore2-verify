@@ -49,12 +49,11 @@ open Aeneas Aeneas.Std Result keystore2
 open remote_provisioning.RemProvState renaming is_rkp_enabled → isRkpEnabled
 open rustutils.android.system_properties
 
-recall is_rkp_enabled_some (self : remote_provisioning.RemProvState)
-    (value : String) (b : Bool)
+recall is_rkp_enabled_some (hie : StringIsEmptySpec) (self : remote_provisioning.RemProvState)
+    (value : String)
     (hread : read (toStr "remote_provisioning.hostname") =
-      ok (core.result.Result.Ok (some value) : core.result.Result _ PropertyWatcherError))
-    (hempty : alloc.string.String.is_empty value = ok b) :
-    isRkpEnabled self = ok (!b)
+      ok (core.result.Result.Ok (some value) : core.result.Result _ PropertyWatcherError)) :
+    isRkpEnabled self = ok (decide (value ≠ ""))
 
 recall is_rkp_enabled_none (self : remote_provisioning.RemProvState)
     (r : core.result.Result (Option String) PropertyWatcherError)

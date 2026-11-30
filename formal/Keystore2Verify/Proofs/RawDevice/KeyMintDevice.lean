@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 namespace Keystore2Verify.RawDevice
 open Aeneas Aeneas.Std Result keystore2
@@ -10,16 +11,15 @@ open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-/-- conditional: `internal_descriptor alias` returns the key descriptor with the domain `APP`, the
-namespace `AID_KEYSTORE`, the alias `alias` and no blob. The namespace is the external constant
-`rustutils::android::users::AID_KEYSTORE` (`k`) converted to an `i64` (the value is kept).
-Hypotheses: the external constant `AID_KEYSTORE` is `k`, and `Domain::APP` is `d`. -/
-theorem internal_descriptor_value (k : Std.U32)
-    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (d : Domain.Domain)
-    (hd : Domain.Domain.APP = ok d) (alias_ : String) :
-    ∃ au, internalDescriptor alias_ =
-        ok { domain := d, nspace := au, «alias» := some alias_, blob := none } ∧
-      au.val = k.val := by
+/-- conditional: `internal_descriptor alias` returns the key descriptor with the domain `APP` (0),
+the namespace `AID_KEYSTORE` (1017, the uid of keystore), the alias `alias` and no blob.
+Hypothesis: the assumption about the two constants `Domain::APP` and `AID_KEYSTORE`
+(`DomainAppAidKeystoreSpec`).
+Intent: the body and doc comment of `internal_descriptor` (raw_device.rs:140-148): keys that
+keystore2 owns are stored in the `APP` domain under its own uid. -/
+theorem internal_descriptor_value (h : ExternalsMore.DomainAppAidKeystoreSpec) (alias_ : String) :
+    internalDescriptor alias_ =
+      ok { domain := 0#i32, nspace := 1017#i64, «alias» := some alias_, blob := none } := by
   sorry
 
 /-- conditional: if `load_key_entry` (with the load bits `KM`, as `AID_KEYSTORE`, and a permission

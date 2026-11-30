@@ -30,20 +30,23 @@ theorem wrap_keyblob_ok (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFro
       v.val = km_compat.KEYBLOB_PREFIX.val ++ keyblob.val ++ tag.val := by
   sorry
 
-/-- conditional: if `hmac_sha256` returns the crypto error `x`, then `wrap_keyblob` returns an
-error whose root cause is `x`. Hypotheses: those of `wrap_keyblob_ok`, except that
-`hmac_sha256` returns `Err x` (so the assumption about its tag is not needed); the buffer bound
-is at most `isize::MAX` bytes, as there. The message of the error is not stated.
-Intent: the doc comment and body of `wrap_keyblob` (km_compat.rs:88-99) with `HMAC_SHA256_LEN` = 32
-(keystore2/src/crypto/lib.rs:43): the buffer holds the prefix, the blob and a 32-byte tag. -/
+/-- conditional: if `hmac_sha256` returns an error `x`, then `wrap_keyblob` returns an error whose
+root cause is the crypto error `HmacSha256Failed` (the one error that `hmac_sha256` returns).
+Hypotheses: those of `wrap_keyblob_ok`, except that `hmac_sha256` returns `Err x`; the buffer bound
+is at most `isize::MAX` bytes, as there. The message of the error is not stated (message text not
+specified, idealisation I6).
+Intent: the doc comment and body of `wrap_keyblob` (km_compat.rs:88-99): a failure of the HMAC is
+passed to the caller with a context; `hmac_sha256` reports a failed BoringSSL call as
+`HmacSha256Failed` (keystore2/src/crypto/lib.rs:93-94). -/
 theorem wrap_keyblob_err (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (root : anyhow.Error → ErrRoot) (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (keyblob : Slice Std.U8)
-    (hn : HmacSha256LenSpec)
+    (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
     (hcap : km_compat.KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max)
     (x : keystore2_crypto.error.Error)
     (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY keyblob = ok (.Err x)) :
-    ∃ e, wrapKeyblob keyblob = ok (.Err e) ∧ root e = ErrRoot.crypto x := by
+    ∃ e, wrapKeyblob keyblob = ok (.Err e) ∧
+      root e = ErrRoot.crypto keystore2_crypto.error.Error.HmacSha256Failed := by
   sorry
 
 end Keystore2Verify.KmCompat

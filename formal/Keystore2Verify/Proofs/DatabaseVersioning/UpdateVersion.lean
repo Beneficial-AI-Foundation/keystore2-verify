@@ -33,10 +33,13 @@ theorem update_version_one_row (rootSql : rusqlite.error.Error → ErrRoot)
 does not represent: no statement says that it changed.
 conditional: if the SQL update reports `n ≠ 1` changed rows, `update_version` returns `Err e`, where
 `e` is exactly the error that `anyhow!` builds from the literal "In update_version: No rows were
-updated." (the call of `format_err`; `must_use` returns it unchanged), of class `other`. The message
-is not stated. Hypotheses: `RusqliteCtxLaw walksSql rootSql root`; the assumptions about
-`format_err` at this call (database/versioning.rs:72) and about `must_use`; `TxDerefSpec conn`;
-`execute` returns `ok (Ok n)` with `n ≠ 1`.
+updated." (the call of `format_err` returns `e`; `must_use` returns it unchanged), of class
+`other`. The message is not stated (idealisation I6). Hypotheses: `RusqliteCtxLaw walksSql rootSql
+root`; the assumptions about `format_err` (an error that it returns has the class `other`) and
+about `must_use`; `TxDerefSpec conn`; `execute` returns `ok (Ok n)` with `n ≠ 1`; the call of
+`format_err` on the literal (database/versioning.rs:72) returns `e`. The translation erases the
+arguments of `format_err`, so the statement takes the outcome of this call as a hypothesis; on a
+literal the call does not format.
 Intent: the caller `upgrade_database` (database/versioning.rs:92) propagates this error, so a
 version update that does not change exactly one row fails the upgrade. -/
 theorem update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot)
@@ -46,9 +49,9 @@ theorem update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoo
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (n : Std.Usize)
-    (he : updateExecute (conn tx) new_version = ok (ROk n)) (hn : n ≠ 1#usize) :
-    ∃ e, anyhow.__private.format_err () = ok e ∧
-      database.versioning.update_version tx new_version = ok (RErr e) ∧
+    (he : updateExecute (conn tx) new_version = ok (ROk n)) (hn : n ≠ 1#usize)
+    (e : anyhow.Error) (hfmt : anyhow.__private.format_err () = ok e) :
+    database.versioning.update_version tx new_version = ok (RErr e) ∧
       root e = ErrRoot.other := by
   sorry
 

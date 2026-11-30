@@ -221,8 +221,9 @@ names have the values of Tag.aidl (records
 Source: the generated code
 (fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:493-562), which gives each constant
 its number from Tag.aidl.
-Domain: the 61 constants; call sites: key_parameter.rs:825 (the `#[key_param(tag = ...)]`
-attributes that `get_tag` reads). -/
+The constants are read by the `#[key_param(tag = ...)]` attributes of key_parameter.rs:825, which
+`get_tag` and the conversions expand.
+Domain: the 61 constants; call sites: all translated uses (not restricted). -/
 def TagConstantsSpec : Prop :=
   ExternalsMore.AidlConstAssumption Tag.Tag.INVALID 0#i32 ∧
   ExternalsMore.AidlConstAssumption Tag.Tag.PURPOSE 536870913#i32 ∧
@@ -394,7 +395,10 @@ def KmParamFromValueAssumption
 `ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-coreconvertfromkeyparametervalue-from`.
 It is `KmParamFromValueAssumption` at the opaque function.
 Intent: key_parameter.rs:557-570; key_parameter/wire_tests.rs:26-78.
-Domain: every value; call sites: key_parameter.rs:1107, 1114; utils.rs:508. -/
+The calls are the `into` of `into_key_parameter` and `into_authorization` (key_parameter.rs:1107,
+1114); `key_parameters_to_authorizations` reaches the second through `into_authorization`
+(utils.rs:508).
+Domain: every value; call sites: all translated uses (not restricted). -/
 def KmParamFromValueContract : Prop :=
   KmParamFromValueAssumption KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue.from
 
@@ -416,7 +420,8 @@ def ValueFromKmParamAssumption
 `ks2-ext-key-parameter-keyparametervalue-insts-coreconvertfromkeyparameter-from`). It is
 `ValueFromKmParamAssumption` at the opaque function.
 Intent: key_parameter.rs:545-555; key_parameter/wire_tests.rs:83-115.
-Domain: every KeyMint parameter; call sites: utils.rs:255. -/
+The call is the `into` of `key_characteristics_to_internal` (utils.rs:255).
+Domain: every KeyMint parameter; call sites: all translated uses (not restricted). -/
 def ValueFromKmParamContract : Prop :=
   ValueFromKmParamAssumption key_parameter.KeyParameterValue.Insts.CoreConvertFromKeyParameter.from
 
@@ -492,8 +497,8 @@ enum `KeyPurpose` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `KeyPurpose`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `KeyPurpose`; call sites: all translated uses (not restricted). -/
 def KeyPurposeTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose.eq ∧
     ExternalsMore.AidlCloneAssumption KeyPurpose.KeyPurpose.Insts.CoreCloneClone.clone ∧
@@ -507,8 +512,8 @@ enum `Algorithm` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `Algorithm`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `Algorithm`; call sites: all translated uses (not restricted). -/
 def AlgorithmTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq ∧
     ExternalsMore.AidlCloneAssumption Algorithm.Algorithm.Insts.CoreCloneClone.clone ∧
@@ -522,8 +527,8 @@ enum `BlockMode` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `BlockMode`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `BlockMode`; call sites: all translated uses (not restricted). -/
 def BlockModeTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode.eq ∧
     ExternalsMore.AidlCloneAssumption BlockMode.BlockMode.Insts.CoreCloneClone.clone ∧
@@ -537,8 +542,8 @@ enum `Digest` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `Digest`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `Digest`; call sites: all translated uses (not restricted). -/
 def DigestTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption Digest.Digest.Insts.CoreCmpPartialEqDigest.eq ∧
     ExternalsMore.AidlCloneAssumption Digest.Digest.Insts.CoreCloneClone.clone ∧
@@ -552,8 +557,8 @@ enum `PaddingMode` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `PaddingMode`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `PaddingMode`; call sites: all translated uses (not restricted). -/
 def PaddingModeTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode.eq ∧
     ExternalsMore.AidlCloneAssumption PaddingMode.PaddingMode.Insts.CoreCloneClone.clone ∧
@@ -567,8 +572,8 @@ enum `EcCurve` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `EcCurve`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `EcCurve`; call sites: all translated uses (not restricted). -/
 def EcCurveTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve.eq ∧
     ExternalsMore.AidlCloneAssumption EcCurve.EcCurve.Insts.CoreCloneClone.clone ∧
@@ -582,8 +587,8 @@ enum `MlDsaVariant` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `MlDsaVariant`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `MlDsaVariant`; call sites: all translated uses (not restricted). -/
 def MlDsaVariantTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant.eq ∧
     ExternalsMore.AidlCloneAssumption MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone.clone ∧
@@ -597,8 +602,8 @@ enum `KeyOrigin` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `KeyOrigin`; call sites: key_parameter.rs:825 (the derived traits of
-`KeyParameterValue`). -/
+The calls are the derived traits of `KeyParameterValue` (key_parameter.rs:825).
+Domain: every `KeyOrigin`; call sites: all translated uses (not restricted). -/
 def KeyOriginTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin.eq ∧
     ExternalsMore.AidlCloneAssumption KeyOrigin.KeyOrigin.Insts.CoreCloneClone.clone ∧
@@ -612,8 +617,8 @@ enum `SecurityLevel` (records
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
-Domain: every `SecurityLevel`; call sites: key_parameter.rs:1059 (the derived traits of
-`KeyParameter`). -/
+The calls are the derived traits of `KeyParameter` (key_parameter.rs:1059).
+Domain: every `SecurityLevel`; call sites: all translated uses (not restricted). -/
 def SecurityLevelTraitsSpec : Prop :=
   ExternalsMore.AidlEqAssumption
       SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel.eq ∧

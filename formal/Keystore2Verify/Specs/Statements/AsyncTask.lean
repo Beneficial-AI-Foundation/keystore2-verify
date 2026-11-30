@@ -24,14 +24,16 @@ recall queue_hi_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_tas
     queue_hi inst self f = queue inst self f true
 
 recall queue_hi_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = ok b) :
-    queue_hi inst self f = ok ()
+    queue_hi inst self f = ok () ∧ b = true
 
 recall queue_hi_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (e : Error)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = fail e) :
-    queue_hi inst self f = fail e
+    queue_hi inst self f = fail e ∧ e = Error.panic
 
 end QueueHi
 
@@ -44,14 +46,16 @@ recall queue_lo_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_tas
     queue_lo inst self f = queue inst self f false
 
 recall queue_lo_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = ok b) :
-    queue_lo inst self f = ok ()
+    queue_lo inst self f = ok () ∧ b = true
 
 recall queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (e : Error)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = fail e) :
-    queue_lo inst self f = fail e
+    queue_lo inst self f = fail e ∧ e = Error.panic
 
 end QueueLo
 
@@ -60,14 +64,20 @@ open Aeneas Aeneas.Std Result keystore2
 open async_task.AsyncTask
 
 recall queue_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (hi_prio b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = ok b) :
-    queue inst self f hi_prio = ok ()
+    queue inst self f hi_prio = ok () ∧ b = true
 
 recall queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (hi_prio : Bool) (e : Error)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = fail e) :
-    queue inst self f hi_prio = fail e
+    queue inst self f hi_prio = fail e ∧ e = Error.panic
+
+recall queue_closure_call_once {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (c : async_task.AsyncTask.queue.closure F) (st : async_task.AsyncTaskState) :
+    (alwaysTrueCond inst).call_once c st = ok true
 
 end Queue
 

@@ -18,11 +18,11 @@ recall key_import_data_new_raw (key_data : Slice Std.U8) :
     km_compat.KeyImportData.new 3#i32 key_data = ok (.Ok (.Raw key_data))
 
 recall key_import_data_new_err (key_format : Std.I32) (key_data : Slice Std.U8)
-    (ec : Std.I32) (s : binder.Status)
+    (code : binder.Status → Std.I32)
     (h1 : key_format ≠ 1#i32) (h3 : key_format ≠ 3#i32)
-    (hec : ErrorCode.ErrorCode.UNSUPPORTED_KEY_FORMAT = ok ec)
-    (hs : binder.Status.new_service_specific_error ec none = ok s) :
-    km_compat.KeyImportData.new key_format key_data = ok (.Err s)
+    (hec : ExternalsMore.KmErrorCodesSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code) :
+    ∃ s, km_compat.KeyImportData.new key_format key_data = ok (.Err s) ∧
+      binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32
 
 recall wrap_keyblob_ok (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (root : anyhow.Error → ErrRoot) (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
@@ -37,11 +37,12 @@ recall wrap_keyblob_ok (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFrom
 recall wrap_keyblob_err (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (root : anyhow.Error → ErrRoot) (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (keyblob : Slice Std.U8)
-    (hn : HmacSha256LenSpec)
+    (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
     (hcap : km_compat.KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max)
     (x : keystore2_crypto.error.Error)
     (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY keyblob = ok (.Err x)) :
-    ∃ e, wrapKeyblob keyblob = ok (.Err e) ∧ root e = ErrRoot.crypto x
+    ∃ e, wrapKeyblob keyblob = ok (.Err e) ∧
+      root e = ErrRoot.crypto keystore2_crypto.error.Error.HmacSha256Failed
 
 recall unwrap_keyblob_raw_no_prefix (hstart : CoreSliceStartsWithSpec)
     (keyblob : Slice Std.U8) (hpre : ¬ km_compat.KEYBLOB_PREFIX.val <+: keyblob.val) :

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.Database
 
 namespace Keystore2Verify.Apc
 open Aeneas Aeneas.Std Result keystore2
@@ -28,52 +29,78 @@ theorem rate_info_get_remaining_back_off_none (self : apc.RateInfo)
     apc.RateInfo.get_remaining_back_off self = ok none := by
   sorry
 
-/-- conditional: with 3 to 5 failed attempts the back-off is 30 seconds, and the result is what
-`checked_sub` returns for it and the time elapsed since `self.timestamp`: `Some` of the remaining
-time, or `None` once the back-off has elapsed (`r` is any `Option`, so both are covered).
-Hypotheses: the counter range, and the outcomes of `from_secs 30`, `elapsed` and `checked_sub`. -/
-theorem rate_info_get_remaining_back_off_3_to_5 (self : apc.RateInfo)
-    (hlo : 3 ≤ self.counter.val) (hhi : self.counter.val ≤ 5)
-    (back_off elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (hb : durationFromSecs 30#u64 = ok back_off)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub back_off elapsed = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r := by
+/-- boundary(std::time::Instant::elapsed): the statement pins the start `self.timestamp` and the
+outcome `elapsed` of the clock read (one read per statement, idealisation I3); the clock is ambient
+state.
+conditional: with 3 to 5 failed attempts the back-off is 30 seconds. While at most 30 seconds
+have elapsed since `self.timestamp`, the result is `Some d` with `d` the remaining time
+(`d + elapsed` is 30 seconds; `d` is zero when exactly 30 seconds have elapsed); once more than 30
+seconds have elapsed, it is `None`.
+Hypotheses: the counter range; the assumptions about `Duration::from_secs` and
+`Duration::checked_sub`, with the observation `dnanos` of a duration in nanoseconds; the outcome
+`elapsed` of `Instant::elapsed`.
+Intent: the doc comment of `RateInfo` (apc.rs:96-103: 30 seconds after the third failed attempt,
+then doubling with every attempt from the sixth, saturating at 24 hours) and the comment
+apc.rs:129-132 (`back_off.checked_sub(elapsed)` is the remaining back-off, or `None` once `elapsed`
+exceeds it). -/
+theorem rate_info_get_remaining_back_off_3_to_5 (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos) (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 3 ≤ self.counter.val) (hhi : self.counter.val ≤ 5)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 30 * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 30 * 1000000000) ∧
+    (30 * 1000000000 < dnanos elapsed → apc.RateInfo.get_remaining_back_off self = ok none) := by
   sorry
 
-/-- conditional: with 6 to 16 failed attempts the back-off is 60 seconds times `2 ^ (counter - 6)`,
-or `ONE_DAY` if that product is `None`. The result is what `checked_sub` returns for it and the
-time elapsed since `self.timestamp`, `Some` or `None`.
-Hypotheses: the counter range; the outcomes of `from_secs
-60` and of `checked_mul` with the multiplier `m = 2 ^ (counter - 6)`; the value of `ONE_DAY`,
-which the generated code reads on this path whether or not it is used; and the outcomes of
-`elapsed` and `checked_sub`. -/
-theorem rate_info_get_remaining_back_off_6_to_16 (self : apc.RateInfo)
-    (hlo : 6 ≤ self.counter.val) (hhi : self.counter.val ≤ 16)
-    (base one_day elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (m : Std.U32)
-    (o : Option core.time.Duration)
-    (hm : m.val = 2 ^ (self.counter.val - 6))
-    (hb : durationFromSecs 60#u64 = ok base)
-    (hmul : durationCheckedMul base m = ok o)
-    (hd : apc.RateInfo.ONE_DAY = ok one_day)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub (optionUnwrapOr o one_day) elapsed
-      = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r := by
+/-- boundary(std::time::Instant::elapsed): the statement pins the start `self.timestamp` and the
+outcome `elapsed` of the clock read (one read per statement, idealisation I3); the clock is ambient
+state.
+conditional: with 6 to 16 failed attempts the back-off is 60 seconds times `2 ^ (counter - 6)`
+(from 60 seconds up to 1024 minutes; the product never overflows, so the fallback to `ONE_DAY` in
+the Rust source is not taken). While at most the back-off has elapsed since `self.timestamp`, the
+result is `Some d` with `d` the remaining time; once more has elapsed, it is `None`.
+Hypotheses: the counter range; the assumptions about `Duration::from_secs`,
+`Duration::checked_mul` and `Duration::checked_sub`, with the observation `dnanos` of a duration in
+nanoseconds; the outcome `elapsed` of `Instant::elapsed`.
+Intent: the doc comment of `RateInfo` (apc.rs:96-103: 30 seconds after the third failed attempt,
+then doubling with every attempt from the sixth, saturating at 24 hours) and the comment
+apc.rs:129-132 (`back_off.checked_sub(elapsed)` is the remaining back-off, or `None` once `elapsed`
+exceeds it). -/
+theorem rate_info_get_remaining_back_off_6_to_16 (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos)
+    (hcm : ExternalsMore.DurationCheckedMulSpec dnanos)
+    (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 6 ≤ self.counter.val) (hhi : self.counter.val ≤ 16)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 60 * 2 ^ (self.counter.val - 6) * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 60 * 2 ^ (self.counter.val - 6) * 1000000000) ∧
+    (60 * 2 ^ (self.counter.val - 6) * 1000000000 < dnanos elapsed →
+      apc.RateInfo.get_remaining_back_off self = ok none) := by
   sorry
 
-/-- conditional: with 17 or more failed attempts the back-off is `ONE_DAY`, and the result is what
-`checked_sub` returns for it and the time elapsed since `self.timestamp`: `Some` of the remaining
-time, or `None` once the back-off has elapsed (`r` is any `Option`, so both are covered).
-Hypotheses: the counter range, and the outcomes of `ONE_DAY`, `elapsed` and `checked_sub`. -/
-theorem rate_info_get_remaining_back_off_17_up (self : apc.RateInfo)
-    (hlo : 17 ≤ self.counter.val)
-    (one_day elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (hd : apc.RateInfo.ONE_DAY = ok one_day)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub one_day elapsed = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r := by
+/-- boundary(std::time::Instant::elapsed): the statement pins the start `self.timestamp` and the
+outcome `elapsed` of the clock read (one read per statement, idealisation I3); the clock is ambient
+state.
+conditional: with 17 or more failed attempts the back-off is `ONE_DAY`, 86400 seconds. While at
+most one day has elapsed since `self.timestamp`, the result is `Some d` with `d` the remaining
+time; once more has elapsed, it is `None`.
+Hypotheses: the counter range; the assumptions about `Duration::from_secs` and
+`Duration::checked_sub`, with the observation `dnanos` of a duration in nanoseconds; the outcome
+`elapsed` of `Instant::elapsed`.
+Intent: the doc comment of `RateInfo` (apc.rs:96-103: 30 seconds after the third failed attempt,
+then doubling with every attempt from the sixth, saturating at 24 hours) and the comment
+apc.rs:129-132 (`back_off.checked_sub(elapsed)` is the remaining back-off, or `None` once `elapsed`
+exceeds it). -/
+theorem rate_info_get_remaining_back_off_17_up (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos) (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 17 ≤ self.counter.val)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 86400 * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 86400 * 1000000000) ∧
+    (86400 * 1000000000 < dnanos elapsed → apc.RateInfo.get_remaining_back_off self = ok none) := by
   sorry
 
 end Keystore2Verify.Apc

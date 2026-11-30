@@ -14,7 +14,8 @@ open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.
 open KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter renaming eq → keyParamEq
 
 /-- Assumption about an external function, over the function `eq`: `eq x y` never panics, and it
-returns `true` exactly when `x = y`. -/
+returns `true` exactly when `x = y`.
+Domain: every two KeyMint parameters; call sites: all translated uses (not restricted). -/
 def KeyParameterEqAssumption (eq : KeyParam → KeyParam → Result Bool) : Prop :=
   ∀ x y, ∃ r, eq x y = ok r ∧ (r = true ↔ x = y)
 
@@ -22,7 +23,10 @@ def KeyParameterEqAssumption (eq : KeyParam → KeyParam → Result Bool) : Prop
 record
 `ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-corecmppartialeqkeyparameter-eq`).
 It is `KeyParameterEqAssumption` at the extracted symbol. Source: the AIDL stand-in derives
-`PartialEq` for `KeyParameter`, and a derived equality compares each field. -/
+`PartialEq` for `KeyParameter`, and a derived equality compares each field (the tag, an `i32`,
+and the value, a union of integers, booleans, AIDL enums and byte vectors, compared variant and
+payload).
+Domain: every two KeyMint parameters; call sites: all translated uses (not restricted). -/
 def KeyParameterEqSpec : Prop :=
   KeyParameterEqAssumption keyParamEq
 

@@ -25,9 +25,9 @@ recall update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (n : Std.Usize)
-    (he : updateExecute (conn tx) new_version = ok (ROk n)) (hn : n ≠ 1#usize) :
-    ∃ e, anyhow.__private.format_err () = ok e ∧
-      database.versioning.update_version tx new_version = ok (RErr e) ∧
+    (he : updateExecute (conn tx) new_version = ok (ROk n)) (hn : n ≠ 1#usize)
+    (e : anyhow.Error) (hfmt : anyhow.__private.format_err () = ok e) :
+    database.versioning.update_version tx new_version = ok (RErr e) ∧
       root e = ErrRoot.other
 
 recall update_version_execute_error (rootSql : rusqlite.error.Error → ErrRoot)

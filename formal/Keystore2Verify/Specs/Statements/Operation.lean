@@ -34,10 +34,9 @@ recall check_input_length_ok (data : Slice Std.U8) (h : data.length ≤ 32768) :
 
 recall check_input_length_too_long (root : anyhow.Error → ErrRoot)
     (hnew : AnyhowKindTraitNewSpec root) (hmust : AnyhowMustUseSpec)
-    (rc : ResponseCode.ResponseCode)
-    (hrc : ResponseCode.ResponseCode.TOO_MUCH_DATA = ok rc)
+    (hrc : ExternalsMore.KsResponseCodesSpec)
     (data : Slice Std.U8) (h : 32768 < data.length) :
-    ∃ e, checkInputLength data = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc)
+    ∃ e, checkInputLength data = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32)
 
 end CheckInputLength
 

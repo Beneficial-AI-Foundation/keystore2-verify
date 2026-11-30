@@ -6,11 +6,14 @@ open id_rotation.IdRotationState.Insts.CoreCloneClone renaming clone → stateCl
 open id_rotation.IdRotationState renaming new → stateNew
 
 /-- conditional: if cloning the path `self.timestamp_path` returns `pb`, `clone self` returns the
-state `{ timestamp_path := pb }`. Hypothesis: the outcome of `PathBuf::clone`; for a faithful
-clone `pb` equals `self.timestamp_path`. -/
-theorem id_rotation_state_clone (self : id_rotation.IdRotationState) (pb : std.path.PathBuf)
+state `{ timestamp_path := pb }`, and `pb` has the same observation `view` as the path of `self`.
+Hypotheses: the assumption about `PathBuf::clone` (`PathBufCloneSpec view`) and its outcome.
+Intent: the derived `Clone` of `IdRotationState` (id_rotation.rs:37): the clone holds the same
+path. -/
+theorem id_rotation_state_clone {β : Type} (view : std.path.PathBuf → β)
+    (hp : PathBufCloneSpec view) (self : id_rotation.IdRotationState) (pb : std.path.PathBuf)
     (h : std.path.PathBuf.Insts.CoreCloneClone.clone self.timestamp_path = ok pb) :
-    stateClone self = ok { timestamp_path := pb } := by
+    stateClone self = ok { timestamp_path := pb } ∧ view pb = view self.timestamp_path := by
   sorry
 
 /-- conditional: `new` never fails and returns the state whose path is the database path joined

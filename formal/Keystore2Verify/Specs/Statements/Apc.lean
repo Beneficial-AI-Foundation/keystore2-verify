@@ -37,35 +37,35 @@ recall rate_info_get_remaining_back_off_none (self : apc.RateInfo)
     (h : self.counter.val ≤ 2) :
     apc.RateInfo.get_remaining_back_off self = ok none
 
-recall rate_info_get_remaining_back_off_3_to_5 (self : apc.RateInfo)
-    (hlo : 3 ≤ self.counter.val) (hhi : self.counter.val ≤ 5)
-    (back_off elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (hb : durationFromSecs 30#u64 = ok back_off)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub back_off elapsed = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r
+recall rate_info_get_remaining_back_off_3_to_5 (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos) (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 3 ≤ self.counter.val) (hhi : self.counter.val ≤ 5)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 30 * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 30 * 1000000000) ∧
+    (30 * 1000000000 < dnanos elapsed → apc.RateInfo.get_remaining_back_off self = ok none)
 
-recall rate_info_get_remaining_back_off_6_to_16 (self : apc.RateInfo)
-    (hlo : 6 ≤ self.counter.val) (hhi : self.counter.val ≤ 16)
-    (base one_day elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (m : Std.U32)
-    (o : Option core.time.Duration)
-    (hm : m.val = 2 ^ (self.counter.val - 6))
-    (hb : durationFromSecs 60#u64 = ok base)
-    (hmul : durationCheckedMul base m = ok o)
-    (hd : apc.RateInfo.ONE_DAY = ok one_day)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub (optionUnwrapOr o one_day) elapsed
-      = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r
+recall rate_info_get_remaining_back_off_6_to_16 (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos)
+    (hcm : ExternalsMore.DurationCheckedMulSpec dnanos)
+    (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 6 ≤ self.counter.val) (hhi : self.counter.val ≤ 16)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 60 * 2 ^ (self.counter.val - 6) * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 60 * 2 ^ (self.counter.val - 6) * 1000000000) ∧
+    (60 * 2 ^ (self.counter.val - 6) * 1000000000 < dnanos elapsed →
+      apc.RateInfo.get_remaining_back_off self = ok none)
 
-recall rate_info_get_remaining_back_off_17_up (self : apc.RateInfo)
-    (hlo : 17 ≤ self.counter.val)
-    (one_day elapsed : core.time.Duration) (r : Option core.time.Duration)
-    (hd : apc.RateInfo.ONE_DAY = ok one_day)
-    (he : instantElapsed self.timestamp = ok elapsed)
-    (hs : durationCheckedSub one_day elapsed = ok r) :
-    apc.RateInfo.get_remaining_back_off self = ok r
+recall rate_info_get_remaining_back_off_17_up (dnanos : core.time.Duration → Nat)
+    (hfs : ExternalsMore.DurationFromSecsSpec dnanos) (hcs : Database.DurationCheckedSubSpec dnanos)
+    (self : apc.RateInfo) (hlo : 17 ≤ self.counter.val)
+    (elapsed : core.time.Duration) (he : instantElapsed self.timestamp = ok elapsed) :
+    (dnanos elapsed ≤ 86400 * 1000000000 →
+      ∃ d, apc.RateInfo.get_remaining_back_off self = ok (some d) ∧
+        dnanos d + dnanos elapsed = 86400 * 1000000000) ∧
+    (86400 * 1000000000 < dnanos elapsed → apc.RateInfo.get_remaining_back_off self = ok none)
 
 recall apc_state_new_ok
     (sender : Sender (alloc.vec.Vec Std.U8))

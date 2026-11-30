@@ -57,8 +57,8 @@ end Sys
 section Perm
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode
 
-recall Error_perm (c : Std.I32) (hc : ResponseCode.PERMISSION_DENIED = ok c) :
-    error.Error.perm = ok (error.Error.Rc c)
+recall Error_perm (h : ExternalsMore.KsResponseCodesSpec) :
+    error.Error.perm = ok (error.Error.Rc 6#i32)
 
 end Perm
 
@@ -85,34 +85,30 @@ section FromRkpdError
 open error.Error.Insts.CoreConvertFromError renaming «from» → errorFromRkpd
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode
 
-recall Error_from_rkpd_transient (e : rkpd_client.Error) (c : Std.I32)
+recall Error_from_rkpd_transient (e : rkpd_client.Error)
     (he : e = rkpd_client.Error.RequestCancelled ∨ e = rkpd_client.Error.GetRegistrationFailed ∨
       e = rkpd_client.Error.RetryableTimeout)
-    (hc : ResponseCode.OUT_OF_KEYS_TRANSIENT_ERROR = ok c) :
-    errorFromRkpd e = ok (error.Error.Rc c)
+    (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd e = ok (error.Error.Rc 25#i32)
 
-recall Error_from_rkpd_get_key_unknown (c : Std.I32)
-    (hc : ResponseCode.OUT_OF_KEYS_TRANSIENT_ERROR = ok c) :
-    errorFromRkpd (rkpd_client.Error.GetKeyFailed 1#i8) = ok (error.Error.Rc c)
+recall Error_from_rkpd_get_key_unknown (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd (rkpd_client.Error.GetKeyFailed 1#i8) = ok (error.Error.Rc 25#i32)
 
-recall Error_from_rkpd_get_key_permanent (c : Std.I32)
-    (hc : ResponseCode.OUT_OF_KEYS_PERMANENT_ERROR = ok c) :
-    errorFromRkpd (rkpd_client.Error.GetKeyFailed 5#i8) = ok (error.Error.Rc c)
+recall Error_from_rkpd_get_key_permanent (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd (rkpd_client.Error.GetKeyFailed 5#i8) = ok (error.Error.Rc 26#i32)
 
-recall Error_from_rkpd_get_key_pending (c : Std.I32)
-    (hc : ResponseCode.OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY = ok c) :
-    errorFromRkpd (rkpd_client.Error.GetKeyFailed 3#i8) = ok (error.Error.Rc c)
+recall Error_from_rkpd_get_key_pending (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd (rkpd_client.Error.GetKeyFailed 3#i8) = ok (error.Error.Rc 24#i32)
 
-recall Error_from_rkpd_get_key_security_patch (c : Std.I32)
-    (hc : ResponseCode.OUT_OF_KEYS_REQUIRES_SYSTEM_UPGRADE = ok c) :
-    errorFromRkpd (rkpd_client.Error.GetKeyFailed 2#i8) = ok (error.Error.Rc c)
+recall Error_from_rkpd_get_key_security_patch (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd (rkpd_client.Error.GetKeyFailed 2#i8) = ok (error.Error.Rc 23#i32)
 
-recall Error_from_rkpd_get_key_other (g : Std.I8) (c : Std.I32)
+recall Error_from_rkpd_get_key_other (g : Std.I8)
     (h1 : g ≠ 1#i8) (h2 : g ≠ 2#i8) (h3 : g ≠ 3#i8) (h5 : g ≠ 5#i8)
-    (hc : ResponseCode.OUT_OF_KEYS_TRANSIENT_ERROR = ok c)
+    (h : ExternalsMore.KsResponseCodesSpec)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
     (hlog : LogPrivateApiLogSpec) :
-    errorFromRkpd (rkpd_client.Error.GetKeyFailed g) = ok (error.Error.Rc c)
+    errorFromRkpd (rkpd_client.Error.GetKeyFailed g) = ok (error.Error.Rc 25#i32)
 
 recall Error_from_rkpd_system_error (e : rkpd_client.Error)
     (he : e = rkpd_client.Error.StoreUpgradedKeyFailed ∨ e = rkpd_client.Error.Timeout) :
@@ -122,9 +118,9 @@ recall Error_from_rkpd_binder_transaction (s : binder.StatusCode) :
     errorFromRkpd (rkpd_client.Error.BinderTransaction s) =
       ok (error.Error.BinderTransaction s)
 
-recall Error_from_rkpd_too_many_operations (c : Std.I32)
-    (hc : ResponseCode.BACKEND_BUSY = ok c) :
-    errorFromRkpd rkpd_client.Error.TooManyConcurrentOperations = ok (error.Error.Rc c)
+recall Error_from_rkpd_too_many_operations (h : ExternalsMore.KsResponseCodesSpec) :
+    errorFromRkpd rkpd_client.Error.TooManyConcurrentOperations =
+      ok (error.Error.Rc 18#i32)
 
 end FromRkpdError
 
@@ -170,19 +166,49 @@ open alloc.ffi.c_str (CString)
 open core.ffi.c_str (CStr)
 open alloc.ffi.c_str.CString.Insts renaming CoreOpsDerefDerefCStr → cstringDeref
 
-recall into_binder_no_message (e : anyhow.Error) (rc : error.SerializedError)
-    (hrc : error.anyhow_error_to_serialized_error e = ok rc)
-    (hmsg : error.anyhow_error_to_cstring e = ok none)
-    (hder : CStringAsDerefSpec) :
-    error.into_binder e = binder.Status.new_service_specific_error rc none
+recall into_binder_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (formats : anyhow.Error → Prop) (code : binder.Status → Std.I32)
+    (sBytes : CString → List Std.U8) (cBytes : CStr → List Std.U8)
+    (hser : AnyhowErrorToSerializedErrorContract walks root)
+    (hcs : AnyhowErrorToCstringContract formats)
+    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
+    (hlog : LogPrivateApiLogSpec)
+    (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
+    (hnew : ExternalsMore.StatusServiceSpecificSpec code)
+    (e : anyhow.Error) (hw : walks e) (hf : formats e) (hnz : wireCode (root e) ≠ 0#i32) :
+    ∃ s, error.into_binder e = ok s ∧ code s = wireCode (root e)
 
-recall into_binder_message (e : anyhow.Error) (rc : error.SerializedError)
+recall into_binder_no_message (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (formats : anyhow.Error → Prop) (code : binder.Status → Std.I32)
+    (hser : AnyhowErrorToSerializedErrorContract walks root)
+    (hcs : AnyhowErrorToCstringContract formats)
+    (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
+    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (hmsg : error.anyhow_error_to_cstring e = ok none) :
+    ∃ s, error.into_binder e = ok s ∧
+      binder.Status.new_service_specific_error (wireCode (root e)) none = ok s ∧
+      code s = wireCode (root e)
+
+recall into_binder_message (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (formats : anyhow.Error → Prop) (code : binder.Status → Std.I32)
     (msg : CString) (sBytes : CString → List Std.U8) (cBytes : CStr → List Std.U8)
-    (hrc : error.anyhow_error_to_serialized_error e = ok rc)
-    (hmsg : error.anyhow_error_to_cstring e = ok (some msg))
-    (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes) :
-    ∃ m, error.into_binder e = binder.Status.new_service_specific_error rc (some m) ∧
-      cBytes m = sBytes msg
+    (hser : AnyhowErrorToSerializedErrorContract walks root)
+    (hcs : AnyhowErrorToCstringContract formats)
+    (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
+    (hnew : ExternalsMore.StatusServiceSpecificSpec code)
+    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (hmsg : error.anyhow_error_to_cstring e = ok (some msg)) :
+    ∃ m s, error.into_binder e = ok s ∧
+      binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok s ∧
+      cBytes m = sBytes msg ∧ code s = wireCode (root e)
+
+recall into_binder_message_fails (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (formats : anyhow.Error → Prop)
+    (hser : AnyhowErrorToSerializedErrorContract walks root)
+    (hcs : AnyhowErrorToCstringContract formats)
+    (e : anyhow.Error) (hw : walks e) (er : Error)
+    (hmsg : error.anyhow_error_to_cstring e = fail er) :
+    error.into_binder e = fail er
 
 end IntoBinder
 

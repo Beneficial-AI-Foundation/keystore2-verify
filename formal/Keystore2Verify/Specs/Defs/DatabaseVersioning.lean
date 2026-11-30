@@ -26,6 +26,8 @@ error whose `source` never ends or answers differently between walks is outside 
 (idealisation I3). The message type is `&str`. A call that blocks forever (the capture of a
 backtrace for the new error, waiting on a lock that another thread never releases) does not
 return: nothing is stated about it (idealisation I7).
+It is the only translated call of `context` at this instance (a `usize` result, a `rusqlite::Error`
+and a `&str` message).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database/versioning.rs:68. -/
 abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) : Prop :=
@@ -43,9 +45,10 @@ noncomputable def updateExecute (c : rusqlite.Connection) (new_version : Std.U32
     (toStr "UPDATE persistent.version SET version = ? WHERE id = 0;") (updateParams new_version)
 
 /-- `anyhow::__private::format_err`: the shared assumption about this external function,
-`ExternalsMore.AnyhowFormatErrSpec`. A statement takes it only for the call on a string literal.
-Domain: the literal site `anyhow!("In update_version: No rows were updated.")`; call sites:
-database/versioning.rs:72. -/
+`ExternalsMore.AnyhowFormatErrSpec`: an error that the call returns has the class `other`. The
+statement takes the outcome of its call, on the literal "In update_version: No rows were updated.",
+as a hypothesis.
+Domain: errors that the call returns; call sites: database/versioning.rs:72. -/
 abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyhowFormatErrSpec root
 

@@ -14,12 +14,16 @@ open shared_secret_negotiation
 
 /-- Assumption about an external function, over the function `cmp`: it never panics and returns
 the order of the two booleans, with `false` before `true`.
-Record `ks2-ext-bool-insts-corecmpord-cmp`. -/
+Record `ks2-ext-bool-insts-corecmpord-cmp`.
+Domain: every two booleans; call sites: all translated uses (not restricted). -/
 def BoolCmpAssumption (cmp : Bool → Bool → Result Ordering) : Prop :=
   ∀ a b, cmp a b = ok (compare a b)
 
 /-- The closed instance of `BoolCmpAssumption` for `bool::cmp` (record
-`ks2-ext-bool-insts-corecmpord-cmp`). -/
+`ks2-ext-bool-insts-corecmpord-cmp`). Source: `core/src/cmp.rs`, `Ord for bool` (the sign of the
+difference of the two values as `i8`, `false` being 0). The translated call is the derived `Ord` of
+`SharedSecretParticipant` (shared_secret_negotiation.rs:57), field `is_strongbox`.
+Domain: every two booleans; call sites: all translated uses (not restricted). -/
 def BoolCmpSpec : Prop := BoolCmpAssumption Bool.Insts.CoreCmpOrd.cmp
 
 /-- A pair of `usize` numbers, here the pair `(major, minor)` of a version. -/
@@ -36,12 +40,16 @@ def pairOrd (p q : UsizePair) : Ordering :=
 
 /-- Assumption about an external function, over the function `cmp`: on pairs of `usize` it never
 panics and returns the lexicographic order of the two pairs.
-Record `ks2-ext-pair-insts-corecmpord-cmp`. -/
+Record `ks2-ext-pair-insts-corecmpord-cmp`.
+Domain: every two pairs of `usize`; call sites: all translated uses (not restricted). -/
 def PairCmpAssumption (cmp : UsizePair → UsizePair → Result Ordering) : Prop :=
   ∀ p q, cmp p q = ok (pairOrd p q)
 
 /-- The closed instance of `PairCmpAssumption` for the order of pairs at the instances `Ord<usize>`
-(record `ks2-ext-pair-insts-corecmpord-cmp`). -/
+(record `ks2-ext-pair-insts-corecmpord-cmp`). Source: `core/src/tuple.rs`, the `tuple_impls!`
+macro (`Ord` compares the first components, then the second ones). The translated call is the
+derived `Ord` of `SharedSecretParticipant` (shared_secret_negotiation.rs:57), field `version`.
+Domain: every two pairs of `usize`; call sites: all translated uses (not restricted). -/
 def PairCmpSpec : Prop :=
   PairCmpAssumption (Pair.Insts.CoreCmpOrd.cmp core.cmp.OrdUsize core.cmp.OrdUsize)
 
