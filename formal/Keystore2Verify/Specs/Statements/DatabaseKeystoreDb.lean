@@ -509,6 +509,32 @@ recall store_new_key_transaction (root : anyhow.Error → ErrRoot)
     ∃ r1 self1, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info
         metadata km_uuid = ok (r1, self1) ∧ ContextOutcome root r0 r1
 
+recall store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
+    (w : Option watchdog_rs.WatchPoint) (tx : rusqlite.transaction.Transaction) (err : Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hblob : key.blob = none)
+    (hbegin : begin self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) =
+      .Ok tx)
+    (htw : TxWatchReturns drops
+      (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")))
+    (hfail : newKeyFn.call
+      (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) tx =
+        fail err) :
+    database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
+      km_uuid = fail err
+
 end StoreNewKey
 
 section StoreNewCertificate
@@ -1118,8 +1144,9 @@ recall load_key_components_ok (root : anyhow.Error → ErrRoot)
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx) (hdec : decodes tx key_id)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -1168,8 +1195,9 @@ recall load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -1188,8 +1216,9 @@ recall load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx) (hdec : decodes tx key_id)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -1210,8 +1239,9 @@ recall load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
     (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok true)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -1224,7 +1254,7 @@ recall load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
     (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
     (h2 : AnyhowStrCtxLaw root BlobComponents) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
-      (scanOk tx key_id → decodes tx key_id → root e = root x)
+      (scanOk tx key_id → root e = root x)
 
 recall load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)

@@ -18,28 +18,31 @@ The path is built by the external functions of `PathSpecs` with the contracts fo
 (idealisation I5). The decryption closure `decrypt` comes from a crate that the translation does
 not extract: where the contract for `read_generic_blob_decrypt_with` is used, it is the closure of
 `import_one_legacy_entry` (legacykeystore/lib.rs:516-525, `EntryDecryptClosure`), whose type is the
-type `AppUid` of its capture, in `DropSafe`; `walks` observes whether the cause chain of an error
-can be walked. In the first theorem the closure is any closure whose type is in `DropSafe`, and in
-the two theorems about the closure of `and_then` any closure. -/
+type `AppUid` of its capture; `walks` observes whether the cause chain of an error can be walked,
+and `drops` whether dropping a closure value returns (keystore2's closure captures `&uid`, and its
+drop does nothing). Where the closure is dropped unused, a theorem takes `drops decrypt`. In the
+first theorem the closure is any closure whose drop returns, and in the two theorems about the
+closure of `and_then` any closure. -/
 
 /-- conditional: if the alias starts with one of the four prefixes (`hasKnownPrefix`),
 `read_legacy_keystore_entry` returns `Ok None`. In the Rust source this path logs a warning and
 returns before any file is read; the closure is dropped unused. Hypotheses: the contract for
-`is_keystore_alias`, the assumptions about the logging calls, and that the closure type is in
-`DropSafe`.
+`is_keystore_alias`, the assumptions about the logging calls, and that the drop of the closure
+returns (`drops decrypt`).
 Intent: the doc comment of `make_legacy_keystore_entry_filename` (legacy_blob.rs:918-920: "Legacy
 blob file names must not use known keystore prefixes"). -/
 theorem read_legacy_keystore_entry_prefixed {F : Type} (inst : DecryptFn F)
-    (hds : ExternalsMore.DropSafe F) (hlog : LogSpecs) (hik : IsKeystoreAliasContract)
+    (drops : F → Prop) (hlog : LogSpecs) (hik : IsKeystoreAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (hpre : hasKnownPrefix al.val = true) :
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = true) :
     read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none) := by
   sorry
 
 /-- conditional: if the file of the entry is absent, `read_legacy_keystore_entry` returns `Ok
 None`; the closure is dropped unused. Hypotheses: the contract for
-`read_generic_blob_decrypt_with` and `file` of the path; the assumption about `and_then`; the
-`context` assumption for an `anyhow::Error`; and the message assumptions.
+`read_generic_blob_decrypt_with` and `file` of the path; the drop of the closure returns
+(`drops decrypt`); the assumption about `and_then`; the `context` assumption for an
+`anyhow::Error`; and the message assumptions.
 Intent: the doc comment legacy_blob.rs:805 ("Read a legacy keystore entry blob") and the caller
 legacykeystore/lib.rs:526-536 (`None` means that there is no legacy entry to import). -/
 theorem read_legacy_keystore_entry_absent (inst : DecryptFn utils.AppUid)
@@ -49,10 +52,11 @@ theorem read_legacy_keystore_entry_absent (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
-    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = false)
+    (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (hfile : file (entryFileBytes (view self.path) user uid al.val) = .absent) :
@@ -73,10 +77,11 @@ theorem read_legacy_keystore_entry_generic (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
-    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = false)
+    (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
@@ -88,8 +93,8 @@ theorem read_legacy_keystore_entry_generic (inst : DecryptFn utils.AppUid)
 IV `iv`, the tag `tag` and the ciphertext `d`, and the closure, called once with `d`, `iv`, `tag`,
 no salt and no key size, returns the plaintext `z` whose slice view is `s`,
 `read_legacy_keystore_entry` returns `Ok (Some v)` with the bytes of `s`. Hypotheses: those of
-`read_legacy_keystore_entry_generic`, with the value `EncryptedGeneric iv tag d` and the outcome of
-the closure.
+`read_legacy_keystore_entry_generic` except the drop of the closure (it is called), with the value
+`EncryptedGeneric iv tag d` and the outcome of the closure.
 Intent: the doc comment of `new_from_stream_decrypt_with` (legacy_blob.rs:473-484: the callback
 deciphers the message with the IV and the AEAD tag) and the caller legacykeystore/lib.rs:516-531,
 whose closure decrypts with the super key of the user and stores the plaintext. -/
@@ -101,8 +106,8 @@ theorem read_legacy_keystore_entry_encrypted (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
     (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
@@ -130,8 +135,8 @@ theorem read_legacy_keystore_entry_decrypt_err (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
     (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
@@ -143,6 +148,34 @@ theorem read_legacy_keystore_entry_decrypt_err (inst : DecryptFn utils.AppUid)
       alloc.vec.Vec.deref tag, none, none) = ok (.Err x)) (hwx : walks x) :
     ∃ e', read_legacy_keystore_entry inst self uid al decrypt = ok (.Err e') ∧
       root e' = root x := by
+  sorry
+
+/-- conditional: if the file of the entry is an encrypted blob of type `Generic` and the closure,
+called once with the ciphertext, the IV and the tag, fails with `er` (a panic: keystore2's closure
+panics when the lock of `SUPER_KEY` is poisoned), `read_legacy_keystore_entry` fails with `er`: the
+panic is passed on. Hypotheses: those of `read_legacy_keystore_entry_encrypted` without the
+`context` and `and_then` assumptions, with the failure of the closure.
+Intent: the caller legacykeystore/lib.rs:516-519 (`SUPER_KEY.read().unwrap()` in the closure) and
+the code legacy_blob.rs:502-507, 820-821 (neither `read_generic_blob_decrypt_with` nor
+`read_legacy_keystore_entry` catches a panic of the closure). -/
+theorem read_legacy_keystore_entry_decrypt_fails (inst : DecryptFn utils.AppUid)
+    (hinst : EntryDecryptClosure inst)
+    (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.EncryptedGeneric iv tag d)) (er : Error)
+    (hcall : inst.call_once decrypt (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
+      alloc.vec.Vec.deref tag, none, none) = fail er) :
+    read_legacy_keystore_entry inst self uid al decrypt = fail er := by
   sorry
 
 /-- conditional: if the file of the entry holds key characteristics (`Characteristics`,
@@ -158,10 +191,11 @@ theorem read_legacy_keystore_entry_other (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
-    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = false)
+    (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
@@ -183,10 +217,11 @@ theorem read_legacy_keystore_entry_err (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
-    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = false)
+    (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (hbad : file (entryFileBytes (view self.path) user uid al.val) = .failed ∨
@@ -209,10 +244,11 @@ theorem read_legacy_keystore_entry_corrupted (inst : DecryptFn utils.AppUid)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (walks : anyhow.Error → Prop)
-    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks)
+    (walks : anyhow.Error → Prop) (drops : utils.AppUid → Prop)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail walks drops)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
-    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hdrop : drops decrypt) (hpre : hasKnownPrefix al.val = false)
+    (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)

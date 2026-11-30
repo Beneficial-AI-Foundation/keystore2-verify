@@ -12,9 +12,10 @@ takes the outcomes of the reads before it as hypotheses, and the `context` assum
 four calls. The reads are inline hypotheses: three of them are not translated, and the fourth,
 `get_key_km_uuid`, reads the database. -/
 
-/-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_key_parameters): the statement pins the
-outcomes of the metadata and parameter reads; the rows they read are SQLite state that the model
-does not represent.
+/-- boundary(KeyMetaData::load_from_db, load_key_parameters, BlobMetaData::load_from_db): the
+statement pins the outcomes of the metadata read, the parameter read
+(`KeystoreDB::load_key_parameters`) and, through `BlobComponentsOf`, the read of the blob metadata;
+the rows they read are SQLite state that the model does not represent.
 conditional: if the four reads return `Ok`, the result is `Ok` of the key entry with the id
 `key_id`, the blob information, the certificate and the certificate chain of the blob read, the
 uuid, the parameters and the metadata; the entry is a pure certificate exactly when the blob read
@@ -23,7 +24,8 @@ says that there is no key blob. By the contract for `load_blob_components`, the 
 the newest row of each subcomponent type, the key blob only when `km` is set, the certificate and
 the chain only when `pub` is set, and the flag of a KeyMint blob row whether it was loaded or not (a
 row whose blob is not loaded can hold `NULL`). Hypotheses: the contract for `load_blob_components`
-with the observations `rows`, `scanOk` and `decodes`, and every blob row of the key decodes
+with the observations `rows`, `scanOk`, `decodes` and `intact`, the database file is intact
+(`intact`: its indexes agree with its tables), and every blob row of the key decodes
 (`decodes`: its id is an integer and its subcomponent type an integer in the range of `u32`; a row
 of a table that keystore2 did not create can fail this, and a blob read can then return `Ok` from a
 row that `rows` does not list); `tx` is a transaction on a connection of
@@ -47,8 +49,9 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx) (hdec : decodes tx key_id)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -66,9 +69,13 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
     BlobComponentsOf (rows tx key_id) tx km pub (has, kbi, cert, chain) := by
   sorry
 
-/-- conditional: if the metadata read returns an error `x`, the result is an `Err e` with the
+/-- boundary(KeyMetaData::load_from_db): the statement pins the outcome of the metadata read; the
+rows it reads (`persistent.keymetadata`) are SQLite state that the model does not represent.
+conditional: if the metadata read returns an error `x`, the result is an `Err e` with the
 same root cause as `x`. In the Rust source no other read is called. Hypotheses: the metadata
-read returns `Err x`; the `context` assumption at the first call. -/
+read returns `Err x`; the `context` assumption at the first call.
+Intent: the code database.rs:2776 (`KeyMetaData::load_from_db(key_id, tx).context(..)?`: an error
+of the metadata read is returned with a context). -/
 theorem load_key_components_metadata_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
@@ -79,7 +86,9 @@ theorem load_key_components_metadata_error (root : anyhow.Error → ErrRoot)
       root e = root x := by
   sorry
 
-/-- conditional: if the metadata read fails with `err`, the result fails with `err`: the panic is
+/-- boundary(KeyMetaData::load_from_db): the statement pins the outcome of the metadata read; the
+rows it reads are SQLite state that the model does not represent.
+conditional: if the metadata read fails with `err`, the result fails with `err`: the panic is
 passed on, and no other read is called. The metadata read builds a `HashMap` with a `RandomState`
 (database.rs:173), which reads its seed from the OS on its first use in a thread and panics when
 that read fails; the seeding is not idealised (I5). Hypotheses: the metadata read fails with `err`.
@@ -91,10 +100,14 @@ theorem load_key_components_metadata_fails (tx : rusqlite.transaction.Transactio
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry
 
-/-- conditional: if the metadata read returns `Ok m` and the blob read returns an error `x`, the
+/-- boundary(KeystoreDB::load_blob_components): the statement pins the outcome of the blob read
+(any error; its contract, `LoadBlobComponentsContract`, says which rows give one); the rows it reads
+are SQLite state that the model does not represent.
+conditional: if the metadata read returns `Ok m` and the blob read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. In the Rust source the parameters and the uuid
 are not read. Hypotheses: the two reads return as said; the `context` assumptions at the first two
-calls. -/
+calls.
+Intent: the code database.rs:2778-2779 (`Self::load_blob_components(..).context(..)?`). -/
 theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
@@ -114,9 +127,10 @@ and no key entry is returned. When SQLite gives the rows of the blob query witho
 type reads as a `u32`) and the blobs that the load bits select are present (`LoadedBlobsPresent`),
 its root cause is the keystore2 error `SYSTEM_ERROR`; a row that does not decode makes the call
 fail on its own read, and SQLite does not fix the order of the rows, so then only the error is
-stated. Hypotheses: the contract for `load_blob_components` with the observations `rows`, `scanOk`
-and `decodes`; `tx` is a transaction on a connection of keystore2
-(`OnKeystoreConn stock`); `load_km` and `load_public` of the load bits; the metadata read returns
+stated. Hypotheses: the contract for `load_blob_components` with the observations `rows`, `scanOk`,
+`decodes` and `intact`; `tx` is a transaction on a connection of keystore2 (`OnKeystoreConn stock`)
+whose database file is intact (`intact`: on a file whose index lacks the entry of a row, the query
+does not see that row); `load_km` and `load_public` of the load bits; the metadata read returns
 `Ok m` and the blob read returns; the `context` assumptions at the first two calls.
 Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
 type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
@@ -127,8 +141,9 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -161,8 +176,9 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx) (hdec : decodes tx key_id)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -176,13 +192,17 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
       (scanOk tx key_id → root e = ErrRoot.other) := by
   sorry
 
-/-- conditional: if the metadata read returns `Ok m`, the blob read returns, every blob row of the
-key has a known subcomponent type, the blobs that the load bits select are present, `load_km` is
-set, and reading the blob metadata of the newest key blob row `id` returns an error `x`, the result
-is an error and no key entry is returned. When SQLite gives the rows of the blob query without an
-error (`scanOk`) and every blob row of the key decodes (`decodes`), its root cause is that of `x`.
-Hypotheses as in `load_key_components_unknown_subcomponent`, except the premises on the rows and the
-outcome of `BlobMetaData::load_from_db` on `id`.
+/-- boundary(BlobMetaData::load_from_db): the statement pins the outcome of the read of the blob
+metadata of `id`; the rows it reads (`persistent.blobmetadata`) are SQLite state that the model does
+not represent.
+conditional: if the metadata read returns `Ok m`, the blob read returns, every blob row of the
+key decodes and has a known subcomponent type, the blobs that the load bits select are present,
+`load_km` is set, and reading the blob metadata of the newest key blob row `id` returns an error
+`x`, the result is an error and no key entry is returned. When SQLite gives the rows of the blob
+query without an error (`scanOk`), its root cause is that of `x`. Hypotheses as in
+`load_key_components_unknown_subcomponent`, except the premises on the rows and the outcome of
+`BlobMetaData::load_from_db` on `id`, and every blob row of the key decodes (`decodes`): a row that
+does not decode can be the newest key blob row (`MAX(id)` of its group) and is not in `rows`.
 Intent: the code database.rs:2262-2268 (`BlobMetaData::load_from_db(blob_id, tx).context(..)?`):
 the key blob is returned only with its metadata. -/
 theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
@@ -193,8 +213,9 @@ theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
     (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes root)
-    (htx : OnKeystoreConn stock tx)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok true)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -207,13 +228,18 @@ theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot
     (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
     (h2 : AnyhowStrCtxLaw root BlobComponents) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
-      (scanOk tx key_id → decodes tx key_id → root e = root x) := by
+      (scanOk tx key_id → root e = root x) := by
   sorry
 
-/-- conditional: if the metadata and blob reads return `Ok` and the parameter read returns an error
+/-- boundary(KeystoreDB::load_key_parameters): the statement pins the outcome of the parameter
+read; the rows it reads (`persistent.keyparameter`) are SQLite state that the model does not
+represent, and which error a row gives (`VALUE_CORRUPTED` for a value that does not read,
+key_parameter.rs:490-506) is not stated: its root cause is passed on.
+conditional: if the metadata and blob reads return `Ok` and the parameter read returns an error
 `x`, the result is an `Err e` with the same root cause as `x`. In the Rust source the uuid is
 not read. Hypotheses: the three reads return as said; the `context` assumptions at the first three
-calls. -/
+calls.
+Intent: the code database.rs:2781-2782 (`Self::load_key_parameters(key_id, tx).context(..)?`). -/
 theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)

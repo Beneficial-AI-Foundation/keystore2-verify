@@ -832,9 +832,17 @@ def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
     r.2.2.isSome
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components`
-(database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `rows`, `scanOk` and
-`decodes`, the root classifier `root` and the function `lbc`. `rows tx key_id` lists the rows of
-`persistent.blobentry` whose `keyentryid` is the key id, as the transaction sees them.
+(database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `rows`, `scanOk`,
+`decodes` and `intact`, the root classifier `root` and the function `lbc`. `rows tx key_id` lists
+the rows of `persistent.blobentry` whose `keyentryid` is the key id, as the transaction sees them.
+`intact tx` observes that the database file that `tx` reads is intact: each index of
+`persistent.blobentry` has exactly one entry for each row of the table, with the values of that
+row, as SQLite's `PRAGMA integrity_check` checks (libsqlite3-sys 0.30.1 `sqlite3/sqlite3.c`
+140758-140779, "row … missing from index"). SQLite can answer the query through the index
+`blobentry_keyentryid_index` (database.rs:1091-1096); on a file whose index lacks the entry of a
+row, the query does not see that row, and the result is not that of `rows`. keystore2 assumes an
+intact database file; a corrupted file is ambient state that the model does not represent, and
+nothing is stated about it.
 `decodes tx key_id` observes that each of these rows can be listed as a `BlobEntryRow`: its `id` is
 an SQLite integer, and its `subcomponent_type` is an SQLite integer in the range of `u32`, which is
 what `row.get(1)` at `SubComponentType` reads (database.rs:787-790, 2236-2237). A cell of another
@@ -859,16 +867,16 @@ and `load_public` are `km` and `pub`, when the call returns:
   blob that is loaded is missing, the result is an error; when SQLite gives the rows without an
   error, its root cause is the `rusqlite` error of reading that cell as a blob
   (`InvalidColumnType`, which has no source), of class `other`;
-* if every row has a known type, the blobs that are loaded are present, `km` is set and reading the
-  metadata of the newest key blob row returns an error `x` (`BlobMetaData::load_from_db`,
-  database.rs:2262-2266), the result is an error; when SQLite gives the rows without an error and
-  every row of the key decodes, its root cause is that of `x`.
+* if every row of the key decodes, every row has a known type, the blobs that are loaded are
+  present, `km` is set and reading the metadata of the newest key blob row returns an error `x`
+  (`BlobMetaData::load_from_db`, database.rs:2262-2266), the result is an error; when SQLite gives
+  the rows without an error, its root cause is that of `x`.
 SQLite gives the rows of a `GROUP BY` in an order that the query does not fix, so with two failing
 rows the first one decides the root cause, and an SQLite error decides it when there is one: these
 cases state the root cause only when one failure is possible. A row that does not decode is such a
 failure, and then only the error is stated; where a row of the key does not decode, the contract
-states no more than that an unknown type, or an error of the metadata of the newest key blob row,
-gives an error.
+states no more than that an unknown type gives an error: such a row is in the group of the rows
+whose type compares equal to its own (a real `0.0` with an integer `0`) and can be its `MAX(id)`.
 Distinct ids: the newest row of a type is the one with the largest id, and two rows with that id
 both satisfy `NewestOf`; SQLite then takes the blob of one of them, so a `NULL` blob in the other
 need not make the call fail. keystore2's schema makes `id` the `INTEGER PRIMARY KEY` of the table
@@ -887,17 +895,19 @@ before the load bits are looked at; an unknown type is `Err(KsError::sys())`, da
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598: a `PUBLIC` load of
 a certificate entry is a pure certificate with the chain and no certificate) and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508).
-Domain: every key id and load bits, transactions on a connection of keystore2 (`OnKeystoreConn`),
-the missing-blob case for rows with distinct ids, the result of a success, the missing-blob case and
-the root causes for tables whose rows of the key decode, runs that return; call sites:
-database.rs:2779 (through `LoadBlobComponentsContract`). -/
+Domain: every key id and load bits, transactions on a connection of keystore2 (`OnKeystoreConn`)
+whose database file is intact (`intact`), the missing-blob case for rows with distinct ids, the
+result of a success, the missing-blob case, the metadata error and the root causes for tables whose
+rows of the key decode, runs that return; call sites: database.rs:2779 (through
+`LoadBlobComponentsContract`). -/
 def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (intact : rusqlite.transaction.Transaction → Prop)
     (root : anyhow.Error → ErrRoot)
     (lbc : Std.I64 → database.KeyEntryLoadBits → rusqlite.transaction.Transaction →
       Result (core.result.Result BlobComponents anyhow.Error)) : Prop :=
-  ∀ key_id lb tx km pub r, OnKeystoreConn stock tx →
+  ∀ key_id lb tx km pub r, OnKeystoreConn stock tx → intact tx →
     database.KeyEntryLoadBits.load_km lb = ok km →
     database.KeyEntryLoadBits.load_public lb = ok pub →
     lbc key_id lb tx = ok r →
@@ -910,25 +920,27 @@ def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
       (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       ¬ LoadedBlobsPresent (rows tx key_id) km pub →
       ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other)) ∧
-    ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+    (decodes tx key_id → (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       LoadedBlobsPresent (rows tx key_id) km pub → km = true →
       ∀ id b x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
           (id, database.SubComponentType.KEY_BLOB, some b) →
         database.BlobMetaData.load_from_db id tx = ok (.Err x) →
-        ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id → root e = root x))
+        ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = root x))
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components` (record
 `ks2-ext-database-keystoredb-load-blob-components`), the contract `LoadBlobComponentsAssumption` at
 the opaque function.
 Intent: database.rs:2221-2228, 2234-2267; database/tests.rs:508, 565-598.
-Domain: transactions on a connection of keystore2, the missing-blob case for rows with distinct
-ids, the result of a success, the missing-blob case and the root causes for tables whose rows of the
-key decode, runs that return; call sites: database.rs:2779 (`load_key_components`). -/
+Domain: transactions on a connection of keystore2 whose database file is intact, the missing-blob
+case for rows with distinct ids, the result of a success, the missing-blob case, the metadata error
+and the root causes for tables whose rows of the key decode, runs that return; call sites:
+database.rs:2779 (`load_key_components`). -/
 def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (intact : rusqlite.transaction.Transaction → Prop)
     (root : anyhow.Error → ErrRoot) : Prop :=
-  LoadBlobComponentsAssumption stock rows scanOk decodes root
+  LoadBlobComponentsAssumption stock rows scanOk decodes intact root
     database.KeystoreDB.load_blob_components
 
 /-! ## Storage sizes -/

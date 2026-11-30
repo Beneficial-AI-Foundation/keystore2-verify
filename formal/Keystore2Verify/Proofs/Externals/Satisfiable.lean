@@ -1091,8 +1091,8 @@ private theorem keyPart_present {rs : List BlobEntryRow} {pub : Bool} {id : Std.
 theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
-    (root : anyhow.Error → ErrRoot) :
-    ∃ lbc, LoadBlobComponentsAssumption stock rows scanOk decodes root lbc := by
+    (intact : rusqlite.transaction.Transaction → Prop) (root : anyhow.Error → ErrRoot) :
+    ∃ lbc, LoadBlobComponentsAssumption stock rows scanOk decodes intact root lbc := by
   classical
   refine ⟨fun key_id lb tx => do
     let km ← database.KeyEntryLoadBits.load_km lb
@@ -1115,24 +1115,24 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
           ok (.Err (Classical.choose he))
         else fail .panic
       | _, _, _ => fail .panic, ?_⟩
-  intro key_id lb tx km pub r _ hkm hpub h
+  intro key_id lb tx km pub r _ _ hkm hpub h
   simp only [hkm, hpub, bind_ok] at h
   by_cases hk : ∀ r ∈ rows tx key_id, KnownSubcomponent r.2.1
   swap
   · rw [ite_eq_left hk] at h
     obtain ⟨e, rfl, he⟩ := errOfClass_spec h
     exact ⟨fun _ _ hr => (nomatch hr), fun _ => ⟨e, rfl, fun _ _ _ => he⟩,
-      fun _ _ hall => absurd hall hk, fun hall => absurd hall hk⟩
+      fun _ _ hall => absurd hall hk, fun _ hall => absurd hall hk⟩
   rw [ite_eq_right (not_not_intro hk)] at h
   by_cases hp : LoadedBlobsPresent (rows tx key_id) km pub
   swap
   · rw [ite_eq_left hp] at h
     obtain ⟨e, rfl, he⟩ := errOfClass_spec h
     exact ⟨fun _ _ hr => (nomatch hr), fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
-      fun _ _ _ _ => ⟨e, rfl, fun _ => he⟩, fun _ hp' => absurd hp' hp⟩
+      fun _ _ _ _ => ⟨e, rfl, fun _ => he⟩, fun _ _ hp' => absurd hp' hp⟩
   rw [ite_eq_right (not_not_intro hp)] at h
   refine ⟨fun _ res hr => ?_, fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
-    fun _ _ _ hp' => absurd hp hp', fun _ _ hkmt id b x hnew hx => ?_⟩
+    fun _ _ _ hp' => absurd hp hp', fun _ _ _ hkmt id b x hnew hx => ?_⟩
   · subst hr
     cases hc1 : certPart pub (rows tx key_id) database.SubComponentType.CERT with
     | none => simp [hc1] at h
@@ -1179,7 +1179,7 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
       simp at hmd
     have hex : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e) := ⟨x, hx⟩
     simp only [hc1, hc2, hkp, dite_eq_right hnm, dite_eq_left hex, Result.ok.injEq] at h
-    refine ⟨_, h.symm, fun _ _ => ?_⟩
+    refine ⟨_, h.symm, fun _ => ?_⟩
     have hs := (Classical.choose_spec hex).symm.trans hx
     simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
     rw [hs]
@@ -1436,13 +1436,13 @@ private theorem blobReadWith_other {F : Type}
 theorem read_generic_blob_decrypt_with_satisfiable (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → LegacyBlob.FileRead) (walks : ModelErr → Prop) (F : Type)
     (inst : ModelDecryptFn F) :
-    ∃ rgbd, LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview file Prod.fst Prod.snd walks
-      rgbd := by
+    ∃ rgbd, ∀ drops : F → Prop, LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview file
+      Prod.fst Prod.snd walks drops rgbd := by
   refine ⟨fun p f => match file (pview p) with
     | .absent => ok (.Ok none)
     | .failed => ok (.Err (.other, .unknown))
     | .bytes bs => blobReadWith inst f bs,
-    fun p f => ⟨fun _ => ⟨fun h => ?_, fun h => ?_,
+    fun _ p f => ⟨fun _ => ⟨fun h => ?_, fun h => ?_,
       fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_⟩⟩,
       fun bs iv tag d h hh hv => ?_⟩⟩
   · simp only [h]
@@ -1603,8 +1603,8 @@ theorem same_obs_context_satisfiable (T E C O : Type) (walks : E → Prop) (obs 
 /-- The four contracts of the legacy blob reader and the `context` assumption seen through
 `detail` hold together, with one type of errors, one pair of classifiers and one observation
 `walks` of walkable errors (any one that holds for the error `LockedComponent`), for every
-observation of paths and files, every decryption and every set of keys, with a decoding of key
-parameters that gives values and errors. -/
+observation of paths, files and closure drops, every decryption and every set of keys, with a
+decoding of key parameters that gives values and errors. -/
 theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → LegacyBlob.FileRead) (K : Type) (isKey : K → Prop)
     (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
@@ -1615,8 +1615,8 @@ theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
       ∃ dir decode rkp, ∃ ctx : core.result.Result T ModelErr → C →
         Result (core.result.Result T ModelErr),
       LegacyBlob.ReadGenericBlobAssumption pview file (Prod.fst : ModelErr → ErrRoot) rgb ∧
-      (∀ F inst, LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview file Prod.fst Prod.snd
-        walks (rgbd F inst)) ∧
+      (∀ F inst (drops : F → Prop), LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview
+        file Prod.fst Prod.snd walks drops (rgbd F inst)) ∧
       LegacyBlob.DecryptIfRequiredAssumption isKey dec Prod.fst Prod.snd walks dir ∧
       LegacyBlob.ReadKeyParametersAssumption (V := alloc.vec.Vec key_parameter.KeyParameterValue)
         (Err := ModelErr) (fun v => v.val.length) decode Prod.fst Prod.snd rkp ∧

@@ -47,7 +47,12 @@ in the list `DropSafe`, as a premise `DropSafe F → …`; for any other type it
 Each constructor of `DropSafe` is one type that keystore2 passes to such a function, and says why
 dropping a value of that type runs no code that can panic. No constructor leaves a type parameter
 free in that type: the translation erases references, so a closure that borrows a value has the
-type of a closure that owns it, and an owned value of a generic type can run any destructor. -/
+type of a closure that owns it, and an owned value of a generic type can run any destructor.
+The constructors are Lean types, and distinct Rust types with the same Lean representation share
+them: `AppUid` and `KeyIdGuard` are both `i64` in the translation, so a closure that captures
+`&uid` and one that owns a key id guard have the same type. Where that matters, an assumption takes
+a premise on the value that its drop returns (`drops f`, as for the closure of
+`read_generic_blob_decrypt_with`) in place of `DropSafe`. -/
 
 /-- The KeyMint device interface type, `dyn IKeyMintDevice`: the one type `T` of a `DevicesMap<T>`
 in keystore2 (`KEY_MINT_DEVICES`, globals.rs:154). -/
@@ -120,10 +125,6 @@ inductive DropSafe : Type → Prop where
   captures `&src_path` and `&dest_path`, two shared references. Dropping an owned pair of path
   buffers frees memory only. -/
   | pathBufPair : DropSafe (std.path.PathBuf × std.path.PathBuf)
-  /-- `AppUid`: the decryption closure that `import_one_legacy_entry` passes to
-  `read_legacy_keystore_entry` (legacykeystore/lib.rs:516-525) captures `&uid`, a shared reference
-  to an `AppUid`, which is `Copy` (an `i64`) and has no destructor. -/
-  | appUid : DropSafe utils.AppUid
 
 /-- Assumption about an external function, over the function `and_then` and the closure instance
 `inst`: on `None` the call returns `None` and drops the closure, which is stated only for a closure

@@ -1053,35 +1053,41 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob_decrypt_with`
 (legacy_blob.rs:790-803, with `new_from_stream_decrypt_with`, 485-511), over the closure instance
 `inst`, the observations `pview` and `file` (as in `ReadGenericBlobAssumption`), the classifiers
-`root` and `detail`, the observation `walks` and the function `rgbd`. For a path `p` and a closure
-`f`:
+`root` and `detail`, the observations `walks` and `drops`, and the function `rgbd`. `drops f`
+observes that dropping the closure value `f` returns: the translation runs no destructor
+(idealisation I1), and a closure that owns a value whose drop panics (a `KeyIdGuard` when the key
+id lock is poisoned, database.rs:629-635) panics when it is dropped. `file` observes the outcome of
+the last `File::open`, after the retries that `with_retry_interrupted` makes on `Interrupted`
+(legacy_blob.rs:1084-1096; idealisation I4: the observed outcome is the final one). For a path `p`
+and a closure `f`:
 * when the closure is not called (the file is absent or unreadable, its header is bad, or its
   value is `Generic`, `Characteristics`, `EncryptedCharacteristics` or `CharacteristicsCache`,
-  which are returned as they are read), it is dropped unused, which is
-  stated only for a closure type in `DropSafe`: the outcome is that of `read_generic_blob`;
+  which are returned as they are read), it is dropped unused, which is stated only for a closure
+  whose drop returns (`drops f`): the outcome is that of `read_generic_blob`;
 * when the value is `EncryptedGeneric` with the IV `iv`, the tag `tag` and the ciphertext `d`, the
   closure is called once, with `d`, `iv`, `tag`, no salt and no key size, and the outcome is
   `Generic` of the bytes of the plaintext (the flags of the file kept), the error of the closure
   with its root cause when its cause chain can be walked, or its panic.
 Not stated: the values `Encrypted` and `PwEncrypted`, for which the closure is called with other
-arguments and the result is `Decrypted`.
+arguments and the result is `Decrypted`, and a file of type 4 that is not encrypted (a `Decrypted`
+value built by `ZVec::try_from`, legacy_blob.rs:457-460, which locks its memory and can fail).
 Intent: the doc comment of `new_from_stream_decrypt_with` (legacy_blob.rs:473-484: "The callback
 is only called if the to-be-read blob is encrypted"), its code (485-511), and the tests
 `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that must not be called) and
 `read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the callback).
-Domain: closure types in `DropSafe` where the closure is dropped unused, closure errors whose cause
-chain can be walked; call sites: legacy_blob.rs:820 (`read_legacy_keystore_entry`, through
-`ReadGenericBlobDecryptWithContract`). -/
+Domain: closures whose drop returns (`drops`) where the closure is dropped unused, closure errors
+whose cause chain can be walked, the final outcome of `File::open`; call sites: legacy_blob.rs:820
+(`read_legacy_keystore_entry`, through `ReadGenericBlobDecryptWithContract`). -/
 def ReadGenericBlobDecryptWithAssumption {F Err : Type}
     (inst : FnOnceTrait F ((Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) ×
       (Option (Slice Std.U8)) × (Option Std.Usize))
       (core.result.Result keystore2_crypto.zvec.ZVec Err))
     (pview : std.path.Path → List Std.U8) (file : List Std.U8 → FileRead) (root : Err → ErrRoot)
-    (detail : Err → ExternalsMore.ErrDetail) (walks : Err → Prop)
+    (detail : Err → ExternalsMore.ErrDetail) (walks : Err → Prop) (drops : F → Prop)
     (rgbd : std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) Err)) :
     Prop :=
   ∀ p f,
-    (ExternalsMore.DropSafe F →
+    (drops f →
       (file (pview p) = .absent → rgbd p f = ok (.Ok none)) ∧
       (file (pview p) = .failed → ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.other) ∧
       (∀ bs, file (pview p) = .bytes bs →
@@ -1118,7 +1124,7 @@ end
 /-- The decryption closure that keystore2 passes to `read_legacy_keystore_entry`, over its
 instance `inst`: the closure of `import_one_legacy_entry` (legacykeystore/lib.rs:516-525), the one
 call that reaches `read_generic_blob_decrypt_with` (legacy_blob.rs:820). It captures `&uid`, so
-the translation gives it the type `AppUid` of its capture (`DropSafe.appUid`). It is in a crate
+the translation gives it the type `AppUid` of its capture. It is in a crate
 that the translation does not extract, so this premise states its body. For the uid `u` that it
 captures, it looks up the credential encrypted super key of the user of `u` in the global
 `SUPER_KEY` (`get_credential_encrypted_key_by_user_id`, super_key.rs:417-430, an `Arc<SuperKey>`):
@@ -1142,16 +1148,22 @@ def EntryDecryptClosure (inst : DecryptFn utils.AppUid) : Prop :=
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob_decrypt_with`
 (record `ks2-ext-legacy-blob-legacyblobloader-read-generic-blob-decrypt-with`), the contract
 `ReadGenericBlobDecryptWithAssumption` at the opaque function, for the one closure that keystore2
-passes (`EntryDecryptClosure`, of type `AppUid`, which is in `DropSafe`).
+passes (`EntryDecryptClosure`, of type `AppUid`). Where the closure is dropped unused, the premise
+is on the closure value (`drops`), not on its type: keystore2's closure captures `&uid`, a shared
+reference, and its drop does nothing (legacykeystore/lib.rs:516-525), so `drops` holds of it; but
+a closure that owns a `KeyIdGuard`, whose drop panics when the key id lock is poisoned, has the same
+Lean type, as `AppUid` and `KeyIdGuard` are both `i64` in the translation.
 Intent: legacy_blob.rs:473-511, 790-803 and the tests `read_golden_key_blob_test`,
 `read_aes_gcm_encrypted_key_blob_test` (legacy_blob/tests.rs:80-135).
-Domain: the closure of legacykeystore/lib.rs:516-525 (`EntryDecryptClosure`), closure errors whose
-cause chain can be walked, runs whose `File::open` is final; call sites: legacy_blob.rs:820. -/
+Domain: the closure of legacykeystore/lib.rs:516-525 (`EntryDecryptClosure`), closures whose drop
+returns where the closure is dropped unused, closure errors whose cause chain can be walked, the
+final outcome of `File::open`; call sites: legacy_blob.rs:820. -/
 def ReadGenericBlobDecryptWithContract (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → FileRead) (root : anyhow.Error → ErrRoot)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop) : Prop :=
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (drops : utils.AppUid → Prop) : Prop :=
   ∀ inst : DecryptFn utils.AppUid, EntryDecryptClosure inst →
-    ReadGenericBlobDecryptWithAssumption inst pview file root detail walks
+    ReadGenericBlobDecryptWithAssumption inst pview file root detail walks drops
       (legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with inst)
 
 /-! ## Decryption with the super key -/
