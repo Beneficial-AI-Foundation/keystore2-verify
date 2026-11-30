@@ -111,7 +111,8 @@ recall MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
-      ok (ROk none)) :
+      ok (ROk none))
+    (e0 : anyhow.Error) (hfmt : anyhow.__private.format_err () = ok e0) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other
 

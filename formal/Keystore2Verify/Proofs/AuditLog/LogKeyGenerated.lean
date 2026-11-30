@@ -1,10 +1,13 @@
-import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.AuditLog
 
 namespace Keystore2Verify.AuditLog
 open Aeneas Aeneas.Std Result keystore2
 open android_system_keystore2.aidl.android.system.keystore2
 
-/-- exact: `log_key_generated` returns what `log_key_event` returns for the tag
+/-- boundary(audit_log::log_key_event): the statement pins the tag (210024), the key descriptor, the
+calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
+state that the model does not represent (idealisation I9).
+exact: `log_key_generated` returns what `log_key_event` returns for the tag
 `TAG_KEY_GENERATED` and the same key descriptor,
 calling uid and success flag. The tag is 210024. The function has no other effect and no other
 failure. -/
@@ -13,4 +16,23 @@ theorem log_key_generated_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.log_key_generated key calling_app success =
       audit_log.log_key_event audit_log.TAG_KEY_GENERATED key calling_app success ∧
     audit_log.TAG_KEY_GENERATED = 210024#u32 := by
+  sorry
+
+/-- boundary(audit_log::log_key_event): the statement pins the tag (210024), the key descriptor, the
+calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
+state that the model does not represent (idealisation I9).
+conditional: if `log_key_generated` returns, it has queued the security audit event of the key: the
+tag 210024, 1 or 0 for `success`, the alias of `key` or `"none"`, and the owner `o` that `key_owner`
+gives for the domain and namespace of `key` and the calling uid read as an `i32` (`c`). A failure
+is a panic. Whether the worker writes the event is not stated. Hypotheses: the contract of
+`log_key_event` (`LogKeyEventContract queued`, with the observation `queued` of the audit queue);
+the outcome `o` of `key_owner`.
+Intent: the doc comment audit_log.rs:45 ("Logs key generation event to NIAP audit log") and the
+module doc comment audit_log.rs:15-16. -/
+theorem log_key_generated_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool) (c o : Std.I32)
+    (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
+    (audit_log.log_key_generated key calling_app success = ok () →
+      queued (keyEvent 210024#u32 key success o)) ∧
+    (∀ e, audit_log.log_key_generated key calling_app success = fail e → e = Error.panic) := by
   sorry

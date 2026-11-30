@@ -11,20 +11,33 @@ theorem queue_lo_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_ta
     queue_lo inst self f = queue inst self f false := by
   sorry
 
-/-- conditional: if `queue_if` returns `ok b` for the always-true condition, `queue_lo` returns
-`ok ()`. Hypothesis: the outcome of `queue_if` (an item of keystore2 that the extraction could not
-translate). In the Rust source `queue_if` also pushes the job and starts or wakes the thread, and
-the result of `queue_lo` does not say which queue was chosen. -/
+/-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
+job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
+wake-up behind the lock of `self` are not in the model (idealisation I2).
+conditional: if `queue_if` returns `ok b` for the always-true condition and the low priority,
+`queue_lo` returns `ok ()`, and `b` is `true`: the job is queued. In the Rust source `queue_if`
+pushes the job on the low priority queue and starts or wakes the worker; the result of
+`queue_lo` does not say which queue was chosen. Hypotheses: the contract of `queue_if`
+(`QueueIfContract`) and its outcome.
+Intent: doc comment of `queue_lo` (async_task.rs:148-151). -/
 theorem queue_lo_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = ok b) :
-    queue_lo inst self f = ok () := by
+    queue_lo inst self f = ok () ∧ b = true := by
   sorry
 
-/-- conditional: if `queue_if` fails with `e` for the always-true condition, `queue_lo` fails with
-`e`. Hypothesis: the outcome of `queue_if`. -/
+/-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
+job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
+wake-up behind the lock of `self` are not in the model (idealisation I2).
+conditional: if `queue_if` fails with `e` for the always-true condition, `queue_lo` fails with
+`e`, and `e` is a panic. Hypotheses: the contract of `queue_if` (`QueueIfContract`) and its
+outcome.
+Intent: test `test_async_task_panic` (async_task/tests.rs:129-142): queueing after a job panicked
+panics, and the panic reaches the caller. -/
 theorem queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (hc : QueueIfContract inst)
     (self : async_task.AsyncTask) (f : F) (e : Error)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = fail e) :
-    queue_lo inst self f = fail e := by
+    queue_lo inst self f = fail e ∧ e = Error.panic := by
   sorry

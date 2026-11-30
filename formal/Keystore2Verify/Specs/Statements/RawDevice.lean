@@ -12,12 +12,9 @@ open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-recall internal_descriptor_value (k : Std.U32)
-    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (d : Domain.Domain)
-    (hd : Domain.Domain.APP = ok d) (alias_ : String) :
-    ∃ au, internalDescriptor alias_ =
-        ok { domain := d, nspace := au, «alias» := some alias_, blob := none } ∧
-      au.val = k.val
+recall internal_descriptor_value (h : ExternalsMore.DomainAppAidKeystoreSpec) (alias_ : String) :
+    internalDescriptor alias_ =
+      ok { domain := 0#i32, nspace := 1017#i64, «alias» := some alias_, blob := none }
 
 recall lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)

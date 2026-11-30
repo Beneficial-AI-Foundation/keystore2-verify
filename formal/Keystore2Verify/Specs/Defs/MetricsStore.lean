@@ -206,9 +206,9 @@ def DurationAsMillisSpec (millis : core.time.Duration → Nat) : Prop :=
   DurationAsMillisAssumption millis durationAsMillis
 
 /-- `anyhow::__private::format_err`: the shared assumption about this external function,
-`ExternalsMore.AnyhowFormatErrSpec`. A statement takes it only for the call on a string literal.
-Domain: the literal site `anyhow!("Crash count property is not set")`; call sites:
-metrics_store.rs:152. -/
+`ExternalsMore.AnyhowFormatErrSpec`: an error that the call returns has the class `other`. The
+statement takes the outcome of its call on the literal as a hypothesis.
+Domain: errors that the call returns; call sites: metrics_store.rs:152. -/
 abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyhowFormatErrSpec root
 

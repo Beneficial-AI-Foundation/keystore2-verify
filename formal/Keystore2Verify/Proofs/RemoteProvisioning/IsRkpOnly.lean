@@ -5,7 +5,10 @@ open Aeneas Aeneas.Std Result keystore2
 open remote_provisioning.RemProvState renaming is_rkp_only → isRkpOnly
 open rustutils.android.system_properties
 
-/-- conditional: for `STRONGBOX` (2), `is_rkp_only` returns the value of the boolean system
+/-- boundary(rustutils::android::system_properties::read_bool): the statement pins the property name
+and the default `false` passed to `read_bool`, and the outcome of the read (one read, idealisation
+I3); the property store is ambient state.
+conditional: for `STRONGBOX` (2), `is_rkp_only` returns the value of the boolean system
 property `remote_provisioning.strongbox.rkp_only`, with the default `false` if the property
 cannot be read (`unwrap_or(false)`). Hypothesis: the outcome `r` of `read_bool` (the system
 property). -/
@@ -16,7 +19,10 @@ theorem is_rkp_only_strongbox (self : remote_provisioning.RemProvState)
     isRkpOnly self = ok (propBool r) := by
   sorry
 
-/-- conditional: for `TRUSTED_ENVIRONMENT` (1), `is_rkp_only` returns the value of the boolean
+/-- boundary(rustutils::android::system_properties::read_bool): the statement pins the property name
+and the default `false` passed to `read_bool`, and the outcome of the read (one read, idealisation
+I3); the property store is ambient state.
+conditional: for `TRUSTED_ENVIRONMENT` (1), `is_rkp_only` returns the value of the boolean
 system property `remote_provisioning.tee.rkp_only`, with the default `false` if the property
 cannot be read. Hypothesis: the outcome `r` of `read_bool`. -/
 theorem is_rkp_only_tee (self : remote_provisioning.RemProvState)

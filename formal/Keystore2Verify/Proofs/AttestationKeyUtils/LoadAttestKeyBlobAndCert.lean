@@ -10,24 +10,27 @@ open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
 /-- conditional: for the domain `BLOB` (3), `load_attest_key_blob_and_cert` returns an error whose
-root cause is the keystore2 error `Km(INVALID_ARGUMENT)`, and the database `db` unchanged. In the
-Rust source this path returns before `load_key_entry` is called.
-Hypotheses: the external constant `ErrorCode::INVALID_ARGUMENT` is `ec`; `format` and
-`from_str_nonconst` do not fail; the assumption about `context` for a keystore2 error
-(`KsCtxAssumption`). -/
+root cause is the keystore2 error `Km(INVALID_ARGUMENT)`, the code -38, and the database `db`
+unchanged. In the Rust source this path returns before `load_key_entry` is called. The context
+message is not stated (message text not specified, idealisation I6).
+Hypotheses: the assumption about the KeyMint `ErrorCode` constants (`KmErrorCodesSpec`); `format`
+and `from_str_nonconst` do not fail; the assumption about `context` for a keystore2 error
+(`KsCtxAssumption`).
+Intent: attestation_key_utils.rs:102-104 ("Domain::BLOB attestation keys not supported", rejected
+with `Km(INVALID_ARGUMENT)`) and KeyMint ErrorCode.aidl (`INVALID_ARGUMENT = -38`). -/
 theorem load_attest_key_blob_and_cert_blob (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsCtxAssumption root Loaded) (ec : ErrorCode.ErrorCode)
-    (hec : ErrorCode.ErrorCode.INVALID_ARGUMENT = ok ec)
+    (hctx : KsCtxAssumption root Loaded) (hec : ExternalsMore.KmErrorCodesSpec)
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
     (hd : key.domain = 3#i32) :
     ∃ e, attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db =
-        ok (.Err e, db) ∧ root e = ErrRoot.ks (error.Error.Km ec) := by
+        ok (.Err e, db) ∧ root e = ErrRoot.ks (error.Error.Km (-38)#i32) := by
   sorry
 
 /-- conditional: for a domain other than `BLOB`, if `load_key_entry` (with the key type `Client`,
 the load bits `BOTH` and the permission check `Use`) returns an error `e`, the result is an error
-with the same root cause, and the database that `load_key_entry` returned.
+with the same root cause, and the database that `load_key_entry` returned. The context message is
+not stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of `load_key_entry` (a database read that may sleep and retry);
 `format` and `from_str_nonconst` do not fail; the assumption about `context` for an `anyhow::Error`
 (`AnyCtxLaw`). -/
@@ -42,9 +45,14 @@ theorem load_attest_key_blob_and_cert_load_err (root : anyhow.Error → ErrRoot)
         ok (.Err e', db1) ∧ root e' = root e := by
   sorry
 
-/-- conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entry with no key
+/-- dropped effect: key-id lock release: the guard `g` of the loaded entry drops on this path, and
+in Rust its destructor releases the lock on the key id (database.rs:629-635); the translation runs
+no
+destructor (idealisation I1).
+conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entry with no key
 blob (`key_blob_info = none`), the result is an error whose root cause is the keystore2 error
-`Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned.
+`Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned. The context message is not
+stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail; the
 assumptions of `context` for an `anyhow::Error` (`AnyCtxLaw`) and for a keystore2 error
 (`KsCtxAssumption`). -/
@@ -61,9 +69,14 @@ theorem load_attest_key_blob_and_cert_no_blob (root : anyhow.Error → ErrRoot)
         ok (.Err e, db1) ∧ root e = ErrRoot.ks invalidArgumentError := by
   sorry
 
-/-- conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entry with a key
+/-- dropped effect: key-id lock release: the guard `g` of the loaded entry drops on this path, and
+in Rust its destructor releases the lock on the key id (database.rs:629-635); the translation runs
+no
+destructor (idealisation I1).
+conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entry with a key
 blob and no certificate (`cert = none`), the result is an error whose root cause is the keystore2
-error `Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned.
+error `Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned. The context message
+is not stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail; the
 assumptions of `context` for an `anyhow::Error` (`AnyCtxLaw`) and for a keystore2 error
 (`KsCtxAssumption`). -/

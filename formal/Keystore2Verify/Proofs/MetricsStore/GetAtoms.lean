@@ -133,10 +133,13 @@ dropped effect: the watch point is disarmed when it drops at the end of the arm;
 not represent the disarm (idealisation I1).
 conditional: for the atom number 10125, if the property `keystore.crash_count` is absent,
 `get_atoms` returns an error built from a message. Its root cause is not a keystore2 error
-(`root e = ErrRoot.other`). Hypotheses: the contract for `read_keystore_crash_count`; `watch`
-returns `w`, and so does the drop of `w` (`WatchDropReturns`); the read returns `None`; the
-assumptions about `format_err` and `must_use`. The assumption about `format_err` is the one for
-this call, metrics_store.rs:152, whose argument is a string literal.
+(`root e = ErrRoot.other`); the message is not stated (idealisation I6). Hypotheses: the contract
+for `read_keystore_crash_count`; `watch` returns `w`, and so does the drop of `w`
+(`WatchDropReturns`); the read returns `None`; the assumptions about `format_err` (an error that it
+returns has the class `other`) and `must_use`; the call of `format_err` on the literal "Crash count
+property is not set" (metrics_store.rs:152) returns `e0`. The translation erases the arguments of
+`format_err`, so the statement takes the outcome of this call as a hypothesis; on a literal the call
+does not format.
 Intent: the doc comment of `read_keystore_crash_count` and the caller `get_atoms`
 (metrics_store.rs:144-153): an unset crash-count property is an error, not an empty list. -/
 theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
@@ -148,7 +151,8 @@ theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
-      ok (ROk none)) :
+      ok (ROk none))
+    (e0 : anyhow.Error) (hfmt : anyhow.__private.format_err () = ok e0) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other := by
   sorry

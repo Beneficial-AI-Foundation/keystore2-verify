@@ -43,9 +43,10 @@ noncomputable def updateExecute (c : rusqlite.Connection) (new_version : Std.U32
     (toStr "UPDATE persistent.version SET version = ? WHERE id = 0;") (updateParams new_version)
 
 /-- `anyhow::__private::format_err`: the shared assumption about this external function,
-`ExternalsMore.AnyhowFormatErrSpec`. A statement takes it only for the call on a string literal.
-Domain: the literal site `anyhow!("In update_version: No rows were updated.")`; call sites:
-database/versioning.rs:72. -/
+`ExternalsMore.AnyhowFormatErrSpec`: an error that the call returns has the class `other`. The
+statement takes the outcome of its call, on the literal "In update_version: No rows were updated.",
+as a hypothesis.
+Domain: errors that the call returns; call sites: database/versioning.rs:72. -/
 abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyhowFormatErrSpec root
 

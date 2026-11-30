@@ -155,7 +155,8 @@ def HashMapNewSpec (K V : Type)
 `RandomState`, for the key and value types `K` and `V`, with the property `empty` that says that a
 map has no entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K` and `V` are free:
 `default` runs no code of the key or value type, only `RandomState::default`. Source:
-`std/src/collections/hash/map.rs`, `Default for HashMap` (`HashMap::with_hasher(Default::default())`).
+`std/src/collections/hash/map.rs`, `Default for HashMap`
+(`HashMap::with_hasher(Default::default())`).
 Domain: maps with the hasher `RandomState`; call sites: globals.rs:143; super_key.rs:284 (the
 derived `Default` of `SkmState`); entropy.rs:31; apc.rs:167; database.rs:139-162, 210-238 (the
 derived `Default` of `KeyMetaData` and `BlobMetaData`), database.rs:708 (`KeyEntry`). -/
@@ -332,8 +333,8 @@ inductive ErrDetail where
 call never panics. This is `ResultContextLaw` with another observation than `ErrRoot`. The `Ok`
 case drops the context, so it is stated only for a context type in `DropSafe`.
 Idealisation: allocation never fails.
-Domain: every input error and observation, the `Ok` case at context types in `DropSafe`; call
-sites: enforcements.rs:820-821, 825-830; legacy_blob.rs:355, 360, 363 (all with a `String`
+Domain: every input error and observation, the `Ok` case at context types in `DropSafe`;
+call sites: enforcements.rs:821-822, 825-830; legacy_blob.rs:355, 360, 363 (all with a `String`
 context). -/
 def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -374,7 +375,7 @@ code defines each one as a fixed number; the assumption below gives that number.
 
 /-- Assumption about an external constant `c`: it is defined, and its value is `v`.
 Domain: the constants of its closed instances; call sites: apc.rs:57, 62, 67, 72;
-enforcements.rs:820, 825; database.rs:2488 (through `AidUserOffsetSpec`). -/
+enforcements.rs:821, 825; database.rs:2488 (through `AidUserOffsetSpec`). -/
 def AidlConstAssumption {α : Type} (c : Result α) (v : α) : Prop := c = ok v
 
 /-- Assumption about an external constant: `rustutils::android::users::AID_USER_OFFSET` (record
@@ -399,6 +400,143 @@ Domain: the four constants; call sites: apc.rs:57, 62, 67, 72. -/
 def ApcResponseCodesSpec : Prop :=
   AidlConstAssumption OPERATION_PENDING 3#i32 ∧ AidlConstAssumption IGNORED 4#i32 ∧
   AidlConstAssumption SYSTEM_ERROR 5#i32 ∧ AidlConstAssumption UNIMPLEMENTED 6#i32
+
+open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
+/-- Assumption about seven external constants of the keystore2 `ResponseCode` (records
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-permission-denied`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-backend-busy`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-too-much-data`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-requires-system-upgrade`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-pending-internet-connectivity`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-transient-error`,
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-permanent-error`):
+`PERMISSION_DENIED` is 6, `BACKEND_BUSY` 18, `TOO_MUCH_DATA` 21,
+`OUT_OF_KEYS_REQUIRES_SYSTEM_UPGRADE` 23, `OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY` 24,
+`OUT_OF_KEYS_TRANSIENT_ERROR` 25 and `OUT_OF_KEYS_PERMANENT_ERROR` 26. (`SYSTEM_ERROR`, 4, is a
+definition of the translation and needs no assumption.)
+Source:
+fvs-harness/aidl-src/android.system.keystore2-V6/android/system/keystore2/ResponseCode.aidl:41, 45,
+48, 53-56, the AIDL stand-in generated from it
+(fvs-harness/aidl/android_system_keystore2/src/lib.rs:300-323).
+Domain: the seven constants; call sites: error.rs:96, 126-150, 283; operation.rs:360. -/
+def KsResponseCodesSpec : Prop :=
+  AidlConstAssumption PERMISSION_DENIED 6#i32 ∧ AidlConstAssumption BACKEND_BUSY 18#i32 ∧
+  AidlConstAssumption TOO_MUCH_DATA 21#i32 ∧
+  AidlConstAssumption OUT_OF_KEYS_REQUIRES_SYSTEM_UPGRADE 23#i32 ∧
+  AidlConstAssumption OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY 24#i32 ∧
+  AidlConstAssumption OUT_OF_KEYS_TRANSIENT_ERROR 25#i32 ∧
+  AidlConstAssumption OUT_OF_KEYS_PERMANENT_ERROR 26#i32
+
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode in
+/-- Assumption about two external constants of the KeyMint `ErrorCode` (records
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-invalid-argument`,
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-unsupported-key-format`):
+`INVALID_ARGUMENT` is -38 and `UNSUPPORTED_KEY_FORMAT` is -17. Source: the AIDL stand-in
+fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:131, 152 (KeyMint `ErrorCode.aidl`).
+Domain: the two constants; call sites: attestation_key_utils.rs:103; km_compat.rs:61. -/
+def KmErrorCodesSpec : Prop :=
+  AidlConstAssumption INVALID_ARGUMENT (-38)#i32 ∧
+    AidlConstAssumption UNSUPPORTED_KEY_FORMAT (-17)#i32
+
+/-- Assumption about two external constants (records
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-domain-domain-app`,
+`ks2-ext-rustutils-android-users-aid-keystore`): `Domain::APP` is 0 and
+`rustutils::android::users::AID_KEYSTORE` is 1017, the uid of keystore. Source: the AIDL stand-in
+fvs-harness/aidl/android_system_keystore2/src/lib.rs:66 and the stand-in
+fvs-harness/util/rustutils/src/lib.rs:87 (`AID_KEYSTORE` of Android's
+`cutils/android_filesystem_config.h`).
+Domain: the two constants; call sites: raw_device.rs:143-144. -/
+def DomainAppAidKeystoreSpec : Prop :=
+  AidlConstAssumption
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.APP 0#i32 ∧
+    AidlConstAssumption rustutils.android.users.AID_KEYSTORE 1017#u32
+
+/-! ## The Binder status of a service-specific error
+
+`binder::Status` is opaque in the translation. The observation `code` of a status is the number that
+a reader of the status gets from `Status::service_specific_error()`, the wire code that the client
+of a keystore2 service sees. -/
+
+/-- Assumption about an external function, over the function `new` and the observation `code`: for
+every code `c` and optional message, `new c m` returns a status whose service-specific code is `c`.
+The message of the status is not stated (idealisation I6). Idealisation: allocation never fails.
+Domain: every code and message; call sites: error.rs:247; km_compat.rs:60 (through
+`StatusServiceSpecificSpec`). -/
+def StatusServiceSpecificAssumption {S M : Type} (code : S → Std.I32)
+    (new : Std.I32 → Option M → Result S) : Prop :=
+  ∀ c m, ∃ s, new c m = ok s ∧ code s = c
+
+/-- Assumption about an external function: `binder::Status::new_service_specific_error` (record
+`ks2-ext-binder-status-new-service-specific-error`). It is `StatusServiceSpecificAssumption` at the
+extracted symbol. Source: the Binder stand-in fvs-harness/binder/src/lib.rs:91-98 (the status keeps
+`err` as its service-specific code), as Android's `binder` crate does
+(`Status::new_service_specific_error` builds the status with
+`AStatus_fromServiceSpecificError(WithMessage)`, and `service_specific_error()`
+returns that code; it panics only when the status cannot be allocated).
+Domain: every code and message; call sites: error.rs:247; km_compat.rs:60. -/
+def StatusServiceSpecificSpec (code : binder.Status → Std.I32) : Prop :=
+  StatusServiceSpecificAssumption code binder.Status.new_service_specific_error
+
+/-! ## Durations
+
+As in `Database.lean`, a `Duration` is observed by its number of nanoseconds `dnanos`. A Rust
+`Duration` holds a `u64` number of seconds and fewer than 10^9 nanoseconds, so at most
+`durationNanosMax` nanoseconds. The shapes below take the type of durations as a parameter `Du`,
+because `core.time.Duration` is opaque. -/
+
+/-- The longest `Duration`: `u64::MAX` seconds and 999,999,999 nanoseconds, in nanoseconds. -/
+def durationNanosMax : Nat := (2 ^ 64 - 1) * 1000000000 + 999999999
+
+/-- The shape of an assumption about `Duration::from_secs`: the call never panics and returns the
+duration of `s` seconds.
+Domain: every `u64`; call sites: apc.rs:112, 119, 122; id_rotation.rs:31 (through
+`DurationFromSecsSpec`). -/
+def DurationFromSecsAssumption {Du : Type} (dnanos : Du → Nat)
+    (from_secs : Std.U64 → Result Du) : Prop :=
+  ∀ s, ∃ d, from_secs s = ok d ∧ dnanos d = s.val * 1000000000
+
+/-- Assumption about an external function: `Duration::from_secs` (record
+`ks2-ext-core-time-duration-from-secs`). It is `DurationFromSecsAssumption` at the extracted
+symbol. Source: `core/src/time.rs`, `Duration::from_secs` (`Duration { secs, nanos: 0 }`).
+Domain: every `u64`; call sites: apc.rs:112, 119, 122; id_rotation.rs:31. -/
+def DurationFromSecsSpec (dnanos : core.time.Duration → Nat) : Prop :=
+  DurationFromSecsAssumption dnanos core.time.Duration.from_secs
+
+/-- The shape of an assumption about `Duration::checked_mul` by a `u32`: the call never panics; it
+returns `Some` of the product when the product is at most `durationNanosMax` nanoseconds, and
+`None` otherwise.
+Domain: every duration and `u32`; call sites: apc.rs:123 (through `DurationCheckedMulSpec`). -/
+def DurationCheckedMulAssumption {Du : Type} (dnanos : Du → Nat)
+    (checked_mul : Du → Std.U32 → Result (Option Du)) : Prop :=
+  ∀ d m,
+    (dnanos d * m.val ≤ durationNanosMax →
+      ∃ d', checked_mul d m = ok (some d') ∧ dnanos d' = dnanos d * m.val) ∧
+    (durationNanosMax < dnanos d * m.val → checked_mul d m = ok none)
+
+/-- Assumption about an external function: `Duration::checked_mul` (record
+`ks2-ext-core-time-duration-checked-mul`). It is `DurationCheckedMulAssumption` at the extracted
+symbol. Source: `core/src/time.rs`, `Duration::checked_mul` (the nanoseconds multiplied as a
+`u64`, the seconds by `checked_mul` and `checked_add`; `None` when the seconds overflow).
+Domain: every duration and `u32`; call sites: apc.rs:123. -/
+def DurationCheckedMulSpec (dnanos : core.time.Duration → Nat) : Prop :=
+  DurationCheckedMulAssumption dnanos core.time.Duration.checked_mul
+
+/-- The shape of an assumption about `Duration * u32`: when the product is at most
+`durationNanosMax` nanoseconds, the call returns it; otherwise it panics.
+Domain: every duration and `u32`; call sites: id_rotation.rs:72 (through `DurationMulU32Spec`). -/
+def DurationMulU32Assumption {Du : Type} (dnanos : Du → Nat) (mul : Du → Std.U32 → Result Du) :
+    Prop :=
+  ∀ d m,
+    (dnanos d * m.val ≤ durationNanosMax → ∃ d', mul d m = ok d' ∧ dnanos d' = dnanos d * m.val) ∧
+    (durationNanosMax < dnanos d * m.val → mul d m = fail .panic)
+
+/-- Assumption about an external function: `Mul<u32> for Duration` (record
+`ks2-ext-core-time-duration-insts-coreopsarithmulu32duration-mul`). It is
+`DurationMulU32Assumption` at the extracted symbol. Source: `core/src/time.rs`, `impl Mul<u32> for
+Duration` (`self.checked_mul(rhs).expect("overflow when multiplying duration by scalar")`).
+Domain: every duration and `u32`; call sites: id_rotation.rs:72. -/
+def DurationMulU32Spec (dnanos : core.time.Duration → Nat) : Prop :=
+  DurationMulU32Assumption dnanos core.time.Duration.Insts.CoreOpsArithMulU32Duration.mul
 
 /-! ## The traits of the AIDL enums
 
@@ -577,7 +715,7 @@ def IoRootAssumption {D : Type _} (source : core.io.error.Error → Result (Opti
 `IoRootAssumption` at the extracted symbol. Source: `std/src/io/error.rs`, `impl Error for
 io::Error`, `source` (`None` for the OS and simple variants; the `std::fs` calls of `IoFromFs`
 build no other variant), and `anyhow` 1.0.102 `root_cause` (`self.chain().last()`), with
-keystore2's classifier at error.rs:113-120.
+keystore2's classifier at error.rs:277-288.
 Domain: the errors in `IoFromFs`; call sites: legacy_blob.rs:842, 995, 1021, 1027, 1172;
 id_rotation.rs:76, 83, 86 (the `context` calls on an `io::Error`). -/
 def IoRootSpec (rootIo : core.io.error.Error → ErrRoot) : Prop :=
@@ -601,28 +739,30 @@ def IoContextAssumption {T C Err : Type} (rootIo : core.io.error.Error → ErrRo
 
 /-! ## `anyhow!` on a string literal -/
 
-/-- Assumption about an external function, over the function `format_err`: the call never panics,
-and the error it returns comes from a message, so its class under `root` is `other`.
-Domain: the two literal sites; call sites: metrics_store.rs:152, database/versioning.rs:72
+/-- Assumption about an external function, over the function `format_err`, stated on its returning
+path: an error that the call returns comes from a message, so its class under `root` is `other`.
+Whether the call returns is not stated.
+Domain: errors that a call returns; call sites: metrics_store.rs:152, database/versioning.rs:72
 (through `AnyhowFormatErrSpec`). -/
 def AnyhowFormatErrAssumption {Err : Type} (root : Err → ErrRoot)
     (format_err : core.fmt.Arguments → Result Err) : Prop :=
-  ∃ e, format_err () = ok e ∧ root e = ErrRoot.other
+  ∀ e, format_err () = ok e → root e = ErrRoot.other
 
 /-- Assumption about an external function: `anyhow::__private::format_err` (record
-`ks2-ext-anyhow-private-format-err`). It is `AnyhowFormatErrAssumption` at the extracted symbol.
-Source: `anyhow` 1.0.102, `src/lib.rs`, `__private::format_err`: when the arguments are a literal
-(`args.as_str()` is `Some`), it calls `Error::msg` on that `&str` and does not format, so it
-cannot reach a `Display` that fails.
-The translation erases the arguments of the call (`core.fmt.Arguments` is `Unit`), so this
-assumption cannot look at a call site: as written it gives the same outcome for every call,
-including a call that formats a value whose `Display` panics. The restriction to the literal sites
-is not in its text. It is the premise itself, which a statement takes only for a function that
-calls `format_err` on a string literal, together with the gate's check that every translated call
-of `format_err` is one of the two literal sites: `Err(anyhow!("Crash count property is not set"))`
-(metrics_store.rs:152) and `Err(anyhow!("In update_version: No rows were updated."))`
-(database/versioning.rs:72). Idealisation: allocation never fails.
-Domain: the two literal sites; call sites: metrics_store.rs:152, database/versioning.rs:72. -/
+`ks2-ext-anyhow-private-format-err`). It is `AnyhowFormatErrAssumption` at the extracted symbol:
+an error that the call returns has the class `other`. Source: `anyhow` 1.0.102, `src/lib.rs`,
+`__private::format_err`: it calls `Error::msg` on the literal (`args.as_str()` is `Some`) or on
+the formatted `String`; the new error has no source, so it is its own root cause, a message type
+that `ErrRoot` puts in `other`.
+The translation erases the arguments of the call (`core.fmt.Arguments` is `Unit`), so a call that
+formats a value whose `Display` fails or panics is the same Lean input as a call on a literal.
+That is why the assumption does not say that the call returns: a statement takes the outcome
+`format_err () = ok e` of its own call as a hypothesis (one call per statement). At the two
+translated sites the argument is a string literal, so the call does not format and returns:
+`Err(anyhow!("Crash count property is not set"))` (metrics_store.rs:152) and
+`Err(anyhow!("In update_version: No rows were updated."))` (database/versioning.rs:72).
+Idealisation: allocation never fails.
+Domain: errors that a call returns; call sites: metrics_store.rs:152, database/versioning.rs:72. -/
 def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
   AnyhowFormatErrAssumption root anyhow.__private.format_err
 
@@ -631,7 +771,8 @@ def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
 The translation keeps `rusqlite`'s `Row`, `ValueRef` and `FromSqlError` opaque. A statement observes
 the columns of a row through `cell : RowCells` (`None` when the index is not a column of the row),
 the bytes of the name of a column through `colName : ColNames`, a column value through
-`vref : ValueRef → SqlValue`, and a conversion error through `fsk : FromSqlError → FromSqlErrorKind`. -/
+`vref : ValueRef → SqlValue`, and a conversion error through `fsk : FromSqlError →
+FromSqlErrorKind`. -/
 
 /-- The value of an SQLite column (`rusqlite::types::ValueRef`), by storage class. The payload of a
 real is not observed: no `FromSql` that the statements use accepts a real. -/
@@ -670,8 +811,9 @@ abbrev ColNames : Type := rusqlite.row.Row → Std.Usize → List Std.U8
 def Utf8Ok (bs : List Std.U8) : Prop := ∃ s, utf8Bytes s = bs
 
 /-- Assumption about an external function, over `get` of a row with a `usize` index at one target
-type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation `colName`
-of the column names, the observation `fsk` of conversion errors and the classifier `rootSql` of the
+type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation
+`colName` of the column names, the observation `fsk` of conversion errors and the classifier
+`rootSql` of the
 root cause of a `rusqlite::Error`. `get row i` reads the column `i` and calls `cr` once on its
 value:
 * if `i` is not a column of the row, it returns an error (`InvalidColumnIndex`);
@@ -708,8 +850,8 @@ conjunct is
 `RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
 0.32.1, `src/row.rs`, `Row::get` and `RowIndex for usize` (`InvalidColumnIndex` when the index is
 not below the column count; `InvalidColumnType` with `column_name_unwrap`, which panics on a name
-that is not valid UTF-8; `FromSqlConversionFailure` for the other conversion errors), `src/column.rs`,
-and `src/error.rs`, `Error::source` (`None` for
+that is not valid UTF-8; `FromSqlConversionFailure` for the other conversion errors),
+`src/column.rs`, and `src/error.rs`, `Error::source` (`None` for
 `InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange`); the root cause is the
 last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2 classifies a
 `rusqlite::Error` root cause as `other`. The columns that keystore2 reads this way have ASCII
@@ -758,7 +900,7 @@ def RowGetSpec (cell : RowCells) (colName : ColNames)
 in the range of `i32` gives `Ok i`; an integer column out of that range gives `OutOfRange(i)`; any
 other column gives `InvalidType`. It never panics.
 Domain: every observation; call sites: database.rs:210-238 (the `MaxBootLevel` entry of
-`BlobMetaEntry::new_from_sql`, database/utils.rs:188), database.rs:3042 (through
+`BlobMetaEntry::new_from_sql`, database/utils.rs:187), database.rs:3042 (through
 `I32FromSqlSpec`). -/
 def I32FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
     (cr : V → Result (core.result.Result Std.I32 FE)) : Prop :=
@@ -775,7 +917,7 @@ the extracted symbol. Source: rusqlite 0.32.1, `src/types/from_sql.rs`, `from_sq
 (`i64::column_result`, then `try_into` with `OutOfRange(i)`), and `src/types/value_ref.rs`,
 `as_i64` (`InvalidType` for a column that is not an integer).
 Domain: SQLite column values; call sites: database.rs:210-238 (`MaxBootLevel`, through
-database/utils.rs:188), database.rs:3042. -/
+database/utils.rs:187), database.rs:3042. -/
 def I32FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
   I32FromSqlAssumption vref fsk I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
@@ -784,7 +926,7 @@ def I32FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
 `Ok` of a vector with its bytes; any other column gives `InvalidType`. It never panics.
 Idealisation: allocation never fails.
 Domain: every observation; call sites: database.rs:139-162, 210-238 (the byte entries of the two
-`new_from_sql`, database/utils.rs:188) (through `VecU8FromSqlSpec`). -/
+`new_from_sql`, database/utils.rs:187) (through `VecU8FromSqlSpec`). -/
 def VecU8FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
     (cr : V → Result (core.result.Result (alloc.vec.Vec Std.U8) FE)) : Prop :=
   ∀ v,
@@ -798,7 +940,7 @@ def VecU8FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → F
 `src/types/value_ref.rs`, `as_blob`. An SQLite blob has at most 2^31 - 1 bytes, so its bytes fit in
 a `Vec`.
 Domain: SQLite column values; call sites: database.rs:139-162, 210-238 (through
-database/utils.rs:188). -/
+database/utils.rs:187). -/
 def VecU8FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
   VecU8FromSqlAssumption vref fsk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
@@ -951,7 +1093,7 @@ def PairEqSpec : Prop :=
 
 /-- The shape of an assumption about `Option::clone` at an element type whose clone copies the
 value: the call never panics and returns an equal option. Idealisation: allocation never fails.
-Domain: the closed instance; call sites: enforcements.rs:360; service.rs:326 (through
+Domain: the closed instance; call sites: enforcements.rs:352; service.rs:326 (through
 `OptionCloneSpec`). -/
 def OptionCloneAssumption {T : Type} (clone : Option T → Result (Option T)) : Prop :=
   ∀ x, clone x = ok x
@@ -961,12 +1103,12 @@ open TimeStampToken.TimeStampToken.Insts renaming CoreCloneClone → timeStampCl
 /-- Assumption about an external function: `Option::clone` (record
 `ks2-ext-core-option-option-insts-corecloneclone-clone`) at the two element types that keystore2
 clones: `TimeStampToken` (the cached timestamp token of `AuthInfo::get_auth_tokens`,
-enforcements.rs:360) and `Vec<u8>` (the module information of
+enforcements.rs:352) and `Vec<u8>` (the module information of
 `get_supplementary_attestation_info`, service.rs:326). Each conjunct is `OptionCloneAssumption`
 at the extracted symbol. Source: `core/src/option.rs`, `Clone for Option` (`Some(x)` gives
 `Some(x.clone())`); the AIDL stand-in derives `Clone` for `TimeStampToken`, a plain data struct,
 and `Vec<u8>::clone` copies the bytes. Idealisation: allocation never fails.
-Domain: those two element types; call sites: enforcements.rs:360; service.rs:326. -/
+Domain: those two element types; call sites: enforcements.rs:352; service.rs:326. -/
 def OptionCloneSpec : Prop :=
   OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone timeStampCloneInst) ∧
   OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone
@@ -1067,7 +1209,8 @@ open core.result.Result.Insts.AnyhowContext in
 The new error has the root cause of the old one when the cause chain of the old one can be walked
 (`walks`).
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
-enforcements.rs:329; maintenance.rs:398, 400. -/
+enforcements.rs:329; maintenance.rs:398, 400; boot_level_keys.rs:96, 100, 104;
+remote_provisioning.rs:156. -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
@@ -1078,7 +1221,7 @@ open core.result.Result.Insts.AnyhowContext in
 /-- A call `r.context("..")` with a `&str` message on a result that holds an `anyhow::Error` and a
 `T`: as `AnyWalkedCtxLaw`, with a `&str` message.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context; call sites:
-enforcements.rs:327, 342. -/
+enforcements.rs:327, 341. -/
 abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root

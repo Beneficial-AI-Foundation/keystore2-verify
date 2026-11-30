@@ -6,12 +6,12 @@ open shared_secret_negotiation
 open Keystore2Verify.LegacyImporter
 open SharedSecretParticipant.Insts
 
-/-- conditional: if cloning the name `s` of an `Aidl` participant returns `s'`, `clone` returns
-`Aidl s'`. Hypothesis: the outcome of `String::clone`; for a faithful clone `s'` equals `s`. -/
-theorem participant_clone_aidl (s s' : String)
-    (h : alloc.string.String.Insts.CoreCloneClone.clone s = ok s') :
+/-- conditional: `clone` of an `Aidl` participant returns an equal participant: the name is
+cloned. Hypothesis: the assumption about `String::clone` (`StringCloneSpec`).
+Intent: the derived `Clone` of `SharedSecretParticipant` (shared_secret_negotiation.rs:57). -/
+theorem participant_clone_aidl (hs : StringCloneSpec) (s : String) :
     CoreCloneClone.clone (SharedSecretParticipant.Aidl s) =
-      ok (SharedSecretParticipant.Aidl s') := by
+      ok (SharedSecretParticipant.Aidl s) := by
   sorry
 
 /-- exact: `clone` of a `Hidl` participant returns an equal participant (the flag and the pair of
@@ -57,11 +57,14 @@ theorem participant_cmp_aidl (s t : String) :
     CoreCmpOrd.cmp (.Aidl s) (.Aidl t) = alloc.string.String.Insts.CoreCmpOrd.cmp s t := by
   sorry
 
-/-- conditional: for two `Hidl` participants, if the comparison of the flags (`false` is less than
-`true`) returns `Less` or `Greater`, `cmp` returns it. Hypothesis: the outcome of `bool::cmp`. -/
-theorem participant_cmp_hidl_flag (b c : Bool) (p q : Std.Usize × Std.Usize) (o : Ordering)
-    (h : Bool.Insts.CoreCmpOrd.cmp b c = ok o) (ho : o ≠ Ordering.eq) :
-    CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) = ok o := by
+/-- conditional: for two `Hidl` participants whose flags differ, `cmp` returns the order of the
+flags (`false` before `true`), whatever the pairs. Hypothesis: the assumption about `bool::cmp`
+(`BoolCmpSpec`).
+Intent: the derived `Ord` of `SharedSecretParticipant` (shared_secret_negotiation.rs:57): the
+fields are compared in order, the flag first. -/
+theorem participant_cmp_hidl_flag (hb : BoolCmpSpec) (b c : Bool) (p q : Std.Usize × Std.Usize)
+    (h : b ≠ c) :
+    CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) = ok (compare b c) := by
   sorry
 
 /-- conditional: for two `Hidl` participants, if the flags compare equal, `cmp` returns what the

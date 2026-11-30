@@ -66,4 +66,17 @@ def CoreSliceIterAnySpec {T F : Type} (inst : core.ops.function.FnMut F T Bool) 
   IterAnyAssumption inst
     (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any inst)
 
+/-- The shape of an assumption about `String::is_empty`, over the function `is_empty`: the call
+never panics and returns `true` exactly for the empty string.
+Domain: every `String`; call sites: remote_provisioning.rs:70 (through `StringIsEmptySpec`). -/
+def StringIsEmptyAssumption (is_empty : String → Result Bool) : Prop :=
+  ∀ s, is_empty s = ok (decide (s = ""))
+
+/-- Assumption about an external function: `String::is_empty` (record
+`ks2-ext-alloc-string-string-is-empty`). It is `StringIsEmptyAssumption` at the extracted symbol.
+Source: `alloc/src/string.rs`, `String::is_empty` (`self.len() == 0`: no bytes, which for a Lean
+string is the empty string).
+Domain: every `String`; call sites: remote_provisioning.rs:70. -/
+def StringIsEmptySpec : Prop := StringIsEmptyAssumption alloc.string.String.is_empty
+
 end Keystore2Verify.RemoteProvisioning
