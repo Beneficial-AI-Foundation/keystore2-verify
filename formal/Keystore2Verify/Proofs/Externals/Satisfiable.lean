@@ -2089,14 +2089,15 @@ private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap S
 /-- The contracts of `extract_super_key_from_key_entry`, `install_credential_encrypted_key_for_user`
 and `create_super_key` hold together in a model with live states: the extraction returns a key with
 the identifier of the entry for a password-protected blob, the installation binds the key in both
-maps (the weak count of every key is 0 in the model, so the count premise holds), and the creation
-returns a new key with a database identifier. -/
+maps (the weak count of every key is 0 in the model, so the count premise holds, and every run is
+one in which the drop of the replaced key returns), and the creation returns a new key with a
+database identifier. -/
 theorem super_key_contracts_satisfiable :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
       (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
       (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
       (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
-      (weak : S → utils.AndroidUserId → K → Nat)
+      (weak : S → utils.AndroidUserId → K → Nat) (dropsOld : S → utils.AndroidUserId → K → Prop)
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
@@ -2104,12 +2105,12 @@ theorem super_key_contracts_satisfiable :
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D)),
       SuperKey.ExtractSuperKeyAssumption view walks root extract ∧
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
-        rest restEmpty kiEnts weak install ∧
+        rest restEmpty kiEnts weak dropsOld install ∧
       SuperKey.CreateSuperKeyAssumption view create := by
   classical
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 Unit, Unit,
     Option WKey, Unit, Unit, ErrRoot, Unit, WKey.fields, fun _ => True, id, Prod.fst, Prod.snd,
-    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val, fun _ _ _ => 0,
+    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val, fun _ _ _ => 0, fun _ _ _ => True,
     fun alg entry _ rw => if SuperKey.PasswordBlob entry then
       ok (.Ok (.mk alg (.DatabaseId entry.id) rw)) else ok (.Err SuperKey.valueCorrupted),
     fun s user k => match k.fields.id with
@@ -2130,7 +2131,7 @@ theorem super_key_contracts_satisfiable :
       cases he
       exact ⟨trivial, fun _ => rfl, fun h => absurd h hp⟩
   · intro s user k
-    refine ⟨fun id hid _ => ?_, fun lv hlv => ?_⟩
+    refine ⟨fun id hid _ _ => ?_, fun lv hlv => ?_⟩
     · refine ⟨(s.1.set user (some k), s.2.set id ()), by simp [hid], rfl,
         ⟨(), WMap.set_update _ _ _⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
       by_cases h : ∃ old, (user, old) ∈ s.1.val
@@ -2684,18 +2685,21 @@ theorem anyhow_must_use_satisfiable :
   ⟨⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩⟩
 
 /-- The two contracts of the helpers of `into_binder` and the assumption about
-`Status::new_service_specific_error`, together: a serializer that returns the wire code of the
-class of every error, a message helper that gives no message, and a status that is its code. The
-cause chain of every error is walked, and the message helper returns for every observation
-`formats`. -/
-theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop) (M : Type) :
-    ∃ (Err : Type) (walks : Err → Prop) (root : Err → ErrRoot) (ser : Err → Result Std.I32)
+`Status::new_service_specific_error`, together, on one error type, `anyhow::Error`, as
+`into_binder` passes the same error to both helpers (error.rs:245-247): for every class `root` of
+the errors and every observation `formats`, a serializer that returns the wire code of the class of
+every error, a message helper that gives no message, and a status that is its code. The cause
+chain of every error is walked, and the message helper returns for every error that `formats`
+holds of. -/
+theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (M : Type) :
+    ∃ (walks : anyhow.Error → Prop) (ser : anyhow.Error → Result Std.I32)
       (cstr : anyhow.Error → Result (Option alloc.ffi.c_str.CString)) (S : Type)
       (code : S → Std.I32) (new : Std.I32 → Option M → Result S),
       Error.AnyhowErrorToSerializedErrorAssumption walks root ser ∧ (∀ e, walks e) ∧
       Error.AnyhowErrorToCstringAssumption formats cstr ∧
       StatusServiceSpecificAssumption code new :=
-  ⟨ErrRoot, fun _ => True, id, fun e => ok (Error.wireCode e), fun _ => ok none, Std.I32, id,
+  ⟨fun _ => True, fun e => ok (Error.wireCode (root e)), fun _ => ok none, Std.I32, id,
     fun c _ => ok c, fun _ _ => rfl, fun _ => trivial, fun _ _ _ _ _ _ => ⟨none, rfl⟩,
     fun c _ _ => ⟨c, rfl, rfl⟩⟩
 
@@ -2802,7 +2806,9 @@ theorem parse_subject_satisfiable :
     simp [cert.property] at hs
 
 /-- The contract of `queue_if` at the condition of `AsyncTask::queue` holds for a `queue_if` that
-queues every job and returns `true`, for every job type. -/
+returns `true`, for every job type. The witness shows the result only: the contract states no queue
+state (the writes to the queue through `&self` are discarded by the translation, idealisation
+I2). -/
 theorem queue_if_satisfiable (F : Type) :
     ∃ q, AsyncTask.QueueIfAssumption (F := F) q :=
   ⟨fun _ _ _ _ => ok true, fun _ _ _ =>

@@ -239,14 +239,15 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Erro
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak)
+    (dropsOld : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak dropsOld)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
       ok (.Ok k))
     (hstrong : (strong k : Int) ≤ Std.Isize.max)
-    (hweak : (weak self user k : Int) ≤ Std.Isize.max) :
+    (hweak : (weak self user k : Int) ≤ Std.Isize.max) (hdrop : dropsOld self user k) :
     ∃ self', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧

@@ -282,10 +282,12 @@ parameters), over the observation `view` of the fields of a super key, the cause
 `walks`, the classifier `root`, the parts `userKeys`, `keyIndex` and `cache` of a manager state,
 the observations `ukEnts` and `kiEnts` of the entries of the two maps, the observations `cred`
 and `rest` of a value of `user_keys`, the observation `weak` of the call (`weak s user k`: the
-largest weak count of the allocation behind `k` at any time during the call `install s user k`)
-and the function `install`. For a manager `s`, a user and a key `k`:
-* if the identifier of `k` is `DatabaseId(id)` and the weak count of `k` stays at most
-  `isize::MAX` during the call, the call returns `Ok(())` and a manager whose key index binds `id`
+largest weak count of the allocation behind `k` at any time during the call `install s user k`),
+the observation `dropsOld` of the call (`dropsOld s user k`: the drop of the credential-encrypted
+key that the call replaces, if any, returns) and the function `install`. For a manager `s`, a user
+and a key `k`:
+* if the identifier of `k` is `DatabaseId(id)`, the weak count of `k` stays at most `isize::MAX`
+  during the call and the drop of the replaced key returns (`dropsOld`), the call returns `Ok(())` and a manager whose key index binds `id`
   to a weak reference (the model does not show its target) and keeps the other entries, whose map
   of user keys holds `k` as the credential-encrypted key of `user` (`CredentialInstalled`), and
   whose boot level cache is that of `s`;
@@ -299,24 +301,33 @@ above `isize::MAX` (`MAX_REFCOUNT`, alloc/src/sync.rs:56-64, 2048-2074). So the 
 count during the call, not on one read. A count above `isize::MAX` is reached only by leaking weak
 references (`mem::forget`); keystore2 leaks none. The run in which the count overflows is not
 stated: it is a resource limit, which the model treats as it treats allocation failure
-(idealisation I5). The call clones no `Arc`, so it reads no strong count. Idealisation: allocation
-never fails.
+(idealisation I5). The call clones no `Arc`, so it reads no strong count.
+The call assigns `k` over the credential-encrypted key that the user's entry held before
+(super_key.rs:387), which drops that key; the translation runs no destructor (idealisation I1).
+Such a drop need not return: when it releases the last strong reference, the key is dropped, and
+with it the key in its `reencrypt_with` field (super_key.rs:169-179), one nested drop per key of
+the chain (alloc/src/sync.rs:2239-2254), and a long enough chain exhausts the thread's stack, on
+which Rust aborts the process (std/src/sys/pal/unix/stack_overflow.rs:116-133). So the clause for a
+database identifier is stated only for runs in which that drop returns (`dropsOld`); the keys that
+keystore2 chains are those of the doc comment of the field (super_key.rs:174-176: an ECDH key
+points at the corresponding AES key). Idealisation: allocation never fails.
 Intent: the code super_key.rs:379-389 and 292-299, the doc comment of
 `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: the key stays in memory once the user
 has unlocked), and `lookup_key` (super_key.rs:391-397: a key is found by its database id through the
 key index).
-Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call
-(Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps
-opaque, so no translated call); call sites: super_key.rs:528. -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call,
+runs in which the drop of the replaced key returns (Rust also calls it at super_key.rs:1148, in
+`initialize_user`, which the translation keeps opaque, so no translated call); call sites:
+super_key.rs:528. -/
 def InstallCredentialKeyAssumption {S UK KI C V W K R Err : Type} (view : K → SuperKeyFields K)
     (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
     (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
     (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
-    (weak : S → utils.AndroidUserId → K → Nat)
+    (weak : S → utils.AndroidUserId → K → Nat) (dropsOld : S → utils.AndroidUserId → K → Prop)
     (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S)) : Prop :=
   ∀ s user k,
     (∀ id, (view k).id = .DatabaseId id → (weak s user k : Int) ≤ Std.Isize.max →
-      ∃ s', install s user k = ok (.Ok (), s') ∧
+      dropsOld s user k → ∃ s', install s user k = ok (.Ok (), s') ∧
       cache s' = cache s ∧ (∃ w, MapUpdate kiEnts (keyIndex s) (keyIndex s') id w) ∧
       CredentialInstalled ukEnts cred rest restEmpty (userKeys s) (userKeys s') user k) ∧
     (∀ lv, (view k).id = .BootLevel lv → ∃ e, install s user k = ok (.Err e, s) ∧ walks e ∧
@@ -342,19 +353,22 @@ default of the other fields is `None` (the derived `Default` of `UserSuperKeys`,
 super_key.rs:264).
 The observation `weak` of the call is that of the shape (the largest weak count of the allocation
 behind the key during the call); the run in which `Arc::downgrade` overflows the count is not
-stated.
+stated. The observation `dropsOld` is that of the shape (the drop of the key that the call
+replaces returns); a run in which that drop does not return is not stated.
 Intent: super_key.rs:379-389, 292-299, 266-272, 391-397.
-Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call
-(Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps
-opaque, so no translated call); call sites: super_key.rs:528. -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call,
+runs in which the drop of the replaced key returns (Rust also calls it at super_key.rs:1148, in
+`initialize_user`, which the translation keeps opaque, so no translated call); call sites:
+super_key.rs:528. -/
 def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries)
-    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat) : Prop :=
+    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
+    (dropsOld : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop) : Prop :=
   InstallCredentialKeyAssumption view walks root (fun s : super_key.SuperKeyManager =>
       s.data.user_keys) (fun s => s.data.key_index) (fun s => s.data.boot_level_key_cache)
     ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts weak
-    super_key.SuperKeyManager.install_credential_encrypted_key_for_user
+    dropsOld super_key.SuperKeyManager.install_credential_encrypted_key_for_user
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`
 (super_key.rs:754-793) (the shape of the contract, over function parameters), over the observation

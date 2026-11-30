@@ -9,8 +9,9 @@ The map is not changed (the Rust takes `&self`). Hypotheses: the assumptions for
 both maps (read through `entsS` and `entsD`), for `Option::and_then` at the closure of this
 function, and for the clones of the handle and of the hardware information.
 The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
-stored handle that satisfies `proxy` (a generated AIDL handle) and whose Binder object has at most
-`0xfffff` weak references during the clone (`weak`): above it libutils terminates the process,
+stored handle that satisfies `proxy` (a generated AIDL handle) and whose native Binder objects (the
+`AIBinder` and the `IBinder` it holds) have at most `0xfffff` weak references during the clone
+(`weak`): above it libutils terminates the process,
 and that run is not stated (a resource limit, idealisation I5). The device type `T` is
 universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice`.
 Intent: the caller `get_keymint_device` (globals.rs:345-352) returns the device registered for the

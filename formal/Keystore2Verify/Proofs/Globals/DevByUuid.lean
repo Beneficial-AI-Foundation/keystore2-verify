@@ -9,8 +9,9 @@ the requested UUID. The map is not changed (the Rust takes `&self`). Hypotheses:
 `HashMap::get` on `devices_by_uuid` (read through `ents`), for the clone of the binder handle and
 for the clone of the hardware information.
 The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
-stored handle that satisfies `proxy` (a generated AIDL handle) and whose Binder object has at most
-`0xfffff` weak references during the clone (`weak`): above it libutils terminates the process,
+stored handle that satisfies `proxy` (a generated AIDL handle) and whose native Binder objects (the
+`AIBinder` and the `IBinder` it holds) have at most `0xfffff` weak references during the clone
+(`weak`): above it libutils terminates the process,
 and that run is not stated (a resource limit, idealisation I5). The device type `T` is
 universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice`.
 Intent: the caller `get_keymint_dev_by_uuid` (globals.rs:360-367) returns the device registered for

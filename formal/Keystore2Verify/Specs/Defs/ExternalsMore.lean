@@ -466,8 +466,8 @@ of a keystore2 service sees. -/
 
 /-- Assumption about an external function, over the function `new` and the observation `code`: for
 every code `c` other than 0 and every optional message, `new c m` returns a status whose
-service-specific code is `c`. Nothing is stated for the code 0, which Binder reserves for "no
-error" (`STATUS_OK`): an error status with the service-specific code 0 is not stated.
+service-specific code is `c`. Nothing is stated for the code 0, which no error of keystore2 has
+(see `StatusServiceSpecificSpec`).
 The message of the status is not stated (idealisation I6). Idealisation: allocation never fails.
 Domain: codes other than 0, every message; call sites: error.rs:247; km_compat.rs:60 (through
 `StatusServiceSpecificSpec`). -/

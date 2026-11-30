@@ -14,8 +14,9 @@ hardware information, which can differ from the key of `uuid_by_sec_level`. The 
 clone of the binder handle; and that the map has at most `usize::MAX` entries (the conversion of the
 list into a `Vec` panics above this).
 The device handles are clones: they are stated through the Binder objects `ident` they refer to,
-for stored handles that satisfy `proxy` (generated AIDL handles) and whose Binder objects have at
-most `0xfffff` weak references during their clones (`weak`): above it libutils terminates the
+for stored handles that satisfy `proxy` (generated AIDL handles) and whose native Binder objects
+(the `AIBinder` and the `IBinder` it holds) have at most `0xfffff` weak references during their
+clones (`weak`): above it libutils terminates the
 process, and that run is not stated (a resource limit, idealisation I5). The device type `T` is
 universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice`.
 Intent: the caller `get_keymint_devices` (globals.rs:372-374) lists every registered device with its
@@ -42,8 +43,9 @@ in
 /-- conditional: the closure that `devices` passes to `Iterator::map` (globals.rs:123), on a stored
 pair `(dev, hw)`, returns a clone of the handle `dev` with the security level of `hw`, and keeps
 its (empty) state. The handle is a clone: it is stated through the Binder object `ident` it refers
-to, for a handle that satisfies `proxy` and whose Binder object has at most `0xfffff` weak
-references during the clone (`weak`), as in `DevicesMap_devices`. Hypothesis: the assumption about
+to, for a handle that satisfies `proxy` and whose native Binder objects (the `AIBinder` and the
+`IBinder` it holds) have at most `0xfffff` weak references during the clone (`weak`), as in
+`DevicesMap_devices`. Hypothesis: the assumption about
 the clone of the binder handle (`StrongCloneSpec`).
 Intent: the code globals.rs:123 (`.map(|(dev, hw_info)| (dev.clone(), hw_info.securityLevel))`)
 and the caller `get_keymint_devices` (globals.rs:372-374). -/

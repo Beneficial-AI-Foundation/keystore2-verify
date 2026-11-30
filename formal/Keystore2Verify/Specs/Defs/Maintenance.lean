@@ -41,7 +41,12 @@ root classifier `root` of its errors, and the function `f`:
   queries of the method (the candidate query, database.rs:3069-3079, and the parameter read of
   `load_key_parameters`, database.rs:2273-2297) through the current schema of the database file and
   with its own comparison, arithmetic and functions, and nothing registered on the connection or for
-  the process replaces them. SQLite reads a column by its position in the schema that the connection
+  the process replaces them. In that schema `persistent.keyentry` and `persistent.keyparameter` are
+  the ordinary tables that `init_tables` creates (database.rs:1046-1056, 1125-1133), whose rows store
+  the values that the queries read; `CREATE TABLE IF NOT EXISTS` keeps an object of another kind with
+  the same name, such as a view that computes `namespace` with `random()`, which SQLite can evaluate
+  once for the `WHERE` clause and once for the result, so that a returned namespace need not satisfy
+  the filter. SQLite reads a column by its position in the schema that the connection
   has loaded (libsqlite3-sys 0.30.1 `sqlite3/sqlite3.c` 95998-96007), and it checks that this schema
   is current only through a 32-bit schema cookie, which can come back to an earlier value after
   schema changes (`sqlite3.c` 123393-123416); a connection that still uses an earlier schema of

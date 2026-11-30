@@ -923,7 +923,10 @@ constants (database.rs:771-778), and `set_blob_internal` inserts the type it is 
 Stated only for a transaction on a connection of keystore2 (`OnKeystoreConn stock`) of the class
 `sqlOwn`. `sqlOwn tx` observes the cause on which the result of the query depends: on the
 connection of `tx`, SQLite evaluates this query (database.rs:2221-2228) with its own `MAX`,
-comparison and grouping, through the current schema of the database file, and nothing registered
+comparison and grouping, through the current schema of the database file, in which
+`persistent.blobentry` is the ordinary table that `init_tables` creates (database.rs:1080-1089),
+whose rows store the values that the query reads (`CREATE TABLE IF NOT EXISTS` keeps an object of
+another kind with the same name, such as a view that computes a column), and nothing registered
 on the connection or for the process replaces them (an SQL function or a collation, also one that
 an auto-extension registers on each new connection; a schema that the connection loaded earlier and
 still uses, whose columns SQLite reads by their position). With SQLite's own `MAX`, the other

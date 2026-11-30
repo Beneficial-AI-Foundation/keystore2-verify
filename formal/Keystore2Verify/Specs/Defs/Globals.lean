@@ -197,18 +197,25 @@ def OptionDefaultSpec (T : Type) : Prop :=
 
 /-- Assumption about an external function, over the clone `clone` of a Binder handle, a predicate
 `proxy` on handles, an observation `ident` of the Binder object behind a handle and the observation
-`weak` of the call (`weak d`: the largest weak count of the native Binder object behind `d` at any
-time during the call `clone d`; the weak count also counts the strong references): the clone of a
-handle `d` that satisfies `proxy`, while that count stays at most `0xfffff`, never panics, and
+`weak` of the call (`weak d`: the largest weak count, at any time during the call `clone d`, of the
+native objects behind `d` that the call counts: the NDK object `AIBinder` of the handle and, for a
+proxy, the `IBinder` that it holds; the weak count also counts the strong references): the clone of
+a handle `d` that satisfies `proxy`, while that count stays at most `0xfffff`, never panics, and
 returns a handle that satisfies `proxy` and refers to the same Binder object.
-The clone increments the native reference counts of the object (`AIBinder_incStrong`, which
+The clone increments the native reference counts of the `AIBinder` (`AIBinder_incStrong`, which
 increments the weak count first), and libutils terminates the process when an increment reads a
 count above `MAX_COUNT` (`0xfffff`; system/core `libutils/binder/RefBase.cpp` 148-159, 453-464,
-567-575 at android-17.0.0_r1), before the clone converts the handle. Such a count needs more than a
-million live references to one object. The run in which the count overflows is not stated: it is a
-resource limit, which the model treats as it treats allocation failure (idealisation I5).
-Domain: handles that satisfy `proxy`, Binder objects whose weak count stays at most `0xfffff`
-during the call; call sites: globals.rs:117, 123 (through `StrongCloneSpec`). -/
+567-575 at android-17.0.0_r1), before the clone converts the handle. The conversion of a proxy
+associates its class (`AIBinder::associateClass` in frameworks/native `libs/binder/ndk/ibinder.cpp`),
+which reads the interface descriptor through `getBinder()`: that returns a copy of the strong pointer
+to the `IBinder`, so the count of the `IBinder` goes up and down once more, and its release also
+terminates the process on such a count (`decWeak` in `RefBase.cpp`). The two objects are counted
+apart, so the bound is on both. Such a count needs more than a million live references to one
+object. The run in which a count overflows is not stated: it is a resource limit, which the model
+treats as it treats allocation failure (idealisation I5).
+Domain: handles that satisfy `proxy`, Binder objects whose native objects (the `AIBinder` and the
+`IBinder` it holds) keep a weak count of at most `0xfffff` during the call; call sites:
+globals.rs:117, 123 (through `StrongCloneSpec`). -/
 def StrongCloneAssumption {H β : Type} (proxy : H → Prop) (ident : H → β) (weak : H → Nat)
     (clone : H → Result H) : Prop :=
   ∀ d, proxy d → weak d ≤ 0xfffff → ∃ d', clone d = ok d' ∧ proxy d' ∧ ident d' = ident d
@@ -224,8 +231,9 @@ and the run that is not stated are those of `StrongCloneAssumption`, with the ob
 The interface type `T` is universe-polymorphic, so that the instance covers keystore2's
 `dyn IKeyMintDevice` (`ExternalsMore.KeyMintDevice`, a `Type 1`).
 Domain: handles that satisfy `proxy`: the KeyMint devices that keystore2 stores, all of which come
-from the service manager as generated AIDL proxies; Binder objects whose weak count stays at most
-`0xfffff` during the call; call sites: globals.rs:117, 123. -/
+from the service manager as generated AIDL proxies; Binder objects whose native objects (the
+`AIBinder` and the `IBinder` it holds) keep a weak count of at most `0xfffff` during the call; call
+sites: globals.rs:117, 123. -/
 def StrongCloneSpec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
     (weak : binder.Strong T → Nat) : Prop :=

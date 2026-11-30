@@ -9,8 +9,9 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verif
 `extract_super_key_from_key_entry` and `install_credential_encrypted_key_for_user` are items of
 keystore2 that the translation keeps opaque; the statements use their contracts
 (`ExtractSuperKeyContract`, `InstallCredentialKeyContract`). A key that the extraction returns has
-the identifier `DatabaseId(entry.id)`, and the installation of such a key returns `Ok`, so no run
-reaches the error of the installation. The statements observe the fields of the key through
+the identifier `DatabaseId(entry.id)`, and the installation of such a key returns `Ok` in the runs
+in which the drop of the key that it replaces returns, so no such run reaches the error of the
+installation. The statements observe the fields of the key through
 `view` and the entries of the two maps of the manager through `ukEnts` and `kiEnts`. -/
 
 /-- dropped effect: the installation replaces the credential-encrypted key that the user's entry
@@ -28,7 +29,10 @@ calls; the assumptions about `Arc::clone`, `format`, `from_str_nonconst` and `Re
 an `anyhow::Error` whose cause chain can be walked at the two calls; the reference counts of `k`
 stay at most `isize::MAX` during the clone (`strong`, the strong count) and during the
 installation (`weak`, the weak count that `Arc::downgrade` reads): above it `Arc::clone` aborts and
-`Arc::downgrade` panics, runs that are not stated (resource limits, idealisation I5).
+`Arc::downgrade` panics, runs that are not stated (resource limits, idealisation I5); the drop of
+the key that the installation replaces returns (`dropsOld`): the drop of a key also drops its key
+to re-encrypt with, one nested drop per key of the chain, and a run in which a long chain exhausts
+the stack is not stated.
 Intent: the comment super_key.rs:517 (the cache is populated from the super key blob loaded from
 the database), the doc comment of `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: once
 unlocked the key stays in memory) and `lookup_key` (super_key.rs:391-395: a key is found by its
@@ -41,14 +45,15 @@ theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Err
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak)
+    (dropsOld : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak dropsOld)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
       ok (.Ok k))
     (hstrong : (strong k : Int) ≤ Std.Isize.max)
-    (hweak : (weak self user k : Int) ≤ Std.Isize.max) :
+    (hweak : (weak self user k : Int) ≤ Std.Isize.max) (hdrop : dropsOld self user k) :
     ∃ self', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
