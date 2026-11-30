@@ -252,17 +252,16 @@ conditional: if both the inner map of `atom_id` and the overflow map have 250 or
 `atom` is not in the inner map (a new object) and the overflow map already holds the overflow atom
 object of `atom_id`, with the count `c` below `i32::MAX`, `insert_atom` returns `()`: the count of
 the overflow atom object is incremented, as for an overflow map that is not full, and does not
-overflow. Hypotheses: those of `insert_atom_full`, except that `entry` on the overflow atom object
-gives an occupied entry (an observation of the map) and that `or_insert` on that entry returns its
-count `c`. The assumptions about the log calls are kept: with them the result `()` also holds on
-the path of the Rust source, which tests the size of the overflow map first.
+overflow. Hypotheses: the outcomes of the calls on the intended path, in the order of the Rust
+source, as in `insert_atom_full` but without its assumptions about the log calls (the intended path
+does not log), except that `entry` on the overflow atom object gives an occupied entry (an
+observation of the map) and that `or_insert` on that entry returns its count `c`.
+open: verification of this intended behaviour is incomplete
 Intent: the doc comments metrics_store.rs:84-92 (the count of an atom object that is already in
 the inner map is incremented) and metrics_store.rs:120-125 (the overflow atom object of an atom is
 created once the atom has more than 250 atom objects, and counted afterwards). -/
 theorem insert_atom_full_overflow_existing_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)

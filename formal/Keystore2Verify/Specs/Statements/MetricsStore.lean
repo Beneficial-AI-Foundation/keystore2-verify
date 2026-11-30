@@ -396,8 +396,6 @@ recall insert_atom_full
 
 recall insert_atom_full_overflow_existing_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
