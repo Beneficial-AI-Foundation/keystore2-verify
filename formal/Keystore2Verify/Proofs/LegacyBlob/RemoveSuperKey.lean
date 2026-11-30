@@ -3,45 +3,71 @@ import Keystore2Verify.Specs.Defs.LegacyBlob
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open legacy_blob.LegacyBlobLoader
-open std.path.PathBuf renaming as_path → pathBufAsPath
 
-/-- conditional: if the user directory is empty after the attempt to remove the super key file
+/-! In each theorem `remove_super_key` removes the file `<root>/user_<user>/.masterkey`
+(`superKeyFileBytes`) and may remove the directory `<root>/user_<user>` (`userDirBytes`). The
+paths are pinned: a hypothesis about a file system call holds for every path with those bytes.
+They are built by the external functions of `PathSpecs`, and twice the bytes of the longer path
+are at most `isize::MAX` bytes (idealisation I5). Whether the file and the directory are removed
+is file system state that the model does not represent. -/
+
+/-- boundary(std::fs::remove_file): the statement pins the paths of the super key file and of the
+directory of the user, and requires only that both removals return (`CallReturns`).
+conditional: if the user directory is empty after the attempt to remove the super key file
 returns, the Rust source also attempts to remove the directory; `remove_super_key` returns `()`
-whenever both attempts return a Rust result, including an error. Hypotheses:
-`make_super_key_filename` returns `p1` and `as_path` of it `q1`; the call `fs::remove_file` that
-the retry loop makes returns (`CallReturns`); `is_empty_user` returns `Ok true`;
-`make_user_path_name` returns `p2` and `as_path` of it `q2`; the call `fs::remove_dir` returns
-(`CallReturns`). -/
-theorem remove_super_key_empty (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (p1 p2 : std.path.PathBuf) (q1 q2 : std.path.Path)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+whenever both attempts return a Rust result, including an error. Hypotheses: the call
+`fs::remove_file` on the super key file returns; `is_empty_user` returns `Ok true`; the call
+`fs::remove_dir` on the directory of the user returns.
+Domain: first attempts that are final (`CallReturns`, idealisation I4); call sites:
+legacy_blob.rs:1349, 1352.
+Intent: the doc comment legacy_blob.rs:1344-1346 ("If this was the last entry in the user's
+database, this function removes the user_<uid> directory as well"). -/
+theorem remove_super_key_empty (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Ok true))
-    (hup : make_user_path_name self user = ok p2) (hasp2 : pathBufAsPath p2 = ok q2)
-    (hr2 : CallReturns (removeDirCall q2)) :
+    (hr2 : ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_super_key self user = ok () := by
   sorry
 
-/-- conditional: if the user directory is not empty after the attempt to remove the super key file
+/-- boundary(std::fs::remove_file): the statement pins the path of the super key file and
+requires only that its removal returns (`CallReturns`).
+conditional: if the user directory is not empty after the attempt to remove the super key file
 returns, `remove_super_key` returns `()`. In the Rust source this path does not remove the
-directory. Hypotheses: `make_super_key_filename` returns `p1` and `as_path` of it `q1`; the call
-`fs::remove_file` that the retry loop makes returns (`CallReturns`); `is_empty_user` returns `Ok
-false`. -/
-theorem remove_super_key_not_empty (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (p1 : std.path.PathBuf) (q1 : std.path.Path)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+directory. Hypotheses: the call `fs::remove_file` on the super key file returns; `is_empty_user`
+returns `Ok false`.
+Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
+legacy_blob.rs:1349.
+Intent: the doc comment legacy_blob.rs:1344-1346 (the directory is removed only after the last
+entry). -/
+theorem remove_super_key_not_empty (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Ok false)) :
     remove_super_key self user = ok () := by
   sorry
 
-/-- conditional: if `is_empty_user` returns an error, `remove_super_key` treats it as "not empty"
-and returns `()`. In the Rust source this path does not remove the directory. Hypotheses: as for
-`remove_super_key_not_empty`, with `is_empty_user` returning `Err e`. -/
-theorem remove_super_key_empty_err (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (p1 : std.path.PathBuf) (q1 : std.path.Path) (e : anyhow.Error)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+/-- boundary(std::fs::remove_file): the statement pins the path of the super key file and
+requires only that its removal returns (`CallReturns`).
+conditional: if `is_empty_user` returns an error, `remove_super_key` treats it as "not empty" and
+returns `()`. In the Rust source this path does not remove the directory. Hypotheses: as for
+`remove_super_key_not_empty`, with `is_empty_user` returning `Err e`.
+Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
+legacy_blob.rs:1349.
+Intent: the signature of `remove_super_key` (legacy_blob.rs:1347: it returns `()`, so a failure to
+check the directory is not reported) and its doc comment 1344-1346. -/
+theorem remove_super_key_empty_err (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (e : anyhow.Error)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Err e)) :
     remove_super_key self user = ok () := by
   sorry

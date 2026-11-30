@@ -6,17 +6,28 @@ open Keystore2Verify.Externals
 open legacy_blob.LegacyBlobLoader
 open std.path.PathBuf renaming as_path → pathBufAsPath
 
-/-- conditional: if the user directory is empty, `remove_user_dir_if_empty` tries to remove it and
-returns `Ok ()`, whatever the removal returns. Hypotheses: `is_empty_user` returns `Ok true`;
-`make_user_path_name` returns the path `p`; `as_path` of it returns `q`; the call
-`fs::remove_dir` that the retry loop makes returns, with `Ok` or with an error whose kind is not
-`Interrupted` (`CallReturns`); the `context` assumption for an `anyhow::Error`; and the
-assumption about `format` and `from_str_nonconst` (`MessageSpecs`). -/
+/-- boundary(std::fs::remove_dir): the statement pins the path `<root>/user_<user>`
+(`userDirBytes`) and requires only that the removal returns (`CallReturns`); whether the directory
+is removed is file system state that the model does not represent.
+conditional: if the user directory is empty, `remove_user_dir_if_empty` tries to remove it and
+returns `Ok ()`, whatever the removal returns. Hypotheses: `is_empty_user` returns `Ok true`; the
+call `fs::remove_dir` that the retry loop makes returns, with `Ok` or with an error whose kind is
+not `Interrupted`, on every path with the bytes of the directory; the assumptions about the
+external functions that build and view paths (`PathSpecs`), with twice the bytes of the directory
+at most `isize::MAX` bytes (idealisation I5); the `context` assumption for an `anyhow::Error`; and
+the message assumptions.
+Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
+legacy_blob.rs:1233.
+Intent: the doc comment of the caller `remove_keystore_entry` (legacy_blob.rs:1099-1100: "Also
+removes the user_<uid> directory on the last migration"): an empty directory of the user is
+removed, and a failed removal is not an error of the caller. -/
 theorem remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (hctx : AnyCtxLaw root Bool) (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok true))
-    (p : std.path.PathBuf) (hp : make_user_path_name self user = ok p) (q : std.path.Path)
-    (hasp : pathBufAsPath p = ok q) (hr : CallReturns (removeDirCall q)) :
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_user_dir_if_empty self user = ok (.Ok ()) := by
   sorry
 

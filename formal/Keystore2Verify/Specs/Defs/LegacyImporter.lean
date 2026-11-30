@@ -4,8 +4,8 @@ import Keystore2Verify.Specs.Defs.RemoteProvisioning
 # Definitions for the statements about `legacy_importer.rs`
 
 The list that `augment_legacy_characteristics_file_with_key_characteristics` computes, and the
-description of the iterator over the legacy parameters that the statement takes as a hypothesis.
-Nothing here is an axiom.
+assumptions about the external functions on `String` that the derived methods of `RecentImport`
+call. Nothing here is an axiom.
 -/
 
 namespace Keystore2Verify.LegacyImporter
@@ -22,20 +22,6 @@ def augmentList
   | acc, [] => acc
   | acc, x :: xs =>
     augmentList eqv (if acc.any (fun y => eqv y.value x.value) then acc else acc ++ [x]) xs
-
-/-- The iterator type `It` of the instance `inst` behaves as an iterator over `items`: `view`
-gives the elements that an iterator has left, `into_iter legacy` returns an iterator over
-`items`, and `next` returns the first element left (or `None` when none is left) and an iterator
-over the rest. This is a hypothesis about the type `T` that the function is called with. -/
-def IteratesOver {T It : Type}
-    (inst : core.iter.traits.collect.IntoIterator T key_parameter.KeyParameter It)
-    (view : It → List key_parameter.KeyParameter) (legacy : T)
-    (items : List key_parameter.KeyParameter) : Prop :=
-  (∃ it, inst.into_iter legacy = ok it ∧ view it = items) ∧
-  (∀ it, view it = [] →
-    ∃ it', inst.iteratorInst.next it = ok (none, it') ∧ view it' = []) ∧
-  (∀ it x xs, view it = x :: xs →
-    ∃ it', inst.iteratorInst.next it = ok (some x, it') ∧ view it' = xs)
 
 /-! ## Assumptions about the external functions on `String`
 

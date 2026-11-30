@@ -274,6 +274,13 @@ recall decode_alias_invalid_utf8 (root : anyhow.Error → ErrRoot)
     ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
       ∃ u, detail e = .utf8 u
 
+recall decode_alias_encoded (root : anyhow.Error → ErrRoot)
+    (view : StrBytesIter → List Std.U8)
+    (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (a : String) (nm : Str)
+    (hnm : nm.val = encodeAlias (utf8Bytes a)) (hlen : 2 * nm.val.length ≤ Std.Isize.max) :
+    decode_alias nm = ok (.Ok a)
+
 end DecodeAlias
 
 section TagType
@@ -292,54 +299,123 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel
 
 recall read_characteristics_file_absent (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (self : legacy_blob.LegacyBlobLoader)
-    (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel) (sk : SuperKey)
-    (pb : std.path.PathBuf) (p : std.path.Path)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok none)) :
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .absent) :
     ∃ v, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache v)) ∧
       v.val = []
 
 recall read_characteristics_file_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (self : legacy_blob.LegacyBlobLoader)
-    (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel) (sk : SuperKey)
-    (pb : std.path.PathBuf) (p : std.path.Path) (e : anyhow.Error)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Err e)) :
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (hbad : file (chrFileBytes (view self.path) user uid pre.val al.val) = .failed ∨
+      ∃ bs, file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs ∧
+        BlobBadLen bs) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = root e
+      root e' = ErrRoot.other
 
-recall read_characteristics_file_decrypt_err (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hctx' : AnyCtxLaw root legacy_blob.Blob) (self : legacy_blob.LegacyBlobLoader)
-    (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel) (sk : SuperKey)
-    (pb : std.path.PathBuf) (p : std.path.Path) (blob : legacy_blob.Blob) (e : anyhow.Error)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Err e)) :
+recall read_characteristics_file_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hbad : BlobCorrupted bs) (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = root e
+      root e' = ErrRoot.ks (error.Error.Rc rc)
 
-recall read_characteristics_file_wrong_type (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+recall read_characteristics_file_locked (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hdctx : AnyDetailCtxLaw detail legacy_blob.Blob)
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v)
+    (hlock : (sk = none ∧ (blobValueIndex v = 2 ∨ blobValueIndex v = 5 ∨ blobValueIndex v = 6)) ∨
+      blobValueIndex v = 4) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
+      root e' = ErrRoot.other ∧ detail e' = .legacy legacy_blob.Error.LockedComponent
+
+recall read_characteristics_file_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.EncryptedCharacteristics iv tag d))
+    (k : alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn))) (hsk : sk = some k)
+    (x : anyhow.Error)
+    (hdec : superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
+      (alloc.vec.Vec.deref tag) = ok (.Err x)) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
+      root e' = root x
+
+recall read_characteristics_file_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
     (hctx' : AnyCtxLaw root legacy_blob.Blob)
     (hks : KsErrCtxLaw root legacy_blob.LegacyKeyCharacteristics)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (rc : Std.I32)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : ¬ IsCharacteristics blob'.value) (hrc : VALUE_CORRUPTED = ok rc) :
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Generic d))
+    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
       root e' = ErrRoot.ks (error.Error.Rc rc)
 
 recall read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
     (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
     (viewHw : HwMap → List key_parameter.KeyParameter)
@@ -348,22 +424,74 @@ recall read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg : 
     (hsw : MapSwSpec viewSw) (hopt : OptionIntoIterSpec viewOpt)
     (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
     (hnext : ChainNextSpec viewChain)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (data : alloc.vec.Vec Std.U8) (stream rest : Slice Std.U8)
-    (vals : alloc.vec.Vec key_parameter.KeyParameterValue) (sl : SecurityLevel)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : blob'.value = .Characteristics data) (hs : stream.val = data.val)
-    (hrk : read_key_parameters stream = ok (.Ok vals, rest)) (hks : KEYSTORE = ok sl)
-    (hlen : vals.val.length ≤ Std.Usize.max) :
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Characteristics d))
+    (f : ParamSections) (hfr : frameParams d.val = .ok f)
+    (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
+    (hdecode : decode f.indirect f.count f.elements = .Ok vals)
+    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
+    ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
+      params.val = vals.val.map fun v => mkKeyParameter v sl
+
+recall read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
+    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
+    (viewHw : HwMap → List key_parameter.KeyParameter)
+    (viewFlat : HwFlat → List key_parameter.KeyParameter)
+    (viewChain : ParamChain → List key_parameter.KeyParameter)
+    (hsw : MapSwSpec viewSw) (hopt : OptionIntoIterSpec viewOpt)
+    (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
+    (hnext : ChainNextSpec viewChain)
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.EncryptedCharacteristics iv tag d))
+    (k : alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn))) (hsk : sk = some k)
+    (z : keystore2_crypto.zvec.ZVec)
+    (hdec : superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
+      (alloc.vec.Vec.deref tag) = ok (.Ok z))
+    (s : Slice Std.U8) (hz : zvecSlice z = ok s)
+    (f : ParamSections) (hfr : frameParams s.val = .ok f)
+    (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
+    (hdecode : decode f.indirect f.count f.elements = .Ok vals)
+    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
       params.val = vals.val.map fun v => mkKeyParameter v sl
 
 recall read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
     (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
@@ -372,70 +500,91 @@ recall read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg :
     (hhw : MapHwSpec viewHw) (hsw : MapSwSpec viewSw) (hopt : OptionIntoIterSpec viewOpt)
     (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
     (hnext : ChainNextSpec viewChain)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (data : alloc.vec.Vec Std.U8) (stream stream1 rest : Slice Std.U8)
-    (hwl swl : alloc.vec.Vec key_parameter.KeyParameterValue) (sl : SecurityLevel)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : blob'.value = .CharacteristicsCache data) (hs : stream.val = data.val)
-    (hrk1 : read_key_parameters stream = ok (.Ok hwl, stream1))
-    (hrk2 : read_key_parameters stream1 = ok (.Ok swl, rest)) (hks : KEYSTORE = ok sl)
-    (hlen : hwl.val.length + swl.val.length ≤ Std.Usize.max) :
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.CharacteristicsCache d))
+    (f1 f2 : ParamSections) (hfr1 : frameParams d.val = .ok f1)
+    (hfr2 : frameParams f1.rest = .ok f2)
+    (hwl swl : alloc.vec.Vec key_parameter.KeyParameterValue)
+    (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
+    (hdec2 : decode f2.indirect f2.count f2.elements = .Ok swl)
+    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * (hwl.val.length + swl.val.length)) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache params)) ∧
       params.val = (hwl.val.map fun v => mkKeyParameter v hw) ++
         (swl.val.map fun v => mkKeyParameter v sl)
 
 recall read_characteristics_file_hw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
     (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (data : alloc.vec.Vec Std.U8) (stream stream1 : Slice Std.U8) (e : anyhow.Error)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : blob'.value = .CharacteristicsCache data) (hs : stream.val = data.val)
-    (hrk1 : read_key_parameters stream = ok (.Err e, stream1)) :
-    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = root e
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.CharacteristicsCache d)) (c : ErrRoot)
+    (hfail : ParamsFail decode root d.val c) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c
 
 recall read_characteristics_file_sw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (data : alloc.vec.Vec Std.U8) (stream rest : Slice Std.U8) (e : anyhow.Error)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : blob'.value = .Characteristics data) (hs : stream.val = data.val)
-    (hrk : read_key_parameters stream = ok (.Err e, rest)) :
-    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = root e
-
-recall read_characteristics_file_cache_sw_err (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
     (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
+    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Characteristics d))
+    (c : ErrRoot) (hfail : ParamsFail decode root d.val c) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c
+
+recall read_characteristics_file_cache_sw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdir : DecryptIfRequiredContract root detail)
+    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (decode : List Std.U8 → Nat → List Std.U8 →
+      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
+    (hrkp : ReadKeyParametersContract decode root)
     (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewHw : HwMap → List key_parameter.KeyParameter) (hhw : MapHwSpec viewHw)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (hw : SecurityLevel)
-    (sk : SuperKey) (pb : std.path.PathBuf) (p : std.path.Path) (blob blob' : legacy_blob.Blob)
-    (data : alloc.vec.Vec Std.U8) (stream stream1 rest : Slice Std.U8)
-    (hwl : alloc.vec.Vec key_parameter.KeyParameterValue) (e : anyhow.Error)
-    (hchr : make_chr_filename self uid al pre = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hdec : decrypt_if_required sk blob = ok (.Ok blob'))
-    (hv : blob'.value = .CharacteristicsCache data) (hs : stream.val = data.val)
-    (hrk1 : read_key_parameters stream = ok (.Ok hwl, stream1))
-    (hrk2 : read_key_parameters stream1 = ok (.Err e, rest)) :
-    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = root e
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.CharacteristicsCache d))
+    (f1 : ParamSections) (hfr1 : frameParams d.val = .ok f1)
+    (hwl : alloc.vec.Vec key_parameter.KeyParameterValue)
+    (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
+    (c : ErrRoot) (hfail : ParamsFail decode root f1.rest c) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c
 
 end ReadCharacteristicsFile
 
@@ -445,109 +594,188 @@ open core.ops.function
 open read_legacy_keystore_entry.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleBlobOptionVecU8 → entryClosureInst
 
-recall read_legacy_keystore_entry_prefixed {F : Type} (inst : DecryptInst F)
+recall read_legacy_keystore_entry_prefixed {F : Type} (inst : DecryptFn F)
+    (hds : ExternalsMore.DropSafe F) (hlog : LogSpecs) (hik : IsKeystoreAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok none) :
+    (hpre : hasKnownPrefix al.val = true) :
     read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none)
 
-recall read_legacy_keystore_entry_absent {F : Type} (inst : DecryptInst F)
-    (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+recall read_legacy_keystore_entry_absent {F : Type} (inst : DecryptFn F)
+    (hds : ExternalsMore.DropSafe F) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hand : OptionAndThenSpec
-      (entryClosureInst inst))
+    (hand : OptionAndThenSpec (entryClosureInst inst))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (path : std.path.PathBuf) (p : std.path.Path)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob_decrypt_with inst p decrypt = ok (.Ok none)) :
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (hfile : file (entryFileBytes (view self.path) user uid al.val) = .absent) :
     read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none)
 
-recall read_legacy_keystore_entry_generic {F : Type} (inst : DecryptInst F)
+recall read_legacy_keystore_entry_generic {F : Type} (inst : DecryptFn F)
+    (hds : ExternalsMore.DropSafe F) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (hand : OptionAndThenSpec (entryClosureInst inst))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Generic d)) :
+    read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok (some d))
+
+recall read_legacy_keystore_entry_encrypted {F : Type} (inst : DecryptFn F)
     (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hand : OptionAndThenSpec
-      (entryClosureInst inst))
+    (hand : OptionAndThenSpec (entryClosureInst inst))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (path : std.path.PathBuf) (p : std.path.Path) (blob : legacy_blob.Blob)
-    (bytes : alloc.vec.Vec Std.U8)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob_decrypt_with inst p decrypt = ok (.Ok (some blob)))
-    (hv : blob.value = .Generic bytes) :
-    read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok (some bytes))
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.EncryptedGeneric iv tag d)) (z : keystore2_crypto.zvec.ZVec)
+    (hcall : inst.call_once decrypt (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
+      alloc.vec.Vec.deref tag, none, none) = ok (.Ok z))
+    (s : Slice Std.U8) (hz : zvecSlice z = ok s) :
+    ∃ v, read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok (some v)) ∧
+      v.val = s.val
 
-recall read_legacy_keystore_entry_other {F : Type} (inst : DecryptInst F)
-    (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs) (hlog : LogSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hand : OptionAndThenSpec
-      (entryClosureInst inst))
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (path : std.path.PathBuf) (p : std.path.Path) (blob : legacy_blob.Blob)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob_decrypt_with inst p decrypt = ok (.Ok (some blob)))
-    (hv : ∀ bytes, blob.value ≠ .Generic bytes) :
-    read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none)
-
-recall read_legacy_keystore_entry_err {F : Type} (inst : DecryptInst F)
+recall read_legacy_keystore_entry_decrypt_err {F : Type} (inst : DecryptFn F)
     (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
-    (path : std.path.PathBuf) (p : std.path.Path) (e : anyhow.Error)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob_decrypt_with inst p decrypt = ok (.Err e)) :
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
+    (hv : BlobValueOf bs (.EncryptedGeneric iv tag d)) (x : anyhow.Error)
+    (hcall : inst.call_once decrypt (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
+      alloc.vec.Vec.deref tag, none, none) = ok (.Err x)) :
     ∃ e', read_legacy_keystore_entry inst self uid al decrypt = ok (.Err e') ∧
-      root e' = root e
+      root e' = root x
+
+recall read_legacy_keystore_entry_other {F : Type} (inst : DecryptFn F)
+    (hds : ExternalsMore.DropSafe F) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hlog : LogSpecs) (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (hand : OptionAndThenSpec (entryClosureInst inst))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
+    (hhdr : BlobHeaderOk bs) (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v)
+    (hkind : blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨ blobValueIndex v = 3) :
+    read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none)
+
+recall read_legacy_keystore_entry_err {F : Type} (inst : DecryptFn F)
+    (hds : ExternalsMore.DropSafe F) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (file : List Std.U8 → FileRead) (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hrd : ReadGenericBlobDecryptWithContract pview file root detail)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (hbad : file (entryFileBytes (view self.path) user uid al.val) = .failed ∨
+      ∃ bs, file (entryFileBytes (view self.path) user uid al.val) = .bytes bs ∧ BlobBadLen bs) :
+    ∃ e', read_legacy_keystore_entry inst self uid al decrypt = ok (.Err e') ∧
+      root e' = ErrRoot.other
+
+recall read_legacy_keystore_entry_closure_generic {F : Type} (inst : DecryptFn F)
+    (b : legacy_blob.Blob) (d : alloc.vec.Vec Std.U8) (hv : b.value = .Generic d) :
+    (entryClosureInst inst).call_once () b = ok (some d)
+
+recall read_legacy_keystore_entry_closure_other {F : Type} (inst : DecryptFn F)
+    (hlog : LogSpecs) (b : legacy_blob.Blob) (hv : ∀ d, b.value ≠ .Generic d) :
+    (entryClosureInst inst).call_once () b = ok none
 
 end ReadLegacyKeystoreEntry
 
 section RemoveLegacyKeystoreEntry
 open legacy_blob.LegacyBlobLoader
-open std.path.PathBuf renaming as_path → pathBufAsPath
 
-recall remove_legacy_keystore_entry_prefixed (self : legacy_blob.LegacyBlobLoader)
-    (uid : utils.AppUid) (al : Str)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok none) :
+recall remove_legacy_keystore_entry_prefixed (hlog : LogSpecs) (hik : IsKeystoreAliasContract)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
+    (hpre : hasKnownPrefix al.val = true) :
     remove_legacy_keystore_entry self uid al = ok (.Ok false)
 
 recall remove_legacy_keystore_entry_removed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
-    (path : std.path.PathBuf) (q : std.path.Path) (r : Unit) (user : utils.AndroidUserId)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Ok r))
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (r : Unit)
+    (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
+      removeFileCall q = ok (.Ok r))
     (hdir : remove_user_dir_if_empty self user = ok (.Ok ())) :
     remove_legacy_keystore_entry self uid al = ok (.Ok true)
 
 recall remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
-    (path : std.path.PathBuf) (q : std.path.Path) (r : Unit) (user : utils.AndroidUserId)
-    (e : anyhow.Error)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Ok r))
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
     (hu : utils.AppUid.owning_user uid = ok user)
-    (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (r : Unit)
+    (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
+      removeFileCall q = ok (.Ok r))
+    (e : anyhow.Error) (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧ root e' = root e
 
-recall remove_legacy_keystore_entry_not_found (self : legacy_blob.LegacyBlobLoader)
-    (uid : utils.AppUid) (al : Str) (path : std.path.PathBuf) (q : std.path.Path) (e : IoError)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Err e))
+recall remove_legacy_keystore_entry_not_found (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (e : IoError)
+    (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
+      removeFileCall q = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) :
     remove_legacy_keystore_entry self uid al = ok (.Ok false)
 
 recall remove_legacy_keystore_entry_io_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
     (hctx : IoErrCtxLaw rootIo root Bool)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
-    (path : std.path.PathBuf) (q : std.path.Path) (e : IoError)
-    (k : IoErrorKind)
-    (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
-    (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Err e))
-    (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (e : IoError)
+    (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
+      removeFileCall q = ok (.Err e))
+    (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧
       root e' = ErrRoot.other
@@ -557,15 +785,17 @@ end RemoveLegacyKeystoreEntry
 section ExtractLegacyAlias
 open legacy_blob.LegacyBlobLoader
 
-recall extract_legacy_alias_prefixed (enc : Str) (his : is_keystore_alias enc = ok true) :
+recall extract_legacy_alias_prefixed (hik : IsKeystoreAliasContract) (enc : Str)
+    (hpre : hasKnownPrefix enc.val = true) :
     extract_legacy_alias enc = ok none
 
-recall extract_legacy_alias_decoded (enc : Str) (a : String)
-    (his : is_keystore_alias enc = ok false) (hdec : decode_alias enc = ok (.Ok a)) :
+recall extract_legacy_alias_decoded (hik : IsKeystoreAliasContract) (enc : Str) (a : String)
+    (hpre : hasKnownPrefix enc.val = false) (hdec : decode_alias enc = ok (.Ok a)) :
     extract_legacy_alias enc = ok (some a)
 
-recall extract_legacy_alias_undecodable (enc : Str) (e : anyhow.Error)
-    (his : is_keystore_alias enc = ok false) (hdec : decode_alias enc = ok (.Err e)) :
+recall extract_legacy_alias_undecodable (hik : IsKeystoreAliasContract) (enc : Str)
+    (e : anyhow.Error) (hpre : hasKnownPrefix enc.val = false)
+    (hdec : decode_alias enc = ok (.Err e)) :
     extract_legacy_alias enc = ok none
 
 end ExtractLegacyAlias
@@ -574,71 +804,72 @@ section MakeLegacyKeystoreEntryFilename
 open legacy_blob.LegacyBlobLoader
 
 recall make_legacy_keystore_entry_filename_prefixed (hlog : LogSpecs)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
-    (his : is_keystore_alias al = ok true) :
+    (hik : IsKeystoreAliasContract) (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid)
+    (al : Str) (hpre : hasKnownPrefix al.val = true) :
     make_legacy_keystore_entry_filename self uid al = ok none
 
-recall make_legacy_keystore_entry_filename_path (view : std.path.PathBuf → List Std.U8)
-    (hclone : PathBufCloneSpec view) (hpush : PathBufPushStringSpec view)
-    (hfmt : AllocFmtFormatSpec) (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid)
-    (al : Str) (user : utils.AndroidUserId) (enc : String)
-    (his : is_keystore_alias al = ok false) (hu : utils.AppUid.owning_user uid = ok user)
-    (hen : encode_alias al = ok enc) :
-    ∃ p s1 s2, make_legacy_keystore_entry_filename self uid al = ok (some p) ∧
-      view p = pathPush (pathPush (view self.path) (utf8Bytes s1)) (utf8Bytes s2)
+recall make_legacy_keystore_entry_filename_path (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
+    (hpre : hasKnownPrefix al.val = false) (user : utils.AndroidUserId)
+    (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max) :
+    ∃ p, make_legacy_keystore_entry_filename self uid al = ok (some p) ∧
+      view p = entryFileBytes (view self.path) user uid al.val
 
 end MakeLegacyKeystoreEntryFilename
 
 section MakeBlobFilename
 open legacy_blob.LegacyBlobLoader
 
-recall make_blob_filename_ok (view : std.path.PathBuf → List Std.U8)
-    (hpush : PathBufPushStringSpec view) (hfmt : AllocFmtFormatSpec)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al pre : Str)
-    (user : utils.AndroidUserId) (s1 : String) (s2 : Str) (enc : String) (p0 : std.path.PathBuf)
-    (hu : utils.AppUid.owning_user uid = ok user)
-    (hf : alloc.fmt.format () = ok s1) (hd : stringAsStr s1 = ok s2)
-    (henc : encode_alias s2 = ok enc) (hp : make_user_path_name self user = ok p0) :
-    ∃ p s, make_blob_filename self uid al pre = ok p ∧
-      view p = pathPush (view p0) (utf8Bytes s)
+recall make_blob_filename_ok (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (henc : EncodeAliasContract) (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid)
+    (al pre : Str) (ta tp : String) (hal : utf8Bytes ta = al.val) (hpre : utf8Bytes tp = pre.val)
+    (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (blobFileBytes (view self.path) user uid pre.val al.val).length ≤
+      Std.Isize.max) :
+    ∃ p, make_blob_filename self uid al pre = ok p ∧
+      view p = blobFileBytes (view self.path) user uid pre.val al.val
 
 end MakeBlobFilename
 
 section MakeChrFilename
 open legacy_blob.LegacyBlobLoader
 
-recall make_chr_filename_ok (view : std.path.PathBuf → List Std.U8)
-    (hpush : PathBufPushStringSpec view) (hfmt : AllocFmtFormatSpec)
-    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al pre : Str)
-    (user : utils.AndroidUserId) (s1 : String) (s2 : Str) (enc : String) (p0 : std.path.PathBuf)
-    (hu : utils.AppUid.owning_user uid = ok user)
-    (hf : alloc.fmt.format () = ok s1) (hd : stringAsStr s1 = ok s2)
-    (henc : encode_alias s2 = ok enc) (hp : make_user_path_name self user = ok p0) :
-    ∃ p s, make_chr_filename self uid al pre = ok p ∧
-      view p = pathPush (view p0) (utf8Bytes s)
+recall make_chr_filename_ok (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (henc : EncodeAliasContract) (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid)
+    (al pre : Str) (ta tp : String) (hal : utf8Bytes ta = al.val) (hpre : utf8Bytes tp = pre.val)
+    (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤
+      Std.Isize.max) :
+    ∃ p, make_chr_filename self uid al pre = ok p ∧
+      view p = chrFileBytes (view self.path) user uid pre.val al.val
 
 end MakeChrFilename
 
 section MakeSuperKeyFilename
 open legacy_blob.LegacyBlobLoader
 
-recall make_super_key_filename_ok (view : std.path.PathBuf → List Std.U8)
-    (hpush : PathBufPushStrSpec view) (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (p0 : std.path.PathBuf)
-    (hp : make_user_path_name self user = ok p0) :
+recall make_super_key_filename_ok (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max) :
     ∃ p, make_super_key_filename self user = ok p ∧
-      view p = pathPush (view p0) (utf8Bytes ".masterkey")
+      view p = superKeyFileBytes (view self.path) user
 
 end MakeSuperKeyFilename
 
 section MakeUserPathName
 open legacy_blob.LegacyBlobLoader
 
-recall make_user_path_name_ok (view : std.path.PathBuf → List Std.U8)
-    (hclone : PathBufCloneSpec view) (hpush : PathBufPushStringSpec view)
-    (hfmt : AllocFmtFormatSpec) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) :
-    ∃ p s, make_user_path_name self user = ok p ∧
-      view p = pathPush (view self.path) (utf8Bytes s)
+recall make_user_path_name_ok (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
+    ∃ p, make_user_path_name self user = ok p ∧ view p = userDirBytes (view self.path) user
 
 end MakeUserPathName
 
@@ -647,38 +878,36 @@ open legacy_blob.LegacyBlobLoader
 open std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError renaming
   next → readDirNextFn
 open std.path.Path renaming is_dir → pathIsDir
-open std.path.PathBuf renaming as_path → pathBufAsPath
 
-recall is_empty_user_not_dir (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
-    (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
-    (hpush : pathPushString p0 s = ok up) (hasp : pathBufAsPath up = ok p)
-    (hdir : pathIsDir p = ok false) :
+recall is_empty_user_not_dir (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok false) :
     is_empty_user self user = ok (.Ok true)
 
 recall is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
-    (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
-    (hpush : pathPushString p0 s = ok up) (hasp : pathBufAsPath up = ok p)
-    (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
-    (dir : std.fs.ReadDir) (hrd : pathReadDirCall pd = ok (.Ok dir))
+    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok true)
+    (dir : std.fs.ReadDir)
+    (hrd : ∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok (.Ok dir))
     (o : Option (core.result.Result std.fs.DirEntry IoError)) (dir' : std.fs.ReadDir)
-    (hn : readDirNextFn dir = ok (o, dir')) :
+    (hn : readDirNextFn dir = ok (o, dir')) (dropsDir : std.fs.ReadDir → Prop)
+    (hdrop : dropsDir dir') :
     is_empty_user self user = ok (.Ok o.isNone)
 
 recall is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (p0 : std.path.PathBuf) (s : String) (up : std.path.PathBuf) (p : std.path.Path)
-    (hc : pathBufCloneFn self.path = ok p0) (hf : alloc.fmt.format () = ok s)
-    (hpush : pathPushString p0 s = ok up) (hasp : pathBufAsPath up = ok p)
-    (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
-    (e : IoError) (hrd : pathReadDirCall pd = ok (.Err e)) (k : IoErrorKind)
-    (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
+    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok true)
+    (e : IoError)
+    (hrd : ∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok (.Err e))
+    (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', is_empty_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
@@ -686,7 +915,6 @@ end IsEmptyUser
 
 section ListUser
 open legacy_blob.LegacyBlobLoader
-open std.path.PathBuf renaming as_path → pathBufAsPath
 open std.fs.ReadDir.Insts renaming
   CoreIterTraitsIteratorIteratorResultDirEntryError.next → readDirNext
 
@@ -695,14 +923,18 @@ recall list_user_ok (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8)
     (hto : OsStrToStrSpec osBytes)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
-    (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
-    (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
-    (hr : readDirCall q = ok (.Ok dir))
-    (entries : List std.fs.DirEntry)
-    (hrun : NextRun readDirNext dir (entries.map okEntry))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (dir : std.fs.ReadDir)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok (.Ok dir))
+    (entries : List std.fs.DirEntry) (dirLast dirEnd : std.fs.ReadDir)
+    (hrun : NextPrefix readDirNext dir (entries.map okEntry) dirLast)
+    (hlast : readDirNext dirLast = ok (none, dirEnd))
+    (dropsDir : std.fs.ReadDir → Prop) (hdrop : dropsDir dirEnd)
     (nm : std.fs.DirEntry → Option Str) (hnm : ∀ d ∈ entries, FileNameIs d (nm d))
-    (hlen : (entries.filterMap nm).length ≤ Std.Usize.max) :
+    (sz : Std.Usize) (hsz : core.mem.size_of String = ok sz) (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * (entries.filterMap nm).length) * sz.val ≤ Std.Isize.max) :
     ∃ v, list_user self user = ok (.Ok v) ∧
       v.val.map utf8Bytes = (entries.filterMap nm).map (·.val)
 
@@ -711,32 +943,36 @@ recall list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpec
     (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8)
     (hto : OsStrToStrSpec osBytes)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
-    (hp : make_user_path_name self user = ok path) (dir : std.fs.ReadDir)
-    (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
-    (hr : readDirCall q = ok (.Ok dir))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (dir : std.fs.ReadDir)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok (.Ok dir))
     (pre : List std.fs.DirEntry) (dir1 dir2 : std.fs.ReadDir) (e : IoError)
     (hpre : NextPrefix readDirNext dir (pre.map okEntry) dir1)
     (hn : readDirNext dir1 = ok (some (.Err e), dir2))
-    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max)
+    (dropsDir : std.fs.ReadDir → Prop) (hdrop : dropsDir dir2)
+    (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o)
+    (sz : Std.Usize) (hsz : core.mem.size_of String = ok sz) (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * pre.length) * sz.val ≤ Std.Isize.max)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 recall list_user_not_found (hdef : VecStringDefaultSpec)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
-    (hp : make_user_path_name self user = ok path) (e : IoError)
-    (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
-    (hr : readDirCall q = ok (.Err e))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) (e : IoError)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) :
     ∃ v, list_user self user = ok (.Ok v) ∧ v.val = []
 
 recall list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (rootIo : IoError → ErrRoot)
     (hctx : IoErrCtxLaw rootIo root (alloc.vec.Vec String))
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (path : std.path.PathBuf)
-    (hp : make_user_path_name self user = ok path) (e : IoError)
-    (q : std.path.Path) (hasp : pathBufAsPath path = ok q)
-    (hr : readDirCall q = ok (.Err e))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) (e : IoError)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k)
     (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
@@ -748,12 +984,12 @@ section WithRetryInterrupted
 open legacy_blob.LegacyBlobLoader
 
 recall with_retry_interrupted_ok {F T : Type}
-    (inst : RetryFn F T)
+    (inst : RetryFn F T) (hds : ExternalsMore.DropSafe F)
     (f : F) (v : T) (h : inst.call f () = ok (.Ok v)) :
     with_retry_interrupted inst f = ok (.Ok v)
 
 recall with_retry_interrupted_err {F T : Type}
-    (inst : RetryFn F T)
+    (inst : RetryFn F T) (hds : ExternalsMore.DropSafe F)
     (f : F) (e : IoError) (k : IoErrorKind)
     (h : inst.call f () = ok (.Err e)) (hk : ioErrorKind e = ok k)
     (hne : k ≠ ioInterrupted) :
@@ -765,42 +1001,45 @@ section MoveKeystoreFileIfExists
 open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
-recall move_keystore_file_if_exists_ok {F : Type} (root : anyhow.Error → ErrRoot)
+recall move_keystore_file_if_exists_ok (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
     (hctx : IoErrCtxLaw rootIo root Unit)
-    (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
-    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
-    (src dest : std.path.PathBuf)
-    (hsrc : inst.call mk (src_uid, src_alias, pre) = ok src)
-    (hdest : inst.call mk (dest_uid, dest_alias, pre) = ok dest)
+    (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
+    (hmk : MakeFilenameClosure inst)
+    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
+    (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
+    (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
+    (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (hr : renameCall src dest = ok (.Ok ())) :
-    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
       ok (.Ok ())
 
-recall move_keystore_file_if_exists_not_found {F : Type} (hkeq : IoKindEqSpec)
-    (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
-    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
-    (src dest : std.path.PathBuf)
-    (hsrc : inst.call mk (src_uid, src_alias, pre) = ok src)
-    (hdest : inst.call mk (dest_uid, dest_alias, pre) = ok dest)
+recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
+    (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
+    (hmk : MakeFilenameClosure inst)
+    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
+    (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
+    (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
+    (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) :
-    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
       ok (.Ok ())
 
-recall move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrRoot)
+recall move_keystore_file_if_exists_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
     (hctx : IoErrCtxLaw rootIo root Unit) (hkeq : IoKindEqSpec)
-    (inst : functionFn F (utils.AppUid × Str × Str) std.path.PathBuf)
-    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str) (mk : F)
-    (src dest : std.path.PathBuf)
-    (hsrc : inst.call mk (src_uid, src_alias, pre) = ok src)
-    (hdest : inst.call mk (dest_uid, dest_alias, pre) = ok dest)
+    (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
+    (hmk : MakeFilenameClosure inst)
+    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
+    (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
+    (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
+    (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound)
     (hni : k ≠ ioInterrupted)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
-    ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
+    ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
       ok (.Err e') ∧ root e' = ErrRoot.other
 
 end MoveKeystoreFileIfExists
@@ -810,10 +1049,12 @@ open legacy_blob.LegacyBlobLoader
 open std.path.PathBuf renaming as_path → pathBufAsPath
 
 recall remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (hctx : AnyCtxLaw root Bool) (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok true))
-    (p : std.path.PathBuf) (hp : make_user_path_name self user = ok p) (q : std.path.Path)
-    (hasp : pathBufAsPath p = ok q) (hr : CallReturns (removeDirCall q)) :
+    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr : ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_user_dir_if_empty self user = ok (.Ok ())
 
 recall remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
@@ -833,11 +1074,11 @@ section HasSuperKey
 open legacy_blob.LegacyBlobLoader
 open std.path.Path renaming is_file → pathIsFile
 
-recall has_super_key_ok (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (pb : std.path.PathBuf) (p : std.path.Path) (b : Bool)
-    (hmk : make_super_key_filename self user = ok pb)
-    (hd : pathBufDeref pb = ok p)
-    (hf : pathIsFile p = ok b) :
+recall has_super_key_ok (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
     has_super_key self user = ok b
 
 end HasSuperKey
@@ -847,115 +1088,151 @@ open legacy_blob.LegacyBlobLoader
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
 open Aeneas.Std.alloc.vec.Vec renaming deref → vecDeref
 open keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error renaming try_from → tryFromVec
-open keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming deref → zvecDerefFn
 
 recall load_super_key_absent (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (pw : keystore2_crypto.Password) (path : std.path.PathBuf)
-    (p : std.path.Path) (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok none)) :
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hfile : file (superKeyFileBytes (view self.path) user) = .absent) :
     load_super_key self user pw = ok (.Ok none)
 
 recall load_super_key_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob)) (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (pw : keystore2_crypto.Password) (path : std.path.PathBuf)
-    (p : std.path.Path) (e : anyhow.Error)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Err e)) :
-    ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = root e
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hbad : file (superKeyFileBytes (view self.path) user) = .failed ∨
+      ∃ bs, file (superKeyFileBytes (view self.path) user) = .bytes bs ∧ BlobBadLen bs) :
+    ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = ErrRoot.other
+
+recall load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hbad : BlobCorrupted bs) (rc : Std.I32)
+    (hrc : VALUE_CORRUPTED = ok rc) :
+    ∃ e', load_super_key self user pw = ok (.Err e') ∧
+      root e' = ErrRoot.ks (error.Error.Rc rc)
 
 recall load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (pw : keystore2_crypto.Password) (path : std.path.PathBuf) (p : std.path.Path)
-    (blob : legacy_blob.Blob) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
-    (key plain : keystore2_crypto.zvec.ZVec) (ks : Slice Std.U8)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : blob.value = .PwEncrypted iv tag data salt n) (hfl : flagSet blob 0 = true)
-    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n =
-      ok (.Ok key))
-    (hk : zvecDerefFn key = ok ks)
-    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv)
-      (vecDeref tag) ks = ok (.Ok plain)) :
-    load_super_key self user pw = ok (.Ok (some plain))
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec) (hdl : DeriveKeyPbkdf2Spec)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key plain : keystore2_crypto.zvec.ZVec)
+    (ks : Slice Std.U8)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (hk : zvecSlice key = ok ks)
+    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Ok plain)) :
+    load_super_key self user pw = ok (.Ok (some plain)) ∧ ks.val.length = n.val
 
 recall load_super_key_derive_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (pw : keystore2_crypto.Password) (path : std.path.PathBuf) (p : std.path.Path)
-    (blob : legacy_blob.Blob) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
-    (e : keystore2_crypto.error.Error)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : blob.value = .PwEncrypted iv tag data salt n) (hfl : flagSet blob 0 = true)
-    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n =
-      ok (.Err e)) :
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (e : keystore2_crypto.error.Error)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Err e)) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = ErrRoot.crypto e
 
 recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (pw : keystore2_crypto.Password) (path : std.path.PathBuf) (p : std.path.Path)
-    (blob : legacy_blob.Blob) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
-    (key : keystore2_crypto.zvec.ZVec) (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : blob.value = .PwEncrypted iv tag data salt n) (hfl : flagSet blob 0 = true)
-    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n =
-      ok (.Ok key))
-    (hk : zvecDerefFn key = ok ks)
-    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv)
-      (vecDeref tag) ks = ok (.Err e)) :
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
+    (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (hk : zvecSlice key = ok ks)
+    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Err e)) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = ErrRoot.crypto e
 
 recall load_super_key_unencrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec) (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (pw : keystore2_crypto.Password) (path : std.path.PathBuf)
-    (p : std.path.Path) (blob : legacy_blob.Blob) (iv tag data salt : alloc.vec.Vec Std.U8)
-    (n : Std.Usize) (z : keystore2_crypto.zvec.ZVec)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : blob.value = .PwEncrypted iv tag data salt n) (hfl : flagSet blob 0 = false)
-    (ht : tryFromVec data =
-      ok (.Ok z)) :
-    load_super_key self user pw = ok (.Ok (some z))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec) (hzt : ZVecTryFromVecSpec)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = false) (z : keystore2_crypto.zvec.ZVec)
+    (ht : tryFromVec data = ok (.Ok z)) :
+    load_super_key self user pw = ok (.Ok (some z)) ∧
+      ∃ s, zvecSlice z = ok s ∧ s.val = blobPayload bs
 
 recall load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec) (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (pw : keystore2_crypto.Password) (path : std.path.PathBuf)
-    (p : std.path.Path) (blob : legacy_blob.Blob) (iv tag data salt : alloc.vec.Vec Std.U8)
-    (n : Std.Usize) (e : keystore2_crypto.zvec.Error)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : blob.value = .PwEncrypted iv tag data salt n) (hfl : flagSet blob 0 = false)
-    (ht : tryFromVec data =
-      ok (.Err e)) :
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = false) (e : keystore2_crypto.zvec.Error)
+    (ht : tryFromVec data = ok (.Err e)) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = ErrRoot.other
 
 recall load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
-    (hks : KsErrCtxLaw root (Option keystore2_crypto.zvec.ZVec))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (pw : keystore2_crypto.Password) (path : std.path.PathBuf) (p : std.path.Path)
-    (blob : legacy_blob.Blob) (rc : Std.I32)
-    (hmk : make_super_key_filename self user = ok path)
-    (hd : pathBufDeref path = ok p)
-    (hr : read_generic_blob p = ok (.Ok (some blob)))
-    (hv : ∀ iv tag data salt n, blob.value ≠ .PwEncrypted iv tag data salt n)
-    (hrc : VALUE_CORRUPTED = ok rc) :
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hks : KsErrCtxLaw root (Option keystore2_crypto.zvec.ZVec))
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
+    (hhdr : BlobHeaderOk bs)
+    (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v) (hnpw : blobValueIndex v ≠ 4)
+    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧
       root e' = ErrRoot.ks (error.Error.Rc rc)
 
@@ -963,28 +1240,32 @@ end LoadSuperKey
 
 section RemoveSuperKey
 open legacy_blob.LegacyBlobLoader
-open std.path.PathBuf renaming as_path → pathBufAsPath
 
-recall remove_super_key_empty (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (p1 p2 : std.path.PathBuf) (q1 q2 : std.path.Path)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+recall remove_super_key_empty (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Ok true))
-    (hup : make_user_path_name self user = ok p2) (hasp2 : pathBufAsPath p2 = ok q2)
-    (hr2 : CallReturns (removeDirCall q2)) :
+    (hr2 : ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_super_key self user = ok ()
 
-recall remove_super_key_not_empty (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (p1 : std.path.PathBuf) (q1 : std.path.Path)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+recall remove_super_key_not_empty (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Ok false)) :
     remove_super_key self user = ok ()
 
-recall remove_super_key_empty_err (self : legacy_blob.LegacyBlobLoader)
-    (user : utils.AndroidUserId) (p1 : std.path.PathBuf) (q1 : std.path.Path) (e : anyhow.Error)
-    (hmk : make_super_key_filename self user = ok p1) (hasp1 : pathBufAsPath p1 = ok q1)
-    (hr1 : CallReturns (removeFileCall q1))
+recall remove_super_key_empty_err (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (e : anyhow.Error)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
+      CallReturns (removeFileCall q))
     (his : is_empty_user self user = ok (.Err e)) :
     remove_super_key self user = ok ()
 

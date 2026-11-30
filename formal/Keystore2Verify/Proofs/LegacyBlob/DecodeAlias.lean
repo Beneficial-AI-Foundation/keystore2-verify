@@ -56,4 +56,21 @@ theorem decode_alias_invalid_utf8 (root : anyhow.Error → ErrRoot)
       ∃ u, detail e = .utf8 u := by
   sorry
 
+/-- conditional: `decode_alias` reverses `encode_alias`: on the encoding of the bytes of a text `a`
+(`encodeAlias`, the bytes that the contract for `encode_alias` gives), it returns `Ok a`.
+Hypotheses: those of `decode_alias_ok`, and that twice the bytes of the encoded alias are at most
+`isize::MAX` bytes: the decoded bytes are pushed into a vector, which grows to at most double their
+number, and above `isize::MAX` bytes Rust panics with a capacity overflow, which the model does not
+represent (idealisation I5).
+Intent: the test `decode_encode_alias_test` (legacy_blob/tests.rs:30-77: "Any valid UTF-8 string
+should be en- and decoded without loss") and the doc comment legacy_blob.rs:335-338 ("This
+function reverses the encoding described in `encode_alias`"). -/
+theorem decode_alias_encoded (root : anyhow.Error → ErrRoot)
+    (view : StrBytesIter → List Std.U8)
+    (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (a : String) (nm : Str)
+    (hnm : nm.val = encodeAlias (utf8Bytes a)) (hlen : 2 * nm.val.length ≤ Std.Isize.max) :
+    decode_alias nm = ok (.Ok a) := by
+  sorry
+
 end Keystore2Verify.LegacyBlob

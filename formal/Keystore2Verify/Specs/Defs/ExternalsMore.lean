@@ -110,6 +110,20 @@ inductive DropSafe : Type → Prop where
   tuple of these values; a `KeyDescriptor` has no `Drop` impl, and dropping it frees memory
   only. -/
   | unbindKeyClosure : DropSafe (database.KeystoreDB.unbind_key.closure Unit)
+  /-- `PathBuf`: the closures that `with_retry_interrupted` takes in `remove_legacy_keystore_entry`
+  (legacy_blob.rs:839), `is_empty_user` (994), `list_user` (1015), `remove_user_dir_if_empty`
+  (1233) and `remove_super_key` (1349, 1352) capture one `&PathBuf`, a shared reference, which is
+  `Copy`. The translation gives them the type `PathBuf`; an owned `PathBuf` has no `Drop` impl of
+  its own, and dropping it frees memory only. -/
+  | pathBuf : DropSafe std.path.PathBuf
+  /-- `(PathBuf, PathBuf)`: the closure of `move_keystore_file_if_exists` (legacy_blob.rs:1170)
+  captures `&src_path` and `&dest_path`, two shared references. Dropping an owned pair of path
+  buffers frees memory only. -/
+  | pathBufPair : DropSafe (std.path.PathBuf × std.path.PathBuf)
+  /-- `AppUid`: the decryption closure that `import_one_legacy_entry` passes to
+  `read_legacy_keystore_entry` (legacykeystore/lib.rs:516-525) captures `&uid`, a shared reference
+  to an `AppUid`, which is `Copy` (an `i64`) and has no destructor. -/
+  | appUid : DropSafe utils.AppUid
 
 /-- Assumption about an external function, over the function `and_then` and the closure instance
 `inst`: on `None` the call returns `None` and drops the closure, which is stated only for a closure

@@ -80,28 +80,19 @@ open key_parameter.KeyParameterValue.Insts
 open legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
   renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → augClosure
 
-recall augment_legacy_characteristics {T It : Type}
-    (inst : core.iter.traits.collect.IntoIterator T key_parameter.KeyParameter It)
-    (view : It → List key_parameter.KeyParameter)
+recall augment_legacy_characteristics
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
     (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
-    (hany : CoreSliceIterAnySpec (augClosure inst))
-    (from_km : alloc.vec.Vec key_parameter.KeyParameter) (legacy : T)
-    (items : List key_parameter.KeyParameter) (hit : IteratesOver inst view legacy items)
-    (hlen : (augmentList eqv from_km.val items).length ≤ Std.Usize.max) :
-    ∃ v, augmentLegacy inst from_km legacy = ok v ∧
-      v.val = augmentList eqv from_km.val items
-
-recall augment_legacy_characteristics_overflow {T It : Type}
-    (inst : core.iter.traits.collect.IntoIterator T key_parameter.KeyParameter It)
-    (view : It → List key_parameter.KeyParameter)
-    (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
-    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
-    (hany : CoreSliceIterAnySpec (augClosure inst))
-    (from_km : alloc.vec.Vec key_parameter.KeyParameter) (legacy : T)
-    (items : List key_parameter.KeyParameter) (hit : IteratesOver inst view legacy items)
-    (hlen : Std.Usize.max < (augmentList eqv from_km.val items).length) :
-    augmentLegacy inst from_km legacy = fail Error.maximumSizeExceeded
+    (hany : CoreSliceIterAnySpec
+      (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
+    (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
+      Std.Isize.max) :
+    ∃ v, augmentLegacy (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)
+        from_km legacy = ok v ∧
+      v.val = augmentList eqv from_km.val legacy.val
 
 end AugmentLegacyCharacteristics
 
