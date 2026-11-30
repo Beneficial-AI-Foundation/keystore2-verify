@@ -286,6 +286,140 @@ def TagConstantsSpec : Prop :=
   ExternalsMore.AidlConstAssumption Tag.Tag.CERTIFICATE_NOT_AFTER 1610613745#i32 ∧
   ExternalsMore.AidlConstAssumption Tag.Tag.MAX_BOOT_LEVEL 805307378#i32
 
+/-! ## The conversions to and from the KeyMint `KeyParameter`
+
+The macro `implement_try_from_to_km_parameter!` (key_parameter.rs:537-660) generates the two
+`From` conversions between `KeyParameterValue` and KeyMint's `KeyParameter`. The translation keeps
+both opaque; the contracts below state them from the macro and the attributes of the enum. -/
+
+/-- The union arm of KeyMint's `KeyParameterValue` that the conversion `From<KeyParameterValue>
+for KeyParameter` builds for a variant: the payload in the arm that the `field = ...` attribute
+names, and for a variant without payload the arm with `KpDefault::default()`, `true` for a
+`BoolValue` and 0 for `Invalid` (key_parameter.rs:521-535, 611-645, 822-1050). -/
+def kmArm : KeyParameterValue → KeyParameterValue.KeyParameterValue
+  | .Invalid => .Invalid 0#i32
+  | .KeyPurpose x => .KeyPurpose x
+  | .Algorithm x => .Algorithm x
+  | .KeySize x => .Integer x
+  | .BlockMode x => .BlockMode x
+  | .Digest x => .Digest x
+  | .RsaOaepMgfDigest x => .Digest x
+  | .PaddingMode x => .PaddingMode x
+  | .CallerNonce => .BoolValue true
+  | .MinMacLength x => .Integer x
+  | .EcCurve x => .EcCurve x
+  | .MlDsaVariant x => .MlDsaVariant x
+  | .RSAPublicExponent x => .LongInteger x
+  | .IncludeUniqueID => .BoolValue true
+  | .BootLoaderOnly => .BoolValue true
+  | .RollbackResistance => .BoolValue true
+  | .EarlyBootOnly => .BoolValue true
+  | .ActiveDateTime x => .DateTime x
+  | .OriginationExpireDateTime x => .DateTime x
+  | .UsageExpireDateTime x => .DateTime x
+  | .MinSecondsBetweenOps x => .Integer x
+  | .MaxUsesPerBoot x => .Integer x
+  | .UsageCountLimit x => .Integer x
+  | .UserID x => .Integer x
+  | .UserSecureID x => .LongInteger x
+  | .NoAuthRequired => .BoolValue true
+  | .HardwareAuthenticatorType x => .HardwareAuthenticatorType x
+  | .AuthTimeout x => .Integer x
+  | .AllowWhileOnBody => .BoolValue true
+  | .TrustedUserPresenceRequired => .BoolValue true
+  | .TrustedConfirmationRequired => .BoolValue true
+  | .UnlockedDeviceRequired => .BoolValue true
+  | .ApplicationID x => .Blob x
+  | .ApplicationData x => .Blob x
+  | .CreationDateTime x => .DateTime x
+  | .KeyOrigin x => .Origin x
+  | .RootOfTrust x => .Blob x
+  | .OSVersion x => .Integer x
+  | .OSPatchLevel x => .Integer x
+  | .UniqueID x => .Blob x
+  | .AttestationChallenge x => .Blob x
+  | .AttestationApplicationID x => .Blob x
+  | .AttestationIdBrand x => .Blob x
+  | .AttestationIdDevice x => .Blob x
+  | .AttestationIdProduct x => .Blob x
+  | .AttestationIdSerial x => .Blob x
+  | .AttestationIdIMEI x => .Blob x
+  | .AttestationIdSecondIMEI x => .Blob x
+  | .AttestationIdMEID x => .Blob x
+  | .AttestationIdManufacturer x => .Blob x
+  | .AttestationIdModel x => .Blob x
+  | .VendorPatchLevel x => .Integer x
+  | .BootPatchLevel x => .Integer x
+  | .AssociatedData x => .Blob x
+  | .Nonce x => .Blob x
+  | .MacLength x => .Integer x
+  | .ResetSinceIdRotation => .BoolValue true
+  | .ConfirmationToken x => .Blob x
+  | .CertificateSerial x => .Blob x
+  | .CertificateSubject x => .Blob x
+  | .CertificateNotBefore x => .DateTime x
+  | .CertificateNotAfter x => .DateTime x
+  | .MaxBootLevel x => .Integer x
+
+/-- The KeyMint parameter `kp` fits the variant `w`: its tag is the tag of `w` and its union arm is
+the arm of `w` with the payload of `w`; for a variant without payload any value in the arm fits
+(the pattern `$field_name(_)` of key_parameter.rs:596). -/
+def Fits (kp : KeyParameter.KeyParameter) (w : KeyParameterValue) : Prop :=
+  kp.tag = tagNum w ∧
+    (kp.value = kmArm w ∨
+      (∃ b b', kmArm w = .BoolValue b ∧ kp.value = .BoolValue b') ∨
+      (∃ i i', kmArm w = .Invalid i ∧ kp.value = .Invalid i'))
+
+/-- `From<KeyParameter> for KeyParameterValue` makes `v` of `kp`: `kp` fits `v`, or no variant fits
+`kp` and `v` is `Invalid` (the fallback arm `_ => Invalid`, key_parameter.rs:600-608). The tags of
+the variants are pairwise different, so at most one variant fits. -/
+def DecodesTo (kp : KeyParameter.KeyParameter) (v : KeyParameterValue) : Prop :=
+  Fits kp v ∨ (v = .Invalid ∧ ∀ w, ¬ Fits kp w)
+
+/-- Unproved assumption about keystore2 code: `From<KeyParameterValue> for KeyParameter` (the
+shape of the contract, over the function `from_`): it never panics and returns the parameter with
+the tag of the variant (`tagNum`) and its arm (`kmArm`).
+Intent: the expansion documented at key_parameter.rs:557-570; the tests
+`test_convert_to_wire_invalid`, `test_convert_to_wire_bool`, `test_convert_to_wire_integer`,
+`test_convert_to_wire_long_integer`, `test_convert_to_wire_blob` (key_parameter/wire_tests.rs:26,
+34, 42, 56, 67).
+Domain: every value; call sites: key_parameter.rs:1107, 1114 (`into_key_parameter`,
+`into_authorization`); utils.rs:508 (`key_parameters_to_authorizations`). -/
+def KmParamFromValueAssumption
+    (from_ : KeyParameterValue → Result KeyParameter.KeyParameter) : Prop :=
+  ∀ v, from_ v = ok { tag := tagNum v, value := kmArm v }
+
+/-- Unproved assumption about keystore2 code: `From<KeyParameterValue> for KeyParameter`
+(key_parameter.rs:639-645, generated by the macro; record below, no line break possible):
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-coreconvertfromkeyparametervalue-from`.
+It is `KmParamFromValueAssumption` at the opaque function.
+Intent: key_parameter.rs:557-570; key_parameter/wire_tests.rs:26-78.
+Domain: every value; call sites: key_parameter.rs:1107, 1114; utils.rs:508. -/
+def KmParamFromValueContract : Prop :=
+  KmParamFromValueAssumption KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue.from
+
+/-- Unproved assumption about keystore2 code: `From<KeyParameter> for KeyParameterValue` (the
+shape of the contract, over the function `from_`): it never panics, and the value it returns is
+the variant that the parameter fits, or `Invalid` when no variant fits (a tag that keystore2 does
+not know, or a tag with the wrong union arm) (`DecodesTo`).
+Intent: the expansion documented at key_parameter.rs:545-555 (the fallback to `Invalid`); the tests
+`test_convert_from_wire_invalid`, `test_convert_from_wire_bool`, `test_convert_from_wire_integer`,
+`test_convert_from_wire_long_integer`, `test_convert_from_wire_blob`
+(key_parameter/wire_tests.rs:83, 88, 94, 102, 110).
+Domain: every KeyMint parameter; call sites: utils.rs:255 (`key_characteristics_to_internal`). -/
+def ValueFromKmParamAssumption
+    (from_ : KeyParameter.KeyParameter → Result KeyParameterValue) : Prop :=
+  ∀ kp, ∃ v, from_ kp = ok v ∧ DecodesTo kp v
+
+/-- Unproved assumption about keystore2 code: `From<KeyParameter> for KeyParameterValue`
+(key_parameter.rs:601-608, generated by the macro; record
+`ks2-ext-key-parameter-keyparametervalue-insts-coreconvertfromkeyparameter-from`). It is
+`ValueFromKmParamAssumption` at the opaque function.
+Intent: key_parameter.rs:545-555; key_parameter/wire_tests.rs:83-115.
+Domain: every KeyMint parameter; call sites: utils.rs:255. -/
+def ValueFromKmParamContract : Prop :=
+  ValueFromKmParamAssumption key_parameter.KeyParameterValue.Insts.CoreConvertFromKeyParameter.from
+
 /-- The variants of `KeyParameterValue` that carry no payload. -/
 def IsUnitValue (v : KeyParameterValue) : Prop :=
   v = KeyParameterValue.Invalid ∨ v = KeyParameterValue.CallerNonce ∨

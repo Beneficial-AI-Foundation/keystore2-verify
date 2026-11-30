@@ -121,21 +121,23 @@ open alloc.string.String.Insts
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
 recall get_remotely_provisioned_component_name_declared (root : anyhow.Error → ErrRoot)
-    (hctx : KsCtxSpec root String) (ec : ErrorCode.ErrorCode)
+    (hown : ExternalsMore.StrToOwnedSpec) (hpush : ExternalsMore.StringPushStrSpec)
+    (hderef : ExternalsMore.StringDerefSpec)
+    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (ec : ErrorCode.ErrorCode)
     (hec : ErrorCode.ErrorCode.HARDWARE_TYPE_UNAVAILABLE = ok ec)
-    (sl : SecLevel) (hsl : sl = 1#i32 ∨ sl = 2#i32) (s : String) (s1 : Str)
-    (hfmt : alloc.fmt.format () = ok s)
-    (hview : CoreOpsDerefDerefStr.deref s = ok s1)
-    (hdecl : binder.is_declared s1 = ok (.Ok true)) :
-    globals.get_remotely_provisioned_component_name sl = ok (.Ok s)
+    (sl : SecLevel) (n : String) (hn : rpcInstanceName sl = some n)
+    (hdecl : ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes n →
+      binder.is_declared s1 = ok (.Ok true)) :
+    globals.get_remotely_provisioned_component_name sl = ok (.Ok n)
 
 recall get_remotely_provisioned_component_name_undeclared (root : anyhow.Error → ErrRoot)
-    (hctx : KsCtxSpec root String) (ec : ErrorCode.ErrorCode)
+    (hown : ExternalsMore.StrToOwnedSpec) (hpush : ExternalsMore.StringPushStrSpec)
+    (hderef : ExternalsMore.StringDerefSpec)
+    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (ec : ErrorCode.ErrorCode)
     (hec : ErrorCode.ErrorCode.HARDWARE_TYPE_UNAVAILABLE = ok ec)
-    (sl : SecLevel) (hsl : sl = 1#i32 ∨ sl = 2#i32) (s : String) (s1 : Str)
-    (hfmt : alloc.fmt.format () = ok s)
-    (hview : CoreOpsDerefDerefStr.deref s = ok s1)
-    (hdecl : binder.is_declared s1 = ok (.Ok false)) :
+    (sl : SecLevel) (n : String) (hn : rpcInstanceName sl = some n)
+    (hdecl : ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes n →
+      binder.is_declared s1 = ok (.Ok false)) :
     ∃ e, globals.get_remotely_provisioned_component_name sl = ok (.Err e) ∧
       KmRoot root ec e
 
@@ -147,12 +149,11 @@ recall get_remotely_provisioned_component_name_other_level (root : anyhow.Error 
       KmRoot root ec e
 
 recall get_remotely_provisioned_component_name_status_error (root : anyhow.Error → ErrRoot)
-    (hfrom : StatusCodeFromSpec root)
-    (sl : SecLevel) (hsl : sl = 1#i32 ∨ sl = 2#i32) (s : String) (s1 : Str)
-    (st : binder.StatusCode)
-    (hfmt : alloc.fmt.format () = ok s)
-    (hview : CoreOpsDerefDerefStr.deref s = ok s1)
-    (hdecl : binder.is_declared s1 = ok (.Err st)) :
+    (hown : ExternalsMore.StrToOwnedSpec) (hpush : ExternalsMore.StringPushStrSpec)
+    (hderef : ExternalsMore.StringDerefSpec) (hfrom : StatusCodeFromSpec root)
+    (sl : SecLevel) (n : String) (hn : rpcInstanceName sl = some n) (st : binder.StatusCode)
+    (hdecl : ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes n →
+      binder.is_declared s1 = ok (.Err st)) :
     ∃ e, globals.get_remotely_provisioned_component_name sl = ok (.Err e) ∧
       root e = ErrRoot.other
 

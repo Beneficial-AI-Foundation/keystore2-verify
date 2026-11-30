@@ -71,28 +71,28 @@ theorem key_parameter_security_level (p : key_parameter.KeyParameter) :
   sorry
 
 /-- conditional: `into_key_parameter` converts the value of the parameter and drops the security
-level. If the conversion returns `k`, the result is `k`. Hypothesis: the outcome of the
-conversion of `p.value`. -/
+level: the result is the KeyMint parameter with the tag of the value (`tagNum`) and its union arm
+(`kmArm`). Hypothesis: the contract for the conversion `From<KeyParameterValue>` for the KeyMint
+`KeyParameter`, which the extraction leaves opaque.
+Intent: the doc comment key_parameter.rs:1105 (the KeyMint wire type of the parameter) and the
+expansion of the conversion documented at key_parameter.rs:557-570; the tests
+`test_convert_to_wire_*` (key_parameter/wire_tests.rs:26-78). -/
 theorem key_parameter_into_key_parameter (p : key_parameter.KeyParameter)
-    (k : KeyParameter.KeyParameter) (h : kmParamFrom p.value = ok k) :
-    key_parameter.KeyParameter.into_key_parameter p = ok k := by
+    (h : KmParamFromValueContract) :
+    key_parameter.KeyParameter.into_key_parameter p =
+      ok { tag := tagNum p.value, value := kmArm p.value } := by
   sorry
 
 /-- conditional: `into_authorization` returns the authorization with the security level of the
-parameter and the converted value. If the conversion of `p.value` returns `k`, the result has
-the key parameter `k`. Hypothesis: the outcome of the conversion. -/
+parameter and the converted value: the KeyMint parameter with the tag of the value (`tagNum`) and
+its union arm (`kmArm`). Hypothesis: the contract for the conversion.
+Intent: the doc comment key_parameter.rs:1110-1112 (an internal parameter becomes the
+`Authorization` wire type with its security level) and key_parameter.rs:557-570. -/
 theorem key_parameter_into_authorization (p : key_parameter.KeyParameter)
-    (k : KeyParameter.KeyParameter) (h : kmParamFrom p.value = ok k) :
+    (h : KmParamFromValueContract) :
     key_parameter.KeyParameter.into_authorization p =
-      ok { securityLevel := p.security_level, keyParameter := k } := by
-  sorry
-
-/-- conditional: if the conversion of `p.value` fails with `x`, `into_key_parameter` and
-`into_authorization` fail with `x`. Hypothesis: the outcome of the conversion. -/
-theorem key_parameter_into_fail (p : key_parameter.KeyParameter) (x : Error)
-    (h : kmParamFrom p.value = fail x) :
-    key_parameter.KeyParameter.into_key_parameter p = fail x ∧
-      key_parameter.KeyParameter.into_authorization p = fail x := by
+      ok { securityLevel := p.security_level,
+           keyParameter := { tag := tagNum p.value, value := kmArm p.value } } := by
   sorry
 
 end Keystore2Verify.KeyParameter

@@ -25,17 +25,18 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open keystore2_crypto.error.Error.Insts
 
-recall get_entropy_ok (root : anyhow.Error → ErrRoot)
+recall get_entropy_ok (root : anyhow.Error → ErrRoot) (hgen : GenerateRandomDataSpec)
     (hctx : CryptoStrCtxAssumption root (alloc.vec.Vec Std.U8))
     (size : Std.Usize) (v : alloc.vec.Vec Std.U8)
     (h : keystore2_crypto.generate_random_data size = ok (.Ok v)) :
-    entropy.get_entropy size = ok (.Ok v)
+    entropy.get_entropy size = ok (.Ok v) ∧ v.val.length = size.val
 
-recall get_entropy_err (root : anyhow.Error → ErrRoot)
+recall get_entropy_err (root : anyhow.Error → ErrRoot) (hgen : GenerateRandomDataSpec)
     (hctx : CryptoStrCtxAssumption root (alloc.vec.Vec Std.U8))
     (size : Std.Usize) (ce : keystore2_crypto.error.Error)
     (h : keystore2_crypto.generate_random_data size = ok (.Err ce)) :
-    ∃ e, entropy.get_entropy size = ok (.Err e) ∧ root e = ErrRoot.crypto ce
+    ∃ e, entropy.get_entropy size = ok (.Err e) ∧
+      root e = ErrRoot.crypto keystore2_crypto.error.Error.RandomNumberGenerationFailed
 
 end GetEntropy
 

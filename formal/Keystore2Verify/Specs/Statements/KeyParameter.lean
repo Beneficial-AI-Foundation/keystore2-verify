@@ -296,17 +296,14 @@ recall key_parameter_security_level (p : key_parameter.KeyParameter) :
     paramSecurityLevel p = ok p.security_level
 
 recall key_parameter_into_key_parameter (p : key_parameter.KeyParameter)
-    (k : KeyParameter.KeyParameter) (h : kmParamFrom p.value = ok k) :
-    key_parameter.KeyParameter.into_key_parameter p = ok k
+    (h : KmParamFromValueContract) :
+    key_parameter.KeyParameter.into_key_parameter p =
+      ok { tag := tagNum p.value, value := kmArm p.value }
 
 recall key_parameter_into_authorization (p : key_parameter.KeyParameter)
-    (k : KeyParameter.KeyParameter) (h : kmParamFrom p.value = ok k) :
+    (h : KmParamFromValueContract) :
     key_parameter.KeyParameter.into_authorization p =
-      ok { securityLevel := p.security_level, keyParameter := k }
-
-recall key_parameter_into_fail (p : key_parameter.KeyParameter) (x : Error)
-    (h : kmParamFrom p.value = fail x) :
-    key_parameter.KeyParameter.into_key_parameter p = fail x ∧
-      key_parameter.KeyParameter.into_authorization p = fail x
+      ok { securityLevel := p.security_level,
+           keyParameter := { tag := tagNum p.value, value := kmArm p.value } }
 
 end Keystore2Verify.KeyParameter

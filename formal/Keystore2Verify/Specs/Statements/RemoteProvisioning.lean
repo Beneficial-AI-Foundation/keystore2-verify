@@ -87,11 +87,17 @@ open android_security_rkp_aidl.aidl.android.security.rkp.RemotelyProvisionedKey
   renaming RemotelyProvisionedKey → RemotelyProvisionedKey
 
 recall get_rkpd_attestation_key_ok (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root String)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root String)
     (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
     (nm : String)
     (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
+      1000#u64 = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop)
+    (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (s : Str) (hderef : alloc.string.String.Insts.CoreOpsDerefDerefStr.deref nm = ok s)
     (v : RemotelyProvisionedKey)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
@@ -99,11 +105,17 @@ recall get_rkpd_attestation_key_ok (root : anyhow.Error → ErrRoot)
     getRkpdKey security_level caller_uid = ok (.Ok v)
 
 recall get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root String)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root String)
     (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
     (nm : String)
     (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
+      1000#u64 = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop)
+    (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (s : Str) (hderef : alloc.string.String.Insts.CoreOpsDerefDerefStr.deref nm = ok s)
     (e : anyhow.Error)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
@@ -111,11 +123,13 @@ recall get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot)
     getRkpdKey security_level caller_uid = ok (.Err e)
 
 recall get_rkpd_attestation_key_name_err (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root String)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root String)
     (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
     (e : anyhow.Error)
-    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Err e)) :
+    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Err e))
+    (hwk : walks e) :
     ∃ e', getRkpdKey security_level caller_uid = ok (.Err e') ∧ root e' = root e
 
 end GetRkpdAttestationKey

@@ -14,40 +14,41 @@ open std.hash.random.RandomState.Insts renaming
 open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomIdHash
 
 /-! `get_atoms` computes three atoms when it is called (storage stats, keys per uid, crash stats)
-and reads eleven from the stored map. In the Rust source the watchdog guard is held to the end of
-the arm; the translation drops it at once, which changes nothing here. -/
+and reads eleven from the stored map. For the three computed atoms the Rust source arms a watch
+point with `wd::watch` and keeps it (`_wp`) to the end of the arm; the translation discards it at
+once. Dropping a watch point disarms it, which locks the state of the watchdog and panics when that
+lock is poisoned (keystore2/watchdog/src/lib.rs:42-45, 325-331). The model runs no destructor
+(idealisation I1) and the watch helpers are opaque (idealisation I8), so a statement about a
+returning path takes the outcome `w` of `watch` and the premise that the drop of `w` returns
+(`WatchDropReturns`) as hypotheses; the disarm itself is not represented. No statement assumes
+that `watch` returns. -/
 
-/-- conditional: for the atom number 10103 (`STORAGE_STATS`), if `pull_storage_stats` returns
-the vector `v`, `get_atoms` returns `Ok v`. In the Rust source this path takes no lock.
-Hypotheses: the outcome of the `watch` call, whose result is dropped, and the outcome of
-`pull_storage_stats`. -/
+/-- dropped effect: the watch point is disarmed when it drops at the end of the arm; the model
+does not represent the disarm (idealisation I1).
+conditional: for the atom number 10103 (`STORAGE_STATS`), when `pull_storage_stats` returns,
+`get_atoms` returns `Ok v`, where `v` has, in the order of the storage types that the pull reads,
+one `StorageStats` atom with the count 0 for each read that succeeded (`storageAtoms stat`); a
+failed read is skipped. In the Rust source this path takes no lock. Hypotheses: `watch` returns
+`w`, and so does the drop of `w` (`WatchDropReturns`); the contract for `pull_storage_stats` with
+the observation `stat` of its reads; the pull returns (a returning path).
+Intent: the caller `get_atoms` (metrics_store.rs:133-138, the computed atoms) and the code of
+`pull_storage_stats` (metrics_store.rs:603-613: a failed read is logged and skipped);
+IKeystoreMetrics.aidl:27-38 (the pull returns an array of atoms). -/
 theorem MetricsStore_get_atoms_storage_stats_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10103#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10103#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
-    (v : alloc.vec.Vec Atom)
-    (hpull : metrics_store.pull_storage_stats = ok (ROk v)) :
-    metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) := by
-  sorry
-
-/-- conditional: for the atom number 10103, if `pull_storage_stats` returns an error `r`,
-`get_atoms` returns an error with the same root cause as `r`. Hypotheses: those of
-`MetricsStore_get_atoms_storage_stats_ok`, with an error outcome of `pull_storage_stats`. -/
-theorem MetricsStore_get_atoms_storage_stats_err (root : anyhow.Error → ErrRoot)
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10103#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
-    (r : anyhow.Error)
-    (hpull : metrics_store.pull_storage_stats = ok (RErr r)) :
-    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r := by
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (stat : Int → Option StorageStats.StorageStats) (hpc : PullStorageStatsContract stat)
+    (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
+    (hpull : metrics_store.pull_storage_stats = ok r) :
+    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      v.val = storageAtoms stat := by
   sorry
 
 /-- conditional: for the atom number 10103, if `pull_storage_stats` fails with `x`, `get_atoms`
-fails with the same `x`. Hypotheses: those of `MetricsStore_get_atoms_storage_stats_ok`, with a
-failing outcome of `pull_storage_stats`. -/
+fails with the same `x`. Hypotheses: `watch` returns, and `pull_storage_stats` fails. -/
 theorem MetricsStore_get_atoms_storage_stats_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10103#i32)
@@ -58,37 +59,33 @@ theorem MetricsStore_get_atoms_storage_stats_fail
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
   sorry
 
-/-- conditional: for the atom number 10248 (`KEYS_PER_UID`), if `pull_keys_per_uid` returns the
-vector `v`, `get_atoms` returns `Ok v`. In the Rust source this path takes no lock. Hypotheses:
-the outcome of the `watch` call, whose result is dropped, and the outcome of
-`pull_keys_per_uid`. -/
+/-- dropped effect: the watch point is disarmed when it drops at the end of the arm; the model
+does not represent the disarm (idealisation I1).
+conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid` returns,
+`get_atoms` returns `Ok v`, where `v` has one `KeysPerUid` atom with the count 0 for each row
+`(uid, count)` of the query of the pull, in the order of the rows, with `key_count` the count or
+`i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
+Rust source this path takes no lock. Hypotheses: `watch` returns `w`, and so does the drop of `w`
+(`WatchDropReturns`); the contract for `pull_keys_per_uid` with the observation `rows` of its
+query; the pull returns (a returning path).
+Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
+(metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
+logged and becomes `i32::MAX`); the doc comments metrics_store.rs:73-79. -/
 theorem MetricsStore_get_atoms_keys_per_uid_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10248#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10248#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
-    (v : alloc.vec.Vec Atom)
-    (hpull : metrics_store.pull_keys_per_uid = ok (ROk v)) :
-    metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) := by
-  sorry
-
-/-- conditional: for the atom number 10248, if `pull_keys_per_uid` returns an error `r`, `get_atoms`
-returns an error with the same root cause as `r`. Hypotheses: those of
-`MetricsStore_get_atoms_keys_per_uid_ok`, with an error outcome of `pull_keys_per_uid`. -/
-theorem MetricsStore_get_atoms_keys_per_uid_err (root : anyhow.Error → ErrRoot)
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10248#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
-    (r : anyhow.Error)
-    (hpull : metrics_store.pull_keys_per_uid = ok (RErr r)) :
-    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r := by
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (rows : Option (List (Std.I32 × Std.Usize))) (hpc : PullKeysPerUidContract rows)
+    (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
+    (hpull : metrics_store.pull_keys_per_uid = ok r) :
+    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val := by
   sorry
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`
-fails with the same `x`. Hypotheses: those of `MetricsStore_get_atoms_keys_per_uid_ok`, with a
-failing outcome of `pull_keys_per_uid`. -/
+fails with the same `x`. Hypotheses: `watch` returns, and `pull_keys_per_uid` fails. -/
 theorem MetricsStore_get_atoms_keys_per_uid_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10248#i32)
@@ -99,53 +96,112 @@ theorem MetricsStore_get_atoms_keys_per_uid_fail
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
   sorry
 
-/-- conditional: for the atom number 10125 (`CRASH_STATS`), if the read of the crash count
-returns `Ok (some count)` and `KeystoreAtom::default()` returns `ka`, `get_atoms` returns a vector
-with one atom: the default atom `ka` with its payload replaced by `CrashStats` holding `count`.
-The `count` field of the atom stays that of `ka`. Hypotheses: the outcomes of `watch`, of the
-read and of `default`. -/
-theorem MetricsStore_get_atoms_crash_stats_some
+/-- boundary(rustutils::android::system_properties::read): the statement pins the property that is
+read and the outcome of the read; the property store is ambient state.
+dropped effect: the watch point is disarmed when it drops at the end of the arm; the model does
+not represent the disarm (idealisation I1).
+conditional: for the atom number 10125 (`CRASH_STATS`), if the property `keystore.crash_count`
+holds a text `t` that `str::parse::<i32>` reads as `c`, `get_atoms` returns one atom: the payload
+`CrashStats` with `count_of_crash_events` equal to `c`, and the count 0. Hypotheses: the contract
+for `read_keystore_crash_count`; the assumption about `KeystoreAtom::default`; `watch` returns
+`w`, and so does the drop of `w` (`WatchDropReturns`); the read returns `Some(t)`.
+Intent: the caller `get_atoms` (metrics_store.rs:143-151: one `CrashStats` atom with the count of
+crash events, the other fields default) and the doc comment of `update_keystore_crash_sysprop`
+(metrics_store.rs:813-815: the property counts the crashes since boot); the default of
+`KeystoreAtom` (count 0). -/
+theorem MetricsStore_get_atoms_crash_stats_some (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root) (hka : KeystoreAtomDefaultSpec)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (count : Std.I32) (ka : Atom) (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk (some count)))
-    (hka : atomDefault = ok ka) :
-    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      v.val = [{ ka with payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
-        ({ count_of_crash_events := count } : CrashStats.CrashStats)) }] := by
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (t : String) (c : Int)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk (some t)))
+    (hc : parseI32 t = some c) :
+    ∃ (v : alloc.vec.Vec Atom) (n : Std.I32),
+      metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      n.val = c ∧
+      v.val = [{ payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
+        ({ count_of_crash_events := n } : CrashStats.CrashStats)), count := 0#i32 }] := by
   sorry
 
-/-- conditional: for the atom number 10125, if the read of the crash count returns `Ok none`,
+/-- boundary(rustutils::android::system_properties::read): the statement pins the property that is
+read and the outcome of the read; the property store is ambient state.
+dropped effect: the watch point is disarmed when it drops at the end of the arm; the model does
+not represent the disarm (idealisation I1).
+conditional: for the atom number 10125, if the property `keystore.crash_count` is absent,
 `get_atoms` returns an error built from a message. Its root cause is not a keystore2 error
-(`root e = ErrRoot.other`). Hypotheses: the outcomes of `watch` and of the read, and the
-assumptions about `format_err` and `must_use`.
-The assumption about `format_err` is the one for this call, metrics_store.rs:152, whose argument is
-a string literal.
+(`root e = ErrRoot.other`). Hypotheses: the contract for `read_keystore_crash_count`; `watch`
+returns `w`, and so does the drop of `w` (`WatchDropReturns`); the read returns `None`; the
+assumptions about `format_err` and `must_use`. The assumption about `format_err` is the one for
+this call, metrics_store.rs:152, whose argument is a string literal.
 Intent: the doc comment of `read_keystore_crash_count` and the caller `get_atoms`
 (metrics_store.rs:144-153): an unset crash-count property is an error, not an empty list. -/
 theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
     (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk none)) :
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk none)) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other := by
   sorry
 
-/-- conditional: for the atom number 10125, if the read of the crash count returns the error `r`,
-`get_atoms` returns an error with the same root cause as `r`, with no context added. Hypotheses:
-the outcomes of `watch` and of the read. -/
+/-- boundary(rustutils::android::system_properties::read): the statement pins the property that is
+read and the outcome of the read; the property store is ambient state.
+dropped effect: the watch point is disarmed when it drops at the end of the arm; the model does
+not represent the disarm (idealisation I1).
+conditional: for the atom number 10125, if the read of the property `keystore.crash_count` fails,
+`get_atoms` returns an error whose root cause is the error of the read, which is not a keystore2
+error (`root e = ErrRoot.other`); no context is added. Hypotheses: the contract for
+`read_keystore_crash_count`; `watch` returns `w`, and so does the drop of `w`
+(`WatchDropReturns`); the read returns an error.
+Intent: the caller `get_atoms` (metrics_store.rs:145, the `?` passes the error of the read on) and
+`read_keystore_crash_count` (metrics_store.rs:854: a failed read is an error). -/
 theorem MetricsStore_get_atoms_crash_stats_err (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (r : anyhow.Error) (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (RErr r)) :
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (x : rustutils.android.system_properties.PropertyWatcherError)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (RErr x)) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r := by
+      root e = ErrRoot.other := by
+  sorry
+
+/-- boundary(rustutils::android::system_properties::read): the statement pins the property that is
+read and the outcome of the read; the property store is ambient state.
+dropped effect: the watch point is disarmed when it drops at the end of the arm; the model does
+not represent the disarm (idealisation I1).
+conditional: for the atom number 10125, if the property `keystore.crash_count` holds a text that
+`str::parse::<i32>` rejects, `get_atoms` returns an error whose root cause is the parse error,
+which is not a keystore2 error (`root e = ErrRoot.other`). Hypotheses: the contract for
+`read_keystore_crash_count`; `watch` returns `w`, and so does the drop of `w`
+(`WatchDropReturns`); the read returns `Some(t)` and `parseI32 t` is `none`.
+Intent: `read_keystore_crash_count` (metrics_store.rs:852: the parse error is returned) and the
+caller `get_atoms` (metrics_store.rs:145, the `?` passes it on). -/
+theorem MetricsStore_get_atoms_crash_stats_unparsable (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (t : String)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk (some t)))
+    (hc : parseI32 t = none) :
+    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
+      root e = ErrRoot.other := by
   sorry
 
 /-- conditional: for one of the eleven stored atom numbers (`storedAtomIds`), if `Mutex::lock`

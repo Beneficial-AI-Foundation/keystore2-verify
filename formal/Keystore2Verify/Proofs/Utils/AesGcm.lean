@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Utils
+import Keystore2Verify.Specs.Defs.EcCrypto
 
 namespace Keystore2Verify.Utils
 open Aeneas Aeneas.Std Result keystore2
@@ -34,10 +35,18 @@ theorem AesGcm_decrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
     ∃ e, aesGcmDecrypt inst self data iv tag = ok (RErr e) ∧ root e = ErrRoot.crypto x := by
   sorry
 
-/-- conditional: let `aes_gcm_encrypt plaintext k` return `Ok r`, for the key `k` of `self`.
-Then `encrypt` returns `Ok r`, the triple of ciphertext, IV and tag. Hypotheses: the key call
-returns `k` (`hk`) and the encryption call returns `ok (Ok r)` (`henc`); the shared assumptions
-about `from_str_nonconst` and `format`, and `CryptoCtxLaw` for the `context` call. -/
+/-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, and
+the outcome of the call; the IV comes from the random number generator, whose state the model does
+not represent (one call per statement, idealisation I3).
+conditional: let `aes_gcm_encrypt plaintext k` return `Ok (ciphertext, iv, tag)`, for the key `k`
+of `self`. Then `encrypt` returns that triple, the ciphertext is as long as the plaintext, the IV
+has 12 bytes and the tag 16. Hypotheses: the key call returns `k` (`hk`) and the encryption call
+returns `ok (Ok r)` (`henc`); the assumption about the lengths of the result of `aes_gcm_encrypt`;
+the shared assumptions about `from_str_nonconst` and `format`, and `CryptoCtxLaw` for the
+`context` call.
+Intent: the doc comment of `AesGcm::encrypt` (utils.rs:691-693: the ciphertext, the IV and the
+AEAD tag) and of `aes_gcm_encrypt` (keystore2/src/crypto/lib.rs:143-146: AES-GCM with a generated
+IV), whose callers store the IV and the tag as blob metadata. -/
 theorem AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8)
     (r : alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
@@ -45,9 +54,11 @@ theorem AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (hlen : EcCrypto.AesGcmEncryptSpec)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
-    aesGcmEncrypt inst self plaintext = ok (ROk r) := by
+    aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 := by
   sorry
 
 /-- conditional: let `aes_gcm_encrypt plaintext k` return `Err x`, for the key `k` of `self`.

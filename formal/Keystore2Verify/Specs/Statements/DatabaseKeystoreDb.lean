@@ -146,17 +146,26 @@ open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
 open android_security_metrics.aidl.android.security.metrics
 
 recall get_storage_stat_database (self : database.KeystoreDB) (st : Storage.Storage)
-    (h : st.val = storageDatabase) :
+    (h : st.val = storageDatabase) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st = database.KeystoreDB.get_total_size self
 
 recall get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storage) (t : Str)
-    (h : storageTableName st.val = some t) :
+    (h : storageTableName st.val = some t) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st =
       database.KeystoreDB.get_table_size self st (toStr "persistent") t
 
 recall get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken)
+    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hderef : arcDeref alloc.alloc.Global self.perboot =
       ok pd)
     (hlen : authTokensLen pd = ok n)
@@ -169,7 +178,9 @@ recall get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.St
 
 recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken)
+    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
     (hderef : arcDeref alloc.alloc.Global self.perboot =
       ok pd)
     (hlen : authTokensLen pd = ok n)
@@ -179,13 +190,18 @@ recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : S
 
 recall get_storage_stat_auth_token_len_failure (self : database.KeystoreDB)
     (st : Storage.Storage) (pd : database.perboot.PerbootDB) (err : Error)
-    (h : st.val = storageAuthToken)
+    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
     (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
     (hlen : authTokensLen pd = fail err) :
     database.KeystoreDB.get_storage_stat self st = fail err
 
 recall get_storage_stat_unsupported (root : anyhow.Error → ErrRoot)
-    (self : database.KeystoreDB) (st : Storage.Storage)
+    (self : database.KeystoreDB) (st : Storage.Storage) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hdb : st.val ≠ storageDatabase) (hauth : st.val ≠ storageAuthToken)
     (htab : storageTableName st.val = none)
     (hfmt : AllocFmtFormatSpec) (hmsg : AnyhowErrorMsgSpec root) :

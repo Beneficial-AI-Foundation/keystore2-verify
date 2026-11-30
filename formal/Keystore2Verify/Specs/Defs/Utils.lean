@@ -51,6 +51,75 @@ def OptionEqI32Spec : Prop :=
   OptionEqAssumption
     (optionEq (T := Std.I32) core.cmp.PartialEqI32)
 
+/-! ## The Android user of a uid -/
+
+/-- The shape of an assumption about an external function, over `multiuser_get_user_id`: the call
+never panics and returns the Android user of the uid, `uid / 100000` (`AID_USER_OFFSET` uids per
+user).
+Domain: the closed instance; call sites: utils.rs:84 (through `MultiuserGetUserIdSpec`). -/
+def MultiuserGetUserIdAssumption (f : Std.U32 → Result Std.U32) : Prop :=
+  ∀ uid, ∃ u, f uid = ok u ∧ u.val = uid.val / 100000
+
+/-- Assumption about an external function: `rustutils::android::users::multiuser_get_user_id`
+(record `ks2-ext-rustutils-android-users-multiuser-get-user-id`). It is
+`MultiuserGetUserIdAssumption` at the extracted symbol. Source: the stand-in
+fvs-harness/util/rustutils/src/lib.rs:84-91 (`uid / AID_USER_OFFSET`, with `AID_USER_OFFSET =
+100000`), as `multiuser_get_user_id` of Android's `cutils/multiuser.h`.
+Domain: every `u32`; call sites: utils.rs:84. -/
+def MultiuserGetUserIdSpec : Prop :=
+  MultiuserGetUserIdAssumption rustutils.android.users.multiuser_get_user_id
+
+/-! ## Android permission checks -/
+
+/-- The outcome of the permission check that `check_android_permission` makes for the calling app
+(one observation per call, idealisation I3): the lookup of the service `permission` failed
+(`noController`); or `checkPermission` for the permission, the calling pid and the calling uid
+returned `true` (`granted`), `false` (`denied`), or a Binder status that `map_binder_status` turns
+into the keystore2 error `be` (`failed be`). -/
+inductive PermAnswer where
+  | noController
+  | granted
+  | denied
+  | failed (be : error.Error)
+
+/-- The root class of the error that `check_android_permission perm err` returns for an answer, or
+`none` when it returns `Ok(())`: a granted permission passes; a denied one gives the caller's
+error `err`; a failed lookup gives the Binder status code (`other`); a failed call gives the mapped
+error `be`. -/
+def permOutcome (err : error.Error) : PermAnswer → Option ErrRoot
+  | .granted => none
+  | .denied => some (.ks err)
+  | .noController => some .other
+  | .failed be => some (.ks be)
+
+/-- Unproved assumption about keystore2 code: `check_android_permission` (utils.rs:223-241) (the
+shape of the contract, over a function parameter), over the classifier `root`, the observation
+`answer` of the permission check for a permission and the function `check`: when the call returns
+`r`, `r` is `Ok(())` for a granted permission, and otherwise an error whose root class is
+`permOutcome err (answer perm)`. The call arms a watch point around `checkPermission`; a run in
+which it, or the lookup, panics does not return and is not stated.
+Intent: the doc comments of the four callers (utils.rs:185-187, 195-197, 205-209, 217-218: an error
+when the permission cannot be verified or the caller lacks it, otherwise silent success); the
+test `check_device_attestation_permissions_test` (utils/tests.rs:20-29), which expects the root
+cause `Km(CANNOT_ATTEST_IDS)` on denial.
+Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
+def CheckAndroidPermissionAssumption {Err : Type} (root : Err → ErrRoot)
+    (answer : Str → PermAnswer)
+    (check : Str → error.Error → Result (core.result.Result Unit Err)) : Prop :=
+  ∀ perm err r, check perm err = ok r →
+    match permOutcome err (answer perm) with
+    | none => r = .Ok ()
+    | some c => ∃ e, r = .Err e ∧ root e = c
+
+/-- Unproved assumption about keystore2 code: `check_android_permission` (record
+`ks2-ext-utils-check-android-permission`), the contract `CheckAndroidPermissionAssumption` at the
+opaque function.
+Intent: utils.rs:185-187, 195-197, 205-209, 217-218; utils/tests.rs:20-29.
+Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
+def CheckAndroidPermissionContract (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer) :
+    Prop :=
+  CheckAndroidPermissionAssumption root answer utils.check_android_permission
+
 /-! ## Iterator adapters
 
 The sources of both adapters are the iterator of a `Vec`. `IteratorVecIntoIter` and its `next`

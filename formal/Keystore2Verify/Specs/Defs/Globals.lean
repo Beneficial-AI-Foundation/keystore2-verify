@@ -278,6 +278,23 @@ abbrev DevicesMapNextSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
     (CoreIterTraitsIteratorIterator.next
       (valuesIter database.Uuid (Device T)) (devicesFnMut inst))
 
+/-! ## The name of the remotely provisioned component -/
+
+/-- The descriptor of the AIDL interface `IRemotelyProvisionedComponent`, as the generated code
+returns it (`get_descriptor`, fvs-harness/aidl/android_hardware_security_rkp/src/lib.rs:34; the
+translation defines it). -/
+def rpcDescriptor : String := "android.hardware.security.keymint.IRemotelyProvisionedComponent"
+
+/-- The service name that `get_remotely_provisioned_component_name` builds for a security level:
+the descriptor followed by `/default` for `TRUSTED_ENVIRONMENT` (1) and by `/strongbox` for
+`STRONGBOX` (2), and no name for any other level (globals.rs:431-449, built with `to_owned` and
+`push_str` since the translation patch of these two lines; the instance names `default` and
+`strongbox` of the IRemotelyProvisionedComponent HAL). -/
+def rpcInstanceName (sl : SecLevel) : Option String :=
+  if sl = 1#i32 then some (rpcDescriptor ++ "/default")
+  else if sl = 2#i32 then some (rpcDescriptor ++ "/strongbox")
+  else none
+
 /-! ## Errors and context calls -/
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode in

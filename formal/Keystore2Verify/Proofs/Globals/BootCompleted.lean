@@ -6,10 +6,17 @@ open core.sync.atomic
 open core.sync.atomic.private
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
-/-- conditional: `boot_completed` returns the value that `load` with `Acquire` order gives on the
+/-- dropped write: `BOOT_COMPLETED` is one static flag, `false` at start, that
+`await_boot_completed` sets to `true` with `Release` order once the watch of `sys.boot_completed`
+has succeeded (globals.rs:455, 477). The translation builds the static anew at each call and
+keeps `await_boot_completed` opaque, so that store, and the flag shared between the calls, are not
+represented (idealisation I2): the statement claims no value of the flag.
+conditional: `boot_completed` returns the value that `load` with `Acquire` order gives on the
 static `BOOT_COMPLETED`. Hypotheses: the outcome of the constructor of the static (`a`) and of
-`load` on it (`b`). The translation builds the static again at each call and has no `store`, so it
-cannot show that the value is `true` after boot: the statement does not claim any value. -/
+`load` on it (`b`).
+Intent: the doc comment globals.rs:457-459 (whether boot is complete, and so whether permanent
+changes to state are safe) and the caller in gc.rs:138-149, which skips garbage collection until
+the flag is set. -/
 theorem boot_completed_load (a : Atomic Bool
       (Align1 Std.U8))
     (b : Bool) (hstatic : globals.BOOT_COMPLETED = ok a)

@@ -27,7 +27,9 @@ check that always succeeds) returns an entry, `lookup_from_desc` returns it, and
 `load_key_entry` returned. Hypotheses: the external constant `AID_KEYSTORE` is `k`, passed as an
 `i64` (the value is kept), and the outcome of `load_key_entry` (a database read that may sleep and
 retry); `format` and `from_str_nonconst` do not fail; the assumption about `context` for an
-`anyhow::Error` (`AnyCtxLaw`). -/
+`anyhow::Error` (`AnyCtxLaw`). `load_key_entry` sleeps and retries for as long as the key is locked
+(database.rs:2354-2372), and it waits for the lock on the key id (database.rs:599-606), so a run
+may not return; such a run is not stated (idealisation I7). -/
 theorem lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
@@ -45,7 +47,8 @@ theorem lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
 the same root cause, and the database that `load_key_entry` returned. Hypotheses: the external
 constant `AID_KEYSTORE` is `k`, passed as an `i64` (the value is kept), and the outcome of
 `load_key_entry`; `format` and `from_str_nonconst` do not fail; the assumption about `context` for
-an `anyhow::Error` (`AnyCtxLaw`). -/
+an `anyhow::Error` (`AnyCtxLaw`). A run of `load_key_entry` that does not return (it retries while
+the key is locked, database.rs:2354-2372) is not stated (idealisation I7). -/
 theorem lookup_from_desc_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))

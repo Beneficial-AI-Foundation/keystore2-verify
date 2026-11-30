@@ -58,11 +58,8 @@ recall appUid_cmp (x y : utils.AppUid) :
 recall appUid_partial_cmp (x y : utils.AppUid) :
     appUidPartialCmp x y = ok (some (compare x.val y.val))
 
-recall AppUid_owning_user (self : utils.AppUid) (i u : Std.U32)
-    (hi : (i.val : Int) = self.val % 2 ^ 32)
-    (hcall : multiuserGetUserId i = ok u) :
-    ∃ r, utils.AppUid.owning_user self = ok r ∧
-      r.val = if u.val < 2 ^ 31 then (u.val : Int) else (u.val : Int) - 2 ^ 32
+recall AppUid_owning_user (hmu : MultiuserGetUserIdSpec) (self : utils.AppUid) :
+    ∃ r, utils.AppUid.owning_user self = ok r ∧ r.val = self.val % 2 ^ 32 / 100000
 
 recall AppUid_calling (u : Std.U32) (hcall : binder.ThreadState.get_calling_uid = ok u) :
     ∃ r, utils.AppUid.calling = ok r ∧ r.val = u.val
@@ -120,20 +117,25 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
-recall check_device_attestation_permissions_ok (c : ErrorCode.ErrorCode)
-    (hc : cannotAttestIds = ok c)
+recall check_device_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = ok (ROk ())) :
+      (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = ok r)
+    (hans : answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") = .granted) :
     utils.check_device_attestation_permissions = ok (ROk ())
 
-recall check_device_attestation_permissions_err
-    (root : anyhow.Error → ErrRoot) (c : ErrorCode.ErrorCode) (e : anyhow.Error)
-    (hc : cannotAttestIds = ok c)
+recall check_device_attestation_permissions_err (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE")
-      (error.Error.Km c) = ok (RErr e)) :
-    ∃ e', utils.check_device_attestation_permissions = ok (RErr e') ∧
-      root e' = root e
+      (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = ok r)
+    (cl : ErrRoot)
+    (hans : permOutcome (error.Error.Km c)
+      (answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE")) = some cl) :
+    ∃ e, utils.check_device_attestation_permissions = ok (RErr e) ∧ root e = cl
 end CheckDeviceAttestationPermissions
 
 section CheckUniqueIdAttestationPermissions
@@ -141,20 +143,25 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
-recall check_unique_id_attestation_permissions_ok (c : ErrorCode.ErrorCode)
-    (hc : cannotAttestIds = ok c)
+recall check_unique_id_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok (ROk ())) :
+      (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
+    (hans : answer (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") = .granted) :
     utils.check_unique_id_attestation_permissions = ok (ROk ())
 
-recall check_unique_id_attestation_permissions_err
-    (root : anyhow.Error → ErrRoot) (c : ErrorCode.ErrorCode) (e : anyhow.Error)
-    (hc : cannotAttestIds = ok c)
+recall check_unique_id_attestation_permissions_err (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION")
-      (error.Error.Km c) = ok (RErr e)) :
-    ∃ e', utils.check_unique_id_attestation_permissions = ok (RErr e') ∧
-      root e' = root e
+      (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
+    (cl : ErrRoot)
+    (hans : permOutcome (error.Error.Km c)
+      (answer (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION")) = some cl) :
+    ∃ e, utils.check_unique_id_attestation_permissions = ok (RErr e) ∧ root e = cl
 end CheckUniqueIdAttestationPermissions
 
 section CheckGetAppUidsAffectedBySidPermissions
@@ -162,20 +169,25 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
-recall check_get_app_uids_affected_by_sid_permissions_ok (c : ErrorCode.ErrorCode)
-    (hc : cannotAttestIds = ok c)
+recall check_get_app_uids_affected_by_sid_permissions_ok (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok (ROk ())) :
+      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
+    (hans : answer (toStr "android.permission.MANAGE_USERS") = .granted) :
     utils.check_get_app_uids_affected_by_sid_permissions = ok (ROk ())
 
-recall check_get_app_uids_affected_by_sid_permissions_err
-    (root : anyhow.Error → ErrRoot) (c : ErrorCode.ErrorCode) (e : anyhow.Error)
-    (hc : cannotAttestIds = ok c)
+recall check_get_app_uids_affected_by_sid_permissions_err (root : anyhow.Error → ErrRoot)
+    (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.MANAGE_USERS")
-      (error.Error.Km c) = ok (RErr e)) :
-    ∃ e', utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e') ∧
-      root e' = root e
+      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
+    (cl : ErrRoot)
+    (hans : permOutcome (error.Error.Km c)
+      (answer (toStr "android.permission.MANAGE_USERS")) = some cl) :
+    ∃ e, utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e) ∧ root e = cl
 end CheckGetAppUidsAffectedBySidPermissions
 
 section CheckDumpPermission
@@ -183,20 +195,23 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_system_keystore2.aidl.android.system.keystore2
 open ResponseCode.ResponseCode renaming PERMISSION_DENIED → permissionDenied
 
-recall check_dump_permission_ok (c : ResponseCode.ResponseCode)
-    (hc : permissionDenied = ok c)
+recall check_dump_permission_ok (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ResponseCode.ResponseCode)
+    (hc : permissionDenied = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.DUMP") (error.Error.Rc c) = ok (ROk ())) :
+      (toStr "android.permission.DUMP") (error.Error.Rc c) = ok r)
+    (hans : answer (toStr "android.permission.DUMP") = .granted) :
     utils.check_dump_permission = ok (ROk ())
 
-recall check_dump_permission_err
-    (root : anyhow.Error → ErrRoot) (c : ResponseCode.ResponseCode) (e : anyhow.Error)
-    (hc : permissionDenied = ok c)
+recall check_dump_permission_err (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root answer) (c : ResponseCode.ResponseCode)
+    (hc : permissionDenied = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
-      (toStr "android.permission.DUMP")
-      (error.Error.Rc c) = ok (RErr e)) :
-    ∃ e', utils.check_dump_permission = ok (RErr e') ∧
-      root e' = root e
+      (toStr "android.permission.DUMP") (error.Error.Rc c) = ok r)
+    (cl : ErrRoot)
+    (hans : permOutcome (error.Error.Rc c)
+      (answer (toStr "android.permission.DUMP")) = some cl) :
+    ∃ e, utils.check_dump_permission = ok (RErr e) ∧ root e = cl
 end CheckDumpPermission
 
 section KeyCharacteristicsToInternal
@@ -240,8 +255,7 @@ recall key_characteristics_to_internal_flat
     (hflatDef : FlatMapDefaultSpec src fn front valid)
     (hflatNext : FlatMapNextSpec src fn front valid)
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
-    (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
-      ∃ v, intoFrom valueFromKp kp = ok v)
+    (hconv : Keystore2Verify.KeyParameter.ValueFromKmParamContract)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz) (hpos : 0 < sz.val)
     (hbound :
       max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
@@ -249,7 +263,8 @@ recall key_characteristics_to_internal_flat
     ∃ out, utils.key_characteristics_to_internal key_characteristics = ok out ∧
       List.Forall₂ (fun (ckp : KeyCharacteristics.KeyCharacteristics × KeyParameter.KeyParameter)
           (r : key_parameter.KeyParameter) =>
-        intoFrom valueFromKp ckp.2 = ok r.value ∧ r.security_level = ckp.1.securityLevel)
+        Keystore2Verify.KeyParameter.DecodesTo ckp.2 r.value ∧
+          r.security_level = ckp.1.securityLevel)
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) out.val
 
@@ -270,10 +285,12 @@ recall key_parameters_to_authorizations_map
     (fn : map.Map (into_iter.IntoIter key_parameter.KeyParameter) closure → closure)
     (hdef : MapDefaultSpec authFnMut src fn) (hnext : MapNextSpec authFnMut src fn)
     (parameters : Vec key_parameter.KeyParameter)
-    (hconv : ∀ p ∈ parameters.val, ∃ kp, intoFrom kpFromValue p.value = ok kp) :
+    (hconv : Keystore2Verify.KeyParameter.KmParamFromValueContract) :
     ∃ out, utils.key_parameters_to_authorizations parameters = ok out ∧
       List.Forall₂ (fun p a =>
-        intoFrom kpFromValue p.value = ok a.keyParameter ∧
+        a.keyParameter =
+            { tag := Keystore2Verify.KeyParameter.tagNum p.value,
+              value := Keystore2Verify.KeyParameter.kmArm p.value } ∧
           a.securityLevel = p.security_level) parameters.val out.val
 end KeyParametersToAuthorizations
 
@@ -347,9 +364,11 @@ recall AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (hlen : EcCrypto.AesGcmEncryptSpec)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
-    aesGcmEncrypt inst self plaintext = ok (ROk r)
+    aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16
 
 recall AesGcm_encrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8) (x : keystore2_crypto.error.Error)

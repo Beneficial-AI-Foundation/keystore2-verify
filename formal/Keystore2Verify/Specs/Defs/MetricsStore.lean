@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 
 /-!
 # Definitions for the statements about `metrics_store.rs`
@@ -88,12 +89,19 @@ def computedAtomIds : List Int := [10103, 10248, 10125]
 /-! ## Arithmetic of the two rounding functions -/
 
 /-- The step of `round_logarithmic` for `val > 0`: `10^(e+1) / buckets_per_decade` with
-`e = ⌊log₁₀ val⌋`, at least `min_step`. -/
+`e = ⌊log₁₀ val⌋`, at least `min_step`. Lean's division by 0 gives 0, so for `buckets = 0` the
+value is `minStep`, where Rust divides by zero: the value is the Rust step only on its domain.
+Domain: the rounding branch (`val` above `no_round_threshold`, so `val > 0`), `val < 10^19` (so
+the power fits in a `u64`) and a nonzero bucket count; call sites: metrics_store.rs:780-782
+(through the statements about `round_logarithmic`). -/
 def roundLogStep (val buckets minStep : Nat) : Nat :=
   max (10 ^ (Nat.log 10 val + 1) / buckets) minStep
 
 /-- The value before the final cap in `round_logarithmic`: `val` rounded to the nearest multiple
-of the step, halves rounding up. -/
+of the step, halves rounding up. Lean's division by 0 gives 0, so for a step of 0 the value is 0,
+where Rust divides by zero.
+Domain: the domain of `roundLogStep`, a positive step, and `val + step / 2 < 2^64` (the addition
+does not overflow); call sites: metrics_store.rs:783 (through `round_logarithmic_rounded`). -/
 def roundLogRounded (val buckets minStep : Nat) : Nat :=
   (val + roundLogStep val buckets minStep / 2) / roundLogStep val buckets minStep *
     roundLogStep val buckets minStep
@@ -114,6 +122,31 @@ property is absent. -/
 def crashCountNext : Option Std.I32 → Result Std.I32
   | none => ok 0#i32
   | some c => c + 1#i32
+
+/-- The value of the decimal digits `ds`, most significant first. -/
+def digitsValue (ds : List Char) : Nat :=
+  ds.foldl (fun acc c => acc * 10 + (c.toNat - '0'.toNat)) 0
+
+/-- What `str::parse::<i32>` makes of a text: the number when the text is an optional `+` or `-`
+followed by at least one ASCII digit and nothing else, and the number is in the `i32` range;
+`none` (an error) otherwise (an empty text, a sign alone, any other character, white space, or a
+number out of range). Leading zeros are allowed. Source: `core/src/num/mod.rs`,
+`i32::from_str_radix` with radix 10. -/
+def parseI32 (s : String) : Option Int :=
+  let (neg, ds) : Bool × List Char := match s.toList with
+    | '+' :: t => (false, t)
+    | '-' :: t => (true, t)
+    | t => (false, t)
+  let v : Int := if neg then -(digitsValue ds : Int) else (digitsValue ds : Int)
+  if ds ≠ [] ∧ ds.all Char.isDigit ∧ -2 ^ 31 ≤ v ∧ v < 2 ^ 31 then some v else none
+
+/-- What `read_keystore_crash_count` makes of the value `p` of the property `keystore.crash_count`
+that a read returned: `some none` for an absent property, `some (some c)` for a text that
+`str::parse::<i32>` reads as `c`, and `none` (an error) for a text that it rejects
+(metrics_store.rs:850-856). -/
+def crashCountOf : Option String → Option (Option Int)
+  | none => some none
+  | some t => (parseI32 t).map some
 
 /-! ## Assumptions about external functions
 
@@ -334,5 +367,145 @@ noncomputable abbrev getAtom (hm : AtomStore) (atom_id : Std.I32) : Result (Opti
     (borrowBlanket Std.I32) atomIdHash atomIdEq hm atom_id
 
 end AtomMaps
+
+/-! ## The opaque keystore2 functions that `get_atoms` calls
+
+The translation keeps `read_keystore_crash_count`, `pull_storage_stats` and `pull_keys_per_uid`
+opaque. Each contract below says what a returned value is, from the source of the function, and
+only as much as the statements need. -/
+
+section Contracts
+open android_security_metrics.aidl.android.security.metrics
+open KeystoreAtom.KeystoreAtom.Insts.CoreDefaultDefault renaming default → atomDefault
+open rustutils.android.system_properties renaming PropertyWatcherError → PropWatchErr
+
+/-- The shape of an assumption about an external function, over the `default` of `KeystoreAtom`:
+the call never panics and returns an atom whose `count` is 0. Its payload is not stated: the
+caller replaces it.
+Domain: the closed instance; call sites: metrics_store.rs:151 (through
+`KeystoreAtomDefaultSpec`). -/
+def KeystoreAtomDefaultAssumption (default : Result Atom) : Prop :=
+  ∃ ka, default = ok ka ∧ ka.count = 0#i32
+
+/-- Assumption about an external function: `Default` of the AIDL parcelable `KeystoreAtom` (record
+below, no line break possible):
+`ks2-ext-android-security-metrics-aidl-android-security-metrics-keystoreatom-keystoreatom-insts-coredefaultdefault-default`.
+It is `KeystoreAtomDefaultAssumption` at the extracted symbol. Source: the generated code of
+KeystoreAtom.aidl (fvs-harness/aidl/android_security_metrics/src/lib.rs:315-321: `count` is
+`Default::default()`, 0 for an `i32`).
+Domain: the one call; call sites: metrics_store.rs:151 (`..Default::default()` in `get_atoms`). -/
+def KeystoreAtomDefaultSpec : Prop := KeystoreAtomDefaultAssumption atomDefault
+
+/-- Unproved assumption about keystore2 code: `read_keystore_crash_count` (metrics_store.rs:850-856)
+(the shape of the contract, over a function parameter),
+over the classifier `root`, the property read `read` and the function
+`f`. When the read of `keystore.crash_count` returns `x`, the call returns, and:
+* an absent property gives `Ok(None)`;
+* a text that `str::parse::<i32>` reads as `c` (`crashCountOf`) gives `Ok(Some(c))`;
+* a text that it rejects gives an error whose root cause is the `ParseIntError`, which is none of
+  the classified types (`other`);
+* a failed read gives an error whose root cause is the `PropertyWatcherError` (`other`: no
+  variant of it has a source).
+Once the read has returned, the call parses, converts the error with `From` and adds a context
+message, none of which panics. Idealisation: allocation never fails.
+Intent: the doc comments of `read_keystore_crash_count` (metrics_store.rs:849) and of its caller
+`update_keystore_crash_sysprop` (metrics_store.rs:813-815: when the property is absent the count
+is 0, when it is present it is incremented); the caller `get_atoms` (metrics_store.rs:143-153).
+Domain: runs in which the property read returns; call sites: metrics_store.rs:145, 817. -/
+def ReadKeystoreCrashCountAssumption {Err : Type} (root : Err → ErrRoot)
+    (read : Str → Result (core.result.Result (Option String) PropWatchErr))
+    (f : Result (core.result.Result (Option Std.I32) Err)) : Prop :=
+  ∀ x, read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok x → ∃ r, f = ok r ∧
+    match x with
+    | .Ok p => (∀ c, crashCountOf p = some c → ∃ o, r = .Ok o ∧ o.map (·.val) = c) ∧
+        (crashCountOf p = none → ∃ e, r = .Err e ∧ root e = ErrRoot.other)
+    | .Err _ => ∃ e, r = .Err e ∧ root e = ErrRoot.other
+
+/-- Unproved assumption about keystore2 code: `read_keystore_crash_count` (record
+`ks2-ext-metrics-store-read-keystore-crash-count`), the contract
+`ReadKeystoreCrashCountAssumption` at the opaque function, with the extracted property read
+`rustutils::android::system_properties::read` (one read per statement, idealisation I3).
+Intent: metrics_store.rs:849, 813-815, 143-153.
+Domain: runs in which the property read returns; call sites: metrics_store.rs:145, 817. -/
+def ReadKeystoreCrashCountContract (root : anyhow.Error → ErrRoot) : Prop :=
+  ReadKeystoreCrashCountAssumption root rustutils.android.system_properties.read
+    metrics_store.read_keystore_crash_count
+
+/-- The storage types that `pull_storage_stats` reads, in its order (metrics_store.rs:616-629):
+`DATABASE` (15), the tables and indexes 1 to 10, `AUTH_TOKEN` (11), then 12 and 13, numbered as
+in Storage.aidl. -/
+def pulledStorageTypes : List Int := [15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+
+/-- The atoms that `pull_storage_stats` returns for the outcomes `stat` of its reads: in the order
+of `pulledStorageTypes`, one atom `StorageStats(s)` with the count 0 for each storage type whose
+read gave `Ok(s)`. A type whose read failed adds nothing. -/
+def storageAtoms (stat : Int → Option StorageStats.StorageStats) : List Atom :=
+  pulledStorageTypes.filterMap fun t =>
+    (stat t).map fun s =>
+      ({ payload := KeystoreAtomPayload.KeystoreAtomPayload.StorageStats s, count := 0#i32 } : Atom)
+
+/-- Unproved assumption about keystore2 code: `pull_storage_stats` (metrics_store.rs:601-632)
+(the shape of the contract, over a function parameter),
+over the observation `stat` and the function `f`. `stat t` is the
+outcome of the read `db.get_storage_stat(t)` that the call makes for the storage type `t` on the
+thread's database (one read per type, idealisation I3): `some s` when it returned `Ok(s)`, `none`
+when it returned an error. When the call returns `r`, `r` is `Ok(v)` with `v` the atoms
+`storageAtoms stat`: a failed read is logged and skipped, and the others keep their order. The
+call returns no error. A run that panics (the thread's database cannot be initialised or is
+already borrowed, a watch point panics) does not return and is not stated.
+Intent: the code of the function (metrics_store.rs:603-613: the closure `append` logs a failed
+read and adds nothing; the function ends with `Ok(atom_vec)`); the caller `get_atoms`
+(metrics_store.rs:133-138) and IKeystoreMetrics.aidl:27-38 (an array of atoms; errors are reported
+as service specific errors).
+Domain: runs that return; call sites: metrics_store.rs:137. -/
+def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.StorageStats)
+    (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
+  ∀ r, f = ok r → ∃ v, r = .Ok v ∧ v.val = storageAtoms stat
+
+/-- Unproved assumption about keystore2 code: `pull_storage_stats` (record
+`ks2-ext-metrics-store-pull-storage-stats`), the contract `PullStorageStatsAssumption` at the
+opaque function.
+Intent: metrics_store.rs:603-613, 133-138; IKeystoreMetrics.aidl:27-38.
+Domain: runs that return; call sites: metrics_store.rs:137. -/
+def PullStorageStatsContract (stat : Int → Option StorageStats.StorageStats) : Prop :=
+  PullStorageStatsAssumption stat metrics_store.pull_storage_stats
+
+/-- The atom `a` is the one that `pull_keys_per_uid` makes of the row `(uid, count)`:
+`KeysPerUid { uid, key_count }` with the count 0, where `key_count` is `count`, or `i32::MAX` when
+`count` does not fit in an `i32` (metrics_store.rs:643-650). -/
+def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
+  a.count = 0#i32 ∧ ∃ k : Std.I32,
+    a.payload =
+      KeystoreAtomPayload.KeystoreAtomPayload.KeysPerUid { uid := row.1, key_count := k } ∧
+    k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
+
+/-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (metrics_store.rs:634-653)
+(the shape of the contract, over a function parameter),
+over the observation `rows` and the function `f`. `rows` is the
+outcome of the call's query `db.per_uid_counts(KEYS_PER_UID_MAX_UIDS, KEYS_PER_UID_MIN_KEY_COUNT)`
+on the thread's database (one read, idealisation I3): `some l` with the rows `(uid, count)` it
+returned, `none` when it returned an error. When the call returns `r`, `r` is `Ok(v)` with one
+atom for each row, in the order of the rows (`KeysPerUidAtomOf`); a failed query is logged and
+gives no atom. The call returns no error. Which rows the query returns (at most 10 apps with more
+than 5 keys, the most keys first, database.rs:1313-1343) is SQLite state that the model does not
+represent. A run that panics does not return and is not stated.
+Intent: the code of the function (metrics_store.rs:637-640: an error of the query is logged and
+replaced by an empty list; 643-646: a count out of the `i32` range is logged and replaced by
+`i32::MAX`); the doc comments of the two constants (metrics_store.rs:73-79); the caller
+`get_atoms` (metrics_store.rs:139-142).
+Domain: runs that return; call sites: metrics_store.rs:141. -/
+def PullKeysPerUidAssumption {Err : Type} (rows : Option (List (Std.I32 × Std.Usize)))
+    (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
+  ∀ r, f = ok r → ∃ v, r = .Ok v ∧ List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
+
+/-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
+`ks2-ext-metrics-store-pull-keys-per-uid`), the contract `PullKeysPerUidAssumption` at the opaque
+function.
+Intent: metrics_store.rs:637-646, 73-79, 139-142.
+Domain: runs that return; call sites: metrics_store.rs:141. -/
+def PullKeysPerUidContract (rows : Option (List (Std.I32 × Std.Usize))) : Prop :=
+  PullKeysPerUidAssumption rows metrics_store.pull_keys_per_uid
+
+end Contracts
 
 end Keystore2Verify.MetricsStore

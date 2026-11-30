@@ -12,6 +12,10 @@ import Keystore2Verify.Specs.Defs.KmCompat
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Maintenance
 import Keystore2Verify.Specs.Defs.Service
+import Keystore2Verify.Specs.Defs.Entropy
+import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Specs.Defs.BootLevelKeysMore
+import Keystore2Verify.Specs.Defs.SuperKey
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -1800,3 +1804,280 @@ theorem count_key_entries_satisfiable
   rw [← hf.1, Std.I32.ofInt_val_eq]
 
 end Keystore2Verify.WitnessB6
+
+namespace Keystore2Verify.WitnessB7
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions and contracts of the metrics, utilities, entropy, key parameter, boot
+level and super key statements
+
+Each statement exhibits functions, and where a type of the contract is a parameter of its shape a
+carrier type, that satisfy an assumption or a group of contracts that a statement assumes
+together. A contract stated at an opaque symbol is covered by the statement about the shape it
+instantiates.
+-/
+
+/-! ## Metrics -/
+
+/-- The default atom of the model is a `KeysPerUid` atom with the count 0. -/
+theorem keystore_atom_default_satisfiable :
+    ∃ default, MetricsStore.KeystoreAtomDefaultAssumption default :=
+  ⟨ok { payload := .KeysPerUid { uid := 0#i32, key_count := 0#i32 }, count := 0#i32 }, _, rfl,
+    rfl⟩
+
+/-- A model in which the property `keystore.crash_count` holds `7`: the call returns `Ok(Some(7))`
+(and the classifier is the identity on `ErrRoot`). -/
+theorem read_keystore_crash_count_satisfiable :
+    ∃ (read : Str → Result (core.result.Result (Option String)
+        rustutils.android.system_properties.PropertyWatcherError))
+      (f : Result (core.result.Result (Option Std.I32) ErrRoot)),
+      MetricsStore.ReadKeystoreCrashCountAssumption id read f := by
+  refine ⟨fun _ => ok (.Ok (some "7")), ok (.Ok (some 7#i32)), ?_⟩
+  intro x hx
+  simp only [Result.ok.injEq] at hx
+  subst hx
+  refine ⟨_, rfl, ?_, ?_⟩
+  · intro c hc
+    have h7 : MetricsStore.crashCountOf (some "7") = some (some 7) := by decide
+    rw [h7] at hc
+    cases hc
+    exact ⟨_, rfl, rfl⟩
+  · intro hc
+    have h7 : MetricsStore.crashCountOf (some "7") = some (some 7) := by decide
+    rw [h7] at hc
+    cases hc
+
+open android_security_metrics.aidl.android.security.metrics in
+/-- For every outcome `stat` of the reads, the model returns the atoms `storageAtoms stat`. -/
+theorem pull_storage_stats_satisfiable (stat : Int → Option StorageStats.StorageStats) :
+    ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
+      MetricsStore.PullStorageStatsAssumption stat f := by
+  have hl : (MetricsStore.storageAtoms stat).length ≤ Std.Usize.max := by
+    have h1 : (MetricsStore.storageAtoms stat).length ≤ 14 := by
+      unfold MetricsStore.storageAtoms
+      exact (List.length_filterMap_le _ _).trans (by simp [MetricsStore.pulledStorageTypes])
+    have : (14 : Nat) ≤ Std.Usize.max := by scalar_tac
+    omega
+  refine ⟨ok (.Ok (alloc.vec.Vec.from (MetricsStore.storageAtoms stat) hl)), ?_⟩
+  intro r hr
+  simp only [Result.ok.injEq] at hr
+  exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
+
+/-- The count of keys of the model for a row: the count capped at `i32::MAX`. -/
+private def keysPerUidCount (n : Std.Usize) : Std.I32 :=
+  Std.I32.ofIntCore ((min n.val (2 ^ 31 - 1) : Nat) : Int) (by constructor <;> scalar_tac)
+
+/-- The atom of the model for a row `(uid, count)`. -/
+private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
+  { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
+
+/-- For every outcome `rows` of the query, the model returns one atom for each row. -/
+theorem pull_keys_per_uid_satisfiable (rows : Option (List (Std.I32 × Std.Usize))) :
+    ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
+      MetricsStore.PullKeysPerUidAssumption rows f := by
+  classical
+  refine ⟨if h : ((rows.getD []).map keysPerUidAtom).length ≤ Std.Usize.max then
+      ok (.Ok (alloc.vec.Vec.from _ h)) else fail .panic, ?_⟩
+  intro r hr
+  split at hr
+  · simp only [Result.ok.injEq] at hr
+    refine ⟨_, hr.symm, ?_⟩
+    rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
+    refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
+    rw [keysPerUidCount, Std.I32.ofInt_val_eq]
+  · exact absurd hr fail_not_ok
+
+/-! ## Utilities and entropy -/
+
+/-- The model returns `uid / 100000`. -/
+theorem multiuser_get_user_id_satisfiable :
+    ∃ f, Utils.MultiuserGetUserIdAssumption f :=
+  ⟨fun uid => ok (Std.U32.ofNatCore (uid.val / 100000) (by scalar_tac)), fun uid =>
+    ⟨_, rfl, by rw [Std.U32.ofNatCore_val_eq]⟩⟩
+
+/-- For every observation `answer` of the permission controller, the model returns the outcome
+that `permOutcome` gives (the classifier is the identity on `ErrRoot`). -/
+theorem check_android_permission_satisfiable (answer : Str → Utils.PermAnswer) :
+    ∃ check : Str → error.Error → Result (core.result.Result Unit ErrRoot),
+      Utils.CheckAndroidPermissionAssumption id answer check := by
+  refine ⟨fun perm err => ok (match Utils.permOutcome err (answer perm) with
+      | none => .Ok ()
+      | some c => .Err c), ?_⟩
+  intro perm err r hr
+  simp only [Result.ok.injEq] at hr
+  subst hr
+  split <;> simp_all
+
+/-- The model returns `size` zero bytes. -/
+theorem generate_random_data_satisfiable :
+    ∃ gen, Entropy.GenerateRandomDataAssumption gen := by
+  refine ⟨fun size => ok (.Ok (alloc.vec.Vec.from (List.replicate size.val 0#u8)
+    (by simp; scalar_tac))), ?_⟩
+  intro size r hr
+  simp only [Result.ok.injEq] at hr
+  subst hr
+  refine ⟨fun v hv => ?_, fun e he => by cases he⟩
+  cases hv
+  simp [alloc.vec.Vec.from_val]
+
+/-! ## Key parameters -/
+
+/-- The model builds the KeyMint parameter from the tag and the union arm of the variant, and
+decodes a KeyMint parameter to a variant that it fits, or to `Invalid` when none fits. -/
+theorem key_parameter_conversions_satisfiable :
+    ∃ to_ from_, KeyParameter.KmParamFromValueAssumption to_ ∧
+      KeyParameter.ValueFromKmParamAssumption from_ := by
+  classical
+  refine ⟨fun v => ok { tag := KeyParameter.tagNum v, value := KeyParameter.kmArm v },
+    fun kp => ok (if h : ∃ w, KeyParameter.Fits kp w then Classical.choose h else .Invalid),
+    fun _ => rfl, fun kp => ⟨_, rfl, ?_⟩⟩
+  split
+  · rename_i h
+    exact Or.inl (Classical.choose_spec h)
+  · rename_i h
+    exact Or.inr ⟨rfl, fun w hw => h ⟨w, hw⟩⟩
+
+/-! ## Boot level keys -/
+
+/-- For every property read, the model of `lookup_level_zero_km_and_strategy` returns what
+`levelStrategyOf` reads from the text, or an error of class `other` when the read fails. -/
+theorem lookup_level_zero_satisfiable
+    (read : Str → Result (core.result.Result (Option String)
+      rustutils.android.system_properties.PropertyWatcherError)) :
+    ∃ f, BootLevelKeysMore.LookupLevelZeroAssumption (Err := ErrRoot) id read f := by
+  refine ⟨do
+    let x ← read boot_level_keys.PROPERTY_NAME
+    match x with
+    | .Ok p => ok (.Ok (p.bind BootLevelKeysMore.levelStrategyOf))
+    | .Err _ => ok (.Err .other), ?_⟩
+  intro x hx
+  cases x <;> simp [hx]
+
+/-- For every device type, a getter that returns the version 41. -/
+theorem km_version_satisfiable (D : Type) :
+    ∃ version : D → Result Std.I32, BootLevelKeysMore.KmVersionAssumption version :=
+  ⟨fun _ => ok 41#i32, fun _ => ⟨_, rfl⟩⟩
+
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
+/-- For every `get`, the model of `get_or_none` maps a device to `Some`, an error with the root
+cause `HARDWARE_TYPE_UNAVAILABLE` to `None`, and returns any other error. -/
+theorem km_get_or_none_satisfiable {D Err : Type} (walks : Err → Prop) (root : Err → ErrRoot)
+    (get : SecurityLevel.SecurityLevel → Result (core.result.Result D Err)) :
+    ∃ getOrNone, BootLevelKeysMore.KmGetOrNoneAssumption walks root get getOrNone := by
+  classical
+  refine ⟨fun sl => do
+    let r ← get sl
+    match r with
+    | .Ok d => ok (.Ok (some d))
+    | .Err e => (if root e = BootLevelKeysMore.hwUnavailable then ok (.Ok none)
+        else ok (.Err e)), ?_, ?_, ?_⟩
+  · intro sl d h
+    simp [h]
+  · intro sl e h _ hr
+    simp [h, hr]
+  · intro sl e h hw hr
+    exact ⟨e, by simp [h, hr], hw, rfl⟩
+
+/-! ## Super keys -/
+
+/-- `BlobMetaData::new` is the shared assumption about an empty collection at the metadata type,
+whose map is its field: a model of `HashMap::insert` and of a constructor of an empty map
+satisfies both assumptions together, as `WitnessB2.hash_map_laws_satisfiable` shows; here the
+metadata is the map itself. -/
+theorem blob_metadata_new_satisfiable (V : Type) :
+    ∃ (M : Type) (ents : M → List (Std.I64 × V))
+      (insert : M → Std.I64 → V → Result (Option V × M)) (B : Type) (data : B → M) (new : Result B),
+      Globals.HashMapInsertAssumption ents insert ∧
+        EmptyCollectionAssumption (fun b => ents (data b) = []) new := by
+  obtain ⟨M, ents, insert, mk, hins, hmk⟩ := WitnessB2.hash_map_laws_satisfiable Std.I64 V
+  exact ⟨M, ents, insert, M, id, mk, hins, hmk⟩
+
+/-- A super key of the model is its fields. -/
+private inductive WKey where
+  | mk (algorithm : super_key.SuperEncryptionAlgorithm) (id : super_key.SuperKeyIdentifier)
+      (rw : Option WKey)
+
+/-- The fields of a super key of the model. -/
+private def WKey.fields : WKey → SuperKey.SuperKeyFields WKey
+  | .mk a i r => ⟨a, i, r⟩
+
+/-- A map of the model: a list of entries with distinct keys. -/
+private abbrev WMap (K V : Type) : Type := {l : List (K × V) // Globals.NodupKeys l}
+
+open Classical in
+/-- The map `m` with the key `k` bound to `v`. -/
+private noncomputable def WMap.set {K V : Type} (m : WMap K V) (k : K) (v : V) : WMap K V :=
+  ⟨(k, v) :: m.val.filter (fun e => decide (e.1 ≠ k)), by
+    have h := m.property
+    unfold Globals.NodupKeys at *
+    rw [List.map_cons, List.nodup_cons]
+    refine ⟨?_, h.sublist (List.Sublist.map _ List.filter_sublist)⟩
+    simp⟩
+
+private theorem WMap.set_update {K V : Type} (m : WMap K V) (k : K) (v : V) :
+    Globals.MapUpdate Subtype.val m (m.set k v) k v := by
+  classical
+  refine ⟨fun e => ?_, (m.set k v).property⟩
+  simp only [WMap.set, List.mem_cons, List.mem_filter, decide_eq_true_eq]
+
+/-- A manager of the model: the map of user keys (the credential-encrypted key of each user) and
+the key index. -/
+private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap Std.I64 Unit
+
+/-- The contracts of `extract_super_key_from_key_entry`, `install_credential_encrypted_key_for_user`
+and `create_super_key` hold together in a model with live states: the extraction returns a key with
+the identifier of the entry for a password-protected blob, the installation binds the key in both
+maps, and the creation returns a new key with a database identifier. -/
+theorem super_key_contracts_satisfiable :
+    ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
+      (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
+      (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
+      (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
+      (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
+        keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
+      (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
+      (create : S → D → utils.AndroidUserId → super_key.SuperKeyType →
+        keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D)),
+      SuperKey.ExtractSuperKeyAssumption view walks root extract ∧
+      SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
+        rest restEmpty kiEnts install ∧
+      SuperKey.CreateSuperKeyAssumption view create := by
+  classical
+  refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 Unit, Unit,
+    Option WKey, Unit, Unit, ErrRoot, Unit, WKey.fields, fun _ => True, id, Prod.fst, Prod.snd,
+    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
+    fun alg entry _ rw => if SuperKey.PasswordBlob entry then
+      ok (.Ok (.mk alg (.DatabaseId entry.id) rw)) else ok (.Err SuperKey.valueCorrupted),
+    fun s user k => match k.fields.id with
+      | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id ()))
+      | .BootLevel _ => ok (.Err (.ks Keystore2Verify.Permission.sysError), s),
+    fun s db _ kt _ rw => ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw), s, db),
+    ?_, ?_, ?_⟩
+  · intro alg entry pw rw r hr
+    by_cases hp : SuperKey.PasswordBlob entry
+    · simp only [hp, ite_true, Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => ?_, fun e he => by simp at he⟩
+      cases hk
+      exact ⟨hp, rfl⟩
+    · simp only [hp, ite_false, Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => by simp at hk, fun e he => ?_⟩
+      cases he
+      exact ⟨trivial, fun _ => rfl, fun h => absurd h hp⟩
+  · intro s user k
+    refine ⟨fun id hid => ?_, fun lv hlv => ?_⟩
+    · refine ⟨(s.1.set user (some k), s.2.set id ()), by simp [hid], rfl,
+        ⟨(), WMap.set_update _ _ _⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
+      by_cases h : ∃ old, (user, old) ∈ s.1.val
+      · obtain ⟨old, hold⟩ := h
+        exact Or.inl ⟨old, hold, rfl⟩
+      · exact Or.inr ⟨fun old hold => h ⟨old, hold⟩, rfl⟩
+    · exact ⟨_, by simp [hlv], trivial, rfl⟩
+  · intro s db user kt pw rw r s' db' h
+    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, -⟩ := h
+    exact ⟨rfl, fun k hk => by cases hk; exact ⟨rfl, ⟨_, rfl⟩, rfl⟩⟩
+
+end Keystore2Verify.WitnessB7

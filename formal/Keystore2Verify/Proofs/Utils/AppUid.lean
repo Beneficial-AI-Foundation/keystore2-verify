@@ -30,15 +30,16 @@ theorem appUid_partial_cmp (x y : utils.AppUid) :
     appUidPartialCmp x y = ok (some (compare x.val y.val)) := by
   sorry
 
-/-- conditional: let `i` be the low 32 bits of the uid (the uid modulo 2^32, as for Rust's
-`as u32`). If `multiuser_get_user_id i = ok u`, then `AppUid::owning_user` returns the `u32`
-`u` read as an `i32`: `u` if `u < 2^31`, and `u - 2^32` otherwise. Hypotheses: the outcome
-of the external call (`hcall`), for the number `i` with `i = uid mod 2^32` (`hi`). -/
-theorem AppUid_owning_user (self : utils.AppUid) (i u : Std.U32)
-    (hi : (i.val : Int) = self.val % 2 ^ 32)
-    (hcall : multiuserGetUserId i = ok u) :
-    ∃ r, utils.AppUid.owning_user self = ok r ∧
-      r.val = if u.val < 2 ^ 31 then (u.val : Int) else (u.val : Int) - 2 ^ 32 := by
+/-- conditional: `AppUid::owning_user` returns the Android user of the uid: the low 32 bits of
+the uid (the uid modulo 2^32, as Rust's `as u32`) divided by 100000, the number of uids of one
+user. The quotient is at most 42949, so the final `as i32` does not wrap. Hypothesis: the
+assumption about `multiuser_get_user_id`.
+Intent: the doc comment utils.rs:82 (the user, or human profile, of the uid) and the Android user
+partition of `multiuser_get_user_id` (`uid / AID_USER_OFFSET`,
+fvs-harness/util/rustutils/src/lib.rs:84-91, as Android's `cutils/multiuser.h`); the caller
+`KeystoreDB::delete_received_grants` (database.rs:2485-2494) uses the same partition in SQL. -/
+theorem AppUid_owning_user (hmu : MultiuserGetUserIdSpec) (self : utils.AppUid) :
+    ∃ r, utils.AppUid.owning_user self = ok r ∧ r.val = self.val % 2 ^ 32 / 100000 := by
   sorry
 
 /-- conditional: if `ThreadState::get_calling_uid` returns `ok u`, then `AppUid::calling`

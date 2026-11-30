@@ -45,22 +45,15 @@ open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomI
 
 recall MetricsStore_get_atoms_storage_stats_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10103#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10103#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
-    (v : alloc.vec.Vec Atom)
-    (hpull : metrics_store.pull_storage_stats = ok (ROk v)) :
-    metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v)
-
-recall MetricsStore_get_atoms_storage_stats_err (root : anyhow.Error → ErrRoot)
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10103#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
-    (r : anyhow.Error)
-    (hpull : metrics_store.pull_storage_stats = ok (RErr r)) :
-    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (stat : Int → Option StorageStats.StorageStats) (hpc : PullStorageStatsContract stat)
+    (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
+    (hpull : metrics_store.pull_storage_stats = ok r) :
+    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      v.val = storageAtoms stat
 
 recall MetricsStore_get_atoms_storage_stats_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
@@ -73,22 +66,15 @@ recall MetricsStore_get_atoms_storage_stats_fail
 
 recall MetricsStore_get_atoms_keys_per_uid_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10248#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10248#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
-    (v : alloc.vec.Vec Atom)
-    (hpull : metrics_store.pull_keys_per_uid = ok (ROk v)) :
-    metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v)
-
-recall MetricsStore_get_atoms_keys_per_uid_err (root : anyhow.Error → ErrRoot)
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10248#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
-    (r : anyhow.Error)
-    (hpull : metrics_store.pull_keys_per_uid = ok (RErr r)) :
-    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (rows : Option (List (Std.I32 × Std.Usize))) (hpc : PullKeysPerUidContract rows)
+    (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
+    (hpull : metrics_store.pull_keys_per_uid = ok r) :
+    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
 
 recall MetricsStore_get_atoms_keys_per_uid_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
@@ -99,35 +85,62 @@ recall MetricsStore_get_atoms_keys_per_uid_fail
     (hpull : metrics_store.pull_keys_per_uid = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x
 
-recall MetricsStore_get_atoms_crash_stats_some
+recall MetricsStore_get_atoms_crash_stats_some (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root) (hka : KeystoreAtomDefaultSpec)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (count : Std.I32) (ka : Atom) (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk (some count)))
-    (hka : atomDefault = ok ka) :
-    ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      v.val = [{ ka with payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
-        ({ count_of_crash_events := count } : CrashStats.CrashStats)) }]
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (t : String) (c : Int)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk (some t)))
+    (hc : parseI32 t = some c) :
+    ∃ (v : alloc.vec.Vec Atom) (n : Std.I32),
+      metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      n.val = c ∧
+      v.val = [{ payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
+        ({ count_of_crash_events := n } : CrashStats.CrashStats)), count := 0#i32 }]
 
 recall MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
     (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk none)) :
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk none)) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other
 
 recall MetricsStore_get_atoms_crash_stats_err (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (r : anyhow.Error) (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (hrd : metrics_store.read_keystore_crash_count = ok (RErr r)) :
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (x : rustutils.android.system_properties.PropertyWatcherError)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (RErr x)) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
-      root e = root r
+      root e = ErrRoot.other
+
+recall MetricsStore_get_atoms_crash_stats_unparsable (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (t : String)
+    (hread : rustutils.android.system_properties.read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY =
+      ok (ROk (some t)))
+    (hc : parseI32 t = none) :
+    ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
+      root e = ErrRoot.other
 
 recall MetricsStore_get_atoms_poisoned
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
@@ -460,41 +473,53 @@ end RoundLatency
 
 section UpdateKeystoreCrashSysprop
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
-open alloc.string.ToString.Blanket renaming to_string → toStringBlanket
-open alloc.string.String.Insts.CoreOpsDerefDerefStr renaming deref → stringDeref
 open rustutils.android.system_properties renaming
-  write → writeProperty, PropertyWatcherError → PropWatchErr
+  read → readProperty, write → writeProperty, PropertyWatcherError → PropWatchErr
 
-recall update_keystore_crash_sysprop_written (o : Option Std.I32) (n : Std.I32)
-    (s : String) (s1 : Str)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk o))
+recall update_keystore_crash_sysprop_written (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root) (hts : ExternalsMore.ToStringSpec)
+    (hds : ExternalsMore.StringDerefSpec)
+    (p : Option String) (o : Option Std.I32) (n : Std.I32)
+    (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (ROk p))
+    (ho : crashCountOf p = some (o.map (·.val)))
     (hn : crashCountNext o = ok n)
-    (hs : toStringBlanket I32.Insts.CoreFmtDisplay n = ok s)
-    (hd : stringDeref s = ok s1)
-    (hw : writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 = ok (ROk ())) :
+    (hw : ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) →
+      writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 = ok (ROk ())) :
     metrics_store.update_keystore_crash_sysprop = ok ()
 
-recall update_keystore_crash_sysprop_write_failed
+recall update_keystore_crash_sysprop_write_failed (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root) (hts : ExternalsMore.ToStringSpec)
+    (hds : ExternalsMore.StringDerefSpec)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
     (hlog : LogPrivateApiLogSpec)
-    (o : Option Std.I32) (n : Std.I32) (s : String) (s1 : Str)
-    (e : PropWatchErr)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk o))
+    (p : Option String) (o : Option Std.I32) (n : Std.I32) (e : PropWatchErr)
+    (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (ROk p))
+    (ho : crashCountOf p = some (o.map (·.val)))
     (hn : crashCountNext o = ok n)
-    (hs : toStringBlanket I32.Insts.CoreFmtDisplay n = ok s)
-    (hd : stringDeref s = ok s1)
-    (hw : writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 =
-      ok (RErr e : core.result.Result Unit PropWatchErr)) :
+    (hw : ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) →
+      writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 =
+        ok (RErr e : core.result.Result Unit PropWatchErr)) :
     metrics_store.update_keystore_crash_sysprop = ok ()
 
-recall update_keystore_crash_sysprop_read_failed
+recall update_keystore_crash_sysprop_read_failed (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (e : anyhow.Error)
-    (hrd : metrics_store.read_keystore_crash_count = ok (RErr e)) :
+    (hlog : LogPrivateApiLogSpec) (x : PropWatchErr)
+    (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (RErr x)) :
     metrics_store.update_keystore_crash_sysprop = ok ()
 
-recall update_keystore_crash_sysprop_overflow (c : Std.I32) (hc : c.val = 2 ^ 31 - 1)
-    (hrd : metrics_store.read_keystore_crash_count = ok (ROk (some c))) :
+recall update_keystore_crash_sysprop_unparsable (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root)
+    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
+    (hlog : LogPrivateApiLogSpec) (t : String)
+    (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (ROk (some t)))
+    (hc : parseI32 t = none) :
+    metrics_store.update_keystore_crash_sysprop = ok ()
+
+recall update_keystore_crash_sysprop_overflow (root : anyhow.Error → ErrRoot)
+    (hrc : ReadKeystoreCrashCountContract root) (t : String)
+    (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (ROk (some t)))
+    (hc : parseI32 t = some (2 ^ 31 - 1)) :
     metrics_store.update_keystore_crash_sysprop = fail Error.integerOverflow
 
 end UpdateKeystoreCrashSysprop
