@@ -21,6 +21,8 @@ import Keystore2Verify.Specs.Defs.AsyncTask
 import Keystore2Verify.Specs.Defs.AuditLog
 import Keystore2Verify.Specs.Defs.IdRotation
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
+import Keystore2Verify.Specs.Defs.SwKeyblobMore
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -2277,3 +2279,87 @@ theorem path_buf_clone_satisfiable {β : Type} (view : std.path.PathBuf → β) 
   ⟨ok, fun p => ⟨p, rfl, rfl⟩⟩
 
 end Keystore2Verify.WitnessB8
+
+namespace Keystore2Verify.WitnessReconS
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions about equality, order, prefixes, clones and error conversions
+
+Each statement exhibits functions, and where an error type is a parameter of the shape that type,
+that satisfy one assumption or a group that the statements take together. Where an assumption is
+stated at an extracted symbol, the statement is about the shape it instantiates.
+-/
+
+/-- An `eq` that decides the equality of its two arguments satisfies the shape of the assumptions
+about the equality of the four codes that `keystore2::error::Error` wraps, at every type. -/
+theorem eq_satisfiable (A : Type) : ∃ eq : A → A → Result Bool, Error.EqAssumption eq := by
+  classical
+  exact ⟨fun a b => ok (decide (a = b)), fun a b => ⟨_, rfl, by simp⟩⟩
+
+/-- A clone that returns its argument satisfies the assumption about the clone of a
+`HardwareAuthToken`. -/
+theorem hardware_auth_token_clone_satisfiable :
+    ∃ clone, HardwareAuthTokenCloneAssumption clone :=
+  ⟨ok, fun _ => rfl⟩
+
+/-- The three `context` assumptions of the statements about `had_factory_reset_since_id_rotation`
+hold together, with one class `root` of the new errors and every classifier `rootIo` of an
+`io::Error`: `Option::context`, which gives the class `other` for `None`, `context` on an
+`io::Error`, which gives the class of its root cause, and `context` on a `SystemTimeError`, which
+gives `other`. In the model an error is its class. -/
+theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
+    (rootIo : core.io.error.Error → ErrRoot) :
+    ∃ (Err : Type) (root : Err → ErrRoot)
+      (optCtx : Option T₁ → C → Result (core.result.Result T₁ Err))
+      (ioCtx : core.result.Result T₂ core.io.error.Error → C →
+        Result (core.result.Result T₂ Err))
+      (timeCtx : core.result.Result T₃ std.time.SystemTimeError → C →
+        Result (core.result.Result T₃ Err)),
+      IdRotation.OptionContextAssumption root optCtx ∧ IoContextAssumption rootIo root ioCtx ∧
+        ResultContextLaw (fun _ => ErrRoot.other) root timeCtx :=
+  ⟨ErrRoot, id,
+    fun o _ => match o with
+      | some v => ok (.Ok v)
+      | none => ok (.Err ErrRoot.other),
+    fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err x => ok (.Err (rootIo x)),
+    fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err _ => ok (.Err ErrRoot.other),
+    ⟨fun _ _ => rfl, fun _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩,
+    ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩⟩
+
+/-- The prefix test and the comparison of a slice with a vector that `unwrap_keyblob` calls: a
+`starts_with` that decides the prefix relation and an `eq` that decides the equality of the bytes
+satisfy the two assumptions. -/
+theorem km_compat_byte_laws_satisfiable :
+    (∃ f, KmCompat.CoreSliceStartsWithAssumption f) ∧ ∃ f, KmCompat.Shared0SliceEqAssumption f := by
+  classical
+  exact ⟨⟨fun s p => ok (decide (p.val <+: s.val)), fun s p => ⟨_, rfl, by simp⟩⟩,
+    ⟨fun s v => ok (decide (s.val = v.val)), fun s v => ⟨_, rfl, by simp⟩⟩⟩
+
+/-- The conversion of a keystore2 error by `anyhow!`: a `new` that returns an error of the class of
+the keystore2 error satisfies the shape of the assumption, with the error type chosen as the
+classes. -/
+theorem anyhow_kind_trait_new_satisfiable :
+    ∃ (Err : Type) (root : Err → ErrRoot) (new : anyhow.kind.Trait → error.Error → Result Err),
+      Operation.AnyhowKindTraitNewAssumption root new :=
+  ⟨ErrRoot, id, fun _ x => ok (ErrRoot.ks x), fun _ _ => ⟨_, rfl, rfl⟩⟩
+
+/-- The two orders that the derived `Ord` of `SharedSecretParticipant` calls: the order of booleans
+and the lexicographic order of pairs of `usize`. -/
+theorem participant_order_laws_satisfiable :
+    (∃ cmp, SharedSecretNegotiation.BoolCmpAssumption cmp) ∧
+      ∃ cmp, SharedSecretNegotiation.PairCmpAssumption cmp :=
+  ⟨⟨fun a b => ok (compare a b), fun _ _ => rfl⟩,
+    ⟨fun p q => ok (SharedSecretNegotiation.pairOrd p q), fun _ _ => rfl⟩⟩
+
+/-- An `eq` that decides the equality of two KeyMint parameters satisfies the assumption about
+their equality. -/
+theorem key_parameter_eq_satisfiable : ∃ eq, SwKeyblob.KeyParameterEqAssumption eq := by
+  classical
+  exact ⟨fun x y => ok (decide (x = y)), fun x y => ⟨_, rfl, by simp⟩⟩
+
+end Keystore2Verify.WitnessReconS

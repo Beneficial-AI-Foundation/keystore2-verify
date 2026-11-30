@@ -24,6 +24,9 @@ open alloc.string.String.Insts renaming CoreFmtDisplay → StringDisplay
 `ExternalsMore.IoContextAssumption`. The class of the new error is the class `rootIo x` of the
 root cause of the `io::Error` `x`, stated only for an error that a `std::fs` call of keystore2
 returned (`ExternalsMore.IoFromFs`); `ExternalsMore.IoRootSpec` gives the class `other` for it.
+The sites below are the calls where the statements about `had_factory_reset_since_id_rotation`
+take it; the statements about `legacy_blob.rs` take the same instance as `LegacyBlob.IoErrCtxLaw`
+at their own calls.
 Domain: errors in `IoFromFs` and every `T`; call sites: id_rotation.rs:76, 83, 86. -/
 abbrev IoCtxAssumption (rootIo : core.io.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
@@ -33,7 +36,8 @@ abbrev IoCtxAssumption (rootIo : core.io.error.Error → ErrRoot) (root : anyhow
 /-- The `context` assumption at the call `result.context(s)` where `result` holds a
 `SystemTimeError` and a value of type `T`, and `s` is a `String`. The root cause is observed only
 as `ErrRoot.other`.
-Domain: every `SystemTimeError` (it has no source); call sites: id_rotation.rs:65. -/
+Domain: every `SystemTimeError` (it has no source) and every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev SystemTimeCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := T) (Blanket std.time.SystemTimeError.Insts.CoreErrorError) StringDisplay)
@@ -43,17 +47,22 @@ abbrev SystemTimeCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Pr
 never panics, it keeps a `Some v` as `Ok v`, and turns `None` into an error whose root cause is
 `ErrRoot.other` (the error has only the message). Idealisation: allocation never fails.
 Idealisation: destruction never panics (the message is dropped on `Some`).
-Domain: the closed instance; call sites: id_rotation.rs:73 (through `OptionContextSpec`). -/
-def OptionContextAssumption {T C : Type} (root : anyhow.Error → ErrRoot)
-    (ctx : Option T → C → Result (core.result.Result T anyhow.Error)) : Prop :=
+The error type `Err` is a parameter so that a model can choose it; the closed instance takes
+`anyhow::Error`.
+Domain: every option and message; call sites: all translated uses (not restricted). -/
+def OptionContextAssumption {T C Err : Type} (root : Err → ErrRoot)
+    (ctx : Option T → C → Result (core.result.Result T Err)) : Prop :=
   (∀ v c, ctx (some v) c = ok (.Ok v)) ∧
   (∀ c, ∃ e, ctx none c = ok (.Err e) ∧ root e = ErrRoot.other)
 
 /-- The closed instance of `OptionContextAssumption` at the call of
 `had_factory_reset_since_id_rotation`: `Option<SystemTime>` and a `String` message, whose drop runs
-no code that can panic.
+no code that can panic. Source: `anyhow` 1.0.102, src/context.rs:91-101 (`Some(ok)` gives
+`Ok(ok)` and drops the message; `None` gives `Error::construct_from_display`, an error with no
+source).
 Record `ks2-ext-core-option-option-insts-anyhowcontexttnever-context`.
-Domain: `Option<SystemTime>` with a `String` message; call sites: id_rotation.rs:73. -/
+Domain: `Option<SystemTime>` with a `String` message;
+call sites: all translated uses (not restricted). -/
 def OptionContextSpec (root : anyhow.Error → ErrRoot) : Prop :=
   OptionContextAssumption (T := std.time.SystemTime) root
     (core.option.Option.Insts.AnyhowContextTNever.context StringDisplay)
@@ -96,7 +105,7 @@ def U32TryFromU128Assumption
 `U32TryFromU128Assumption` at the extracted symbol. Source: `core/src/convert/num.rs`, the checked
 `TryFrom` between integer types (`Ok` when the value is at most `u32::MAX`, else
 `Err(TryFromIntError(()))`).
-Domain: every `u128`; call sites: id_rotation.rs:72. -/
+Domain: every `u128`; call sites: all translated uses (not restricted). -/
 def U32TryFromU128Spec : Prop :=
   U32TryFromU128Assumption U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
 
@@ -115,7 +124,7 @@ def SystemTimePartialCmpAssumption {Tm : Type} (nanos : Tm → Int)
 `std/src/sys/pal/unix/time.rs`, the derived order of `Timespec` (seconds, then nanoseconds in
 `0..10^9`), which is the order of the
 times in nanoseconds. `<=` is the trait's default `le`, which calls this function.
-Domain: every pair of times; call sites: id_rotation.rs:78. -/
+Domain: every pair of times; call sites: all translated uses (not restricted). -/
 def SystemTimePartialCmpSpec (nanos : std.time.SystemTime → Int) : Prop :=
   SystemTimePartialCmpAssumption nanos
     std.time.SystemTime.Insts.CoreCmpPartialOrdSystemTime.partial_cmp
@@ -124,15 +133,15 @@ def SystemTimePartialCmpSpec (nanos : std.time.SystemTime → Int) : Prop :=
 a path (for example its components): `clone p` never panics and returns a path with the same
 observation. Idealisation: allocation never fails.
 Record `ks2-ext-std-path-pathbuf-insts-corecloneclone-clone`.
-Domain: every path; call sites: id_rotation.rs:37 (the derived `Clone` of `IdRotationState`, through
-`PathBufCloneSpec`). -/
+Domain: every path; call sites: all translated uses (not restricted). -/
 def PathBufCloneAssumption {β : Type} (view : std.path.PathBuf → β)
     (clone : std.path.PathBuf → Result std.path.PathBuf) : Prop :=
   ∀ p, ∃ q, clone p = ok q ∧ view q = view p
 
 /-- The closed instance of `PathBufCloneAssumption` for `PathBuf::clone` (record
-`ks2-ext-std-path-pathbuf-insts-corecloneclone-clone`).
-Domain: every path; call sites: id_rotation.rs:37. -/
+`ks2-ext-std-path-pathbuf-insts-corecloneclone-clone`). The calls are the derived `Clone` of
+`IdRotationState` (id_rotation.rs:37) and the clones of the base path in legacy_blob.rs.
+Domain: every path; call sites: all translated uses (not restricted). -/
 def PathBufCloneSpec {β : Type} (view : std.path.PathBuf → β) : Prop :=
   PathBufCloneAssumption view std.path.PathBuf.Insts.CoreCloneClone.clone
 

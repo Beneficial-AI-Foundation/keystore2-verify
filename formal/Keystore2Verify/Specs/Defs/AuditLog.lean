@@ -41,8 +41,10 @@ as `calling_app`); a failure of the call is a panic. Whether the call returns is
 has received a job that writes `ev` to the security log. The queue and the later write by the worker
 are state that the model does not represent (idealisation I9): this is an observation, and that the
 worker writes the event, and when, is not stated.
-Domain: every tag, key, uid and flag; call sites: audit_log.rs:47, 52, 57 (through
-`LogKeyEventContract`). -/
+The function `key_owner` that it names is called only inside the opaque `log_key_event`
+(audit_log.rs:71) and the opaque `log_key_integrity_violation` (audit_log.rs:62), so the translation
+has no call of it.
+Domain: every tag, key, uid and flag; call sites: all translated uses (not restricted). -/
 def LogKeyEventAssumption (queued : AuditEvent → Prop)
     (log_key_event : Std.U32 → KeyDescriptor.KeyDescriptor → Std.U32 → Bool → Result Unit) :
     Prop :=

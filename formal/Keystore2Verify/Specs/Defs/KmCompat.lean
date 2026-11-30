@@ -29,23 +29,30 @@ def unwrapTag (keyblob : Slice Std.U8) (n : Nat) : List Std.U8 :=
 
 /-- Assumption about an external function: `<[T]>::starts_with` (register record
 `ks2-ext-core-slice-slice-starts-with`). For bytes: `f s p` never panics, and it returns `true`
-exactly when the bytes `p` are a prefix of the bytes `s`. -/
+exactly when the bytes `p` are a prefix of the bytes `s`.
+Domain: every two byte slices; call sites: all translated uses (not restricted). -/
 def CoreSliceStartsWithAssumption (f : Slice Std.U8 → Slice Std.U8 → Result Bool) : Prop :=
   ∀ s p : Slice Std.U8, ∃ b, f s p = ok b ∧ (b = true ↔ p.val <+: s.val)
 
-/-- The assumption `CoreSliceStartsWithAssumption` at the extracted `starts_with` for bytes. -/
+/-- The assumption `CoreSliceStartsWithAssumption` at the extracted `starts_with` for bytes.
+Source: `core/src/slice/mod.rs`, `starts_with` (`self.len() >= n && needle == &self[..n]` with
+`n = needle.len()`: no index can be out of range).
+Domain: every two byte slices; call sites: all translated uses (not restricted). -/
 def CoreSliceStartsWithSpec : Prop :=
   CoreSliceStartsWithAssumption (sliceStartsWith core.cmp.PartialEqU8)
 
 /-- Assumption about an external function: the equality `&[u8] == Vec<u8>` (register record
 `ks2-ext-shared0slice-insts-corecmppartialeqvec-eq`). `f s v` never panics, and it returns `true`
-exactly when the two byte sequences are equal. -/
+exactly when the two byte sequences are equal.
+Domain: every byte slice and byte vector; call sites: all translated uses (not restricted). -/
 def Shared0SliceEqAssumption (f : Slice Std.U8 → alloc.vec.Vec Std.U8 → Result Bool) : Prop :=
   ∀ (s : Slice Std.U8) (v : alloc.vec.Vec Std.U8),
     ∃ b, f s v = ok b ∧ (b = true ↔ s.val = v.val)
 
 /-- The assumption `Shared0SliceEqAssumption` at the extracted equality, with the global
-allocator. -/
+allocator. Source: `alloc/src/vec/partial_eq.rs:25`, `PartialEq<Vec<U, A>> for &[T]`
+(`__impl_slice_eq1!`: `self[..] == other[..]`, the length and then the elements).
+Domain: every byte slice and byte vector; call sites: all translated uses (not restricted). -/
 def Shared0SliceEqSpec : Prop :=
   Shared0SliceEqAssumption (sliceVecEq alloc.alloc.Global core.cmp.PartialEqU8)
 
@@ -77,8 +84,9 @@ which states only the length of an `Ok` tag; this assumption adds that the call 
 error it gives. Source: keystore2/src/crypto/lib.rs:84-96: the
 tag buffer is `vec![0; HMAC_SHA256_LEN]` (32 bytes), and the BoringSSL call `hmacSha256` returns
 a `bool`, mapped to `Ok(tag)` or `Err(Error::HmacSha256Failed)`; nothing in the function panics.
-Idealisation: allocation never fails.
-Domain: every key and message; call sites: km_compat.rs:95, 112. -/
+Idealisation: allocation never fails. The calls are those of `unwrap_keyblob` (km_compat.rs:95,
+112) and that of `KeyBlob::compute_hmac` (sw_keyblob.rs:269).
+Domain: every key and message; call sites: all translated uses (not restricted). -/
 def HmacSha256Spec : Prop := HmacSha256Assumption keystore2_crypto.hmac_sha256
 
 end Keystore2Verify.KmCompat

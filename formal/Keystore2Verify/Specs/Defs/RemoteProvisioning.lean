@@ -30,8 +30,8 @@ def IsAsymParam (p : KeyParameter.KeyParameter) : Prop :=
 returns 0, `SecurityLevel::SOFTWARE`. Source: the AIDL stand-in `declare_binder_enum!`
 (fvs-harness/binder/src/lib.rs:471, `#[derive(Default)]` on the newtype over `i32`), as in the
 real `binder` crate, and SecurityLevel.aidl:38 (`SOFTWARE = 0`).
-Domain: the constant; call sites: remote_provisioning.rs:43 (the derived `Default` of
-`RemProvState`). -/
+The call is the derived `Default` of `RemProvState` (remote_provisioning.rs:43).
+Domain: the constant; call sites: all translated uses (not restricted). -/
 def SecurityLevelDefaultSpec : Prop :=
   ExternalsMore.AidlConstAssumption SecurityLevel.SecurityLevel.Insts.CoreDefaultDefault.default
     (0#i32 : SecurityLevel.SecurityLevel)
@@ -50,9 +50,12 @@ so the assumption is stated only for a closure type in `ExternalsMore.DropSafe`.
 Source: `core/src/slice/iter/macros.rs`, `Iterator::any` of a slice iterator (`while let Some(x) =
 self.next() { if f(x) { return true; } } false`).
 Record `ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`.
+The closures are those of `is_asymmetric_key` (remote_provisioning.rs:76, it captures nothing),
+`augment_legacy_characteristics_file_with_key_characteristics` (legacy_importer.rs:906) and
+`AuthTokenEntry::satisfies` (database.rs:888); the last two capture shared references.
 Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
-call sites: remote_provisioning.rs:76 (a closure that captures nothing), legacy_importer.rs:906 (a
-closure that captures a shared reference). -/
+call sites: database.rs:888; legacy_importer.rs:906; remote_provisioning.rs:76 (through
+`CoreSliceIterAnySpec`). -/
 def IterAnyAssumption {T F : Type} (inst : core.ops.function.FnMut F T Bool)
     (any : core.slice.iter.Iter T → F → Result (Bool × core.slice.iter.Iter T)) : Prop :=
   ExternalsMore.DropSafe F → ∀ (it : core.slice.iter.Iter T) (c : F) (p : T → Bool),
@@ -61,7 +64,10 @@ def IterAnyAssumption {T F : Type} (inst : core.ops.function.FnMut F T Bool)
       remaining it' = ((remaining it).dropWhile (fun x => !p x)).drop 1
 
 /-- The closed instance of `IterAnyAssumption` for `Iter::any` of a slice iterator (record
-`ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`). -/
+`ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`), for every closure
+instance `inst`.
+Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
+call sites: database.rs:888; legacy_importer.rs:906; remote_provisioning.rs:76. -/
 def CoreSliceIterAnySpec {T F : Type} (inst : core.ops.function.FnMut F T Bool) : Prop :=
   IterAnyAssumption inst
     (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any inst)

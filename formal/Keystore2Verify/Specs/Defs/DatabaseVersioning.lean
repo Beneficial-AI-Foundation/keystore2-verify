@@ -26,6 +26,8 @@ error whose `source` never ends or answers differently between walks is outside 
 (idealisation I3). The message type is `&str`. A call that blocks forever (the capture of a
 backtrace for the new error, waiting on a lock that another thread never releases) does not
 return: nothing is stated about it (idealisation I7).
+It is the only translated call of `context` at this instance (a `usize` result, a `rusqlite::Error`
+and a `&str` message).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database/versioning.rs:68. -/
 abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) : Prop :=

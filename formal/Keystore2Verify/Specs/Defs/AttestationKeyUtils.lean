@@ -19,8 +19,11 @@ open alloc.string.String.Insts renaming CoreFmtDisplay → StringDisplay
 
 /-- The `context` assumption at the call `result.context(s)` where `result` holds a keystore2
 error and a value of type `T`, and the message `s` is a `String`. The root cause of the new
-error is that keystore2 error. 
-Record `ks2-ext-core-result-result-insts-anyhowcontext-context`. -/
+error is that keystore2 error: a keystore2 error has no source (error.rs:49-63), so the walk of
+the cause chain ends at it. Source: `anyhow` 1.0.102, src/context.rs:46-56 (`Ok` is kept and the
+message dropped; `Err` gets the message through `ext_context`).
+Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
+Domain: every keystore2 error and every `T`; call sites: all translated uses (not restricted). -/
 abbrev KsCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root
     (context (T := T) (Blanket CoreErrorError) StringDisplay)

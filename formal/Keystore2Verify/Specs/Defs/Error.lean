@@ -17,36 +17,54 @@ open binder.StatusCode.Insts binder.ExceptionCode.Insts
 open keystore2.core.option.Option renaming as_deref → optionAsDeref
 open alloc.ffi.c_str.CString.Insts renaming CoreOpsDerefDerefCStr → cstringDeref
 
-/-- An `eq` function never panics and returns `true` exactly when its two arguments are equal. -/
+/-- An `eq` function never panics and returns `true` exactly when its two arguments are equal.
+Domain: every two values of the type; call sites: all translated uses (not restricted). -/
 def EqAssumption {A : Type} (eq : A → A → Result Bool) : Prop :=
   ∀ a b, ∃ r, eq a b = ok r ∧ (r = true ↔ a = b)
 
 /-- Assumption about an external function (`ResponseCode::eq`, register record
 `ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-insts-corecmppartialeqresponsecode-eq`).
-It never panics and returns `true` exactly when the two codes are equal. -/
+It never panics and returns `true` exactly when the two codes are equal. Source: the AIDL stand-in
+declares `ResponseCode` with `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:463-471), a
+newtype over `i32` with a derived `PartialEq`; the translated use is the derived `PartialEq` of
+`keystore2::error::Error` (error.rs:49).
+Domain: every two response codes; call sites: all translated uses (not restricted). -/
 def ResponseCodeEqSpec : Prop :=
   EqAssumption CoreCmpPartialEqResponseCode.eq
 
 /-- Assumption about an external function (`ErrorCode::eq`, register record
 `ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-insts-corecmppartialeqerrorcode-eq`).
-It never panics and returns `true` exactly when the two codes are equal. -/
+It never panics and returns `true` exactly when the two codes are equal. Source: the AIDL stand-in
+declares `ErrorCode` with `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:463-471), a
+newtype over `i32` with a derived `PartialEq`; the translated use is the derived `PartialEq` of
+`keystore2::error::Error` (error.rs:49).
+Domain: every two error codes; call sites: all translated uses (not restricted). -/
 def ErrorCodeEqSpec : Prop :=
   EqAssumption CoreCmpPartialEqErrorCode.eq
 
 /-- Assumption about an external function (`StatusCode::eq`, register record
 `ks2-ext-binder-statuscode-insts-corecmppartialeqstatuscode-eq`).
-It never panics and returns `true` exactly when the two status codes are equal. -/
+It never panics and returns `true` exactly when the two status codes are equal. Source: the Binder
+stand-in derives `PartialEq` for the fieldless enum `StatusCode`
+(fvs-harness/binder/src/lib.rs:23-25); the translated use is the derived `PartialEq` of
+`keystore2::error::Error` (error.rs:49).
+Domain: every two status codes; call sites: all translated uses (not restricted). -/
 def StatusCodeEqSpec : Prop :=
   EqAssumption CoreCmpPartialEqStatusCode.eq
 
 /-- Assumption about an external function (`ExceptionCode::eq`, register record
 `ks2-ext-binder-exceptioncode-insts-corecmppartialeqexceptioncode-eq`).
-It never panics and returns `true` exactly when the two exception codes are equal. -/
+It never panics and returns `true` exactly when the two exception codes are equal. Source: the
+Binder stand-in derives `PartialEq` for the fieldless enum `ExceptionCode`
+(fvs-harness/binder/src/lib.rs:56-58); the translated use is the derived `PartialEq` of
+`keystore2::error::Error` (error.rs:49).
+Domain: every two exception codes; call sites: all translated uses (not restricted). -/
 def ExceptionCodeEqSpec : Prop :=
   EqAssumption CoreCmpPartialEqExceptionCode.eq
 
 /-- `as_deref` returns `None` for `None`, and `Some` of the dereferenced value for `Some x`
-when `deref x` returns a value. -/
+when `deref x` returns a value.
+Domain: every option and dereference `deref`; call sites: all translated uses (not restricted). -/
 def AsDerefAssumption {T U : Type} (deref : T → Result U)
     (as_deref : Option T → Result (Option U)) : Prop :=
   as_deref none = ok none ∧ ∀ x y, deref x = ok y → as_deref (some x) = ok (some y)
@@ -71,8 +89,9 @@ def CStringDerefAssumption {S C : Type} (sBytes : S → List Std.U8) (cBytes : C
 /-- Assumption about an external function: `Deref<Target = CStr>` of `CString` (register record
 `ks2-ext-alloc-ffi-c-str-cstring-insts-coreopsderefderefcstr-deref`). It is
 `CStringDerefAssumption` at the extracted symbol. Source: `alloc/src/ffi/c_str.rs`, `Deref for
-CString` (`CStr::from_bytes_with_nul_unchecked(self.as_bytes_with_nul())`).
-Domain: every `CString`; call sites: error.rs:247. -/
+CString` (`CStr::from_bytes_with_nul_unchecked(self.as_bytes_with_nul())`). The translation passes
+it to `Option::as_deref` at error.rs:247 and calls it nowhere else.
+Domain: every `CString`; call sites: all translated uses (not restricted). -/
 def CStringDerefSpec (sBytes : alloc.ffi.c_str.CString → List Std.U8)
     (cBytes : core.ffi.c_str.CStr → List Std.U8) : Prop :=
   CStringDerefAssumption sBytes cBytes cstringDeref.deref
