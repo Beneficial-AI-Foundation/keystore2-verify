@@ -67,8 +67,9 @@ theorem read_characteristics_file_read_err (root : anyhow.Error → ErrRoot) (hm
 
 /-- conditional: if the characteristics file has another version than 3, or is a super key without
 a salt, or has an unknown type, `read_characteristics_file` returns an error whose root cause is
-`Rc VALUE_CORRUPTED` (class `ks`). Hypotheses: those of `read_characteristics_file_absent`, with the
-bytes `bs` of the file and the value `rc` of the constant `VALUE_CORRUPTED`.
+`Rc VALUE_CORRUPTED`, the number 8 (class `ks`). Hypotheses: those of
+`read_characteristics_file_absent`, with the bytes `bs` of the file, and the value 8 of the
+constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`).
 Intent: the code of `new_from_stream` (legacy_blob.rs:384-387, 462-470) and of
 `read_characteristics_file` (698-699: the error is returned with a context). -/
 theorem read_characteristics_file_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
@@ -82,9 +83,9 @@ theorem read_characteristics_file_corrupted (root : anyhow.Error → ErrRoot) (h
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8)
     (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
 /-- conditional: if the characteristics file is encrypted and there is no super key, or it is a
@@ -157,10 +158,10 @@ theorem read_characteristics_file_decrypt_err (root : anyhow.Error → ErrRoot) 
 
 /-- conditional: if the characteristics file is a `Generic` blob (type 1, not encrypted), which
 holds no key characteristics, `read_characteristics_file` returns an error whose root cause is
-`Rc VALUE_CORRUPTED` (class `ks`). Hypotheses: those of `read_characteristics_file_absent`, with the
-bytes `bs` of the file, whose header is good and whose value is `Generic d`; the contract for
-`decrypt_if_required` (a plaintext value is passed through); the value `rc` of the constant
-`VALUE_CORRUPTED`; and the `context` assumptions for an `anyhow::Error` and for a
+`Rc VALUE_CORRUPTED`, the number 8 (class `ks`). Hypotheses: those of
+`read_characteristics_file_absent`, with the bytes `bs` of the file, whose header is good and whose
+value is `Generic d`; the contract for `decrypt_if_required` (a plaintext value is passed through);
+the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`); and the `context` assumptions for an `anyhow::Error` and for a
 `keystore2::error::Error`.
 Intent: the code legacy_blob.rs:709-716 ("Characteristics file does not hold key
 characteristics."). -/
@@ -180,16 +181,17 @@ theorem read_characteristics_file_wrong_type (root : anyhow.Error → ErrRoot) (
     (bs : List Std.U8)
     (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Generic d))
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
 /-- conditional: if the characteristics file is an encrypted blob of type `Encrypted` or
 `EncryptedGeneric`, which holds no key characteristics, the super key is keystore2's `SuperKey`
 behind `k`, and its decryption of the ciphertext with the IV and the tag of the file returns the
 plaintext `z` (with the slice view `s`), `read_characteristics_file` returns an error whose root
-cause is `Rc VALUE_CORRUPTED` (class `ks`): the decrypted value is `Decrypted` or `Generic`.
+cause is `Rc VALUE_CORRUPTED`, the number 8 (class `ks`): the decrypted value is `Decrypted` or
+`Generic`.
 Hypotheses: those of `read_characteristics_file_wrong_type`, with the value `Encrypted iv tag d` or
 `EncryptedGeneric iv tag d` and the outcome of the decryption.
 Intent: the code legacy_blob.rs:654-682 (`Encrypted` decrypts to `Decrypted`, `EncryptedGeneric` to
@@ -217,18 +219,19 @@ theorem read_characteristics_file_decrypted_wrong_type (root : anyhow.Error → 
     (hdec : superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
       (alloc.vec.Vec.deref tag) = ok (.Ok z))
     (s : Slice Std.U8) (hz : zvecSlice z = ok s)
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
 /-- conditional: if the characteristics file holds a `Characteristics` value `d` (type 5, not
 encrypted) whose key parameter list is complete (`frameParams` gives `f`) and decodes to the values
 `vals`, `read_characteristics_file` returns `Ok (File params)`, where `params` has one key parameter
-for each value, in order, with the security level `SecurityLevel::KEYSTORE`. The bytes after the
-list are ignored. Hypotheses: those of `read_characteristics_file_absent`, with the bytes `bs` of
-the file, whose header is good; the contracts for `decrypt_if_required` (a plaintext value is
-passed through) and `read_key_parameters`; the constant `KEYSTORE`; the assumptions about the
+for each value, in order, with the security level `SecurityLevel::KEYSTORE`, the number 100. The
+bytes after the list are ignored. Hypotheses: those of `read_characteristics_file_absent`, with the
+bytes `bs` of the file, whose header is good; the contracts for `decrypt_if_required` (a plaintext
+value is passed through) and `read_key_parameters`; the value 100 of the constant `KEYSTORE`
+(`KeystoreSecurityLevelSpec`); the assumptions about the
 iterator adapters that build the result, with the views `viewSw`, `viewOpt`, `viewHw`, `viewFlat`
 and `viewChain`; the `context` assumptions for an `anyhow::Error`; and the bound on the vector.
 Intent: the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: a characteristics file gives
@@ -263,12 +266,12 @@ theorem read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg :
     (f : ParamSections) (hfr : frameParams d.val = .ok f)
     (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdecode : decode f.indirect f.count f.elements = .Ok vals)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v sl := by
+      params.val = vals.val.map fun v => mkKeyParameter v 100#i32 := by
   sorry
 
 /-- conditional: if the characteristics file is encrypted, the super key is keystore2's `SuperKey`
@@ -316,21 +319,21 @@ theorem read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (h
     (f : ParamSections) (hfr : frameParams s.val = .ok f)
     (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdecode : decode f.indirect f.count f.elements = .Ok vals)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v sl := by
+      params.val = vals.val.map fun v => mkKeyParameter v 100#i32 := by
   sorry
 
 /-- conditional: if the characteristics file holds a `CharacteristicsCache` value `d` (type 6) with
 two complete key parameter lists, the first (`f1`) decoding to `hwl` and the second, read from the
 bytes after the first (`f1.rest`), decoding to `swl`, `read_characteristics_file` returns
 `Ok (Cache params)`: the parameters of `hwl` with the security level `hw`, then those of `swl` with
-the security level `SecurityLevel::KEYSTORE`. Hypotheses: those of `read_characteristics_file_file`,
-with both lists, the assumption about the `map` adapter of the hardware list, and the bound on the
-vector of both lists.
+the security level `SecurityLevel::KEYSTORE` (100). Hypotheses: those of
+`read_characteristics_file_file`, with both lists, the assumption about the `map` adapter of the
+hardware list, and the bound on the vector of both lists.
 Intent: the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: a cache file gives
 `LegacyKeyCharacteristics::Cache` of the vector `KEY_PARAMETERS_CACHE`, hardware-enforced
 parameters first) and the comment legacy_blob.rs:718-719 ("the first is the hardware enforced
@@ -367,13 +370,13 @@ theorem read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg 
     (hwl swl : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
     (hdec2 : decode f2.indirect f2.count f2.elements = .Ok swl)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * (hwl.val.length + swl.val.length)) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache params)) ∧
       params.val = (hwl.val.map fun v => mkKeyParameter v hw) ++
-        (swl.val.map fun v => mkKeyParameter v sl) := by
+        (swl.val.map fun v => mkKeyParameter v 100#i32) := by
   sorry
 
 /-- conditional: if the characteristics file holds a `CharacteristicsCache` value `d` and reading
@@ -511,6 +514,30 @@ theorem read_characteristics_file_cache_sw_err (root : anyhow.Error → ErrRoot)
     (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
     (c : ErrRoot) (hfail : ParamsFail decode root f1.rest c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
+  sorry
+
+/-- exact: the closure of the hardware list of `read_characteristics_file` (legacy_blob.rs:725),
+whose state is the captured security level `sl`, maps a value `v` to the key parameter of `v` at
+`sl` and keeps its state.
+Intent: the code legacy_blob.rs:725 (`.map(|value| KeyParameter::new(value, hw_sec_level))`) and
+the comment legacy_blob.rs:719-720: the parameters of the hardware-enforced list carry the security
+level of the device. -/
+theorem read_characteristics_file_hw_closure (sl : SecLevel) (v : key_parameter.KeyParameterValue) :
+    read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
+      sl v = ok (mkKeyParameter v sl, sl) := by
+  sorry
+
+/-- conditional: the closure of the software list of `read_characteristics_file`
+(legacy_blob.rs:733), which captures nothing, maps a value `v` to the key parameter of `v` at
+`SecurityLevel::KEYSTORE`, the number 100, and keeps its state. Hypothesis: the value 100 of the
+constant `KEYSTORE` (`KeystoreSecurityLevelSpec`).
+Intent: the code legacy_blob.rs:733 (`.map(|value| KeyParameter::new(value,
+SecurityLevel::KEYSTORE))`) and the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: the
+parameters of a characteristics file are all at `SecurityLevel::KEYSTORE`). -/
+theorem read_characteristics_file_sw_closure (hks : KeystoreSecurityLevelSpec)
+    (c : read_characteristics_file.closure_1) (v : key_parameter.KeyParameterValue) :
+    read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
+      c v = ok (mkKeyParameter v 100#i32, c) := by
   sorry
 
 end Keystore2Verify.LegacyBlob

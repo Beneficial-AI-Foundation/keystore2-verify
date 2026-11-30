@@ -96,9 +96,9 @@ theorem perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail e := by
   sorry
 
-/-- conditional: if taking the read lock gives a guard `g`, `auth_tokens_len` returns the number
-of entries of the set behind `g`. This is one read of the set (idealisation I3): nothing relates
-it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
+/-- boundary(RwLock::read): conditional: if taking the read lock gives a guard `g`,
+`auth_tokens_len` returns the number of entries of the set behind `g`. This is one read of the set
+(idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
 (the guard gives the set `held g`), `TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
 Intent: doc comment database/perboot.rs:99 (how many auth tokens are tracked) and the test
 `find_auth_token_entry_returns_latest` (database/tests.rs:2551, three entries give 3). -/

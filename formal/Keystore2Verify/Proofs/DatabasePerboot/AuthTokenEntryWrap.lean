@@ -13,17 +13,6 @@ open HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone renaming clone →
 open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
 open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
 
-/-- conditional: if cloning the token returns `hat`, `clone` returns the entry with that token and
-the same `time_received`. Hypothesis: the call `HardwareAuthToken::clone` on `self.auth_token`
-returns `ok hat`. -/
-theorem auth_token_entry_wrap_clone_ok (self : AuthTokenEntryWrap)
-    (hat : HardwareAuthToken.HardwareAuthToken)
-    (h : hatClone self.auth_token
-      = ok hat) :
-    wrapClone self
-      = ok { auth_token := hat, time_received := self.time_received } := by
-  sorry
-
 /-- conditional: `clone` returns an entry equal to `self`. Hypothesis:
 `HardwareAuthTokenCloneSpec`. -/
 theorem auth_token_entry_wrap_clone (hC : HardwareAuthTokenCloneSpec)

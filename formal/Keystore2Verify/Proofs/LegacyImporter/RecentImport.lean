@@ -4,14 +4,6 @@ namespace Keystore2Verify.LegacyImporter
 open Aeneas Aeneas.Std Result keystore2
 open legacy_importer.RecentImport.Insts
 
-/-- conditional: if cloning the alias `x.alias` returns `s`, `clone x` returns the import with the
-same `uid` and the alias `s`. Hypothesis: the outcome of `String::clone`; for a faithful clone `s`
-equals `x.alias`. -/
-theorem recent_import_clone (x : legacy_importer.RecentImport) (s : String)
-    (h : alloc.string.String.Insts.CoreCloneClone.clone x.alias = ok s) :
-    CoreCloneClone.clone x = ok { uid := x.uid, «alias» := s } := by
-  sorry
-
 /-- exact: if the two uids differ, `eq` returns `false`. In the Rust source the aliases are then
 not compared. -/
 theorem recent_import_eq_uid_differ (x y : legacy_importer.RecentImport) (h : x.uid ≠ y.uid) :

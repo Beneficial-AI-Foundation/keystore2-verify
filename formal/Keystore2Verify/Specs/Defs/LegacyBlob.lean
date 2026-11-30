@@ -113,11 +113,19 @@ noncomputable abbrev pathBufCloneFn : std.path.PathBuf → Result std.path.PathB
 noncomputable abbrev pathPushString : std.path.PathBuf → String → Result std.path.PathBuf :=
   pathBufPush stringAsRefPath
 
+/-- The shape of the assumption about the equality of `io::ErrorKind`, over the function `eq`: it
+never panics and returns `true` exactly when the two kinds are the same.
+Domain: every pair of kinds; call sites: all translated uses (not restricted). -/
+def IoKindEqAssumption (eq : IoErrorKind → IoErrorKind → Result Bool) : Prop :=
+  ∀ a b : IoErrorKind, ∃ r, eq a b = ok r ∧ (r = true ↔ a = b)
+
 /-- Assumption about an external function (register record
 `ks2-ext-core-io-error-errorkind-insts-corecmppartialeqerrorkind-eq`). `ErrorKind::eq` never panics
-and returns `true` exactly when the two kinds are the same. -/
+and returns `true` exactly when the two kinds are the same: `IoKindEqAssumption` at the extracted
+symbol. Source: `std/src/io/error.rs`, the derived `PartialEq` of the field-less enum `ErrorKind`.
+Domain: every pair of kinds; call sites: all translated uses (not restricted). -/
 def IoKindEqSpec : Prop :=
-  ∀ a b : IoErrorKind, ∃ r, ioKindEq a b = ok r ∧ (r = true ↔ a = b)
+  IoKindEqAssumption ioKindEq
 
 /-- Removing a file (the external function `fs::remove_file`, as the closure of the retry loop
 calls it). -/
@@ -215,16 +223,23 @@ open core.result.Result.Insts.AnyhowContext
 open anyhow.context.ext.StdError
 
 /-- The `context` assumption at a call `result.context(..)` where `result` holds an error of a
-standard error type `E` and a value of type `T`. -/
+standard error type `E` and a value of type `T`. The shape is generic in `E`; the four
+abbreviations below fix it at error types whose cause chain is empty (`source` returns `None`;
+`keystore2_crypto::zvec::Error` is transparent over an `Errno`, which has no source), so the root
+cause is the error itself.
+Domain: the error types of the four abbreviations below, every result type `T`, a `String`
+context; call sites: database.rs:1949, 2028; legacy_blob.rs:355, 360, 363, 714, 1330, 1335. -/
 abbrev BlanketCtxLaw {E : Type} (inst : core.error.Error E) (rootE : E → ErrRoot)
     (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw rootE root (context (T := T) (Blanket inst) StringDisplay)
 
-/-- The `context` assumption for a `legacy_blob::Error` (class `other`). -/
+/-- The `context` assumption for a `legacy_blob::Error` (class `other`).
+Domain: `legacy_blob::Error` inputs, a `String` context; call sites: legacy_blob.rs:355, 360. -/
 abbrev LegacyErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw legacyErrorInst (fun _ => ErrRoot.other) root T
 
-/-- The `context` assumption for a `FromUtf8Error` (class `other`). -/
+/-- The `context` assumption for a `FromUtf8Error` (class `other`).
+Domain: `FromUtf8Error` inputs, a `String` context; call sites: legacy_blob.rs:363. -/
 abbrev Utf8ErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw utf8ErrorInst (fun _ => ErrRoot.other) root T
 
@@ -261,17 +276,21 @@ one after the message (anyhow `context.rs`), so an error whose `source` answers 
 one walk to the next could show two root causes; in the model an external call is a function of
 its arguments (idealisation I3), and the premise `walks` leaves such an error out.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
-legacy_blob.rs:706-707. -/
+legacy_blob.rs:707. -/
 abbrev AnyDetailCtxLaw (walks : anyhow.Error → Prop)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walks detail detail
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError StringDisplay)
 
-/-- The `context` assumption for a `keystore2::error::Error` (class `ks`). -/
+/-- The `context` assumption for a `keystore2::error::Error` (class `ks`).
+Domain: `keystore2::error::Error` inputs, a `String` context; call sites: database.rs:1949, 2028;
+legacy_blob.rs:714, 1335. -/
 abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw ksErrorInst (fun x => ErrRoot.ks x) root T
 
-/-- The `context` assumption for a `keystore2_crypto::zvec::Error` (class `other`). -/
+/-- The `context` assumption for a `keystore2_crypto::zvec::Error` (class `other`).
+Domain: `keystore2_crypto::zvec::Error` inputs, a `String` context; call sites:
+legacy_blob.rs:1330. -/
 abbrev ZVecErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw zvecErrorInst (fun _ => ErrRoot.other) root T
 
@@ -290,13 +309,25 @@ def LogSpecs : Prop :=
 
 /-! ## Iteration over the bytes of a string -/
 
+/-- The shape of the assumption about `str::bytes`, over the type `I` of the iterator and the
+observation `view` of the bytes it has left: `bytes s` never panics and returns an iterator that
+yields the bytes of `s` in order.
+Domain: every `&str`; call sites: all translated uses (not restricted). -/
+def StrBytesAssumption {I : Type} (view : I → List Std.U8) (bytes : Str → Result I) : Prop :=
+  ∀ s : Str, ∃ it, bytes s = ok it ∧ view it = s.val
+
 /-- Assumption about an external function (register record `ks2-ext-core-str-str-bytes`).
-`s.bytes()` never panics. Seen through `view`, the iterator yields the bytes of `s` in order. -/
+`s.bytes()` never panics. Seen through `view`, the iterator yields the bytes of `s` in order: it is
+`StrBytesAssumption` at the extracted symbol. Source: `core/src/str/mod.rs`, `str::bytes`
+(`Bytes(self.as_bytes().iter().copied())`).
+Domain: every `&str`; call sites: all translated uses (not restricted). -/
 def StrBytesSpec (view : BytesIter → List Std.U8) : Prop :=
-  ∀ s : Str, ∃ it, strBytes s = ok it ∧ view it = s.val
+  StrBytesAssumption view strBytes
 
 /-- The shape of an assumption for `Iterator::next`. Seen through `view`, `next` never panics. It
-returns the first element (or `none` when no element is left) and an iterator for the rest. -/
+returns the first element (or `none` when no element is left) and an iterator for the rest.
+Domain: every iterator of the closed instances; call sites: all translated uses (not
+restricted). -/
 def NextAssumption {I T : Type} (view : I → List T)
     (next : I → Result (Option T × I)) : Prop :=
   ∀ it, ∃ o it', next it = ok (o, it') ∧
@@ -305,45 +336,78 @@ def NextAssumption {I T : Type} (view : I → List T)
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-str-iter-bytes-insts-coreitertraitsiteratoriteratoru8-next`).
-It is `NextAssumption` for the byte iterator of a string. -/
+It is `NextAssumption` for the byte iterator of a string. Source: `core/src/str/iter.rs`,
+`Iterator for Bytes` (the `next` of the copied slice iterator). The calls are those of the `for`
+loop of `decode_alias`.
+Domain: every byte iterator of a string; call sites: all translated uses (not restricted). -/
 def BytesNextSpec (view : BytesIter → List Std.U8) : Prop :=
   NextAssumption view bytesNext
 
+/-- The shape of the assumption about `String::from_utf8`, over the type `E` of its error: the call
+never panics; it returns `Ok s` only when `s` has the bytes of `v`, and `Err` only when `v` is not
+valid UTF-8.
+Domain: every byte vector; call sites: all translated uses (not restricted). -/
+def StringFromUtf8Assumption {E : Type}
+    (from_utf8 : alloc.vec.Vec Std.U8 → Result (core.result.Result String E)) : Prop :=
+  ∀ v : alloc.vec.Vec Std.U8, ∃ r, from_utf8 v = ok r ∧
+    (∀ s, r = .Ok s → utf8Bytes s = v.val) ∧ (∀ e, r = .Err e → ¬ ValidUtf8 v.val)
+
 /-- Assumption about an external function (register record `ks2-ext-alloc-string-string-from-utf8`).
 `String::from_utf8 v` never panics. It returns `Ok s` when `v` is valid UTF-8, and then `s` has
-the bytes of `v`; otherwise it returns `Err`. -/
+the bytes of `v`; otherwise it returns `Err`: `StringFromUtf8Assumption` at the extracted symbol.
+Source: `alloc/src/string.rs`, `String::from_utf8` (`str::from_utf8` on the bytes, which keeps the
+vector on success).
+Domain: every byte vector; call sites: all translated uses (not restricted). -/
 def StringFromUtf8Spec : Prop :=
-  ∀ v : alloc.vec.Vec Std.U8, ∃ r, stringFromUtf8 v = ok r ∧
-    (∀ s, r = .Ok s → utf8Bytes s = v.val) ∧ (∀ e, r = .Err e → ¬ ValidUtf8 v.val)
+  StringFromUtf8Assumption stringFromUtf8
 
 /-! ## Paths
 
 `view` is the observation of a `PathBuf`: the bytes of the path. -/
 
-/-- Assumption about an external function (register record
-`ks2-ext-std-path-pathbuf-insts-corecloneclone-clone`).
-`clone` never panics and returns a path with the same bytes. Idealisation: allocation never
-fails. -/
-def PathBufCloneSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
-  ∀ p, ∃ q, pathBufClone p = ok q ∧ view q = view p
+/-- The shape of the assumption about the `clone` of a path buffer, over the type `B` of buffers and
+the observation `view` of their bytes: `clone` never panics and returns a buffer with the same
+bytes. Idealisation: allocation never fails.
+Domain: every path buffer; call sites: all translated uses (not restricted). -/
+def PathBufCloneAssumption {B : Type} (view : B → List Std.U8) (clone : B → Result B) : Prop :=
+  ∀ p, ∃ q, clone p = ok q ∧ view q = view p
 
-/-- The shape of the assumption for `PathBuf::push` at a type `A` of path components, with `bytes`
-the bytes of a component: `push p a` never panics and returns the path `pathPush (view p) (bytes
-a)`. Idealisation: allocation never fails. -/
-def PathBufPushAssumption {A : Type} (view : std.path.PathBuf → List Std.U8)
-    (bytes : A → List Std.U8) (inst : core.convert.AsRef A std.path.Path) : Prop :=
-  ∀ p a, ∃ q, pathBufPush inst p a = ok q ∧ view q = pathPush (view p) (bytes a)
+/-- Assumption about an external function, `PathBuf::clone`: it never panics and returns a path
+with the same bytes, `PathBufCloneAssumption` at the extracted symbol. It is the instance of
+`IdRotation.PathBufCloneSpec` (which cites the register record of the function) at the view of the
+bytes of a path; this module cannot import that one, as `IdRotation` imports this module.
+Idealisation: allocation never fails. Source: `std/src/path.rs`, `Clone for PathBuf` (a clone of
+the `OsString`).
+Domain: every path buffer; call sites: all translated uses (not restricted). -/
+def PathBufCloneSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
+  PathBufCloneAssumption view pathBufClone
+
+/-- The shape of the assumption for `PathBuf::push` at a type `A` of path components, over the type
+`B` of buffers, the observation `view` of their bytes and `bytes` the bytes of a component:
+`push p a` never panics and returns the path `pathPush (view p) (bytes a)`. Idealisation:
+allocation never fails.
+Domain: every path buffer and component; call sites: all translated uses (not restricted). -/
+def PathBufPushAssumption {A B : Type} (view : B → List Std.U8) (bytes : A → List Std.U8)
+    (push : B → A → Result B) : Prop :=
+  ∀ p a, ∃ q, push p a = ok q ∧ view q = pathPush (view p) (bytes a)
 
 /-- Assumption about an external function (register record `ks2-ext-std-path-pathbuf-push`), for a
-component of type `String`. It is `PathBufPushAssumption` with the bytes of the string. -/
+component of type `String`. It is `PathBufPushAssumption` at the extracted symbol, with the bytes
+of the string. Source: `std/src/path.rs`, `PathBuf::push` (an absolute component replaces the path;
+otherwise a separator is added unless the path is empty or ends in one).
+Domain: every path buffer and `String` component; call sites: all translated uses (not
+restricted). -/
 def PathBufPushStringSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
-  PathBufPushAssumption view utf8Bytes stringAsRefPath
+  PathBufPushAssumption view utf8Bytes (pathBufPush stringAsRefPath)
 
 /-- Assumption about an external function (register record `ks2-ext-std-path-pathbuf-push`), for
-a component of type `&str`. It is `PathBufPushAssumption` with the bytes of the string. -/
+a component of type `&str`. It is `PathBufPushAssumption` at the extracted symbol, with the bytes
+of the string. Source: `std/src/path.rs`, `PathBuf::push`.
+Domain: every path buffer and `&str` component; call sites: all translated uses (not
+restricted). -/
 def PathBufPushStrSpec (view : std.path.PathBuf → List Std.U8) : Prop :=
   PathBufPushAssumption view (fun s : Str => s.val)
-    (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
+    (pathBufPush (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath))
 
 /-- Assumption about an external function, over a conversion `own` of a `Path` into a `PathBuf`
 and the observations `pview` of a `Path` and `view` of a `PathBuf` (their bytes): the call never
@@ -375,7 +439,7 @@ def PathToOwnedSpec (pview : std.path.Path → List Std.U8) (view : std.path.Pat
 /-- Assumption about an external function, over the view `deref` of a `PathBuf` as a `Path` and
 the observations `pview` and `view` of their bytes: the call never panics and returns a path with
 the same bytes.
-Domain: every `PathBuf`; call sites: database.rs:1178 (through `PathBufDerefSpec`). -/
+Domain: every `PathBuf`; call sites: all translated uses (not restricted). -/
 def PathBufDerefAssumption {P B : Type} (pview : P → List Std.U8) (view : B → List Std.U8)
     (deref : B → Result P) : Prop :=
   ∀ b, ∃ p, deref b = ok p ∧ pview p = view b
@@ -383,8 +447,9 @@ def PathBufDerefAssumption {P B : Type} (pview : P → List Std.U8) (view : B �
 /-- Assumption about an external function: `Deref<Target = Path>` of `PathBuf` (register record
 `ks2-ext-std-path-pathbuf-insts-coreopsderefderefpath-deref`). It is `PathBufDerefAssumption` at
 the extracted symbol. Source: `std/src/path.rs`, `Deref for PathBuf`
-(`Path::new(&self.inner)`).
-Domain: every `PathBuf`; call sites: database.rs:1178. -/
+(`Path::new(&self.inner)`). The translation calls it where Rust dereferences a `PathBuf`
+implicitly (in `make_persistent_path` and in the loader of the legacy database).
+Domain: every `PathBuf`; call sites: all translated uses (not restricted). -/
 def PathBufDerefSpec (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8) :
     Prop :=
   PathBufDerefAssumption pview view pathBufDerefFn
@@ -400,8 +465,8 @@ needed then) and a second one `4 * n` (at most `3 * n` bytes are ever needed), s
 above `4 * n` bytes (or 16 for a short path) is requested; above `isize::MAX` bytes Rust panics
 with a capacity overflow, which is outside the assumption (idealisation I5). Idealisation:
 allocation never fails.
-Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes; call
-sites: database.rs:1178 (through `PathToStringLossySpec`). -/
+Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes;
+call sites: database.rs:1178 (through `PathToStringLossySpec`). -/
 def PathToStringLossyAssumption {P : Type} (pview : P → List Std.U8)
     (lossy : P → Result (alloc.borrow.Cow Str String)) : Prop :=
   ∀ p, (ValidUtf8 (pview p) → (pview p).length ≤ Std.Usize.max →
@@ -416,8 +481,8 @@ symbol. Source: `std/src/path.rs`, `Path::to_string_lossy`, and `alloc/src/strin
 `String::with_capacity` of the length of the path, then a `push_str` of each valid run and of
 `"\u{FFFD}"` for each invalid sequence of one to three bytes), and `alloc/src/raw_vec/mod.rs`,
 `grow_amortized` (the new capacity is the larger of double the old one and the length needed).
-Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes; call
-sites: database.rs:1178. -/
+Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes;
+call sites: database.rs:1178. -/
 def PathToStringLossySpec (pview : std.path.Path → List Std.U8) : Prop :=
   PathToStringLossyAssumption pview std.path.Path.to_string_lossy
 
@@ -440,11 +505,20 @@ def CowStrDerefSpec : Prop :=
 
 /-! ## Other standard-library calls -/
 
+/-- The shape of the assumption about the `default` of `Vec<String>`: it never panics and returns
+the empty vector.
+Domain: the one call; call sites: all translated uses (not restricted). -/
+def VecStringDefaultAssumption (default : Result (alloc.vec.Vec String)) : Prop :=
+  ∃ v, default = ok v ∧ v.val = []
+
 /-- Assumption about an external function (register record
 `ks2-ext-alloc-vec-vec-insts-coredefaultdefault-default`), for `Vec<String>`.
-`default` never panics and returns the empty vector. -/
+`default` never panics and returns the empty vector: `VecStringDefaultAssumption` at the extracted
+symbol. Source: `alloc/src/vec/mod.rs`, `Default for Vec` (`Vec::new()`, no allocation).
+Domain: the one call `Vec::<String>::default()`; call sites: all translated uses (not
+restricted). -/
 def VecStringDefaultSpec : Prop :=
-  ∃ v, vecDefault String = ok v ∧ v.val = []
+  VecStringDefaultAssumption (vecDefault String)
 
 /-- `ToString::to_string`: the shared assumption about this external function,
 `ExternalsMore.ToStringSpec`. For a `&str` that holds the text `s` (its bytes are valid UTF-8 and
@@ -483,8 +557,11 @@ def OsStrToStrSpec (bytes : std.ffi.os_str.OsStr → List Std.U8) : Prop :=
 `and_then` keeps `none`, and applies the closure to the value of a `some`: the shared assumption
 `ExternalsMore.OptionAndThenAssumption`, whose `None` case is stated only for a closure type in
 `ExternalsMore.DropSafe` (the closure of `read_legacy_keystore_entry` captures nothing,
-`DropSafe.captureless`).
-Domain: the closure of `read_legacy_keystore_entry`; call sites: legacy_blob.rs:823. -/
+`DropSafe.captureless`). The closure instance is a parameter, so the assumption covers every
+`and_then` of an `Option` in the translation; at a closure type outside `DropSafe` it states only
+the `Some` case.
+Domain: the `None` case at closure types in `DropSafe`; call sites: database.rs:463, 469;
+globals.rs:111; legacy_blob.rs:823; operation.rs:596; super_key.rs:429. -/
 def OptionAndThenSpec {T U F : Type}
     (inst : FnOnceTrait F T (Option U)) :
     Prop :=
@@ -572,24 +649,45 @@ def lkcOrder (c : key_parameter.KeyParameter → key_parameter.KeyParameter → 
   else if characteristicsIndex b < characteristicsIndex a then Ordering.gt
   else lexOrd c (lkcList a) (lkcList b)
 
+/-- The shape of the assumption about the equality of two `ZVec`, over their type `Z` and the
+observation `view` of what the comparison reads: the call never panics and returns `true` exactly
+when the views are equal.
+Domain: every pair of values; call sites: all translated uses (not restricted). -/
+def ZVecEqAssumption {Z α : Type} (view : Z → α) (eq : Z → Z → Result Bool) : Prop :=
+  ∀ a b, ∃ r, eq a b = ok r ∧ (r = true ↔ view a = view b)
+
 /-- Assumption about an external function (register record
 `ks2-ext-keystore2-crypto-zvec-zvec-insts-corecmppartialeqzvec-eq`).
 `ZVec::eq` never panics. `view` gives what the derived comparison reads: the whole buffer `elems`
 and the length `len`. The buffer can hold bytes after `len` (`try_from` fills the vector to its
 capacity, `reduce_len` keeps the allocation), so two vectors with the same secret bytes can compare
 unequal. `view` is not the slice that `deref` gives. The result is `true` exactly when the views
-are equal. -/
+are equal. It is `ZVecEqAssumption` at the extracted symbol. Source: keystore2/src/crypto/zvec.rs,
+the derived `PartialEq` of `ZVec` (the fields `elems` and `len`).
+Domain: every pair of `ZVec`; call sites: all translated uses (not restricted). -/
 def ZVecEqSpec {α : Type} (view : keystore2_crypto.zvec.ZVec → α) : Prop :=
-  ∀ a b, ∃ r, zvecEqFn a b = ok r ∧ (r = true ↔ view a = view b)
+  ZVecEqAssumption view zvecEqFn
+
+/-- The shape of the assumption about the `cmp` of a vector, over the comparison `ecmp` of its
+elements and an order `c`: if comparing two elements returns `c x y`, then `cmp` never panics and
+returns the lexicographic order `lexOrd c`.
+Domain: element comparisons that never fail and return `c` (the premise), every pair of vectors;
+call sites: legacy_blob.rs:174 (through `VecCmpSpec`). -/
+def VecCmpAssumption {T : Type} (ecmp : T → T → Result Ordering) (c : T → T → Ordering)
+    (cmp : alloc.vec.Vec T → alloc.vec.Vec T → Result Ordering) : Prop :=
+  (∀ x y, ecmp x y = ok (c x y)) → ∀ a b, cmp a b = ok (lexOrd c a.val b.val)
 
 /-- Assumption about an external function (register record
 `ks2-ext-alloc-vec-vec-insts-corecmpord-cmp`), for the vector of key parameters with the global
 allocator. If the order of the elements is `c`, that is, comparing two elements returns `c x y`,
-then `Vec::cmp` never panics and returns the lexicographic order. -/
+then `Vec::cmp` never panics and returns the lexicographic order: `VecCmpAssumption` at the
+extracted symbol. Source: `alloc/src/vec/mod.rs`, `Ord for Vec`, and `core/src/slice/cmp.rs`,
+`Ord for [T]`. The call is that of the derived `Ord` of `LegacyKeyCharacteristics`.
+Domain: element comparisons that never fail and return `c` (the premise), every pair of vectors
+of key parameters; call sites: legacy_blob.rs:174. -/
 def VecCmpSpec (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering) :
     Prop :=
-  (∀ x y, kpOrdInst.cmp x y = ok (c x y)) →
-    ∀ a b, vecCmpFn alloc.alloc.Global kpOrdInst a b = ok (lexOrd c a.val b.val)
+  VecCmpAssumption kpOrdInst.cmp c (vecCmpFn alloc.alloc.Global kpOrdInst)
 
 /-! ## The iterator chain of `read_characteristics_file`
 
@@ -666,60 +764,102 @@ def mkKeyParameter (v : key_parameter.KeyParameterValue)
   { value := v, security_level := sl }
 
 /-- The shape of the assumption for `Iterator::map` (register record
-`ks2-ext-core-iter-traits-iterator-iterator-map-default`). If each call of the closure `f` returns
-`g a` and leaves the closure unchanged, `map` never panics and the adapter yields `g` of each
-item, in order. -/
-def MapAssumption {I F A B : Type} (iterInst : IteratorTrait I A) (fnInst : FnMutTrait F A B)
-    (viewIn : I → List A) (viewOut : MapAdapter I F → List B) : Prop :=
+`ks2-ext-core-iter-traits-iterator-iterator-map-default`), over the type `M` of the adapter, the
+observations `viewIn` of the source and `viewOut` of the adapter, and the call `mapFn`. If each call
+of the closure `f` returns `g a` and leaves the closure unchanged, `map` never panics and the
+adapter yields `g` of each item, in order.
+Domain: closures that return `g a` and keep their state (the premise); call sites:
+legacy_blob.rs:725, 733 (through `MapHwSpec` and `MapSwSpec`). -/
+def MapAssumption {I F A B M : Type} (fnInst : FnMutTrait F A B) (viewIn : I → List A)
+    (viewOut : M → List B) (mapFn : I → F → Result M) : Prop :=
   ∀ (it : I) (f : F) (g : A → B), (∀ a, fnInst.call_mut f a = ok (g a, f)) →
-    ∃ m, mapDefault iterInst fnInst it f = ok m ∧ viewOut m = (viewIn it).map g
+    ∃ m, mapFn it f = ok m ∧ viewOut m = (viewIn it).map g
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-iter-traits-iterator-iterator-map-default`), for the closure that tags a value with
-a security level. It is `MapAssumption` for the closure of the hardware list. -/
+a security level. It is `MapAssumption` at the extracted symbol, for the closure of the hardware
+list. Source: `core/src/iter/traits/iterator.rs`, `Iterator::map`, and
+`core/src/iter/adapters/map.rs` (each item is passed to the closure).
+Domain: the closure of legacy_blob.rs:725, which returns `KeyParameter::new(value, hw_sec_level)`
+and keeps its state; call sites: legacy_blob.rs:725. -/
 def MapHwSpec (viewHw : HwMap → List key_parameter.KeyParameter) : Prop :=
-  MapAssumption kpvIterInst hwFnMut (fun it : KpvIntoIter => it.val) viewHw
+  MapAssumption hwFnMut (fun it : KpvIntoIter => it.val) viewHw (mapDefault kpvIterInst hwFnMut)
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-iter-traits-iterator-iterator-map-default`), for the closure that tags a value with
-`SecurityLevel::KEYSTORE`. It is `MapAssumption` for the closure of the software list. -/
+`SecurityLevel::KEYSTORE`. It is `MapAssumption` at the extracted symbol, for the closure of the
+software list. Source: as for `MapHwSpec`.
+Domain: the closure of legacy_blob.rs:733, which returns `KeyParameter::new(value,
+SecurityLevel::KEYSTORE)` and keeps its state; call sites: legacy_blob.rs:733. -/
 def MapSwSpec (viewSw : SwMap → List key_parameter.KeyParameter) : Prop :=
-  MapAssumption kpvIterInst swFnMut (fun it : KpvIntoIter => it.val) viewSw
+  MapAssumption swFnMut (fun it : KpvIntoIter => it.val) viewSw (mapDefault kpvIterInst swFnMut)
+
+/-- The shape of the assumption about `Option::into_iter`, over the type `I` of the iterator and
+the observation `viewOpt` of the items it yields: the call never panics; the iterator yields the
+value of a `some`, and nothing for `none`.
+Domain: every option; call sites: all translated uses (not restricted). -/
+def OptionIntoIterAssumption {T I : Type} (viewOpt : I → List T) (into : Option T → Result I) :
+    Prop :=
+  ∀ o : Option T, ∃ it, into o = ok it ∧ viewOpt it = o.toList
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-option-option-insts-coreitertraitscollectintoiteratortintoiter-into-iter`).
 `Option::into_iter` never panics. Seen through `viewOpt`, the iterator yields the value of a
-`some`, and nothing for `none`. -/
+`some`, and nothing for `none`: `OptionIntoIterAssumption` at the extracted symbol. Source:
+`core/src/option.rs`, `IntoIterator for Option` (`IntoIter { inner: Item { opt: self } }`).
+Domain: every option of a hardware `map` adapter; call sites: all translated uses (not
+restricted). -/
 def OptionIntoIterSpec (viewOpt : HwOpt → List HwMap) : Prop :=
-  ∀ o : Option HwMap, ∃ it,
-    optionIntoIter o = ok it ∧
-    viewOpt it = o.toList
+  OptionIntoIterAssumption viewOpt optionIntoIter
+
+/-- The shape of the assumption about `Iterator::flatten`, over the types `I` of the outer
+iterator, `J` of the inner iterators and `F` of the adapter, and the observations `viewOpt`,
+`viewIn` and `viewFlat` of the items they yield: the call never panics, and the adapter yields the
+items of each inner iterator in turn.
+Domain: every outer iterator; call sites: all translated uses (not restricted). -/
+def FlattenAssumption {I J T F : Type} (viewOpt : I → List J) (viewIn : J → List T)
+    (viewFlat : F → List T) (flatten : I → Result F) : Prop :=
+  ∀ it, ∃ f, flatten it = ok f ∧ viewFlat f = (viewOpt it).flatMap viewIn
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-iter-traits-iterator-iterator-flatten-default`).
 `flatten` never panics. Seen through the views, the adapter yields the items of each inner
-iterator in turn. -/
+iterator in turn: `FlattenAssumption` at the extracted symbol. Source:
+`core/src/iter/traits/iterator.rs`, `Iterator::flatten`, and `core/src/iter/adapters/flatten.rs`.
+Domain: every iterator of an option of a hardware `map` adapter; call sites: all translated uses
+(not restricted). -/
 def FlattenSpec (viewOpt : HwOpt → List HwMap)
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewFlat : HwFlat → List key_parameter.KeyParameter) : Prop :=
-  ∀ it, ∃ f,
-    flattenDefault hwOptIter hwMapInto it = ok f ∧
-    viewFlat f = (viewOpt it).flatMap viewHw
+  FlattenAssumption viewOpt viewHw viewFlat (flattenDefault hwOptIter hwMapInto)
+
+/-- The shape of the assumption about `Iterator::chain`, over the types `A` and `B` of the two
+iterators and `C` of the adapter, and the observations `viewA`, `viewB` and `viewC` of the items
+they yield: the call never panics, and the adapter yields the items of the first iterator and then
+those of the second.
+Domain: every pair of iterators; call sites: all translated uses (not restricted). -/
+def ChainAssumption {A B C T : Type} (viewA : A → List T) (viewB : B → List T)
+    (viewC : C → List T) (chain : A → B → Result C) : Prop :=
+  ∀ f m, ∃ c, chain f m = ok c ∧ viewC c = viewA f ++ viewB m
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-iter-traits-iterator-iterator-chain-default`).
 `chain` never panics. Seen through the views, the adapter yields the items of the first iterator
-and then those of the second. -/
+and then those of the second: `ChainAssumption` at the extracted symbol. Source:
+`core/src/iter/traits/iterator.rs`, `Iterator::chain`, and `core/src/iter/adapters/chain.rs`.
+Domain: every pair of the two adapters; call sites: all translated uses (not restricted). -/
 def ChainSpec (viewFlat : HwFlat → List key_parameter.KeyParameter)
     (viewSw : SwMap → List key_parameter.KeyParameter)
     (viewChain : ParamChain → List key_parameter.KeyParameter) : Prop :=
-  ∀ f m, ∃ c,
-    chainDefault hwFlatIter swMapInto f m = ok c ∧
-    viewChain c = viewFlat f ++ viewSw m
+  ChainAssumption viewFlat viewSw viewChain (chainDefault hwFlatIter swMapInto)
 
 /-- Assumption about an external function (register record
 `ks2-ext-core-iter-adapters-chain-chain-insts-coreitertraitsiteratoriterator-next`).
-It is `NextAssumption` for the `chain` adapter. -/
+It is `NextAssumption` for the `chain` adapter. Source: `core/src/iter/adapters/chain.rs`,
+`Chain::next` (the items of the first iterator, then those of the second). The calls are made by
+the `collect` of `read_characteristics_file`.
+Domain: every `chain` adapter of the two lists; call sites: all translated uses (not
+restricted). -/
 def ChainNextSpec (viewChain : ParamChain → List key_parameter.KeyParameter) : Prop :=
   NextAssumption viewChain
     (chainNext hwFlatIter
@@ -1245,9 +1385,10 @@ def DecryptIfRequiredAssumption {K Err : Type} (isKey : K → Prop)
 `dyn AesGcm` super key, stated for keystore2's `SuperKey` (`SuperKeyArc`).
 Intent: legacy_blob.rs:625-632, the test `test_with_encrypted_characteristics`
 (legacy_blob/tests.rs:314-400) and legacy_importer.rs:606-624.
+The other calls of keystore2 (in `load_by_uid_alias`, which the translation keeps opaque) are not
+covered.
 Domain: every blob; decryption with keystore2's `SuperKey` (`SuperKeyArc`), errors whose cause
-chain can be walked; call sites: legacy_blob.rs:706 (the calls at 1275 and 1292 are in
-`load_by_uid_alias`, which the translation keeps opaque). -/
+chain can be walked; call sites: legacy_blob.rs:706. -/
 def DecryptIfRequiredContract (root : anyhow.Error → ErrRoot)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop) : Prop :=
   DecryptIfRequiredAssumption SuperKeyArc superKeyDecrypt root detail walks
@@ -1387,7 +1528,7 @@ def DeriveKeyPbkdf2Spec : Prop :=
 /-- Assumption about an external function, over the conversion `tryFrom` of a `Vec<u8>` into a
 `ZVec` and the view `slice` of a `ZVec`: when the call returns `Ok z`, the slice view of `z` holds
 exactly the bytes of the vector. Nothing is said when it returns an error (`mlock` fails).
-Domain: every `Vec<u8>`; call sites: legacy_blob.rs:1330 (through `ZVecTryFromVecSpec`). -/
+Domain: every `Vec<u8>`; call sites: all translated uses (not restricted). -/
 def ZVecTryFromVecAssumption {Z E : Type} (slice : Z → Result (Slice Std.U8))
     (tryFrom : alloc.vec.Vec Std.U8 → Result (core.result.Result Z E)) : Prop :=
   ∀ v z, tryFrom v = ok (.Ok z) → ∃ s, slice z = ok s ∧ s.val = v.val
@@ -1396,10 +1537,37 @@ def ZVecTryFromVecAssumption {Z E : Type} (slice : Z → Result (Slice Std.U8))
 `ks2-ext-keystore2-crypto-zvec-zvec-insts-coreconverttryfromvecu8error-try-from`). It is
 `ZVecTryFromVecAssumption` at the extracted symbol, with the slice view of a `ZVec`. Source:
 keystore2/src/crypto/zvec.rs:131-142 (`len` is the length of the vector; the buffer is the vector
-padded to its capacity) and 92-97 (`deref` is `elems[0..len]`).
-Domain: every `Vec<u8>`; call sites: legacy_blob.rs:1330. -/
+padded to its capacity) and 92-97 (`deref` is `elems[0..len]`). The translated call is the
+`try_into` of `load_super_key`.
+Domain: every `Vec<u8>`; call sites: all translated uses (not restricted). -/
 def ZVecTryFromVecSpec : Prop :=
   ZVecTryFromVecAssumption zvecSlice
     keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from
+
+/-! ## Constants of the AIDL interfaces
+
+The translation declares the constants of the AIDL enums as `Result` values. The generated stand-in
+code defines each one as a fixed number; the assumptions below give it. -/
+
+open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
+/-- Assumption about an external constant: `ResponseCode::VALUE_CORRUPTED` of
+`android.system.keystore2` (record
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-value-corrupted`)
+is 8. It is `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
+fvs-harness/aidl-src/android.system.keystore2-V6/android/system/keystore2/ResponseCode.aidl:43 and
+the stand-in fvs-harness/aidl/android_system_keystore2/src/lib.rs:307.
+Domain: the one constant; call sites: all translated uses (not restricted). -/
+def ValueCorruptedSpec : Prop :=
+  ExternalsMore.AidlConstAssumption VALUE_CORRUPTED 8#i32
+
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
+/-- Assumption about an external constant: `SecurityLevel::KEYSTORE` of KeyMint (record
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-keystore`)
+is 100. It is `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
+fvs-harness/aidl-src/android.hardware.security.keymint-V5/android/hardware/security/keymint/SecurityLevel.aidl:41
+and the stand-in fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:486.
+Domain: the one constant; call sites: all translated uses (not restricted). -/
+def KeystoreSecurityLevelSpec : Prop :=
+  ExternalsMore.AidlConstAssumption SecurityLevel.KEYSTORE 100#i32
 
 end Keystore2Verify.LegacyBlob

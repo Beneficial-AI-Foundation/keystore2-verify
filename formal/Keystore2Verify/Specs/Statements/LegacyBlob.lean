@@ -337,9 +337,9 @@ recall read_characteristics_file_corrupted (root : anyhow.Error → ErrRoot) (hm
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8)
     (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 recall read_characteristics_file_locked (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -402,9 +402,9 @@ recall read_characteristics_file_wrong_type (root : anyhow.Error → ErrRoot) (h
     (bs : List Std.U8)
     (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Generic d))
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 recall read_characteristics_file_decrypted_wrong_type (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs)
@@ -429,9 +429,9 @@ recall read_characteristics_file_decrypted_wrong_type (root : anyhow.Error → E
     (hdec : superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
       (alloc.vec.Vec.deref tag) = ok (.Ok z))
     (s : Slice Std.U8) (hz : zvecSlice z = ok s)
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 recall read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -462,12 +462,12 @@ recall read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg : 
     (f : ParamSections) (hfr : frameParams d.val = .ok f)
     (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdecode : decode f.indirect f.count f.elements = .Ok vals)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v sl
+      params.val = vals.val.map fun v => mkKeyParameter v 100#i32
 
 recall read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -504,12 +504,12 @@ recall read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (hm
     (f : ParamSections) (hfr : frameParams s.val = .ok f)
     (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdecode : decode f.indirect f.count f.elements = .Ok vals)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v sl
+      params.val = vals.val.map fun v => mkKeyParameter v 100#i32
 
 recall read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -543,13 +543,13 @@ recall read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg :
     (hwl swl : alloc.vec.Vec key_parameter.KeyParameterValue)
     (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
     (hdec2 : decode f2.indirect f2.count f2.elements = .Ok swl)
-    (sl : SecurityLevel) (hks : KEYSTORE = ok sl)
+    (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * (hwl.val.length + swl.val.length)) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache params)) ∧
       params.val = (hwl.val.map fun v => mkKeyParameter v hw) ++
-        (swl.val.map fun v => mkKeyParameter v sl)
+        (swl.val.map fun v => mkKeyParameter v 100#i32)
 
 recall read_characteristics_file_hw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -651,6 +651,15 @@ recall read_characteristics_file_cache_sw_err (root : anyhow.Error → ErrRoot) 
     (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
     (c : ErrRoot) (hfail : ParamsFail decode root f1.rest c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c
+
+recall read_characteristics_file_hw_closure (sl : SecLevel) (v : key_parameter.KeyParameterValue) :
+    read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
+      sl v = ok (mkKeyParameter v sl, sl)
+
+recall read_characteristics_file_sw_closure (hks : KeystoreSecurityLevelSpec)
+    (c : read_characteristics_file.closure_1) (v : key_parameter.KeyParameterValue) :
+    read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
+      c v = ok (mkKeyParameter v 100#i32, c)
 
 end ReadCharacteristicsFile
 
@@ -816,9 +825,9 @@ recall read_legacy_keystore_entry_corrupted (inst : DecryptFn utils.AppUid)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', read_legacy_keystore_entry inst self uid al decrypt = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 recall read_legacy_keystore_entry_closure_generic {F : Type} (inst : DecryptFn F)
     (b : legacy_blob.Blob) (d : alloc.vec.Vec Std.U8) (hv : b.value = .Generic d) :
@@ -1237,10 +1246,9 @@ recall load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : Messag
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32)
-    (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 recall load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
@@ -1348,9 +1356,9 @@ recall load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : Messa
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
     (hhdr : BlobHeaderOk bs)
     (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v) (hnpw : blobValueIndex v ≠ 4)
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc)
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32)
 
 end LoadSuperKey
 

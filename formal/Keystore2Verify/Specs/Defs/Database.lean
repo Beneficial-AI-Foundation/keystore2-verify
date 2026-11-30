@@ -151,48 +151,64 @@ Each assumption `XAssumption` is a `Prop` over the function it models, given as 
 (a view, a classifier, a time view) stays a parameter of the `Spec`. -/
 
 /-- Assumption about the `cmp` of `Vec<u8>`: it never panics and returns the lexicographic
-order. -/
+order.
+Domain: every pair of byte vectors; call sites: all translated uses (not restricted). -/
 def VecU8CmpAssumption (cmp : alloc.vec.Vec Std.U8 → alloc.vec.Vec Std.U8 → Result Ordering) :
     Prop :=
   ∀ a b, ∃ o, cmp a b = ok o ∧ o = lexCmp a.val b.val
 
 /-- Assumption about `Vec<u8>::cmp` (record `ks2-ext-alloc-vec-vec-insts-corecmpord-cmp`), with
-the global allocator and the order of `u8`. -/
+the global allocator and the order of `u8`. Source: `alloc/src/vec/mod.rs`, `Ord for Vec`
+(`Ord::cmp(&**self, &**other)`), and `core/src/slice/cmp.rs`, `Ord for [T]` (the first differing
+element decides, then the length).
+Domain: every pair of byte vectors; call sites: all translated uses (not restricted). -/
 def VecU8CmpSpec : Prop :=
   VecU8CmpAssumption (vecCmp alloc.alloc.Global core.cmp.OrdU8)
 
 /-- Assumption about the `cmp` of `[u8; 16]`: it never panics and returns the lexicographic
-order. -/
+order.
+Domain: every pair of 16-byte arrays; call sites: all translated uses (not restricted). -/
 def ArrayU8Cmp16Assumption
     (cmp : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Ordering) : Prop :=
   ∀ a b, ∃ o, cmp a b = ok o ∧ o = lexCmp a.val b.val
 
 /-- Assumption about `<[u8; 16]>::cmp` (record `ks2-ext-array-insts-corecmpord-cmp`), with the
-order of `u8`. -/
+order of `u8`. Source: `core/src/array/mod.rs`, `Ord for [T; N]` (`Ord::cmp(&&self[..],
+&&other[..])`).
+Domain: every pair of 16-byte arrays; call sites: all translated uses (not restricted). -/
 def ArrayU8Cmp16Spec : Prop :=
   ArrayU8Cmp16Assumption (arrayCmp core.cmp.OrdU8)
 
-/-- Assumption about the `default` of `Option`: it never panics and returns `None`. -/
+/-- Assumption about the `default` of `Option`: it never panics and returns `None`.
+Domain: every payload type; call sites: all translated uses (not restricted). -/
 def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
   default = ok none
 
 /-- Assumption about `Option::default` (record
-`ks2-ext-core-option-option-insts-coredefaultdefault-default`) for the type `T`. -/
+`ks2-ext-core-option-option-insts-coredefaultdefault-default`) for the type `T`. `T` is free:
+`default` runs no code of `T`. Source: `core/src/option.rs`, `Default for Option` (`None`).
+Domain: every payload type; call sites: all translated uses (not restricted). -/
 def OptionDefaultSpec (T : Type) : Prop :=
   OptionDefaultAssumption (optionDefault T)
 
-/-- Assumption about the `default` of `Vec`: it never panics and returns the empty vector. -/
+/-- Assumption about the `default` of `Vec`: it never panics and returns the empty vector.
+Domain: every element type; call sites: all translated uses (not restricted). -/
 def VecDefaultAssumption {T : Type} (default : Result (alloc.vec.Vec T)) : Prop :=
   ∃ v, default = ok v ∧ v.val = []
 
 /-- Assumption about `Vec::default` (record
-`ks2-ext-alloc-vec-vec-insts-coredefaultdefault-default`) for the type `T`. -/
+`ks2-ext-alloc-vec-vec-insts-coredefaultdefault-default`) for the type `T`. `T` is free: `default`
+runs no code of `T` and allocates nothing. Source: `alloc/src/vec/mod.rs`, `Default for Vec`
+(`Vec::new()`).
+Domain: every element type; call sites: all translated uses (not restricted). -/
 def VecDefaultSpec (T : Type) : Prop :=
   VecDefaultAssumption (vecDefault T)
 
 /-- Assumption about the `eq` of `Option`, for a comparison `pe` of the payloads. Two `None` are
 equal, a `None` and a `Some` differ, and two `Some` are equal exactly when the payload comparison
-says so (a failure of that comparison is a failure of `eq`). -/
+says so (a failure of that comparison is a failure of `eq`).
+Domain: every payload comparison and every pair of options; call sites: all translated uses (not
+restricted). -/
 def OptionEqAssumption {T : Type} (pe : core.cmp.PartialEq T T)
     (eq : Option T → Option T → Result Bool) : Prop :=
   (eq none none = ok true) ∧
@@ -201,7 +217,10 @@ def OptionEqAssumption {T : Type} (pe : core.cmp.PartialEq T T)
   (∀ x y, eq (some x) (some y) = pe.eq x y)
 
 /-- Assumption about `Option::eq` (record
-`ks2-ext-core-option-option-insts-corecmppartialeqoption-eq`) for the comparison `pe`. -/
+`ks2-ext-core-option-option-insts-corecmppartialeqoption-eq`) for the comparison `pe`. Source:
+`core/src/option.rs`, the derived `PartialEq for Option` (`Some(l) == Some(r)` calls `l == r`).
+Domain: every payload comparison and every pair of options; call sites: all translated uses (not
+restricted). -/
 def OptionEqSpec {T : Type} (pe : core.cmp.PartialEq T T) : Prop :=
   OptionEqAssumption pe (optionEqFn pe)
 
@@ -210,13 +229,16 @@ open HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone
   renaming clone → hardwareAuthTokenClone
 
 /-- Assumption about the `clone` of a hardware auth token: it never panics and returns an equal
-token. Idealisation: allocation never fails. -/
+token. Idealisation: allocation never fails (the clone copies the `mac` vector).
+Domain: every token; call sites: all translated uses (not restricted). -/
 def HardwareAuthTokenCloneAssumption (clone : HardwareAuthToken.HardwareAuthToken →
     Result HardwareAuthToken.HardwareAuthToken) : Prop :=
   ∀ t, clone t = ok t
 
 /-- The clone of a `HardwareAuthToken` never panics and returns an equal token: the shared
-assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`. -/
+assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`.
+Idealisation: allocation never fails (the clone copies the `mac` vector).
+Domain: every token; call sites: all translated uses (not restricted). -/
 abbrev HardwareAuthTokenCloneSpec : Prop := ExternalsMore.HardwareAuthTokenCloneSpec
 
 /-! ### `HashMap<i64, V>`
@@ -251,12 +273,16 @@ noncomputable abbrev hmEq {V : Type} (pe : core.cmp.PartialEq V V) (m n : I64Map
     Result Bool :=
   hashMapEqFn core.cmp.EqI64 I64.Insts.CoreHashHash pe rsBuildHasher m n
 
-/-- Assumption about the `get` of a map: it never panics and returns the value under the key. -/
+/-- Assumption about the `get` of a map: it never panics and returns the value under the key.
+Domain: every map from `i64` and every key; call sites: all translated uses (not restricted). -/
 def HashMapGetAssumption {V : Type} (view : MetaView V)
     (get : I64Map V → Std.I64 → Result (Option V)) : Prop :=
   ∀ m k, get m k = ok (view m k)
 
-/-- Assumption about `HashMap::get` (record `ks2-ext-std-collections-hash-map-hashmap-get`). -/
+/-- Assumption about `HashMap::get` (record `ks2-ext-std-collections-hash-map-hashmap-get`). The
+keys are `i64`, whose `Hash` and `Eq` run no code that can panic. Source:
+`std/src/collections/hash/map.rs`, `HashMap::get`.
+Domain: every map from `i64` and every key; call sites: all translated uses (not restricted). -/
 def HashMapGetSpec {V : Type} (view : MetaView V) : Prop :=
   HashMapGetAssumption view hmGet
 
@@ -289,7 +315,9 @@ abbrev HashMapDefaultSpec (V : Type) (view : MetaView V) : Prop :=
 
 /-- Assumption about the `eq` of maps, for a comparison `pe` of the values. If `pe` never fails,
 then `eq` never panics, and it returns `true` exactly when the two maps have the same keys and
-equal values under each key. -/
+equal values under each key.
+Domain: value comparisons that never fail (the premise), every pair of maps from `i64`;
+call sites: database.rs:141, 212. -/
 def HashMapEqAssumption {V : Type} (view : MetaView V) (pe : core.cmp.PartialEq V V)
     (eq : I64Map V → I64Map V → Result Bool) : Prop :=
   (∀ a b, ∃ r, pe.eq a b = ok r) →
@@ -299,7 +327,13 @@ def HashMapEqAssumption {V : Type} (view : MetaView V) (pe : core.cmp.PartialEq 
 
 /-- Assumption about `HashMap::eq` (record
 `ks2-ext-std-collections-hash-map-hashmap-insts-corecmppartialeqhashmap-eq`) for the comparison
-`pe` of the values. -/
+`pe` of the values. Source: `std/src/collections/hash/map.rs`, `PartialEq for HashMap` (equal
+lengths, then each entry of one map is looked up in the other and compared with `pe`). The two
+calls are those of the derived `PartialEq` of `KeyMetaData` and `BlobMetaData` (the attributes at
+the two lines below), whose value comparisons are the derived `eq` of `KeyMetaEntry` and
+`BlobMetaEntry`.
+Domain: value comparisons that never fail (the premise), every pair of maps from `i64`;
+call sites: database.rs:141, 212. -/
 def HashMapEqSpec {V : Type} (view : MetaView V) (pe : core.cmp.PartialEq V V) : Prop :=
   HashMapEqAssumption view pe (hmEq pe)
 
@@ -322,9 +356,9 @@ another thread never releases) does not return: nothing is stated about it (idea
 Idealisation: allocation never fails.
 Source: `anyhow` 1.0.102, `src/context.rs`, `impl Context for Result`, `with_context`.
 Domain: the `Ok` case at closure types in `DropSafe`, the `Err` case for errors whose cause chain
-can be walked; call sites: database/utils.rs:188 (the expansion of `impl_metadata!` for
-`KeyMetaEntry`, database.rs:139-162, and `BlobMetaEntry`, database.rs:210-238; its closures
-capture nothing). -/
+can be walked, at the one `with_context` of the macro `impl_metadata!`, expanded for `KeyMetaEntry`
+(database.rs:139-162) and `BlobMetaEntry` (database.rs:210-238), whose closures capture nothing;
+call sites: database/utils.rs:188. -/
 def WithContextAssumption {T E F C Err : Type} (walksE : E → Prop) (rootE : E → ErrRoot)
     (root : Err → ErrRoot)
     (ctx : core.result.Result T E → F → Result (core.result.Result T Err))
@@ -343,7 +377,10 @@ exactly when some element that is left satisfies `p`, and the returned iterator 
 elements after the first one that satisfies `p`, or none if no element does. A closure that fails
 or changes its state is outside this assumption. `any` takes the closure by value and drops it
 when it returns, so the assumption is stated only for a closure type in `ExternalsMore.DropSafe`.
-Source: `core/src/slice/iter/macros.rs`, `Iterator::any` of a slice iterator. -/
+Source: `core/src/slice/iter/macros.rs`, `Iterator::any` of a slice iterator.
+Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
+call sites: database.rs:888, legacy_importer.rs:906, remote_provisioning.rs:76 (through
+`IterAnySpec`). -/
 def IterAnyAssumption {T F : Type} (inst : FnMut F T Bool)
     (any : Iter T → F → Result (Bool × Iter T)) : Prop :=
   ExternalsMore.DropSafe F → ∀ (it : Iter T) (c : F) (p : T → Bool),
@@ -354,52 +391,71 @@ def IterAnyAssumption {T F : Type} (inst : FnMut F T Bool)
 
 /-- Assumption about `Iter::any` on a slice iterator (record
 `ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`) for the closure
-`inst`.
+`inst`. The closure instance is a parameter, so the assumption covers every `any` of a slice
+iterator in the translation: the predicates of `AuthTokenEntry::satisfies` (two shared references),
+of `augment_legacy_characteristics_file_with_key_characteristics` (a shared reference) and of
+`is_asymmetric_key` (no capture), each of a type in `DropSafe`.
 Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
-call sites: database.rs:888 (its closure captures two shared references). -/
+call sites: database.rs:888, legacy_importer.rs:906, remote_provisioning.rs:76. -/
 def IterAnySpec {T F : Type} (inst : FnMut F T Bool) : Prop :=
   IterAnyAssumption inst (iterAny inst)
 
 /-! ### Time
 
 For `SystemTime` and `Duration` the views are nanoseconds. The assumptions only cover the calls
-of `DateTime::now`, `DateTime::try_from` and `DateTime::try_into`. -/
+of `DateTime::now`, `DateTime::try_from` and `DateTime::try_into`. The shapes take the types of
+times, durations and errors as parameters (`Tm`, `Du`, `E`); the closed instances fix them at
+`SystemTime`, `Duration` and `SystemTimeError`, which the translation keeps opaque. -/
 
-/-- Assumption about `SystemTime::UNIX_EPOCH`: the constant exists and is at 0 nanoseconds. -/
-def UnixEpochAssumption (nanos : SystemTime → Int) (epoch : Result SystemTime) : Prop :=
+/-- The shape of the assumption about `SystemTime::UNIX_EPOCH`, over the observation `nanos` of a
+time: the constant exists and is at 0 nanoseconds.
+Domain: the constant; call sites: all translated uses (not restricted). -/
+def UnixEpochAssumption {Tm : Type} (nanos : Tm → Int) (epoch : Result Tm) : Prop :=
   ∃ e, epoch = ok e ∧ nanos e = 0
 
-/-- Assumption about `SystemTime::UNIX_EPOCH` (record `ks2-ext-std-time-systemtime-unix-epoch`). -/
+/-- Assumption about `SystemTime::UNIX_EPOCH` (record `ks2-ext-std-time-systemtime-unix-epoch`).
+Source: `std/src/time.rs`, `SystemTime::UNIX_EPOCH` (1970-01-01 00:00:00 UTC, the time 0 of the
+Unix `Timespec`).
+Domain: the constant; call sites: all translated uses (not restricted). -/
 def UnixEpochSpec (nanos : SystemTime → Int) : Prop :=
   UnixEpochAssumption nanos SystemTime.UNIX_EPOCH
 
-/-- Assumption about `duration_since`. `a.duration_since(b)` never panics. If `b` is not later
-than `a`, it returns the `Duration` between them, and if `b` is later, it returns an error. -/
-def DurationSinceAssumption (nanos : SystemTime → Int) (dnanos : Duration → Nat)
-    (since : SystemTime → SystemTime →
-      Result (core.result.Result Duration SystemTimeError)) : Prop :=
+/-- The shape of the assumption about `duration_since`. `a.duration_since(b)` never panics. If `b`
+is not later than `a`, it returns the `Duration` between them, and if `b` is later, it returns an
+error.
+Domain: every pair of times; call sites: all translated uses (not restricted). -/
+def DurationSinceAssumption {Tm Du E : Type} (nanos : Tm → Int) (dnanos : Du → Nat)
+    (since : Tm → Tm → Result (core.result.Result Du E)) : Prop :=
   ∀ a b,
     (nanos b ≤ nanos a → ∃ d, since a b = ok (.Ok d) ∧
       (dnanos d : Int) = nanos a - nanos b) ∧
     (nanos a < nanos b → ∃ e, since a b = ok (.Err e))
 
 /-- Assumption about `SystemTime::duration_since` (record
-`ks2-ext-std-time-systemtime-duration-since`). -/
+`ks2-ext-std-time-systemtime-duration-since`). Source: `std/src/time.rs`,
+`SystemTime::duration_since`, and `std/src/sys/pal/unix/time.rs`, `Timespec::sub_timespec` (`Ok`
+of the difference when `self >= other`, `Err` otherwise).
+Domain: every pair of times; call sites: all translated uses (not restricted). -/
 def DurationSinceSpec (nanos : SystemTime → Int) (dnanos : Duration → Nat) : Prop :=
   DurationSinceAssumption nanos dnanos SystemTime.duration_since
 
-/-- Assumption about `as_millis`: it never panics and returns the number of whole
-milliseconds. -/
-def DurationAsMillisAssumption (dnanos : Duration → Nat)
-    (as_millis : Duration → Result Std.U128) : Prop :=
+/-- The shape of the assumption about `as_millis`: it never panics and returns the number of whole
+milliseconds.
+Domain: every duration; call sites: all translated uses (not restricted). -/
+def DurationAsMillisAssumption {Du : Type} (dnanos : Du → Nat)
+    (as_millis : Du → Result Std.U128) : Prop :=
   ∀ d, ∃ m, as_millis d = ok m ∧ m.val = dnanos d / 1000000
 
-/-- Assumption about `Duration::as_millis` (record `ks2-ext-core-time-duration-as-millis`). -/
+/-- Assumption about `Duration::as_millis` (record `ks2-ext-core-time-duration-as-millis`).
+Source: `core/src/time.rs`, `Duration::as_millis` (`secs as u128 * 1000 + nanos / 1_000_000`,
+which fits in a `u128`).
+Domain: every duration; call sites: all translated uses (not restricted). -/
 def DurationAsMillisSpec (dnanos : Duration → Nat) : Prop :=
   DurationAsMillisAssumption dnanos Duration.as_millis
 
 /-- Assumption about `i64::try_from(u128)`: the conversion never panics. It keeps the value if it
-fits, and returns an error otherwise. -/
+fits, and returns an error otherwise.
+Domain: every `u128`; call sites: all translated uses (not restricted). -/
 def I64TryFromU128Assumption
     (try_from : Std.U128 → Result (core.result.Result Std.I64 TryFromIntError)) :
     Prop :=
@@ -408,12 +464,15 @@ def I64TryFromU128Assumption
     (Std.I64.max < m.val → ∃ e, try_from m = ok (.Err e))
 
 /-- Assumption about `i64::try_from(u128)` (record
-`ks2-ext-i64-insts-coreconverttryfromu128tryfrominterror-try-from`). -/
+`ks2-ext-i64-insts-coreconverttryfromu128tryfrominterror-try-from`). Source:
+`core/src/convert/num.rs`, `try_from_upper_bounded!` (`Err` above `i64::MAX`).
+Domain: every `u128`; call sites: all translated uses (not restricted). -/
 def I64TryFromU128Spec : Prop :=
   I64TryFromU128Assumption i64TryFromU128
 
 /-- Assumption about `u64::try_from(i64)`: the conversion never panics. It keeps the value if it
-is not negative, and returns an error otherwise. -/
+is not negative, and returns an error otherwise.
+Domain: every `i64`; call sites: all translated uses (not restricted). -/
 def U64TryFromI64Assumption
     (try_from : Std.I64 → Result (core.result.Result Std.U64 TryFromIntError)) :
     Prop :=
@@ -422,42 +481,54 @@ def U64TryFromI64Assumption
     (m.val < 0 → ∃ e, try_from m = ok (.Err e))
 
 /-- Assumption about `u64::try_from(i64)` (record
-`ks2-ext-u64-insts-coreconverttryfromi64tryfrominterror-try-from`). -/
+`ks2-ext-u64-insts-coreconverttryfromi64tryfrominterror-try-from`). Source:
+`core/src/convert/num.rs`, `try_from_lower_bounded!` (`Err` below 0).
+Domain: every `i64`; call sites: all translated uses (not restricted). -/
 def U64TryFromI64Spec : Prop :=
   U64TryFromI64Assumption u64TryFromI64
 
-/-- Assumption about `from_millis`: it never panics and returns the duration of that many
-milliseconds. -/
-def DurationFromMillisAssumption (dnanos : Duration → Nat)
-    (from_millis : Std.U64 → Result Duration) : Prop :=
+/-- The shape of the assumption about `from_millis`: it never panics and returns the duration of
+that many milliseconds.
+Domain: every `u64`; call sites: all translated uses (not restricted). -/
+def DurationFromMillisAssumption {Du : Type} (dnanos : Du → Nat)
+    (from_millis : Std.U64 → Result Du) : Prop :=
   ∀ m, ∃ d, from_millis m = ok d ∧ dnanos d = m.val * 1000000
 
 /-- Assumption about `Duration::from_millis` (record
-`ks2-ext-core-time-duration-from-millis`). -/
+`ks2-ext-core-time-duration-from-millis`). Source: `core/src/time.rs`, `Duration::from_millis`
+(the seconds `millis / 1000` and the remainder in nanoseconds; no overflow).
+Domain: every `u64`; call sites: all translated uses (not restricted). -/
 def DurationFromMillisSpec (dnanos : Duration → Nat) : Prop :=
   DurationFromMillisAssumption dnanos Duration.from_millis
 
-/-- Assumption about the `partial_cmp` of `Duration`: it never panics and returns `Some` of the
-order of the two durations. -/
-def DurationPartialCmpAssumption (dnanos : Duration → Nat)
-    (partial_cmp : Duration → Duration → Result (Option Ordering)) : Prop :=
+/-- The shape of the assumption about the `partial_cmp` of durations: it never panics and returns
+`Some` of the order of the two durations.
+Domain: every pair of durations; call sites: all translated uses (not restricted). -/
+def DurationPartialCmpAssumption {Du : Type} (dnanos : Du → Nat)
+    (partial_cmp : Du → Du → Result (Option Ordering)) : Prop :=
   ∀ a b, partial_cmp a b = ok (some (compare (dnanos a) (dnanos b)))
 
 /-- Assumption about `Duration::partial_cmp` (record
-`ks2-ext-core-time-duration-insts-corecmppartialordduration-partial-cmp`). -/
+`ks2-ext-core-time-duration-insts-corecmppartialordduration-partial-cmp`). Source:
+`core/src/time.rs`, the derived `PartialOrd` of `Duration` (seconds, then nanoseconds).
+Domain: every pair of durations; call sites: all translated uses (not restricted). -/
 def DurationPartialCmpSpec (dnanos : Duration → Nat) : Prop :=
   DurationPartialCmpAssumption dnanos durationPartialCmp
 
-/-- Assumption about the `checked_sub` of durations: it never panics. If the second duration is
-not longer than the first, it returns the difference, and otherwise it returns `None`. -/
-def DurationCheckedSubAssumption (dnanos : Duration → Nat)
-    (checked_sub : Duration → Duration → Result (Option Duration)) : Prop :=
+/-- The shape of the assumption about the `checked_sub` of durations: it never panics. If the
+second duration is not longer than the first, it returns the difference, and otherwise it returns
+`None`.
+Domain: every pair of durations; call sites: all translated uses (not restricted). -/
+def DurationCheckedSubAssumption {Du : Type} (dnanos : Du → Nat)
+    (checked_sub : Du → Du → Result (Option Du)) : Prop :=
   ∀ a b,
     (dnanos b ≤ dnanos a →
       ∃ d, checked_sub a b = ok (some d) ∧ dnanos d + dnanos b = dnanos a) ∧
     (dnanos a < dnanos b → checked_sub a b = ok none)
 
-/-- Assumption about `Duration::checked_sub` (record `ks2-ext-core-time-duration-checked-sub`). -/
+/-- Assumption about `Duration::checked_sub` (record `ks2-ext-core-time-duration-checked-sub`).
+Source: `core/src/time.rs`, `Duration::checked_sub` (`None` when the result would be negative).
+Domain: every pair of durations; call sites: all translated uses (not restricted). -/
 def DurationCheckedSubSpec (dnanos : Duration → Nat) : Prop :=
   DurationCheckedSubAssumption dnanos Duration.checked_sub
 
@@ -493,8 +564,8 @@ def SystemTimeCheckedSubSpec (nanos : SystemTime → Int) (dnanos : Duration →
 /-- The shape of the assumption about the `checked_add` of a `SystemTime` and a `Duration`, for the
 times that a `SystemTime` can hold, from `lo` to `hi` nanoseconds: it never panics; when the later
 time at the given distance is in that range it returns `Some` of it, and otherwise `None`.
-Domain: the range of the closed instance `SystemTimeCheckedAddSpec` (the Unix range); call sites:
-database.rs:469. -/
+Domain: the range of the closed instance `SystemTimeCheckedAddSpec` (the Unix range), every time
+and duration; call sites: all translated uses (not restricted). -/
 def SystemTimeCheckedAddAssumption {Tm Du : Type} (nanos : Tm → Int) (dnanos : Du → Nat)
     (lo hi : Int) (checked_add : Tm → Du → Result (Option Tm)) : Prop :=
   ∀ t d,
@@ -506,16 +577,21 @@ def SystemTimeCheckedAddAssumption {Tm Du : Type} (nanos : Tm → Int) (dnanos :
 `ks2-ext-std-time-systemtime-checked-add`): `SystemTimeCheckedAddAssumption` with the range of
 a Unix `SystemTime`. Target assumption: Android is a Unix target. Source:
 `std/src/sys/pal/unix/time.rs`, `Timespec::checked_add_duration` (seconds by
-`checked_add_unsigned`, then one carry by `checked_add`).
-Domain: Unix targets; call sites: database.rs:469. -/
+`checked_add_unsigned`, then one carry by `checked_add`). The translated calls are those of
+`DateTime::try_into` and of `had_factory_reset_since_id_rotation` in `id_rotation.rs`.
+Domain: Unix targets, every time and duration; call sites: all translated uses (not restricted).
+-/
 def SystemTimeCheckedAddSpec (nanos : SystemTime → Int) (dnanos : Duration → Nat) : Prop :=
   SystemTimeCheckedAddAssumption nanos dnanos unixNanosMin unixNanosMax SystemTime.checked_add
 
 /-- Assumption about `Option::and_then` (record `ks2-ext-core-option-option-and-then`) for the
 closure instance `inst`: the shared assumption `ExternalsMore.OptionAndThenAssumption`, whose
 `None` case is stated only for a closure type in `ExternalsMore.DropSafe` (the two closures of
-`DateTime::try_into` have the type `SystemTime`, `DropSafe.systemTime`).
-Domain: the two closures of `DateTime::try_into`; call sites: database.rs:463, 469. -/
+`DateTime::try_into` have the type `SystemTime`, `DropSafe.systemTime`). The closure instance is a
+parameter, so the assumption covers every `and_then` of an `Option` in the translation; at a closure
+type outside `DropSafe` it states only the `Some` case.
+Domain: the `None` case at closure types in `DropSafe`; call sites: database.rs:463, 469;
+globals.rs:111; legacy_blob.rs:823; operation.rs:596; super_key.rs:429. -/
 def OptionAndThenSpec {T U F : Type} (inst : FnOnce F T (Option U)) :
     Prop :=
   ExternalsMore.OptionAndThenAssumption inst (Option.and_then inst)
@@ -540,34 +616,45 @@ a `rusqlite` error can wrap another error), and the `Err` case is stated for the
 chain can be walked (`walksSql`), the finite walk that gives the same causes every time.
 A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
 another thread never releases) does not return: nothing is stated about it (idealisation I7).
-Domain: `rusqlite` errors whose cause chain can be walked, the closures of `new_from_sql`;
-call sites: database/utils.rs:188 (the expansion of `impl_metadata!`, database.rs:139-162,
-210-238). -/
+It names the extracted `with_context` with the instances of the call (the `StdError` blanket
+instance of `rusqlite::Error` and the `Display` of `String`), and it is the invocation assumption
+for the closures that the call takes: `with_context` calls the closure `inst` once, on an error.
+Domain: `rusqlite` errors whose cause chain can be walked, the closures of `new_from_sql` (the
+expansions of `impl_metadata!` at database.rs:139-162 and 210-238, twelve closures that capture
+nothing); call sites: database/utils.rs:188. -/
 def RusqliteWithContextAssumption {T F : Type} (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (inst : FnOnce F Unit String) : Prop :=
   WithContextAssumption (T := T) walksSql rootSql root
-    (rusqliteWithContext inst) (fun f => inst.call_once f ())
+    (withContext (StdError.Blanket rusqliteErrorError) stringDisplay inst)
+    (fun f => inst.call_once f ())
 
-/-- Assumption about the `new` of `anyhow::kind::Adhoc`: `new` of a `String` message never
-panics, and the error it returns has a root cause that is none of the classified types: its class
-is `other`. Idealisation: allocation never fails. -/
-def AnyhowAdhocNewAssumption (root : anyhow.Error → ErrRoot)
-    (new : anyhow.kind.Adhoc → String → Result anyhow.Error) : Prop :=
+/-- The shape of the assumption about the `new` of `anyhow::kind::Adhoc`, over the types `A` of the
+kind marker and `Err` of the error: `new` of a `String` message never panics, and the error it
+returns has a root cause that is none of the classified types: its class is `other`.
+Idealisation: allocation never fails.
+Domain: every message; call sites: all translated uses (not restricted). -/
+def AnyhowAdhocNewAssumption {A Err : Type} (root : Err → ErrRoot)
+    (new : A → String → Result Err) : Prop :=
   ∀ a s, ∃ e, new a s = ok e ∧ root e = ErrRoot.other
 
 /-- Assumption about `anyhow::kind::Adhoc::new` (record `ks2-ext-anyhow-kind-adhoc-new`) at
-`String`. -/
+`String`: the error that `anyhow!(msg)` builds from a message (`Error::from_adhoc`, a
+`MessageError` with no source, so the error is its own root cause). Source: `anyhow` 1.0.102,
+`src/kind.rs`, `Adhoc::new`, and `src/error.rs`, `Error::from_adhoc`.
+Domain: every message; call sites: all translated uses (not restricted). -/
 def AnyhowAdhocNewSpec (root : anyhow.Error → ErrRoot) : Prop :=
   AnyhowAdhocNewAssumption root (Adhoc.new stringDisplay stringDebug)
 
 /-- Assumption about `anyhow::__private::must_use`: the call never panics and returns its
-argument. -/
+argument.
+Domain: every error; call sites: all translated uses (not restricted). -/
 def AnyhowMustUseAssumption (must_use : anyhow.Error → Result anyhow.Error) : Prop :=
   ∀ e, must_use e = ok e
 
 /-- `anyhow::__private::must_use` never panics and returns its argument: the shared assumption about
-this external function, `ExternalsMore.AnyhowMustUseSpec`. -/
+this external function, `ExternalsMore.AnyhowMustUseSpec`.
+Domain: every error; call sites: all translated uses (not restricted). -/
 abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
 /-! ### The column of a metadata field
@@ -591,8 +678,8 @@ observation `fsk` of conversion errors. An integer column `i` gives `Ok (DateTim
 column gives the error `InvalidType`. The call never panics.
 Intent: doc comment database.rs:393-394 (a `DateTime` is stored as an `i64` of milliseconds) and
 the test `datetime` (database/tests.rs:78), which reads stored times back.
-Domain: every observation and conversion function; call sites: database.rs:139-162 (through
-`DateTimeFromSqlContract`). -/
+Domain: every observation and conversion function, every column value; call sites:
+database/utils.rs:187 (through `DateTimeFromSqlContract`). -/
 def DateTimeFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
     (cr : V → Result (core.result.Result database.DateTime FE)) : Prop :=
@@ -603,8 +690,10 @@ def DateTimeFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue
 `ks2-ext-database-datetime-insts-rusqlitetypesfrom-sqlfromsql-column-result`), the contract
 `DateTimeFromSqlAssumption` at the opaque function. Rust: `Ok(Self(i64::column_result(value)?))`.
 Intent: doc comment database.rs:393-394 and the test `datetime` (database/tests.rs:78).
-Domain: SQLite column values; call sites: database.rs:139-162 (the date entries of
-`KeyMetaEntry::new_from_sql`, database/utils.rs:188). -/
+The call is reached through `SqlField::get` (`Row::get` at the column of the field), at the read
+`data.get()` of the date entries of `KeyMetaEntry::new_from_sql`, in the expansion of
+`impl_metadata!` at database.rs:139-162.
+Domain: every SQLite column value; call sites: database/utils.rs:187. -/
 def DateTimeFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
   DateTimeFromSqlAssumption vref fsk
@@ -616,8 +705,8 @@ column gives `Ok (Password)`, an integer column `i` gives `Ok (KeyId(i))`, and a
 gives the error `InvalidType`. The call never panics.
 Intent: doc comment database.rs:367-371 (`Password` is stored as `NULL`, `KeyId` as a value
 convertible to `i64`).
-Domain: every observation and conversion function; call sites: database.rs:210-238 (through
-`EncryptedByFromSqlContract`). -/
+Domain: every observation and conversion function, every column value; call sites:
+database/utils.rs:187 (through `EncryptedByFromSqlContract`). -/
 def EncryptedByFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
     (cr : V → Result (core.result.Result database.EncryptedBy FE)) : Prop :=
@@ -631,8 +720,10 @@ def EncryptedByFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlVa
 `EncryptedByFromSqlAssumption` at the opaque function. Rust: `ValueRef::Null => Ok(Password)`,
 otherwise `Ok(KeyId(i64::column_result(value)?))`.
 Intent: doc comment database.rs:367-371.
-Domain: SQLite column values; call sites: database.rs:210-238 (the `EncryptedBy` entry of
-`BlobMetaEntry::new_from_sql`, database/utils.rs:188). -/
+The call is reached through `SqlField::get` (`Row::get` at the column of the field), at the read
+`data.get()` of the `EncryptedBy` entry of `BlobMetaEntry::new_from_sql`, in the expansion of
+`impl_metadata!` at database.rs:210-238.
+Domain: every SQLite column value; call sites: database/utils.rs:187. -/
 def EncryptedByFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
   EncryptedByFromSqlAssumption vref fsk
@@ -642,10 +733,12 @@ def EncryptedByFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → Ext
 (database.rs:345-355), over the function `cr` and the observations `vref` and `fsk`. A blob column
 of 16 bytes gives `Ok` of a `Uuid` with those bytes; a blob of another length `n` gives the error
 `OutOfRange(n)`; any other column gives the error `InvalidType`. The call never panics.
+Idealisation: allocation never fails (the blob is first copied into a `Vec<u8>` by
+`Vec::<u8>::column_result`).
 Intent: the body database.rs:347-353 (the length check) and the test `test_set_blob`
 (database/tests.rs:468), which stores a `KmUuid` entry and loads the same metadata back.
-Domain: every observation and conversion function; call sites: database.rs:210-238, 2528 (through
-`UuidFromSqlContract`). -/
+Domain: every observation and conversion function, every column value; call sites:
+database/utils.rs:187, database.rs:2528 (through `UuidFromSqlContract`). -/
 def UuidFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
     (cr : V → Result (core.result.Result database.Uuid FE)) : Prop :=
@@ -658,11 +751,13 @@ def UuidFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
 /-- Unproved assumption about keystore2 code: `FromSql::column_result` of `Uuid` (record
 `ks2-ext-database-uuid-insts-rusqlitetypesfrom-sqlfromsql-column-result`), the contract
 `UuidFromSqlAssumption` at the opaque function. Rust: `Vec::<u8>::column_result(value)?`, then
-`OutOfRange(blob.len())` unless the length is 16, then a copy into `[u8; 16]`.
+`OutOfRange(blob.len())` unless the length is 16, then a copy into `[u8; 16]`. Idealisation:
+allocation never fails (the `Vec<u8>` that `Vec::<u8>::column_result` makes).
 Intent: database.rs:347-353 and the test `test_set_blob` (database/tests.rs:468).
-Domain: SQLite column values; call sites: database.rs:210-238 (the `KmUuid` entry of
-`BlobMetaEntry::new_from_sql`, database/utils.rs:188), database.rs:2528
-(`get_key_km_uuid`). -/
+The call is reached through `Row::get`: at the read `data.get()` of the `KmUuid` entry of
+`BlobMetaEntry::new_from_sql` (the expansion of `impl_metadata!` at database.rs:210-238), and at
+the row reader of `get_key_km_uuid`.
+Domain: every SQLite column value; call sites: database/utils.rs:187, database.rs:2528. -/
 def UuidFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
   UuidFromSqlAssumption vref fsk database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
