@@ -25,17 +25,10 @@ def BoolCmpSpec : Prop := BoolCmpAssumption Bool.Insts.CoreCmpOrd.cmp
 /-- A pair of `usize` numbers, here the pair `(major, minor)` of a version. -/
 abbrev UsizePair : Type := Std.Usize × Std.Usize
 
-/-- Assumption about an external function, over the function `eq`: on pairs of `usize` it never
-panics and returns `true` exactly when the two pairs are equal.
-Record `ks2-ext-pair-insts-corecmppartialeqpair-eq`. -/
-def PairEqAssumption (eq : UsizePair → UsizePair → Result Bool) : Prop :=
-  ∀ p q, eq p q = ok (decide (p = q))
-
-/-- The closed instance of `PairEqAssumption` for the equality of pairs at the instances
-`PartialEq<usize>` (record `ks2-ext-pair-insts-corecmppartialeqpair-eq`). -/
-def PairEqSpec : Prop :=
-  PairEqAssumption
-    (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
+/-- The equality of pairs compares the components in order: the shared assumption about this
+external function, `ExternalsMore.PairEqSpec` (its second conjunct is the pairs of `usize`).
+Domain: pairs of `usize`; call sites: shared_secret_negotiation.rs:57. -/
+abbrev PairEqSpec : Prop := ExternalsMore.PairEqSpec
 
 /-- The lexicographic order of two pairs of `usize`: the first components, then the second. -/
 def pairOrd (p q : UsizePair) : Ordering :=

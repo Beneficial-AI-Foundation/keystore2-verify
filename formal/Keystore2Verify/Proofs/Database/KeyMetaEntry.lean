@@ -34,97 +34,140 @@ theorem key_meta_entry_db_tag :
     (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.Sec1PublicKey x) = ok 4#i64) := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 0 (`CreationDate`). If the column read returns `Ok
-v`, the result is `Ok (CreationDate v)`. If it returns an error `e`, the result is an error
-whose root cause is the root cause of the `rusqlite` error `e`: its class is `rootSql e`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec`
-and `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls
-both). The column read `SqlField::get` is an inline outcome hypothesis in each part. -/
+/-- conditional: `new_from_sql` for the number 0 (`CreationDate`) reads the column of `data`. An
+integer column `i` gives `Ok (CreationDate(i))`. A column of any other kind, or an index that is not
+a column of the row, gives an error whose root cause is the `rusqlite` error of the read, of class
+`other`.
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
+`RowGetSpec` and `DateTimeFromSqlContract`. The context message is not specified (idealisation I6).
+Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
+the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
+key metadata back unchanged. -/
 theorem key_meta_entry_new_from_sql_creation_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : DateTimeFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet dateTimeFromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate v))) ∧
-    (∀ e, sqlFieldGet dateTimeFromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 0#i64 data = ok (.Err e') ∧ root e' = rootSql e) := by
+    (∀ i, sqlColumn cell vref data = some (.integer i) →
+      keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate i))) ∧
+    ((¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      ∃ e, keyMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 1 (`AttestationExpirationDate`). If the column read
-returns `Ok v`, the result is `Ok (AttestationExpirationDate v)`. If it returns an error `e`,
-the result is an error whose root cause is the root cause of the `rusqlite` error `e`: its class
-is `rootSql e`. Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`,
-`AllocFmtFormatSpec` and `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the
-context message calls both). The column read `SqlField::get` is an inline outcome hypothesis in
-each part. -/
+/-- conditional: `new_from_sql` for the number 1 (`AttestationExpirationDate`) reads the column of
+`data`. An integer column `i` gives `Ok (AttestationExpirationDate(i))`. A column of any other kind,
+or an index that is not a column of the row, gives an error whose root cause is the `rusqlite` error
+of the read, of class `other`.
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
+`RowGetSpec` and `DateTimeFromSqlContract`. The context message is not specified (idealisation I6).
+Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
+the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
+key metadata back unchanged. -/
 theorem key_meta_entry_new_from_sql_attestation_expiration_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : DateTimeFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet dateTimeFromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate v))) ∧
-    (∀ e, sqlFieldGet dateTimeFromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 1#i64 data = ok (.Err e') ∧ root e' = rootSql e) := by
+    (∀ i, sqlColumn cell vref data = some (.integer i) →
+      keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate i))) ∧
+    ((¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      ∃ e, keyMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 2 (`AttestationMacedPublicKey`). If the column read
-returns `Ok v`, the result is `Ok (AttestationMacedPublicKey v)`. If it returns an error `e`,
-the result is an error whose root cause is the root cause of the `rusqlite` error `e`: its class
-is `rootSql e`. Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`,
-`AllocFmtFormatSpec` and `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the
-context message calls both). The column read `SqlField::get` is an inline outcome hypothesis in
-each part. -/
+/-- conditional: `new_from_sql` for the number 2 (`AttestationMacedPublicKey`) reads the column of
+`data`. A blob column gives `Ok (AttestationMacedPublicKey(v))` with `v` holding the bytes of the
+blob. A column of any other kind, or an index that is not a column of the row, gives an error whose
+root cause is the `rusqlite` error of the read, of class `other`.
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
+`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
+the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
+key metadata back unchanged. -/
 theorem key_meta_entry_new_from_sql_attestation_maced_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 2#i64 data = ok (.Ok (.AttestationMacedPublicKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 2#i64 data = ok (.Err e') ∧ root e' = rootSql e) := by
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 2#i64 data = ok (.Ok (.AttestationMacedPublicKey v)) ∧
+        v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 3 (`AttestationRawPubKey`). If the column read
-returns `Ok v`, the result is `Ok (AttestationRawPubKey v)`. If it returns an error `e`, the
-result is an error whose root cause is the root cause of the `rusqlite` error `e`: its class is
-`rootSql e`. Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`,
-`AllocFmtFormatSpec` and `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the
-context message calls both). The column read `SqlField::get` is an inline outcome hypothesis in
-each part. -/
+/-- conditional: `new_from_sql` for the number 3 (`AttestationRawPubKey`) reads the column of
+`data`. A blob column gives `Ok (AttestationRawPubKey(v))` with `v` holding the bytes of the blob. A
+column of any other kind, or an index that is not a column of the row, gives an error whose root
+cause is the `rusqlite` error of the read, of class `other`.
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
+`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
+the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
+key metadata back unchanged. -/
 theorem key_meta_entry_new_from_sql_attestation_raw_pub_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 3#i64 data = ok (.Err e') ∧ root e' = rootSql e) := by
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 4 (`Sec1PublicKey`). If the column read returns `Ok
-v`, the result is `Ok (Sec1PublicKey v)`. If it returns an error `e`, the result is an error
-whose root cause is the root cause of the `rusqlite` error `e`: its class is `rootSql e`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec`
-and `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls
-both). The column read `SqlField::get` is an inline outcome hypothesis in each part. -/
+/-- conditional: `new_from_sql` for the number 4 (`Sec1PublicKey`) reads the column of `data`. A
+blob column gives `Ok (Sec1PublicKey(v))` with `v` holding the bytes of the blob. A column of any
+other kind, or an index that is not a column of the row, gives an error whose root cause is the
+`rusqlite` error of the read, of class `other`.
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
+`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
+the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
+key metadata back unchanged. -/
 theorem key_meta_entry_new_from_sql_sec1_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 4#i64 data = ok (.Err e') ∧ root e' = rootSql e) := by
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
 /-- conditional: `new_from_sql` for a number that is not the number of a variant (below 0 or above
@@ -161,9 +204,11 @@ theorem key_meta_entry_cmp (h : VecU8CmpSpec)
     keyMetaEntryCmpFn a b = ok (keyMetaEntryCmp a b) := by
   sorry
 
-/-- exact: `partial_cmp` returns `Some` of whatever `cmp` returns, and fails exactly when `cmp`
-fails. -/
-theorem key_meta_entry_partial_cmp (a b : database.KeyMetaEntry) :
-    (∀ o, keyMetaEntryCmpFn a b = ok o → keyMetaEntryPartialCmp a b = ok (some o)) ∧
-    (∀ f, keyMetaEntryCmpFn a b = fail f → keyMetaEntryPartialCmp a b = fail f) := by
+/-- conditional: `partial_cmp` never fails and returns `Some` of the derived order of the two
+entries: the variants first, then the payloads (signed dates, bytes in lexicographic order).
+Hypothesis: `VecU8CmpSpec`.
+Intent: database.rs:144 (`#[derive(... Ord, PartialOrd)]` on `KeyMetaEntry`: the derived
+`partial_cmp` is `Some(cmp)`). -/
+theorem key_meta_entry_partial_cmp (h : VecU8CmpSpec) (a b : database.KeyMetaEntry) :
+    keyMetaEntryPartialCmp a b = ok (some (keyMetaEntryCmp a b)) := by
   sorry

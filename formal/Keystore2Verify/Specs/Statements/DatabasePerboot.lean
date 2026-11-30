@@ -79,11 +79,6 @@ recall auth_token_entry_wrap_clone_ok (self : AuthTokenEntryWrap)
     wrapClone self
       = ok { auth_token := hat, time_received := self.time_received }
 
-recall auth_token_entry_wrap_clone_fail (self : AuthTokenEntryWrap) (e : Error)
-    (h : hatClone self.auth_token
-      = fail e) :
-    wrapClone self = fail e
-
 recall auth_token_entry_wrap_clone (hC : HardwareAuthTokenCloneSpec)
     (self : AuthTokenEntryWrap) :
     wrapClone self = ok self
@@ -138,12 +133,11 @@ recall perboot_db_default_fail (e : Error)
 recall perboot_db_new : PerbootDB.new = perbootDefault
 
 recall perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : database.AuthTokenEntry)
-    (g : RwLockWriteGuard TokenSet) (hs : TokenSet) (back : TokenSet → RwLockWriteGuard TokenSet)
-    (r : Option AuthTokenEntryWrap × TokenSet)
+    (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
+    (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = ok (hs, back))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher hs entry = ok r) :
+      CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
     PerbootDB.insert_auth_token_entry self entry = ok ()
 
 recall perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
@@ -157,19 +151,18 @@ recall perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail e
 
 recall perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (g : RwLockWriteGuard TokenSet) (hs : TokenSet)
-    (back : TokenSet → RwLockWriteGuard TokenSet) (e : Error)
+    (entry : database.AuthTokenEntry) (held : RwLockWriteGuard TokenSet → TokenSet)
+    (hdm : TokenSetWriteDerefMutSpec held) (g : RwLockWriteGuard TokenSet) (e : Error)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = ok (hs, back))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher hs entry = fail e) :
+      CoreHashBuildHasherDefaultHasher (held g) entry = fail e) :
     PerbootDB.insert_auth_token_entry self entry = fail e
 
-recall perboot_db_auth_tokens_len_ok (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (hs : TokenSet) (n : Std.Usize)
-    (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = ok hs) (hl : HashSet.len hs = ok n) :
-    PerbootDB.auth_tokens_len self = ok n
+recall perboot_db_auth_tokens_len_ok (self : PerbootDB)
+    (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
+    (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
+    ∃ n, PerbootDB.auth_tokens_len self = ok n ∧ n.val = (elems (held g)).length
 
 recall perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
     (p : PoisonError (RwLockReadGuard TokenSet))

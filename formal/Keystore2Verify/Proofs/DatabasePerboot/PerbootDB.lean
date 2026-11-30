@@ -14,10 +14,6 @@ open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 
-/-- The set type of the field `auth_tokens`. -/
-abbrev TokenSet : Type :=
-  HashSet AuthTokenEntryWrap RandomState alloc.alloc.Global
-
 /-- conditional: if the default of the lock around the default (empty) set returns `rl`, `default`
 returns the database with the lock `rl`. Hypothesis: that call returns `ok rl`. The translation
 cannot say that the set is empty. -/
@@ -39,21 +35,27 @@ theorem perboot_db_default_fail (e : Error)
 theorem perboot_db_new : PerbootDB.new = perbootDefault := by
   sorry
 
-/-- conditional: if taking the write lock gives a guard `g`, the guard gives access to the set
-`hs`, and `replace` returns `ok r`, then `insert_auth_token_entry` returns `ok ()`. Hypotheses:
-the three calls return as stated. The translation drops the new set that `replace` produces, so
-no statement can say that the set now holds `entry`. -/
+/-- dropped write: `insert_auth_token_entry` replaces the entry with the same id in the token set
+through the write guard; the translation discards the new set that `replace` returns, so no
+statement says that the set now holds `entry` (idealisation I2). No statement claims exclusive
+access or the release of the lock.
+conditional: if taking the write lock gives a guard `g` and `replace` on the set behind `g`
+returns, `insert_auth_token_entry` returns `ok ()`. Hypotheses: `TokenSetWriteDerefMutSpec held`
+(the guard gives the set `held g`); `write` returns `ok (Ok g)`; `replace` returns `ok r`.
+Intent: doc comment database/perboot.rs:83-84 (add a token entry, replacing any with the same user
+id, authenticator id and type); the function returns nothing. -/
 theorem perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : database.AuthTokenEntry)
-    (g : RwLockWriteGuard TokenSet) (hs : TokenSet) (back : TokenSet → RwLockWriteGuard TokenSet)
-    (r : Option AuthTokenEntryWrap × TokenSet)
+    (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
+    (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = ok (hs, back))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher hs entry = ok r) :
+      CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
     PerbootDB.insert_auth_token_entry self entry = ok () := by
   sorry
 
-/-- conditional: if the write lock is poisoned, `insert_auth_token_entry` panics. This is the
+/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`; on this path the write is not
+reached.
+conditional: if the write lock is poisoned, `insert_auth_token_entry` panics. This is the
 `unwrap` on line 86 of the Rust source. Hypothesis: `write` returns `ok (Err p)`. -/
 theorem perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
     (entry : database.AuthTokenEntry) (p : PoisonError (RwLockWriteGuard TokenSet))
@@ -61,7 +63,9 @@ theorem perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail Error.panic := by
   sorry
 
-/-- conditional: if `write` fails with `e`, `insert_auth_token_entry` fails with `e`. Hypothesis:
+/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`; on this path the write is not
+reached.
+conditional: if `write` fails with `e`, `insert_auth_token_entry` fails with `e`. Hypothesis:
 `write` returns `fail e`. -/
 theorem perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
     (entry : database.AuthTokenEntry) (e : Error)
@@ -69,27 +73,32 @@ theorem perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail e := by
   sorry
 
-/-- conditional: if `write` gives a guard `g`, `deref_mut` gives the set `hs` and `replace` fails
-with `e`, `insert_auth_token_entry` fails with `e`. Hypotheses: the three calls return as
-stated. -/
+/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`.
+conditional: if `write` gives a guard `g` and `replace` on the set behind `g` fails with `e`,
+`insert_auth_token_entry` fails with `e`. Hypotheses: `TokenSetWriteDerefMutSpec held`; `write`
+returns `ok (Ok g)`; `replace` returns `fail e`.
+Intent: doc comment database/perboot.rs:83-84; `replace` (line 86) is the last step, and a panic
+there is not caught. -/
 theorem perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (g : RwLockWriteGuard TokenSet) (hs : TokenSet)
-    (back : TokenSet → RwLockWriteGuard TokenSet) (e : Error)
+    (entry : database.AuthTokenEntry) (held : RwLockWriteGuard TokenSet → TokenSet)
+    (hdm : TokenSetWriteDerefMutSpec held) (g : RwLockWriteGuard TokenSet) (e : Error)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hd : guardDerefMut g = ok (hs, back))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher hs entry = fail e) :
+      CoreHashBuildHasherDefaultHasher (held g) entry = fail e) :
     PerbootDB.insert_auth_token_entry self entry = fail e := by
   sorry
 
-/-- conditional: if taking the read lock gives a guard `g`, the guard gives access to the set `hs`
-and `len hs` returns `n`, then `auth_tokens_len` returns `n`. Hypotheses: the three calls return as
-stated. Nothing relates `n` to the entries that `insert_auth_token_entry` stored. -/
-theorem perboot_db_auth_tokens_len_ok (self : PerbootDB) (g : RwLockReadGuard TokenSet)
-    (hs : TokenSet) (n : Std.Usize)
-    (hr : RwLock.read self.auth_tokens = ok (ROk g))
-    (hd : guardDeref g = ok hs) (hl : HashSet.len hs = ok n) :
-    PerbootDB.auth_tokens_len self = ok n := by
+/-- conditional: if taking the read lock gives a guard `g`, `auth_tokens_len` returns the number
+of entries of the set behind `g`. This is one read of the set (idealisation I3): nothing relates
+it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
+(the guard gives the set `held g`), `TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
+Intent: doc comment database/perboot.rs:99 (how many auth tokens are tracked) and the test
+`find_auth_token_entry_returns_latest` (database/tests.rs:2551, three entries give 3). -/
+theorem perboot_db_auth_tokens_len_ok (self : PerbootDB)
+    (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
+    (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
+    ∃ n, PerbootDB.auth_tokens_len self = ok n ∧ n.val = (elems (held g)).length := by
   sorry
 
 /-- conditional: if the read lock is poisoned, `auth_tokens_len` panics. This is the `unwrap` on

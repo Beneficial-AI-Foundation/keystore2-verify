@@ -390,4 +390,231 @@ database/versioning.rs:72. -/
 def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : FormatErrSite) : Prop :=
   AnyhowFormatErrAssumption root anyhow.__private.format_err site
 
+/-! ## Columns of an SQLite row
+
+The translation keeps `rusqlite`'s `Row`, `ValueRef` and `FromSqlError` opaque. A statement observes
+the columns of a row through `cell : RowCells` (`None` when the index is not a column of the row),
+a column value through `vref : ValueRef → SqlValue`, and a conversion error through
+`fsk : FromSqlError → FromSqlErrorKind`. -/
+
+/-- The value of an SQLite column (`rusqlite::types::ValueRef`), by storage class. The payload of a
+real is not observed: no `FromSql` that the statements use accepts a real. -/
+inductive SqlValue where
+  /-- `ValueRef::Null` -/
+  | null
+  /-- `ValueRef::Integer(i)` -/
+  | integer (i : Std.I64)
+  /-- `ValueRef::Real(_)` -/
+  | real
+  /-- `ValueRef::Text(bytes)` -/
+  | text (bytes : List Std.U8)
+  /-- `ValueRef::Blob(bytes)` -/
+  | blob (bytes : List Std.U8)
+
+/-- The kind of a `rusqlite::types::FromSqlError`. -/
+inductive FromSqlErrorKind where
+  /-- `FromSqlError::InvalidType`: the target type does not accept the storage class. -/
+  | invalidType
+  /-- `FromSqlError::OutOfRange(i)`. -/
+  | outOfRange (i : Int)
+  /-- Any other error: `FromSqlError::Other`, which wraps an error that can be the root cause, and
+  `FromSqlError::InvalidBlobSize`. -/
+  | other
+
+/-- The observation of the columns of a `rusqlite` row: the value at a column index, or `None` when
+the index is not below the number of columns. -/
+abbrev RowCells : Type :=
+  rusqlite.row.Row → Std.Usize → Option rusqlite.types.value_ref.ValueRef
+
+/-- Assumption about an external function, over `get` of a row with a `usize` index at one target
+type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation `fsk`
+of conversion errors and the classifier `rootSql` of the root cause of a `rusqlite::Error`.
+`get row i` reads the column `i` and calls `cr` once on its value:
+* if `i` is not a column of the row, it returns an error (`InvalidColumnIndex`);
+* otherwise it returns the value that `cr` returns, fails when `cr` fails, and turns an error of
+  `cr` into a `rusqlite::Error`; for the kinds `invalidType` and `outOfRange` that error is
+  `InvalidColumnType` or `IntegralValueOutOfRange`.
+`InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange` have no source, so each is
+its own root cause, of class `other`. Idealisation: allocation never fails (`InvalidColumnType`
+copies the column name, and reading a text or blob value asks SQLite for memory). The columns that
+keystore2 reads have UTF-8 names, so `column_name_unwrap` does not panic.
+Domain: every row type, column observation and conversion function; call sites:
+database/utils.rs:66; database.rs:2528, 3042 (through `RowGetSpec`). -/
+def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V)
+    (fsk : FE → FromSqlErrorKind) (rootSql : Er → ErrRoot)
+    (cr : V → Result (core.result.Result T FE))
+    (get : Rw → Std.Usize → Result (core.result.Result T Er)) : Prop :=
+  ∀ (row : Rw) (i : Std.Usize),
+    (cell row i = none → ∃ e, get row i = ok (.Err e) ∧ rootSql e = ErrRoot.other) ∧
+    ∀ v, cell row i = some v →
+      (∀ x, cr v = ok (.Ok x) → get row i = ok (.Ok x)) ∧
+      (∀ fe, cr v = ok (.Err fe) → fsk fe ≠ .other →
+        ∃ e, get row i = ok (.Err e) ∧ rootSql e = ErrRoot.other) ∧
+      (∀ f, cr v = fail f → get row i = fail f)
+
+/-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
+`ks2-ext-rusqlite-row-row-get`), at the five `FromSql` types that the statements read: `i32`,
+`Vec<u8>`, and keystore2's `DateTime`, `EncryptedBy` and `Uuid`. Each conjunct is
+`RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
+0.32.1, `src/row.rs`, `Row::get` and `RowIndex for usize` (`InvalidColumnIndex` when the index is
+not below the column count), and `src/error.rs`, `Error::source` (`None` for
+`InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange`); the root cause is the
+last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2 classifies a
+`rusqlite::Error` root cause as `other`.
+Domain: `rusqlite` rows and `usize` indexes, at those five types; call sites: database/utils.rs:66
+(`SqlField::get`, at all five, from the two `new_from_sql`, database/utils.rs:188);
+database.rs:2528 (`Uuid`), 3042 (`i32`). -/
+def RowGetSpec (cell : RowCells)
+    (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind)
+    (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
+  RowGetAssumption cell fsk rootSql
+      I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        I32.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell fsk rootSql
+      alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell fsk rootSql
+      database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell fsk rootSql
+      database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell fsk rootSql
+      database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql)
+
+/-- Assumption about an external function, over `column_result` of `i32`: an integer column `i`
+in the range of `i32` gives `Ok i`; an integer column out of that range gives `OutOfRange(i)`; any
+other column gives `InvalidType`. It never panics.
+Domain: every observation; call sites: database.rs:210-238 (the `MaxBootLevel` entry of
+`BlobMetaEntry::new_from_sql`, database/utils.rs:188), database.rs:3042 (through
+`I32FromSqlSpec`). -/
+def I32FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+    (cr : V → Result (core.result.Result Std.I32 FE)) : Prop :=
+  ∀ v,
+    (∀ i : Std.I64, vref v = .integer i → Std.I32.min ≤ i.val → i.val ≤ Std.I32.max →
+      ∃ x, cr v = ok (.Ok x) ∧ x.val = i.val) ∧
+    (∀ i : Std.I64, vref v = .integer i → (i.val < Std.I32.min ∨ Std.I32.max < i.val) →
+      ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .outOfRange i.val) ∧
+    ((¬ ∃ i, vref v = .integer i) → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Assumption about an external function: `FromSql::column_result` of `i32` (record
+`ks2-ext-i32-insts-rusqlitetypesfrom-sqlfromsql-column-result`). It is `I32FromSqlAssumption` at
+the extracted symbol. Source: rusqlite 0.32.1, `src/types/from_sql.rs`, `from_sql_integral!(i32)`
+(`i64::column_result`, then `try_into` with `OutOfRange(i)`), and `src/types/value_ref.rs`,
+`as_i64` (`InvalidType` for a column that is not an integer).
+Domain: SQLite column values; call sites: database.rs:210-238 (`MaxBootLevel`, through
+database/utils.rs:188), database.rs:3042. -/
+def I32FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
+  I32FromSqlAssumption vref fsk I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
+/-- Assumption about an external function, over `column_result` of `Vec<u8>`: a blob column gives
+`Ok` of a vector with its bytes; any other column gives `InvalidType`. It never panics.
+Idealisation: allocation never fails.
+Domain: every observation; call sites: database.rs:139-162, 210-238 (the byte entries of the two
+`new_from_sql`, database/utils.rs:188) (through `VecU8FromSqlSpec`). -/
+def VecU8FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+    (cr : V → Result (core.result.Result (alloc.vec.Vec Std.U8) FE)) : Prop :=
+  ∀ v,
+    (∀ bs, vref v = .blob bs → ∃ x, cr v = ok (.Ok x) ∧ x.val = bs) ∧
+    ((¬ ∃ bs, vref v = .blob bs) → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Assumption about an external function: `FromSql::column_result` of `Vec<u8>` (record
+`ks2-ext-alloc-vec-vecu8-insts-rusqlitetypesfrom-sqlfromsql-column-result`). It is
+`VecU8FromSqlAssumption` at the extracted symbol. Source: rusqlite 0.32.1,
+`src/types/from_sql.rs`, `FromSql for Vec<u8>` (`value.as_blob().map(<[u8]>::to_vec)`), and
+`src/types/value_ref.rs`, `as_blob`. An SQLite blob has at most 2^31 - 1 bytes, so its bytes fit in
+a `Vec`.
+Domain: SQLite column values; call sites: database.rs:139-162, 210-238 (through
+database/utils.rs:188). -/
+def VecU8FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
+  VecU8FromSqlAssumption vref fsk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
+/-! ## Guards, transactions and sets
+
+The translation keeps the guards of `Mutex` and `RwLock`, a `rusqlite` transaction and `HashSet`
+opaque. The closed instances are in the spec files, at the concrete types that keystore2 uses. A
+statement observes the value behind a guard through `held`: the value that the lock
+protects when that guard is taken (one observation per lock call, so one read per statement). It
+observes the connection of a transaction through `conn`, and the elements of a set through
+`elems`, each stored element once. A write through a guard is discarded by the translation; no
+assumption here says what a later guard holds. -/
+
+/-- Assumption about an external function, over a `deref` and the observation `view` of its
+target: the call never panics and returns `view g`.
+Domain: every value and observation; call sites: database/perboot.rs:101 (through
+`DatabasePerboot.TokenSetReadDerefSpec`); database/versioning.rs:67 (through `TxDerefSpec`). -/
+def DerefAssumption {G T : Type} (view : G → T) (deref : G → Result T) : Prop :=
+  ∀ g, deref g = ok (view g)
+
+/-- Assumption about an external function, over a `deref_mut` and the observation `view` of its
+target: the call never panics and returns `view g`, with a function that writes a value back.
+Domain: every value and observation; call sites: database.rs:613-614 (through
+`Database.KeySetDerefMutSpec`); database/perboot.rs:86 (through
+`DatabasePerboot.TokenSetWriteDerefMutSpec`). -/
+def DerefMutAssumption {G T : Type} (view : G → T) (deref_mut : G → Result (T × (T → G))) :
+    Prop :=
+  ∀ g, ∃ back, deref_mut g = ok (view g, back)
+
+/-- Assumption about an external function: `Deref<Target = Connection>` of a `rusqlite`
+`Transaction` (record
+`ks2-ext-rusqlite-transaction-transaction-insts-coreopsderefderefconnection-deref`), with the
+observation `conn` of the connection of a transaction. It is `DerefAssumption` at the extracted
+symbol. Source: rusqlite 0.32.1, `src/transaction.rs`, `Deref for Transaction` (`self.conn`).
+Domain: every transaction; call sites: database/versioning.rs:67 (`update_version`). -/
+def TxDerefSpec (conn : rusqlite.transaction.Transaction → rusqlite.Connection) : Prop :=
+  DerefAssumption conn rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref
+
+/-- Assumption about an external function, over `len` of a set and the observation `elems`: the
+call never panics and returns the number of elements.
+Domain: every set and observation; call sites: database/perboot.rs:101 (through
+`DatabasePerboot.TokenSetLenSpec`). -/
+def HashSetLenAssumption {S T : Type} (elems : S → List T) (len : S → Result Std.Usize) : Prop :=
+  ∀ s, ∃ n, len s = ok n ∧ n.val = (elems s).length
+
+/-- Assumption about an external function, over `insert` of a set and the observation `elems`,
+for an element type whose `Eq` is equality: the call never panics, it returns `true` exactly when
+`x` is not an element, and the new set has the elements of the old one and `x`. Idealisation:
+allocation never fails.
+Domain: element types whose `Eq` is equality; call sites: database.rs:614 (through
+`Database.KeySetInsertSpec`). -/
+def HashSetInsertAssumption {S T : Type} (elems : S → List T)
+    (insert : S → T → Result (Bool × S)) : Prop :=
+  ∀ s x, ∃ b s', insert s x = ok (b, s') ∧ (b = true ↔ x ∉ elems s) ∧
+    ∀ y, y ∈ elems s' ↔ y = x ∨ y ∈ elems s
+
+/-! ## Equality of pairs -/
+
+/-- Assumption about an external function, over the `eq` of pairs and the comparisons `pa` and
+`pb` of the components: `eq a b` compares the first components and, only when they are equal, the
+second ones (`&&`); a failure of a component comparison is a failure of `eq`.
+Domain: every pair of component comparisons; call sites: database.rs:708;
+shared_secret_negotiation.rs:57 (through `PairEqSpec`). -/
+def PairEqAssumption {A B : Type} (pa : core.cmp.PartialEq A A) (pb : core.cmp.PartialEq B B)
+    (eq : A × B → A × B → Result Bool) : Prop :=
+  ∀ a b, eq a b = (do let r ← pa.eq a.1 b.1; if r then pb.eq a.2 b.2 else ok false)
+
+/-- Assumption about an external function: `PartialEq` of a pair (record
+`ks2-ext-pair-insts-corecmppartialeqpair-eq`), at the two pair types that keystore2 compares:
+`(Vec<u8>, BlobMetaData)` and `(usize, usize)`. Each conjunct is `PairEqAssumption` at the
+extracted symbol. Source: `core/src/tuple.rs`, the `tuple_impls!` macro
+(`self.0 == other.0 && self.1 == other.1`).
+Domain: those two pair types; call sites: database.rs:708 (the derived `PartialEq` of `KeyEntry`,
+field `key_blob_info`); shared_secret_negotiation.rs:57 (the derived `PartialEq` of
+`SharedSecretParticipant`, field `version`). -/
+def PairEqSpec : Prop :=
+  PairEqAssumption (core.cmp.PartialEqVec core.cmp.PartialEqU8)
+      database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
+      (Pair.Insts.CoreCmpPartialEqPair.eq (core.cmp.PartialEqVec core.cmp.PartialEqU8)
+        database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData) ∧
+    PairEqAssumption core.cmp.PartialEqUsize core.cmp.PartialEqUsize
+      (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
+
 end Keystore2Verify.ExternalsMore

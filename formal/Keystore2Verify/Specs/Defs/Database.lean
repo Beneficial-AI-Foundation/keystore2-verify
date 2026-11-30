@@ -566,6 +566,103 @@ def AnyhowMustUseAssumption (must_use : anyhow.Error → Result anyhow.Error) : 
 this external function, `ExternalsMore.AnyhowMustUseSpec`. -/
 abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
+/-! ### The column of a metadata field
+
+`new_from_sql` reads its value with `SqlField::get`, that is `Row::get` at the column index of the
+field. The columns are observed as in `ExternalsMore` (`RowCells`, `SqlValue`,
+`FromSqlErrorKind`). Three of the `FromSql` types are keystore2's own; the translation keeps their
+`column_result` opaque because it takes a `ValueRef`, which Lean cannot translate (see the list of
+opaque items in `EXTRACTION-ISSUES.md`). What they do is stated by the contracts below. -/
+
+/-- The SQL value in the column of the field `data` (an index and a row), seen through `vref`, or
+`None` when the index is not a column of the row. -/
+def sqlColumn (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (data : database.utils.SqlField) : Option ExternalsMore.SqlValue :=
+  (cell data.2 data.1).map vref
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `DateTime`
+(database.rs:439-443), over the function `cr`, the observation `vref` of a column value and the
+observation `fsk` of conversion errors. An integer column `i` gives `Ok (DateTime(i))`; any other
+column gives the error `InvalidType`. The call never panics.
+Intent: doc comment database.rs:393-394 (a `DateTime` is stored as an `i64` of milliseconds) and
+the test `datetime` (database/tests.rs:78), which reads stored times back.
+Domain: every observation and conversion function; call sites: database.rs:139-162 (through
+`DateTimeFromSqlContract`). -/
+def DateTimeFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
+    (fsk : FE → ExternalsMore.FromSqlErrorKind)
+    (cr : V → Result (core.result.Result database.DateTime FE)) : Prop :=
+  ∀ v, (∀ i, vref v = .integer i → cr v = ok (.Ok i)) ∧
+    ((¬ ∃ i, vref v = .integer i) → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `DateTime` (record
+`ks2-ext-database-datetime-insts-rusqlitetypesfrom-sqlfromsql-column-result`), the contract
+`DateTimeFromSqlAssumption` at the opaque function. Rust: `Ok(Self(i64::column_result(value)?))`.
+Intent: doc comment database.rs:393-394 and the test `datetime` (database/tests.rs:78).
+Domain: SQLite column values; call sites: database.rs:139-162 (the date entries of
+`KeyMetaEntry::new_from_sql`, database/utils.rs:188). -/
+def DateTimeFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  DateTimeFromSqlAssumption vref fsk
+    database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `EncryptedBy`
+(database.rs:384-391), over the function `cr` and the observations `vref` and `fsk`. A `NULL`
+column gives `Ok (Password)`, an integer column `i` gives `Ok (KeyId(i))`, and any other column
+gives the error `InvalidType`. The call never panics.
+Intent: doc comment database.rs:367-371 (`Password` is stored as `NULL`, `KeyId` as a value
+convertible to `i64`).
+Domain: every observation and conversion function; call sites: database.rs:210-238 (through
+`EncryptedByFromSqlContract`). -/
+def EncryptedByFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
+    (fsk : FE → ExternalsMore.FromSqlErrorKind)
+    (cr : V → Result (core.result.Result database.EncryptedBy FE)) : Prop :=
+  ∀ v, (vref v = .null → cr v = ok (.Ok .Password)) ∧
+    (∀ i, vref v = .integer i → cr v = ok (.Ok (.KeyId i))) ∧
+    ((¬ (vref v = .null ∨ ∃ i, vref v = .integer i)) →
+      ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `EncryptedBy` (record
+`ks2-ext-database-encryptedby-insts-rusqlitetypesfrom-sqlfromsql-column-result`), the contract
+`EncryptedByFromSqlAssumption` at the opaque function. Rust: `ValueRef::Null => Ok(Password)`,
+otherwise `Ok(KeyId(i64::column_result(value)?))`.
+Intent: doc comment database.rs:367-371.
+Domain: SQLite column values; call sites: database.rs:210-238 (the `EncryptedBy` entry of
+`BlobMetaEntry::new_from_sql`, database/utils.rs:188). -/
+def EncryptedByFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  EncryptedByFromSqlAssumption vref fsk
+    database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `Uuid`
+(database.rs:345-355), over the function `cr` and the observations `vref` and `fsk`. A blob column
+of 16 bytes gives `Ok` of a `Uuid` with those bytes; a blob of another length `n` gives the error
+`OutOfRange(n)`; any other column gives the error `InvalidType`. The call never panics.
+Intent: the body database.rs:347-353 (the length check) and the test `test_set_blob`
+(database/tests.rs:468), which stores a `KmUuid` entry and loads the same metadata back.
+Domain: every observation and conversion function; call sites: database.rs:210-238, 2528 (through
+`UuidFromSqlContract`). -/
+def UuidFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
+    (fsk : FE → ExternalsMore.FromSqlErrorKind)
+    (cr : V → Result (core.result.Result database.Uuid FE)) : Prop :=
+  ∀ v,
+    (∀ bs, vref v = .blob bs → bs.length = 16 → ∃ u, cr v = ok (.Ok u) ∧ u.val = bs) ∧
+    (∀ bs, vref v = .blob bs → bs.length ≠ 16 →
+      ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .outOfRange bs.length) ∧
+    ((¬ ∃ bs, vref v = .blob bs) → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Unproved assumption about keystore2 code: `FromSql::column_result` of `Uuid` (record
+`ks2-ext-database-uuid-insts-rusqlitetypesfrom-sqlfromsql-column-result`), the contract
+`UuidFromSqlAssumption` at the opaque function. Rust: `Vec::<u8>::column_result(value)?`, then
+`OutOfRange(blob.len())` unless the length is 16, then a copy into `[u8; 16]`.
+Intent: database.rs:347-353 and the test `test_set_blob` (database/tests.rs:468).
+Domain: SQLite column values; call sites: database.rs:210-238 (the `KmUuid` entry of
+`BlobMetaEntry::new_from_sql`, database/utils.rs:188), database.rs:2528
+(`get_key_km_uuid`). -/
+def UuidFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  UuidFromSqlAssumption vref fsk database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
 /-! ### Locked keys and parameters -/
 
 /-- The set of locked key ids. -/
@@ -588,6 +685,26 @@ noncomputable abbrev keySetInsert (hs : KeySet) (k : Std.I64) :=
   HashSet.insert core.cmp.EqI64 I64.Insts.CoreHashHash
     rsBuildHasher hs k
 
+/-- Assumption about an external function: `DerefMut` of `MutexGuard` (record
+`ks2-ext-std-sync-poison-mutex-mutexguard-insts-coreopsderefderefmut-deref-mut`) at the set of
+locked key ids, with the observation `held` of the set behind a guard. It is
+`ExternalsMore.DerefMutAssumption` at the extracted symbol. Source: `std/src/sync/poison/mutex.rs`,
+`DerefMut for MutexGuard` (a reference to the protected value, with no check).
+Domain: guards of the set of locked key ids; call sites: database.rs:613-614
+(`KeyIdLockDb::try_get`). -/
+def KeySetDerefMutSpec (held : KeySetGuard → KeySet) : Prop :=
+  ExternalsMore.DerefMutAssumption held keySetDerefMut
+
+/-- Assumption about an external function: `HashSet::insert` (record
+`ks2-ext-std-collections-hash-set-hashset-insert`) at the set of locked key ids (`i64`, whose `Eq`
+is equality), with the observation `elems` of the ids in a set. It is
+`ExternalsMore.HashSetInsertAssumption` at the extracted symbol. Source:
+`std/src/collections/hash/set.rs`, `HashSet::insert` ("Returns whether the value was newly
+inserted"). Idealisation: allocation never fails.
+Domain: sets of `i64`; call sites: database.rs:614 (`KeyIdLockDb::try_get`). -/
+def KeySetInsertSpec (elems : KeySet → List Std.I64) : Prop :=
+  ExternalsMore.HashSetInsertAssumption elems keySetInsert
+
 /-- The comparison of two vectors of key parameters, as `Vec::eq` at the derived `eq` of
 `KeyParameter`. -/
 noncomputable abbrev keyParametersEq (a b : alloc.vec.Vec key_parameter.KeyParameter) :=
@@ -599,5 +716,19 @@ derived `eq` of the pair. -/
 noncomputable abbrev blobInfoEq (a b : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData)) :=
   optionEqFn (Pair.Insts.CoreCmpPartialEqPair (core.cmp.PartialEqVec core.cmp.PartialEqU8)
     blobMetaDataEqInst) a b
+
+/-- Two metadata maps hold the same entry under every key, seen through `view`: what the derived
+`eq` of `KeyMetaData` and `BlobMetaData` decides. -/
+def metaEqv {V : Type} (view : MetaView V) (m n : I64Map V) : Prop :=
+  ∀ k, view m k = view n k
+
+/-- Two optional key blobs agree for the derived `eq` of `KeyEntry`: both absent, or both present
+with the same bytes and blob metadata that hold the same entries (seen through `view`). -/
+def blobInfoEqv (view : MetaView database.BlobMetaEntry) :
+    Option (alloc.vec.Vec Std.U8 × database.BlobMetaData) →
+      Option (alloc.vec.Vec Std.U8 × database.BlobMetaData) → Prop
+  | none, none => True
+  | some (x, m), some (y, n) => x = y ∧ metaEqv view m.data n.data
+  | _, _ => False
 
 end Keystore2Verify.Database

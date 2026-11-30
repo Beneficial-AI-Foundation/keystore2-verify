@@ -11,31 +11,38 @@ open rusqlite.transaction.Transaction.Insts renaming CoreOpsDerefDerefConnection
 
 recall update_version_one_row (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (hCtx : RusqliteCtxLaw rootSql root)
-    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (c : rusqlite.Connection)
-    (hd : txDeref tx = ok c)
-    (he : updateExecute c new_version = ok (ROk 1#usize)) :
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (hd : ExternalsMore.TxDerefSpec conn)
+    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32)
+    (he : updateExecute (conn tx) new_version = ok (ROk 1#usize)) :
     database.versioning.update_version tx new_version = ok (ROk ())
 
 recall update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (hCtx : RusqliteCtxLaw rootSql root)
     (hfe : AnyhowFormatErrSpec root .noRowsUpdated) (hmu : AnyhowMustUseSpec)
-    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (c : rusqlite.Connection)
-    (n : Std.Usize) (hd : txDeref tx = ok c)
-    (he : updateExecute c new_version = ok (ROk n)) (hn : n ≠ 1#usize) :
-    ∃ e, database.versioning.update_version tx new_version = ok (RErr e) ∧
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (hd : ExternalsMore.TxDerefSpec conn)
+    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (n : Std.Usize)
+    (he : updateExecute (conn tx) new_version = ok (ROk n)) (hn : n ≠ 1#usize) :
+    ∃ e, anyhow.__private.format_err () = ok e ∧
+      database.versioning.update_version tx new_version = ok (RErr e) ∧
       root e = ErrRoot.other
 
 recall update_version_execute_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (hCtx : RusqliteCtxLaw rootSql root)
-    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (c : rusqlite.Connection)
-    (x : rusqlite.error.Error) (hd : txDeref tx = ok c)
-    (he : updateExecute c new_version = ok (RErr x)) :
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (hd : ExternalsMore.TxDerefSpec conn)
+    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32)
+    (x : rusqlite.error.Error)
+    (he : updateExecute (conn tx) new_version = ok (RErr x)) :
     ∃ e, database.versioning.update_version tx new_version = ok (RErr e) ∧
       root e = rootSql x
 
-recall update_version_execute_fails (tx : rusqlite.transaction.Transaction)
-    (new_version : Std.U32) (c : rusqlite.Connection) (e : Error)
-    (hd : txDeref tx = ok c) (he : updateExecute c new_version = fail e) :
+recall update_version_execute_fails
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (hd : ExternalsMore.TxDerefSpec conn)
+    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (e : Error)
+    (he : updateExecute (conn tx) new_version = fail e) :
     database.versioning.update_version tx new_version = fail e
 
 end UpdateVersion

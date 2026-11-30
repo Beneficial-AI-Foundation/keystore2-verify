@@ -456,3 +456,137 @@ theorem aidl_enum_traits_satisfiable :
    ⟨ok, fun _ => rfl⟩, ⟨fun a b => ok (compare a.val b.val), fun _ _ => rfl⟩⟩
 
 end Keystore2Verify.WitnessB2
+
+namespace Keystore2Verify.WitnessB3
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions of the database core
+
+Each statement exhibits carrier types and functions that satisfy a group of assumptions together:
+the columns of an SQLite row with `Row::get` and the five `column_result` functions; the guards,
+the token and key sets and the transaction; the equality of pairs. Where an assumption is stated
+at an extracted symbol, the statement is about the assumption it instantiates.
+-/
+
+/-- A column value whose blob fits in a slice; every SQLite value does (a blob has at most
+2^31 - 1 bytes). -/
+abbrev SqlCol : Type := {v : SqlValue // ∀ bs, v = .blob bs → bs.length ≤ Std.Usize.max}
+
+theorem sql_column_laws_satisfiable :
+    ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+      (rootSql : Er → ErrRoot),
+      (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V)
+        (cr : V → Result (core.result.Result T FE)),
+        ∃ get, RowGetAssumption cell fsk rootSql cr get) ∧
+      (∃ cr, I32FromSqlAssumption vref fsk cr) ∧ (∃ cr, VecU8FromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.DateTimeFromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.EncryptedByFromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.UuidFromSqlAssumption vref fsk cr) := by
+  refine ⟨SqlCol, FromSqlErrorKind, ErrRoot, Subtype.val, id, id, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro Rw T cell cr
+    refine ⟨fun row i => match cell row i with
+      | none => ok (.Err .other)
+      | some v => do
+        let r ← cr v
+        match r with
+        | .Ok x => ok (.Ok x)
+        | .Err _ => ok (.Err .other), ?_⟩
+    intro row i
+    refine ⟨fun h => ⟨_, by simp [h], rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
+      fun fe hfe _ => ⟨_, by simp [hv, hfe], rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
+  · -- `i32`
+    refine ⟨fun v => match v with
+      | ⟨.integer i, _⟩ =>
+        if h : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max then
+          ok (.Ok (IScalar.ofIntCore i.val (by have := h; scalar_tac)))
+        else ok (.Err (.outOfRange i.val))
+      | _ => ok (.Err .invalidType), ?_⟩
+    rintro ⟨_ | i | _ | t | bs, hv⟩
+    case integer =>
+      refine ⟨fun j hj h1 h2 => ?_, fun j hj h => ?_, fun hn => absurd ⟨i, rfl⟩ hn⟩
+      · simp only [SqlValue.integer.injEq] at hj; subst hj
+        exact ⟨IScalar.ofIntCore i.val (by scalar_tac), by simp [h1, h2], IScalar.ofInt_val_eq _⟩
+      · simp only [SqlValue.integer.injEq] at hj; subst hj
+        have : ¬ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) := by omega
+        exact ⟨_, by simp only [this, _root_.dite_false], rfl⟩
+    all_goals exact ⟨fun j hj => by simp at hj, fun j hj => by simp at hj,
+      fun _ => ⟨_, rfl, rfl⟩⟩
+  · -- `Vec<u8>`
+    refine ⟨fun v => match v with
+      | ⟨.blob bs, h⟩ => ok (.Ok ⟨Slice.from bs (h bs rfl)⟩)
+      | _ => ok (.Err .invalidType), ?_⟩
+    rintro ⟨_ | i | _ | t | bs, hv⟩
+    case blob =>
+      refine ⟨fun b hb => ?_, fun hn => absurd ⟨bs, rfl⟩ hn⟩
+      simp only [SqlValue.blob.injEq] at hb; subst hb
+      exact ⟨_, rfl, by simp [alloc.vec.Vec.val]⟩
+    all_goals exact ⟨fun b hb => by simp at hb, fun _ => ⟨_, rfl, rfl⟩⟩
+  · -- `DateTime`
+    refine ⟨fun v => match v with
+      | ⟨.integer i, _⟩ => ok (.Ok i)
+      | _ => ok (.Err .invalidType), ?_⟩
+    rintro ⟨_ | i | _ | t | bs, hv⟩
+    case integer =>
+      refine ⟨fun j hj => ?_, fun hn => absurd ⟨i, rfl⟩ hn⟩
+      simp only [SqlValue.integer.injEq] at hj; subst hj; rfl
+    all_goals exact ⟨fun j hj => by simp at hj, fun _ => ⟨_, rfl, rfl⟩⟩
+  · -- `EncryptedBy`
+    refine ⟨fun v => match v with
+      | ⟨.null, _⟩ => ok (.Ok .Password)
+      | ⟨.integer i, _⟩ => ok (.Ok (.KeyId i))
+      | _ => ok (.Err .invalidType), ?_⟩
+    rintro ⟨_ | i | _ | t | bs, hv⟩
+    case null => exact ⟨fun _ => rfl, fun j hj => by simp at hj, fun hn => absurd (Or.inl rfl) hn⟩
+    case integer =>
+      refine ⟨fun hj => by simp at hj, fun j hj => ?_, fun hn => absurd (Or.inr ⟨i, rfl⟩) hn⟩
+      simp only [SqlValue.integer.injEq] at hj; subst hj; rfl
+    all_goals exact ⟨fun hj => by simp at hj, fun j hj => by simp at hj, fun _ => ⟨_, rfl, rfl⟩⟩
+  · -- `Uuid`
+    refine ⟨fun v => match v with
+      | ⟨.blob bs, _⟩ =>
+        if hl : bs.length = 16 then ok (.Ok (Std.Array.make 16#usize bs (by simp [hl])))
+        else ok (.Err (.outOfRange bs.length))
+      | _ => ok (.Err .invalidType), ?_⟩
+    rintro ⟨_ | i | _ | t | bs, hv⟩
+    case blob =>
+      refine ⟨fun b hb hl => ?_, fun b hb hl => ?_, fun hn => absurd ⟨bs, rfl⟩ hn⟩
+      · simp only [SqlValue.blob.injEq] at hb; subst hb
+        exact ⟨Std.Array.make 16#usize bs (by simp [hl]), by simp only [hl, _root_.dite_true],
+          by simp⟩
+      · simp only [SqlValue.blob.injEq] at hb; subst hb
+        exact ⟨_, by simp only [hl, _root_.dite_false], rfl⟩
+    all_goals exact ⟨fun b hb => by simp at hb, fun b hb => by simp at hb,
+      fun _ => ⟨_, rfl, rfl⟩⟩
+
+theorem lock_and_set_laws_satisfiable :
+    (∃ (G S : Type) (held : G → S) (elems : S → List Std.I64)
+      (deref_mut : G → Result (S × (S → G))) (insert : S → Std.I64 → Result (Bool × S)),
+      DerefMutAssumption held deref_mut ∧ HashSetInsertAssumption elems insert) ∧
+    (∀ E : Type, ∃ (S Gw Gr : Type) (heldW : Gw → S) (heldR : Gr → S) (elems : S → List E)
+      (deref_mut : Gw → Result (S × (S → Gw))) (deref : Gr → Result S)
+      (len : S → Result Std.Usize),
+      DerefMutAssumption heldW deref_mut ∧ DerefAssumption heldR deref ∧
+        HashSetLenAssumption elems len) ∧
+    (∀ (Tx C : Type) (conn : Tx → C), ∃ deref, DerefAssumption conn deref) := by
+  classical
+  refine ⟨⟨List Std.I64, List Std.I64, id, id, fun g => ok (g, fun s => s),
+    fun s x => if x ∈ s then ok (false, s) else ok (true, x :: s),
+    fun g => ⟨_, rfl⟩, ?_⟩, fun E => ?_, fun Tx C conn => ⟨fun t => ok (conn t), fun _ => rfl⟩⟩
+  · intro s x
+    by_cases hx : x ∈ s
+    · refine ⟨false, s, by simp [hx], by simp [hx], fun y => ⟨Or.inr, ?_⟩⟩
+      rintro (rfl | h)
+      · exact hx
+      · exact h
+    · refine ⟨true, x :: s, by simp [hx], by simp [hx], fun y => by simp⟩
+  · let S := {l : List E // l.length ≤ Std.Usize.max}
+    refine ⟨S, S, S, id, id, Subtype.val, fun g => ok (g, fun s => s), fun g => ok g,
+      fun s => ok (Std.Usize.ofNatCore s.val.length (by have := s.property; scalar_tac)),
+      fun g => ⟨_, rfl⟩, fun g => rfl, fun s => ⟨_, rfl, by simp⟩⟩
+
+theorem pair_eq_satisfiable (A B : Type) (pa : core.cmp.PartialEq A A)
+    (pb : core.cmp.PartialEq B B) : ∃ eq, PairEqAssumption pa pb eq :=
+  ⟨fun a b => do let r ← pa.eq a.1 b.1; if r then pb.eq a.2 b.2 else ok false, fun _ _ => rfl⟩
+
+end Keystore2Verify.WitnessB3

@@ -54,13 +54,17 @@ theorem date_time_to_millis_epoch (d : database.DateTime) : dateTimeToMillis d =
   sorry
 
 /-- conditional: `DateTime::try_from(SystemTime)` for a time `t` before the Unix epoch returns the
-error `SystemTimeError`. Observations: `nanos` and `dnanos` (see the assumptions).
-Hypotheses: `UnixEpochSpec`, `DurationSinceSpec`. -/
+error `SystemTimeError e`, where `e` is the error that `t.duration_since(UNIX_EPOCH)` returns.
+Observations: `nanos` and `dnanos` (see the assumptions). Hypotheses: `UnixEpochSpec`,
+`DurationSinceSpec`.
+Intent: database.rs:479 (`duration_since(...)?`) and the derived conversion database.rs:404
+(`#[from]`, which stores the `SystemTimeError` unchanged). -/
 theorem date_time_try_from_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hneg : nanos t < 0) :
-    ∃ e, dateTimeTryFrom t = ok (.Err (.SystemTimeError e)) := by
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeTryFrom t = ok (.Err (.SystemTimeError e)) := by
   sorry
 
 /-- conditional: `DateTime::try_from(SystemTime)` for a time `t` at or after the Unix epoch whose
@@ -86,14 +90,18 @@ theorem date_time_try_from_overflow (nanos : SystemTime → Int)
     ∃ e, dateTimeTryFrom t = ok (.Err (.TypeConversion e)) := by
   sorry
 
-/-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` before the Unix epoch,
-returns the error `SystemTimeError`. Hypotheses: `SystemTime::now` returned `t`,
-`UnixEpochSpec`, `DurationSinceSpec`. -/
+/-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` before the Unix epoch, returns
+the error `SystemTimeError e`, where `e` is the error that `t.duration_since(UNIX_EPOCH)` returns.
+One clock read (idealisation I3). Hypotheses: `SystemTime::now` returned `t`, `UnixEpochSpec`,
+`DurationSinceSpec`.
+Intent: doc comment database.rs:415-416 (`now` may fail in the conversion to Unix epoch time) and
+the derived conversion database.rs:404 (`#[from]`). -/
 theorem date_time_now_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) :
-    ∃ e, dateTimeNow = ok (.Err (.SystemTimeError e)) := by
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeNow = ok (.Err (.SystemTimeError e)) := by
   sorry
 
 /-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` at or after the Unix epoch
@@ -120,14 +128,27 @@ theorem date_time_now_overflow (nanos : SystemTime → Int)
     ∃ e, dateTimeNow = ok (.Err (.TypeConversion e)) := by
   sorry
 
-/-- conditional: `TryInto<SystemTime> for DateTime`, when `SystemTime::now` returned `t` before
-the Unix epoch, returns the error `SystemTimeError` for every `DateTime`. Hypotheses:
-`SystemTime::now` returned `t`, `UnixEpochSpec`, `DurationSinceSpec`. -/
+/-- conditional: if the clock read `SystemTime::now` fails with `e`, `DateTime::now` fails with `e`,
+before any conversion. One clock read (idealisation I3). Rust input: the Unix `SystemTime::now`
+panics when `clock_gettime(CLOCK_REALTIME)` fails (`std/src/sys/pal/unix/time.rs`, `Timespec::now`,
+which unwraps the result). Hypothesis: `SystemTime::now` returns `fail e`.
+Intent: database.rs:418 (`now` reads `SystemTime::now()` first); no caller catches the panic. -/
+theorem date_time_now_clock_fails (e : Error) (hnow : SystemTime.now = fail e) :
+    dateTimeNow = fail e := by
+  sorry
+
+/-- conditional: `TryInto<SystemTime> for DateTime`, when `SystemTime::now` returned `t` before the
+Unix epoch, returns the error `SystemTimeError e` for every `DateTime`, where `e` is the error that
+`t.duration_since(UNIX_EPOCH)` returns. One clock read (idealisation I3). Hypotheses:
+`SystemTime::now` returned `t`, `UnixEpochSpec`, `DurationSinceSpec`.
+Intent: database.rs:457 (`now.duration_since(SystemTime::UNIX_EPOCH)?`) and the derived conversion
+database.rs:404 (`#[from]`). -/
 theorem date_time_try_into_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) (d : database.DateTime) :
-    ∃ e, dateTimeTryInto d = ok (.Err (.SystemTimeError e)) := by
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeTryInto d = ok (.Err (.SystemTimeError e)) := by
   sorry
 
 /-- conditional: `TryInto<SystemTime> for DateTime` of a negative time, when `SystemTime::now`
@@ -188,48 +209,14 @@ theorem date_time_try_into_not_earlier
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000 := by
   sorry
 
-/-- conditional: in the branch `now_epoch > then_epoch`, `TryInto<SystemTime> for DateTime`
-returns the error `TimeArithmetic` when `Duration::checked_sub` of the two durations returns
-`None`. In the Rust source, the closure is not run when duration subtraction returns `None`.
-Hypotheses: `SystemTime::now` returned `t`; `UnixEpochSpec`, `DurationSinceSpec`,
-`U64TryFromI64Spec`, `DurationFromMillisSpec`, `DurationPartialCmpSpec` and `OptionAndThenSpec`
-for the first closure; `t` is at or after the epoch; `d` is not negative and earlier than `t`;
-and `Duration::checked_sub` of `now_epoch` and `then_epoch` (given by their nanoseconds) returns
-`None`. Neither `DurationCheckedSubSpec` nor a `SystemTime` arithmetic assumption is used. In the
-real library this return is not possible in this branch, since `now_epoch` is the larger
-duration. -/
-theorem date_time_try_into_earlier_duration_none
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hand : OptionAndThenSpec fnOnceSub)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hnone : ∀ a b, dnanos a = nanos t → dnanos b = d.val * 1000000 →
-      durationCheckedSub a b = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic) := by
+/-- conditional: if the clock read `SystemTime::now` fails with `e`,
+`TryInto<SystemTime> for DateTime` fails with `e` for every `DateTime`, before reading the stored
+time. One clock read (idealisation I3). Rust input: as for `date_time_now_clock_fails`. Hypothesis:
+`SystemTime::now` returns `fail e`.
+Intent: database.rs:456 (`try_into` reads `SystemTime::now()` first); no caller catches the
+panic. -/
+theorem date_time_try_into_clock_fails (e : Error) (hnow : SystemTime.now = fail e)
+    (d : database.DateTime) :
+    dateTimeTryInto d = fail e := by
   sorry
 
-/-- conditional: in the branch `now_epoch <= then_epoch` (equality included),
-`TryInto<SystemTime> for DateTime` returns the error `TimeArithmetic` when `Duration::checked_sub`
-of `then_epoch` and `now_epoch` returns `None`. This theorem uses the second closure and the
-reversed duration difference. In the Rust source, the closure is not run when duration subtraction
-returns `None`. Hypotheses: `SystemTime::now` returned `t`; `UnixEpochSpec`, `DurationSinceSpec`,
-`U64TryFromI64Spec`, `DurationFromMillisSpec`, `DurationPartialCmpSpec` and `OptionAndThenSpec`
-for the second closure; `t` is at or after the epoch; `d` is not negative and not earlier than
-`t`; and `Duration::checked_sub` of `then_epoch` and `now_epoch` returns `None`. Neither
-`DurationCheckedSubSpec` nor a `SystemTime` arithmetic assumption is used. In the real library
-this return is not possible in this branch. -/
-theorem date_time_try_into_not_earlier_duration_none
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hand : OptionAndThenSpec fnOnceAdd)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hnone : ∀ a b, dnanos a = d.val * 1000000 → dnanos b = nanos t →
-      durationCheckedSub a b = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic) := by
-  sorry

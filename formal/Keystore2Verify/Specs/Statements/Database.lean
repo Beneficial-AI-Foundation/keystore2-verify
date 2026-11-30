@@ -72,55 +72,81 @@ recall key_meta_entry_new_from_sql_creation_date
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : DateTimeFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet dateTimeFromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate v))) ∧
-    (∀ e, sqlFieldGet dateTimeFromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 0#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ i, sqlColumn cell vref data = some (.integer i) →
+      keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate i))) ∧
+    ((¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      ∃ e, keyMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_expiration_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : DateTimeFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet dateTimeFromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate v))) ∧
-    (∀ e, sqlFieldGet dateTimeFromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 1#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ i, sqlColumn cell vref data = some (.integer i) →
+      keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate i))) ∧
+    ((¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      ∃ e, keyMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_maced_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 2#i64 data = ok (.Ok (.AttestationMacedPublicKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 2#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 2#i64 data = ok (.Ok (.AttestationMacedPublicKey v)) ∧
+        v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_raw_pub_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 3#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_sec1_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', keyMetaEntryNewFromSql 4#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, keyMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_unknown_tag
     (root : anyhow.Error → ErrRoot)
@@ -140,9 +166,8 @@ recall key_meta_entry_cmp (h : VecU8CmpSpec)
     (a b : database.KeyMetaEntry) :
     keyMetaEntryCmpFn a b = ok (keyMetaEntryCmp a b)
 
-recall key_meta_entry_partial_cmp (a b : database.KeyMetaEntry) :
-    (∀ o, keyMetaEntryCmpFn a b = ok o → keyMetaEntryPartialCmp a b = ok (some o)) ∧
-    (∀ f, keyMetaEntryCmpFn a b = fail f → keyMetaEntryPartialCmp a b = fail f)
+recall key_meta_entry_partial_cmp (h : VecU8CmpSpec) (a b : database.KeyMetaEntry) :
+    keyMetaEntryPartialCmp a b = ok (some (keyMetaEntryCmp a b))
 
 end KeyMetaEntry
 
@@ -244,77 +269,117 @@ recall blob_meta_entry_new_from_sql_encrypted_by
     (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : EncryptedByFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet encryptedByFromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy v))) ∧
-    (∀ e, sqlFieldGet encryptedByFromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 0#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (sqlColumn cell vref data = some .null →
+      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy .Password))) ∧
+    (∀ i, sqlColumn cell vref data = some (.integer i) →
+      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy (.KeyId i)))) ∧
+    ((¬ (sqlColumn cell vref data = some .null ∨
+        ∃ i, sqlColumn cell vref data = some (.integer i))) →
+      ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_salt
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 1#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_iv
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 2#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_aead_tag
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 3#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_km_uuid
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := database.Uuid) rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : UuidFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet uuidFromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid v))) ∧
-    (∀ e, sqlFieldGet uuidFromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 4#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length = 16 →
+      ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ bs.length = 16) →
+      ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
       fnOnce5)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet vecU8FromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v))) ∧
-    (∀ e, sqlFieldGet vecU8FromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 5#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
+      ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
+    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_max_boot_level
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (hctx : RusqliteWithContextAssumption (T := Std.I32) rootSql root
       fnOnce6)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (hcol : ExternalsMore.I32FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
-    (∀ v, sqlFieldGet i32FromSql data = ok (.Ok v) →
-      blobMetaEntryNewFromSql 6#i64 data = ok (.Ok (.MaxBootLevel v))) ∧
-    (∀ e, sqlFieldGet i32FromSql data = ok (.Err e) →
-      ∃ e', blobMetaEntryNewFromSql 6#i64 data = ok (.Err e') ∧ root e' = rootSql e)
+    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+      Std.I32.min ≤ i.val → i.val ≤ Std.I32.max →
+      ∃ x, blobMetaEntryNewFromSql 6#i64 data = ok (.Ok (.MaxBootLevel x)) ∧ x.val = i.val) ∧
+    ((¬ ∃ i : Std.I64, sqlColumn cell vref data = some (.integer i) ∧
+        Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) →
+      ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_unknown_tag
     (root : anyhow.Error → ErrRoot)
@@ -334,9 +399,9 @@ recall blob_meta_entry_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
     (a b : database.BlobMetaEntry) :
     blobMetaEntryCmpFn a b = ok (blobMetaEntryCmp a b)
 
-recall blob_meta_entry_partial_cmp (a b : database.BlobMetaEntry) :
-    (∀ o, blobMetaEntryCmpFn a b = ok o → blobMetaEntryPartialCmp a b = ok (some o)) ∧
-    (∀ f, blobMetaEntryCmpFn a b = fail f → blobMetaEntryPartialCmp a b = fail f)
+recall blob_meta_entry_partial_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
+    (a b : database.BlobMetaEntry) :
+    blobMetaEntryPartialCmp a b = ok (some (blobMetaEntryCmp a b))
 
 end BlobMetaEntry
 
@@ -519,7 +584,8 @@ recall date_time_try_from_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hneg : nanos t < 0) :
-    ∃ e, dateTimeTryFrom t = ok (.Err (.SystemTimeError e))
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeTryFrom t = ok (.Err (.SystemTimeError e))
 
 recall date_time_try_from_ok (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
@@ -539,7 +605,8 @@ recall date_time_now_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) :
-    ∃ e, dateTimeNow = ok (.Err (.SystemTimeError e))
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeNow = ok (.Err (.SystemTimeError e))
 
 recall date_time_now_ok (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
@@ -557,11 +624,15 @@ recall date_time_now_overflow (nanos : SystemTime → Int)
     (hbig : Std.I64.max < nanos t / 1000000) :
     ∃ e, dateTimeNow = ok (.Err (.TypeConversion e))
 
+recall date_time_now_clock_fails (e : Error) (hnow : SystemTime.now = fail e) :
+    dateTimeNow = fail e
+
 recall date_time_try_into_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
     (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) (d : database.DateTime) :
-    ∃ e, dateTimeTryInto d = ok (.Err (.SystemTimeError e))
+    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
+      dateTimeTryInto d = ok (.Err (.SystemTimeError e))
 
 recall date_time_try_into_negative (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
@@ -592,29 +663,9 @@ recall date_time_try_into_not_earlier
     (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000
 
-recall date_time_try_into_earlier_duration_none
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hand : OptionAndThenSpec fnOnceSub)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t)
-    (hnone : ∀ a b, dnanos a = nanos t → dnanos b = d.val * 1000000 →
-      durationCheckedSub a b = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic)
-
-recall date_time_try_into_not_earlier_duration_none
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hand : OptionAndThenSpec fnOnceAdd)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000)
-    (hnone : ∀ a b, dnanos a = d.val * 1000000 → dnanos b = nanos t →
-      durationCheckedSub a b = ok none) :
-    dateTimeTryInto d = ok (.Err .TimeArithmetic)
+recall date_time_try_into_clock_fails (e : Error) (hnow : SystemTime.now = fail e)
+    (d : database.DateTime) :
+    dateTimeTryInto d = fail e
 
 end DateTime
 
@@ -723,17 +774,17 @@ open database.KeyIdLockDb renaming try_get → keyIdLockDbTryGet
 recall key_id_guard_id (g : database.KeyIdGuard) : keyIdGuardId g = ok g
 
 recall key_id_lock_db_try_get_acquired (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (g : KeySetGuard) (hs hs' : KeySet) (back : KeySet → KeySetGuard)
-    (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (hderef : keySetDerefMut g = ok (hs, back))
-    (hins : keySetInsert hs key_id = ok (true, hs')) :
+    (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
+    (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
+    (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
+    (hfree : key_id ∉ elems (held g)) :
     keyIdLockDbTryGet self key_id = ok (some key_id)
 
 recall key_id_lock_db_try_get_taken (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (g : KeySetGuard) (hs hs' : KeySet) (back : KeySet → KeySetGuard)
-    (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (hderef : keySetDerefMut g = ok (hs, back))
-    (hins : keySetInsert hs key_id = ok (false, hs')) :
+    (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
+    (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
+    (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
+    (htaken : key_id ∈ elems (held g)) :
     keyIdLockDbTryGet self key_id = ok none
 
 recall key_id_lock_db_try_get_poisoned (self : database.KeyIdLockDb) (key_id : Std.I64)
@@ -838,6 +889,24 @@ recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (∀ f, keyMetaDataEq a.metadata b.metadata = fail f → keyEntryEq a b = fail f) ∧
     (∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m)
 
+recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
+    (viewB : MetaView database.BlobMetaEntry)
+    (hk : HashMapEqSpec viewK database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry)
+    (hb : HashMapEqSpec viewB database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
+    (hpair : ExternalsMore.PairEqSpec)
+    (hoptB : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
+      (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq))
+    (hoptC : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
+    (hkp : ∀ x y : key_parameter.KeyParameter, ∃ r,
+      key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter.eq x y = ok r ∧
+        (r = true ↔ x = y))
+    (a b : database.KeyEntry) :
+    ∃ r, keyEntryEq a b = ok r ∧
+      (r = true ↔ a.id = b.id ∧ a.pure_cert = b.pure_cert ∧
+        blobInfoEqv viewB a.key_blob_info b.key_blob_info ∧ a.cert = b.cert ∧
+        a.cert_chain = b.cert_chain ∧ a.km_uuid = b.km_uuid ∧ a.parameters = b.parameters ∧
+        metaEqv viewK a.metadata.data b.metadata.data)
+
 recall key_entry_id (e : database.KeyEntry) : keyEntryId e = ok e.id
 
 recall key_entry_key_blob_info (e : database.KeyEntry) :
@@ -939,6 +1008,9 @@ recall boot_time_partial_cmp (a b : database.BootTime) :
 
 recall boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
     bootTimeNow = ok t
+
+recall boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseconds = fail e) :
+    bootTimeNow = fail e
 
 recall boot_time_milliseconds (x : database.BootTime) : bootTimeMilliseconds x = ok x
 

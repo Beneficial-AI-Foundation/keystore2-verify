@@ -24,14 +24,6 @@ theorem auth_token_entry_wrap_clone_ok (self : AuthTokenEntryWrap)
       = ok { auth_token := hat, time_received := self.time_received } := by
   sorry
 
-/-- conditional: if cloning the token fails with `e`, `clone` fails with `e`. Hypothesis: the call
-`HardwareAuthToken::clone` on `self.auth_token` returns `fail e`. -/
-theorem auth_token_entry_wrap_clone_fail (self : AuthTokenEntryWrap) (e : Error)
-    (h : hatClone self.auth_token
-      = fail e) :
-    wrapClone self = fail e := by
-  sorry
-
 /-- conditional: `clone` returns an entry equal to `self`. Hypothesis:
 `HardwareAuthTokenCloneSpec`. -/
 theorem auth_token_entry_wrap_clone (hC : HardwareAuthTokenCloneSpec)

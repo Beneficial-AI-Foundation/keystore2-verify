@@ -52,4 +52,47 @@ id and the authenticator type. -/
 def idOf (t : HardwareAuthToken.HardwareAuthToken) : AuthTokenId :=
   { user_id := t.userId, auth_id := t.authenticatorId, authenticator_type := t.authenticatorType }
 
+/-! ## The lock around the token set
+
+The statements observe the set behind a guard of the lock through `held` (the set when that guard
+is taken) and the entries of a set through `elems` (each stored entry once). The translation
+discards the set that `replace` returns, so no statement says what a later guard holds. -/
+
+/-- The set type of the field `auth_tokens`. -/
+abbrev TokenSet : Type :=
+  std.collections.hash.set.HashSet AuthTokenEntryWrap std.hash.random.RandomState
+    alloc.alloc.Global
+
+/-- Assumption about an external function: `DerefMut` of `RwLockWriteGuard` (record
+`ks2-ext-std-sync-poison-rwlock-rwlockwriteguard-insts-coreopsderefderefmut-deref-mut`) at the
+token set, with the observation `held`. It is `ExternalsMore.DerefMutAssumption` at the extracted
+symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a reference to
+the protected value, with no check).
+Domain: write guards of the token set; call sites: database/perboot.rs:86
+(`insert_auth_token_entry`). -/
+def TokenSetWriteDerefMutSpec
+    (held : std.sync.poison.rwlock.RwLockWriteGuard TokenSet → TokenSet) : Prop :=
+  ExternalsMore.DerefMutAssumption held
+    (std.sync.poison.rwlock.RwLockWriteGuard.Insts.CoreOpsDerefDerefMut.deref_mut (T := TokenSet))
+
+/-- Assumption about an external function: `Deref` of `RwLockReadGuard` (record
+`ks2-ext-std-sync-poison-rwlock-rwlockreadguard-insts-coreopsderefderef-deref`) at the token set,
+with the observation `held`. It is `ExternalsMore.DerefAssumption` at the extracted symbol.
+Source: `std/src/sync/poison/rwlock.rs`, `Deref for RwLockReadGuard`.
+Domain: read guards of the token set; call sites: database/perboot.rs:101 (`auth_tokens_len`). -/
+def TokenSetReadDerefSpec
+    (held : std.sync.poison.rwlock.RwLockReadGuard TokenSet → TokenSet) : Prop :=
+  ExternalsMore.DerefAssumption held
+    (std.sync.poison.rwlock.RwLockReadGuard.Insts.CoreOpsDerefDeref.deref (T := TokenSet))
+
+/-- Assumption about an external function: `HashSet::len` (record
+`ks2-ext-std-collections-hash-set-hashset-len`) at the token set, with the observation `elems`. It
+is `ExternalsMore.HashSetLenAssumption` at the extracted symbol. Source:
+`std/src/collections/hash/set.rs`, `HashSet::len` (the number of elements of the table).
+Domain: token sets; call sites: database/perboot.rs:101 (`auth_tokens_len`). -/
+def TokenSetLenSpec (elems : TokenSet → List AuthTokenEntryWrap) : Prop :=
+  ExternalsMore.HashSetLenAssumption elems
+    (std.collections.hash.set.HashSet.len (T := AuthTokenEntryWrap)
+      (S := std.hash.random.RandomState) (A := alloc.alloc.Global))
+
 end Keystore2Verify.DatabasePerboot

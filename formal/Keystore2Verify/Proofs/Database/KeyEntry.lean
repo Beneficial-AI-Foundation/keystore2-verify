@@ -112,6 +112,36 @@ theorem key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m) := by
   sorry
 
+/-- conditional: the derived `eq` of `KeyEntry` never fails, and it returns `true` exactly when the
+two entries have the same id, `pure_cert` flag, key blob bytes with blob metadata that hold the same
+entries (or both no key blob), certificate, certificate chain, KeyMint uuid and key parameters (in
+order, with their security levels), and key metadata that hold the same entries. Observations:
+`viewK` and `viewB`, the entries of the key and blob metadata maps. Hypotheses: `HashMapEqSpec` for
+both maps, `PairEqSpec`, `OptionEqSpec` for the key blob and for the certificates, and the premise
+`hkp` that the derived `eq` of `KeyParameter` decides equality (stated with the key parameter
+statements, not proved here).
+Intent: the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) asserts
+that a loaded entry with a key blob, blob metadata, parameters and key metadata equals the expected
+entry; the derived `PartialEq` at database.rs:708 compares every field. -/
+theorem key_entry_eq (viewK : MetaView database.KeyMetaEntry)
+    (viewB : MetaView database.BlobMetaEntry)
+    (hk : HashMapEqSpec viewK database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry)
+    (hb : HashMapEqSpec viewB database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
+    (hpair : ExternalsMore.PairEqSpec)
+    (hoptB : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
+      (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq))
+    (hoptC : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
+    (hkp : ∀ x y : key_parameter.KeyParameter, ∃ r,
+      key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter.eq x y = ok r ∧
+        (r = true ↔ x = y))
+    (a b : database.KeyEntry) :
+    ∃ r, keyEntryEq a b = ok r ∧
+      (r = true ↔ a.id = b.id ∧ a.pure_cert = b.pure_cert ∧
+        blobInfoEqv viewB a.key_blob_info b.key_blob_info ∧ a.cert = b.cert ∧
+        a.cert_chain = b.cert_chain ∧ a.km_uuid = b.km_uuid ∧ a.parameters = b.parameters ∧
+        metaEqv viewK a.metadata.data b.metadata.data) := by
+  sorry
+
 /-- exact: `id` never fails and returns the `id` field. -/
 theorem key_entry_id (e : database.KeyEntry) : keyEntryId e = ok e.id := by
   sorry
