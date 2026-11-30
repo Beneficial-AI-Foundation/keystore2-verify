@@ -24,9 +24,13 @@ Hypotheses: the assumptions about external functions `MapDefaultSpec`, `MapNextS
 (`flat_map`, with the observations `src`, `fn` and `front`, and the predicate `valid` of
 forward-iteration states); for every authorization, that its
 conversion returns normally (`hconv`: the extraction leaves `From<KeyParameter>` for
-`KeyParameterValue` opaque); and that the total number of authorizations of all the entries
-fits in a `usize` (`hbound`), as the collection into a vector requires. The assumptions about
-`flat_map` and its `next` are those of this call, with its outer closure and its inner iterator.
+`KeyParameterValue` opaque); and that, with `sz` the size of a `KeyParameter` (`size_of`, not zero:
+the type is not zero-sized), room for `max 4 (2 * n)` parameters fits in `isize::MAX` bytes, for
+the number `n` of authorizations of all the entries (`hbound`): `collect` starts with room for at
+least 4 parameters and grows to at least double its capacity, so it never asks for more, and above
+`isize::MAX` bytes Rust panics with a capacity overflow, which the model does not represent
+(idealisation I5). The assumptions about `flat_map` and its `next` are those of this call, with its
+outer closure and its inner iterator.
 Intent: the doc comment of `key_characteristics_to_internal` (utils.rs:243-244: it converts the key
 characteristics returned by KeyMint into the internal representation), with every parameter
 tagged by the security level of its entry (security_level.rs:174). -/
@@ -59,54 +63,16 @@ theorem key_characteristics_to_internal_flat
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
     (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
       ∃ v, intoFrom valueFromKp kp = ok v)
-    (hbound : (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length ≤
-      Std.Usize.max) :
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz) (hpos : 0 < sz.val)
+    (hbound :
+      max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
+        sz.val ≤ Std.Isize.max) :
     ∃ out, utils.key_characteristics_to_internal key_characteristics = ok out ∧
       List.Forall₂ (fun (ckp : KeyCharacteristics.KeyCharacteristics × KeyParameter.KeyParameter)
           (r : key_parameter.KeyParameter) =>
         intoFrom valueFromKp ckp.2 = ok r.value ∧ r.security_level = ckp.1.securityLevel)
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) out.val := by
-  sorry
-
-/-- conditional: if the total number of authorizations of all the entries of `key_characteristics`
-is larger than the largest `usize`, `key_characteristics_to_internal` fails with a panic: the
-collection into a vector checks the size. Hypotheses: the same as for
-`key_characteristics_to_internal_flat`, except that the bound is replaced by its opposite
-(`hbig`).
-Intent: the doc comment of `key_characteristics_to_internal` (utils.rs:243-244). -/
-theorem key_characteristics_to_internal_overflow
-    (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      into_iter.IntoIter KeyParameter.KeyParameter)
-    (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      closure.closure)
-    (src : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-    (fn : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → closure)
-    (front : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      Option (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure))
-    (valid : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → Prop)
-    (hmapDef : MapDefaultSpec innerFnMut srcI fnI) (hmapNext : MapNextSpec innerFnMut srcI fnI)
-    (hflatDef : FlatMapDefaultSpec src fn front valid)
-    (hflatNext : FlatMapNextSpec src fn front valid)
-    (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
-    (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
-      ∃ v, intoFrom valueFromKp kp = ok v)
-    (hbig : Std.Usize.max <
-      (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) :
-    utils.key_characteristics_to_internal key_characteristics = fail Error.panic := by
   sorry
 
 end Keystore2Verify.Utils

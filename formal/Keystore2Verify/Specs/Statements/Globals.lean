@@ -44,17 +44,20 @@ recall DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBinde
     ∃ dev', globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev', hw, uuid)) ∧
       proxy dev' ∧ ident dev' = ident dev
 
-recall DevicesMap_dev_by_sec_level_unknown {T : Type} (inst : binder.FromIBinder T)
+recall DevicesMap_dev_by_sec_level_unknown
+    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
     (entsS : Entries SecLevel database.Uuid) (hS : SecLevelGetSpec entsS)
     (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap T) (sec : SecLevel)
+    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel)
     (hs : ∀ u, (sec, u) ∉ entsS self.uuid_by_sec_level) :
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none
 
-recall DevicesMap_dev_by_sec_level_dangling {T : Type} (inst : binder.FromIBinder T)
-    (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
+recall DevicesMap_dev_by_sec_level_dangling
+    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
+    (entsS : Entries SecLevel database.Uuid)
+    (entsD : Entries database.Uuid (Device ExternalsMore.KeyMintDevice))
     (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
+    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel) (uuid : database.Uuid)
     (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
     (hd : ∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) :
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none

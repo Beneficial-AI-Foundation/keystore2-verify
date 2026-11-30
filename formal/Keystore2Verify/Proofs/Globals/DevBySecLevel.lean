@@ -27,22 +27,32 @@ theorem DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBind
 
 /-- conditional: if `sec` is not a key of `uuid_by_sec_level`, the function returns `None`.
 Hypotheses: the assumptions for `HashMap::get` on `uuid_by_sec_level` and for `Option::and_then` at
-the closure of this function. -/
-theorem DevicesMap_dev_by_sec_level_unknown {T : Type} (inst : binder.FromIBinder T)
+the closure of this function. Stated at the device type of keystore2, `dyn IKeyMintDevice`, where
+dropping the unused closure is safe (`ExternalsMore.DropSafe`).
+Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
+cache, or else a new connection) and its code (globals.rs:345-350). -/
+theorem DevicesMap_dev_by_sec_level_unknown
+    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
     (entsS : Entries SecLevel database.Uuid) (hS : SecLevelGetSpec entsS)
     (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap T) (sec : SecLevel)
+    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel)
     (hs : ∀ u, (sec, u) ∉ entsS self.uuid_by_sec_level) :
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none := by
   sorry
 
 /-- conditional: if `uuid_by_sec_level` maps `sec` to a `uuid` that is not a key of
 `devices_by_uuid` (a dangling entry), the function returns `None`. Hypotheses: the assumptions for
-`HashMap::get` on both maps and for `Option::and_then` at the closure of this function. -/
-theorem DevicesMap_dev_by_sec_level_dangling {T : Type} (inst : binder.FromIBinder T)
-    (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
+`HashMap::get` on both maps and for `Option::and_then` at the closure of this function. Stated at
+the device type of keystore2, `dyn IKeyMintDevice`, where dropping the unused closure is safe
+(`ExternalsMore.DropSafe`).
+Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
+cache, or else a new connection) and its code (globals.rs:345-350). -/
+theorem DevicesMap_dev_by_sec_level_dangling
+    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
+    (entsS : Entries SecLevel database.Uuid)
+    (entsD : Entries database.Uuid (Device ExternalsMore.KeyMintDevice))
     (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
+    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel) (uuid : database.Uuid)
     (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
     (hd : ∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) :
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none := by

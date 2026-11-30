@@ -45,7 +45,13 @@ A Rust destructor can panic or have an effect. An assumption about a function th
 it was given (an unused closure, predicate, context or default) states that case only for a type
 in the list `DropSafe`, as a premise `DropSafe F → …`; for any other type it states nothing there.
 Each constructor of `DropSafe` is one type that keystore2 passes to such a function, and says why
-dropping a value of that type runs no code that can panic. -/
+dropping a value of that type runs no code that can panic. No constructor leaves a type parameter
+free in that type: the translation erases references, so a closure that borrows a value has the
+type of a closure that owns it, and an owned value of a generic type can run any destructor. -/
+
+/-- The KeyMint device interface type, `dyn IKeyMintDevice`: the one type `T` of a `DevicesMap<T>`
+in keystore2 (`KEY_MINT_DEVICES`, globals.rs:154). -/
+abbrev KeyMintDevice : Type 1 := Dyn (fun (_dyn : Type) => IKeyMintDevice.IKeyMintDevice _dyn)
 
 /-- The types of the values that keystore2 passes to an external function that can drop them
 unused, and whose drop runs no code that can panic. In the translation a closure has the tuple of
@@ -63,14 +69,20 @@ inductive DropSafe : Type → Prop where
   /-- `SystemTime`: the two closures of `DateTime::try_into` (database.rs:463, 469) capture `now`,
   a `SystemTime`, which is `Copy` and has no destructor. -/
   | systemTime : DropSafe std.time.SystemTime
-  /-- The closure of `dev_by_sec_level` (globals.rs:111): it captures `&self`, a shared reference
-  to the `DevicesMap<T>`, which is `Copy`; dropping it runs no code. -/
-  | devBySecLevelClosure (T : Type) : DropSafe (globals.DevicesMap.dev_by_sec_level.closure T)
+  /-- The closure of `dev_by_sec_level` (globals.rs:111) at the device type that keystore2 uses,
+  `DevicesMap<dyn IKeyMintDevice>` (globals.rs:154): it captures `&self`, a shared reference,
+  which is `Copy`; dropping it runs no code. The type is also that of an owned
+  `DevicesMap<dyn IKeyMintDevice>`, whose drop drops its `Strong<dyn IKeyMintDevice>` handles; the
+  handles that keystore2 stores are the Binder proxies that `connect_keymint` returns
+  (globals.rs:233-336), and dropping one releases a Binder reference. -/
+  | devBySecLevelClosure : DropSafe (globals.DevicesMap.dev_by_sec_level.closure KeyMintDevice)
   /-- The predicate of `AuthTokenEntry::satisfies` (database.rs:888-891): it captures `&self` and
   `&auth_type`, two shared references, which are `Copy`. -/
   | satisfiesClosure : DropSafe database.AuthTokenEntry.satisfies.closure
   /-- The predicate of `augment_legacy_characteristics_file_with_key_characteristics`
-  (legacy_importer.rs:906): it captures `&legacy_kp`, a shared reference, which is `Copy`. -/
+  (legacy_importer.rs:906): it captures `&legacy_kp`, a shared reference, which is `Copy`. The
+  type is `KeyParameter` for every `T` and `I` (they do not occur in it); an owned
+  `KeyParameter` has no `Drop` impl, and dropping it frees memory only. -/
   | augmentClosure (T I : Type) :
       DropSafe
         (legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure T I)
@@ -98,10 +110,13 @@ inductive DropSafe : Type → Prop where
   /-- The transaction closure of `load_key_descriptor` (database.rs:3036-3052): it captures
   `&key_id`, a shared reference. -/
   | loadKeyDescriptorClosure : DropSafe database.KeystoreDB.load_key_descriptor.closure
-  /-- The transaction closure of `unbind_key` (database.rs:2508-2520), for every type `T0` of the
-  permission callback: it captures shared references to the descriptor, the key type, the caller
-  uid and the callback, so dropping it never runs the callback's destructor. -/
-  | unbindKeyClosure (T0 : Type) : DropSafe (database.KeystoreDB.unbind_key.closure T0)
+  /-- The transaction closure of `unbind_key` (database.rs:2508-2520) at a permission callback
+  that captures nothing (type `Unit`), the callbacks that keystore2 passes (service.rs:355, and
+  the tests database/tests.rs:529, 600, 657, 710, 823): it captures shared references to the
+  descriptor, the key type, the caller uid and the callback. The type is also that of an owned
+  tuple of these values; a `KeyDescriptor` has no `Drop` impl, and dropping it frees memory
+  only. -/
+  | unbindKeyClosure : DropSafe (database.KeystoreDB.unbind_key.closure Unit)
 
 /-- Assumption about an external function, over the function `and_then` and the closure instance
 `inst`: on `None` the call returns `None` and drops the closure, which is stated only for a closure

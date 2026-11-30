@@ -242,8 +242,10 @@ recall key_characteristics_to_internal_flat
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
     (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
       ∃ v, intoFrom valueFromKp kp = ok v)
-    (hbound : (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length ≤
-      Std.Usize.max) :
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz) (hpos : 0 < sz.val)
+    (hbound :
+      max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
+        sz.val ≤ Std.Isize.max) :
     ∃ out, utils.key_characteristics_to_internal key_characteristics = ok out ∧
       List.Forall₂ (fun (ckp : KeyCharacteristics.KeyCharacteristics × KeyParameter.KeyParameter)
           (r : key_parameter.KeyParameter) =>
@@ -251,38 +253,6 @@ recall key_characteristics_to_internal_flat
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) out.val
 
-recall key_characteristics_to_internal_overflow
-    (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      into_iter.IntoIter KeyParameter.KeyParameter)
-    (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      closure.closure)
-    (src : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-    (fn : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → closure)
-    (front : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      Option (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure))
-    (valid : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → Prop)
-    (hmapDef : MapDefaultSpec innerFnMut srcI fnI) (hmapNext : MapNextSpec innerFnMut srcI fnI)
-    (hflatDef : FlatMapDefaultSpec src fn front valid)
-    (hflatNext : FlatMapNextSpec src fn front valid)
-    (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
-    (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
-      ∃ v, intoFrom valueFromKp kp = ok v)
-    (hbig : Std.Usize.max <
-      (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) :
-    utils.key_characteristics_to_internal key_characteristics = fail Error.panic
 end KeyCharacteristicsToInternal
 
 section KeyParametersToAuthorizations

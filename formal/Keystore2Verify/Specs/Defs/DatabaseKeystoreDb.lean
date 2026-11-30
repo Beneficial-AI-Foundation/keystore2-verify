@@ -411,15 +411,15 @@ open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
 `ks2-ext-database-keystoredb-with-transaction`), the contract `WithTransactionAssumption` at the
 opaque function and the five transaction closures that keystore2 passes to it: those of
 `set_deleted_blob`, `store_new_key`, `store_new_certificate`, `load_key_descriptor`, and
-`unbind_key` for every type of its permission callback (`with_transaction` calls the callback only
-through the closure, which holds a reference to it). Rust: a `loop` that starts a transaction, arms
-the watch point, calls `f(&tx)`, commits, and on an error asks `is_locked_error`, then sleeps and
-retries or returns the error with a context; on success it notifies the collector when the flag is
-`true` and returns the value.
+`unbind_key` at a permission callback that captures nothing (type `Unit`, as at service.rs:355),
+the one callback type at which its closure is in `DropSafe`. Rust: a `loop` that starts a
+transaction, arms the watch point, calls `f(&tx)`, commits, and on an error asks `is_locked_error`,
+then sleeps and retries or returns the error with a context; on success it notifies the collector
+when the flag is `true` and returns the value.
 Intent: database.rs:1576-1578 and the tests of the callers (database/tests.rs:508, 565).
-Domain: those five closures, first attempts that are final; call sites: database.rs:1690
-(`set_deleted_blob`), 1952 (`store_new_key`), 2031 (`store_new_certificate`), 2508
-(`unbind_key`), 3036 (`load_key_descriptor`). -/
+Domain: those five closures (`unbind_key` with a callback that captures nothing), first attempts
+that are final; call sites: database.rs:1690 (`set_deleted_blob`), 1952 (`store_new_key`), 2031
+(`store_new_certificate`), 2508 (`unbind_key`), 3036 (`load_key_descriptor`). -/
 def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
@@ -433,7 +433,7 @@ def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error
     (database.KeystoreDB.with_transaction newCertFn) ∧
   WithTransactionAssumption descriptorFn walks code begin commit root
     (database.KeystoreDB.with_transaction descriptorFn) ∧
-  ∀ (T0 : Type) (inst : core.ops.function.Fn T0
+  ∀ (inst : core.ops.function.Fn Unit
       (Keystore2Verify.Permission.KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error)),
     WithTransactionAssumption (unbindFn inst) walks code begin commit root

@@ -471,7 +471,7 @@ theorem path_laws_satisfiable :
   · intro hv hl
     simp only [id] at hv hl
     exact ⟨Slice.from p hl, by simp [hv, hl], Slice.from_val _ _⟩
-  · intro hv
+  · intro hv _
     simp only [id] at hv
     exact ⟨"", by simp [hv], by simp [utf8Bytes]⟩
   · intro s h

@@ -82,19 +82,20 @@ theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) {T0 : 
 `check_permission`. Hypotheses: `watch` returns; the contract for `with_transaction`; the first
 attempt with that closure and the observations `begin` and `commit`; `format` and
 `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
-about the closure, `r0` is `Ok ()` only when the callback accepted the resolved access tuple.
+about the closure, `r0` is `Ok ()` only when the callback accepted the resolved access tuple. The
+callback captures nothing (type `Unit`), as those that keystore2 passes (service.rs:355): the
+contract for `with_transaction` covers the closure of `unbind_key` only at this callback type.
 Intent: doc comment database.rs:2496-2497 and the comment database.rs:2512-2515. -/
 theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
-    {T0 : Type}
-    (inst : FnTrait T0
+    (inst : FnTrait Unit
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : T0)
+    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
     (hwt : WithTransactionContract walks code begin commit root)

@@ -370,26 +370,34 @@ def PathBufDerefSpec (pview : std.path.Path → List Std.U8) (view : std.path.Pa
   PathBufDerefAssumption pview view pathBufDerefFn
 
 /-- Assumption about an external function, over `to_string_lossy` of a path and the observation
-`pview` of its bytes: the call never panics; when the bytes are valid UTF-8 (and fit in a slice)
-it borrows them unchanged, and otherwise it returns an owned string: the bytes with each invalid
+`pview` of its bytes: when the bytes are valid UTF-8 (and fit in a slice) the call never panics
+and borrows them unchanged; when they are not, and 4 bytes for each byte of the path fit in
+`isize::MAX` bytes, it never panics and returns an owned string: the bytes with each invalid
 sequence replaced by U+FFFD (3 bytes), so at most 3 bytes for each byte of the path. That text is
-not stated further. Idealisation: allocation never fails (the owned string grows from the length
-of the path; a statement that relies on this takes a `≤ isize::MAX` bytes hypothesis).
-Domain: Unix paths (byte strings); call sites: database.rs:1178 (through
-`PathToStringLossySpec`). -/
+not stated further. The owned string starts with the capacity `n` of the path, and growing it
+requests at least double the capacity: the first growth gives `2 * n` (at most `2 * n` bytes are
+needed then) and a second one `4 * n` (at most `3 * n` bytes are ever needed), so no capacity
+above `4 * n` bytes (or 16 for a short path) is requested; above `isize::MAX` bytes Rust panics
+with a capacity overflow, which is outside the assumption (idealisation I5). Idealisation:
+allocation never fails.
+Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes; call
+sites: database.rs:1178 (through `PathToStringLossySpec`). -/
 def PathToStringLossyAssumption {P : Type} (pview : P → List Std.U8)
     (lossy : P → Result (alloc.borrow.Cow Str String)) : Prop :=
   ∀ p, (ValidUtf8 (pview p) → (pview p).length ≤ Std.Usize.max →
       ∃ t, lossy p = ok (.Borrowed t) ∧ t.val = pview p) ∧
-    (¬ ValidUtf8 (pview p) →
+    (¬ ValidUtf8 (pview p) → 4 * (pview p).length ≤ Std.Isize.max →
       ∃ s, lossy p = ok (.Owned s) ∧ (utf8Bytes s).length ≤ 3 * (pview p).length)
 
 /-- Assumption about an external function: `Path::to_string_lossy` (register record
 `ks2-ext-std-path-path-to-string-lossy`). It is `PathToStringLossyAssumption` at the extracted
 symbol. Source: `std/src/path.rs`, `Path::to_string_lossy`, and `alloc/src/string.rs`,
-`String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise: a copy of
-each valid run and `"\u{FFFD}"` for each invalid sequence of at least one byte).
-Domain: Unix paths (byte strings); call sites: database.rs:1178. -/
+`String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise: a
+`String::with_capacity` of the length of the path, then a `push_str` of each valid run and of
+`"\u{FFFD}"` for each invalid sequence of one to three bytes), and `alloc/src/raw_vec/mod.rs`,
+`grow_amortized` (the new capacity is the larger of double the old one and the length needed).
+Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes; call
+sites: database.rs:1178. -/
 def PathToStringLossySpec (pview : std.path.Path → List Std.U8) : Prop :=
   PathToStringLossyAssumption pview std.path.Path.to_string_lossy
 

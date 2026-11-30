@@ -30,7 +30,7 @@ recall make_persistent_path_ok (db_root : std.path.Path)
     (hcow : LegacyBlob.CowStrDerefSpec) (u : String)
     (hu : ExternalsMore.utf8Bytes u = LegacyBlob.pathPush (pview db_root)
     (toStr "persistent.sqlite").val)
-    (hlen : (ExternalsMore.utf8Bytes u).length + 5 ≤ Std.Isize.max) :
+    (hlen : 2 * ((ExternalsMore.utf8Bytes u).length + 5) ≤ Std.Isize.max) :
     database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u))
 
 recall make_persistent_path_not_utf8 (db_root : std.path.Path)
@@ -620,12 +620,11 @@ recall unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
-    {T0 : Type}
-    (inst : FnTrait T0
+    (inst : FnTrait Unit
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : T0)
+    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
     (hwt : WithTransactionContract walks code begin commit root)

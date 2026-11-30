@@ -202,14 +202,15 @@ abbrev SecLevel : Type := SecurityLevel
 The closed instances of the assumptions above, at the two maps of `DevicesMap<T>`. -/
 
 /-- A KeyMint device with its hardware information, as the map `devices_by_uuid` stores it. -/
-abbrev Device (T : Type) : Type := binder.Strong T × KmHwInfo
+abbrev Device (T : Type _) : Type := binder.Strong T × KmHwInfo
 
 open database.Uuid.Insts renaming CoreCmpEq → uuidEq, CoreHashHash → uuidHash
 open RandomState.Insts renaming CoreHashBuildHasherDefaultHasher → rsHasher
 open core.borrow.Borrow renaming Blanket → borrowSelf
 
-/-- `HashMap::get` on `devices_by_uuid`. -/
-abbrev DevicesGetSpec {T : Type} (ents : Entries database.Uuid (Device T)) : Prop :=
+/-- `HashMap::get` on `devices_by_uuid`.
+Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T`; call sites: globals.rs:116. -/
+abbrev DevicesGetSpec {T : Type _} (ents : Entries database.Uuid (Device T)) : Prop :=
   HashMapGetAssumption ents
     (HashMap.get uuidEq uuidHash rsHasher (borrowSelf database.Uuid)
       uuidHash uuidEq)
@@ -236,10 +237,13 @@ open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
 in
 /-- `Option::and_then` at the call of `dev_by_sec_level`: the shared assumption
-`ExternalsMore.OptionAndThenAssumption` at this closure (in `DropSafe` as
-`DropSafe.devBySecLevelClosure`).
-Domain: the closure of `dev_by_sec_level`; call sites: globals.rs:111. -/
-abbrev DevBySecLevelAndThenSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
+`ExternalsMore.OptionAndThenAssumption` at this closure. Its `None` case is stated only at the
+device type `ExternalsMore.KeyMintDevice` (`dyn IKeyMintDevice`, the one that keystore2 uses),
+whose closure is in `DropSafe` as `DropSafe.devBySecLevelClosure`; at another `T` it states
+nothing for `None`.
+Domain: the closure of `dev_by_sec_level`, the `None` case at `dyn IKeyMintDevice`; call sites:
+globals.rs:111. -/
+abbrev DevBySecLevelAndThenSpec {T : Type _} (inst : binder.FromIBinder T) : Prop :=
   ExternalsMore.OptionAndThenAssumption (bySecLevelFnOnce inst)
     (Option.and_then (bySecLevelFnOnce inst))
 

@@ -10,8 +10,10 @@ UTF-8 with the bytes of `u` (`pathPush` covers an empty root and a trailing `/`)
 assumptions about the external functions `str::to_owned`, `String::push_str`,
 `Path::to_path_buf`, `PathBuf::push`, the dereference of `PathBuf`, `Path::to_string_lossy` and
 the dereference of `Cow<str>`, with the observations `pview` and `view` of the bytes of paths;
-and that `"file:"` and the path together are at most `isize::MAX` bytes (above that, growing the
-`String` panics with a capacity overflow, which the model does not represent: idealisation I5).
+and that twice the bytes of the result (`"file:"` and the path) are at most `isize::MAX` bytes:
+`push` grows the `PathBuf` of the root and `push_str` the `String` to at least double their
+capacity, and above `isize::MAX` bytes Rust panics with a capacity overflow, which the model does
+not represent (idealisation I5).
 Intent: the code database.rs:1171-1180 and the constant `PERSISTENT_DB_FILENAME`
 (database.rs:934): the database file is `persistent.sqlite` in the database directory, opened by
 an SQLite `file:` URI. -/
@@ -24,7 +26,7 @@ theorem make_persistent_path_ok (db_root : std.path.Path)
     (hcow : LegacyBlob.CowStrDerefSpec) (u : String)
     (hu : ExternalsMore.utf8Bytes u = LegacyBlob.pathPush (pview db_root)
     (toStr "persistent.sqlite").val)
-    (hlen : (ExternalsMore.utf8Bytes u).length + 5 ≤ Std.Isize.max) :
+    (hlen : 2 * ((ExternalsMore.utf8Bytes u).length + 5) ≤ Std.Isize.max) :
     database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u)) := by
   sorry
 
