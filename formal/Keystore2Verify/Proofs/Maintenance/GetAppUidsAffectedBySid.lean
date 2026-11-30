@@ -33,6 +33,9 @@ theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
+dropped write: the closure discards the database that the query returns and the write-back of its
+`RefCell` borrow (idealisation I2); no statement claims the state of the thread's database after
+the call.
 conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
 gives the database `kd`, the first transaction of the query on `kd` succeeds with the candidate
 keys `ks` (the live client `APP` keys of the user) and the parameter read of every candidate
@@ -44,8 +47,12 @@ The statement does not say that every element of `uids` comes from the database:
 AIDL interface also lists the apps of the user with a key of the legacy (Keystore 1.0) store that
 is not imported yet and is bound to `sid`, and this statement neither requires nor excludes them
 (the translation has no handle on keystore2's legacy store at this call: the statics that name it
-are not translated). A run in which the parameter read of a candidate fails is not stated here
-(`get_app_uids_closure_read_fails` states that case for the closure).
+are not translated). So neither the exact list nor a bound on it beyond "apps of the user" is
+stated at this entry; the exact result of the database query, the uids of exactly the candidates
+whose parameter read finds `UserSecureID(sid)` (`test_get_list_app_uids_for_sid`,
+database/tests.rs:2846), is `get_app_uids_closure_ok`. A run in which the parameter read of a
+candidate fails is not stated here (`get_app_uids_closure_read_fails` states that case for the
+closure).
 Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
 `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcomes of `borrow_mut` on `c` and of
 `deref_mut` of the borrow (`kd`); that the query returns; the contract for the query

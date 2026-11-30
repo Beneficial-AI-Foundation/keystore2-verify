@@ -81,7 +81,7 @@ theorem key_characteristics_to_internal_flat
 
 /-- conditional: the outer closure of `key_characteristics_to_internal` (utils.rs:250-256), called
 on an entry `kc`, returns the `map` adapter over the iterator of the authorizations of `kc` whose
-closure holds the security level of `kc`, and keeps its own state (it captures nothing). The
+closure holds the security level of `kc`, and keeps its own state `()` (it captures nothing). The
 iterator of a vector is the vector itself in the model. Hypothesis: the assumption about
 `Iterator::map` (`MapDefaultSpec`, with the observations `srcI` and `fnI`).
 Intent: the code utils.rs:251-255 (`sec_level` is the security level of the entry, and each
@@ -94,8 +94,8 @@ theorem key_characteristics_to_internal_closure
     (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
       closure.closure)
     (hmapDef : MapDefaultSpec innerFnMut srcI fnI)
-    (c : closure) (kc : KeyCharacteristics.KeyCharacteristics) :
-    ∃ m, outerFnMut.call_mut c kc = ok (m, c) ∧ srcI m = kc.authorizations ∧
+    (kc : KeyCharacteristics.KeyCharacteristics) :
+    ∃ m, outerFnMut.call_mut () kc = ok (m, ()) ∧ srcI m = kc.authorizations ∧
       fnI m = kc.securityLevel := by
   sorry
 

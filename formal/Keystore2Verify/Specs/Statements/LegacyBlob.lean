@@ -657,9 +657,9 @@ recall read_characteristics_file_hw_closure (sl : SecLevel) (v : key_parameter.K
       sl v = ok (mkKeyParameter v sl, sl)
 
 recall read_characteristics_file_sw_closure (hks : KeystoreSecurityLevelSpec)
-    (c : read_characteristics_file.closure_1) (v : key_parameter.KeyParameterValue) :
+    (v : key_parameter.KeyParameterValue) :
     read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
-      c v = ok (mkKeyParameter v 100#i32, c)
+      () v = ok (mkKeyParameter v 100#i32, ())
 
 end ReadCharacteristicsFile
 

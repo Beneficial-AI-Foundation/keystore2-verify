@@ -89,19 +89,22 @@ does not represent the disarm (idealisation I1).
 conditional: for `Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size
 `sz` of an entry is above `i32::MAX` and fits in a `usize`, every `Ok stats` result, with the
 database `db'`, has the database unchanged (`db' = self`), this storage type, `unused_size` zero
-and a size above `i32::MAX - sz`. The statement does not say that the call returns `Ok`: a result
-that is an error, or a run that does not return, is not constrained.
+and a size of at least `(i32::MAX / sz) * sz`, the largest multiple of `sz` that is at most
+`i32::MAX`. The statement does not say that the call returns `Ok`: a result that is an error, or a
+run that does not return, is not constrained.
 open: verification of this intended behaviour is incomplete
 Why this size: the tests ask `size >= unused_size` for every storage type, an unused size of zero
-for this table (database.rs:1297), and a size that grows when a token is inserted
+for this table (database.rs:1297), and a size that does not decrease when a token is inserted
 (`test_verify_auth_table_size_reporting`, database/tests.rs:2481-2493, through
 `assert_storage_increased`, database/tests.rs:2385-2392). While the product fits in an `i32`, the
-size is `n * sz` (`get_storage_stat_auth_token`), so the sizes reported there go up to the largest
-multiple of `sz` that is at most `i32::MAX`; a size that does not shrink when one more entry of
-`sz` bytes makes the product pass `i32::MAX` is above that multiple, so it is above
-`i32::MAX - sz`.
+size is `n * sz` (`get_storage_stat_auth_token`), so the largest size reported there is
+`(i32::MAX / sz) * sz`, for the largest `n` whose product fits; a size that does not decrease from
+there when more entries make the product pass `i32::MAX` is at least that multiple (and so not
+negative).
 Hypotheses: those of `get_storage_stat_auth_token`, with the product above `i32::MAX` and at most
-`usize::MAX`.
+`usize::MAX`, and an entry size `sz` with `0 < sz ≤ i32::MAX`.
+Domain: entry sizes `sz` with `0 < sz ≤ i32::MAX` (`sz` is `size_of::<AuthTokenEntry>()`, 72 bytes
+on a 64-bit build); call sites: database.rs:1296.
 Intent: `test_query_all_valid_table_sizes` (database/tests.rs:2363: `stat.size >=
 stat.unused_size` for every storage type, `AUTH_TOKEN` included), database.rs:1297 (`unused_size:
 0`), and `test_verify_auth_table_size_reporting` with `assert_storage_increased`
@@ -116,12 +119,13 @@ theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Sto
     (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
     (hlen : authTokensLen pd = ok n)
     (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
+    (hsz0 : 0 < sz.val) (hszmax : (sz.val : Int) ≤ Std.I32.max)
     (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
     (hfit : n.val * sz.val ≤ Std.Usize.max) :
     ∀ (stats : StorageStats.StorageStats) (db' : database.KeystoreDB),
       database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, db') →
       db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
-      Std.I32.max - (sz.val : Int) < stats.size.val := by
+      (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val := by
   sorry
 
 /-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of

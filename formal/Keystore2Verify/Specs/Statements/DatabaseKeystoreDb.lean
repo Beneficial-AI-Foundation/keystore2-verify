@@ -185,12 +185,13 @@ recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Stor
     (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
     (hlen : authTokensLen pd = ok n)
     (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
+    (hsz0 : 0 < sz.val) (hszmax : (sz.val : Int) ≤ Std.I32.max)
     (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
     (hfit : n.val * sz.val ≤ Std.Usize.max) :
     ∀ (stats : StorageStats.StorageStats) (db' : database.KeystoreDB),
       database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, db') →
       db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
-      Std.I32.max - (sz.val : Int) < stats.size.val
+      (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val
 
 recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
@@ -896,7 +897,7 @@ recall load_key_entry_internal_fails {T0 : Type}
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint) (err : Error)
+    (w : Option watchdog_rs.WatchPoint) (err : Error) (hcb : PermCheckCallback inst)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
@@ -972,6 +973,7 @@ recall load_key_entry_loop_internal_fails {T0 : Type}
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (err : Error)
+    (hcb : PermCheckCallback inst)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = fail err) :
     database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits

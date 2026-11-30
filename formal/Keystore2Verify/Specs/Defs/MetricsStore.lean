@@ -233,16 +233,11 @@ Domain: errors that the call returns; call sites: metrics_store.rs:152. -/
 abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyhowFormatErrSpec root
 
-/-- Assumption about an external function `must_use` on errors: it never panics and the error it
-returns has the same class under `root` as its argument. -/
-def AnyhowMustUseAssumption (root : anyhow.Error → ErrRoot)
-    (must_use : anyhow.Error → Result anyhow.Error) : Prop :=
-  ∀ e, ∃ e', must_use e = ok e' ∧ root e' = root e
-
-/-- Closed instance of `AnyhowMustUseAssumption` for `anyhow::__private::must_use` (record id
-`ks2-ext-anyhow-private-must-use`). -/
-def AnyhowMustUseSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  AnyhowMustUseAssumption root anyhow.__private.must_use
+/-- `anyhow::__private::must_use` never panics and returns its argument: the shared assumption about
+this external function, `ExternalsMore.AnyhowMustUseSpec` (record id
+`ks2-ext-anyhow-private-must-use`, one closed assumption for every file).
+Domain: every `anyhow::Error`; call sites: all translated uses (not restricted). -/
+abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
 /-- `anyhow::Error::msg` at `String`: the shared assumption about this external function,
 `DatabaseKeystoreDb.AnyhowErrorMsgSpec`. The call never panics and the error it returns comes

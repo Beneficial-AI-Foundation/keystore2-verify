@@ -162,15 +162,16 @@ conditional: for the atom number 10125, if the property `keystore.crash_count` i
 (`root e = ErrRoot.other`); the message is not stated (idealisation I6). Hypotheses: the contract
 for `read_keystore_crash_count`; `watch` returns `w`, and so does the drop of `w`
 (`WatchDropReturns`); the read returns `None`; the assumptions about `format_err` (an error that it
-returns has the class `other`) and `must_use`; the call of `format_err` on the literal "Crash count
-property is not set" (metrics_store.rs:152) returns `e0`. The translation erases the arguments of
+returns has the class `other`) and `must_use` (it returns its argument); the call of `format_err`
+on the literal "Crash count property is not set" (metrics_store.rs:152) returns `e0`. The
+translation erases the arguments of
 `format_err`, so the statement takes the outcome of this call as a hypothesis; on a literal the call
 does not format.
 Intent: the doc comment of `read_keystore_crash_count` and the caller `get_atoms`
 (metrics_store.rs:144-153): an unset crash-count property is an error, not an empty list. -/
 theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
     (hrc : ReadKeystoreCrashCountContract root)
-    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
+    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10125#i32) (w : Option watchdog_rs.WatchPoint)
     (hw : watchdog_helper.watchdog.watch

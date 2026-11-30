@@ -6,7 +6,11 @@ open Keystore2Verify.Externals
 
 open android_security_metrics.aidl.android.security.metrics
 
-/-- conditional: the result, and the returned database, are those of `do_table_size_query` for the
+/-- boundary(KeystoreDB::do_table_size_query): the statement pins the arguments of the call and
+passes its whole outcome on; the transaction and the SQLite state that the query reads are not in
+its Lean signature (`get_total_size_stats` and `get_total_size_error` state the outcome through the
+contract for `do_table_size_query`).
+conditional: the result, and the returned database, are those of `do_table_size_query` for the
 storage type `DATABASE` (15), the query on `page_count`, `page_size` and `freelist_count` of the
 `persistent` schema, and no parameters. Nothing is said about the size values. Hypothesis: the
 constant `Storage::DATABASE` is 15 (`StorageDatabaseSpec`).

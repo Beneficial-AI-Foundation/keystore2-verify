@@ -2675,16 +2675,13 @@ theorem format_err_panics_satisfiable :
       AnyhowFormatErrAssumption root format_err ∧ format_err () = fail .panic :=
   ⟨ErrRoot, id, fun _ => fail .panic, fun _ h => (fail_not_ok h).elim, rfl⟩
 
-/-- `must_use` that returns its argument satisfies the four forms of the assumption about
-`anyhow::__private::must_use`: the shared one, which the aliases in `Database`, `Operation` and
-`DatabaseVersioning` name, the copies in `Database` and `Operation`, and the form of
-`MetricsStore` for every classifier. -/
+/-- `must_use` that returns its argument satisfies the three forms of the assumption about
+`anyhow::__private::must_use`: the shared one, which the aliases in `Database`, `Operation`,
+`DatabaseVersioning` and `MetricsStore` name, and the copies in `Database` and `Operation`. -/
 theorem anyhow_must_use_satisfiable :
     (∃ mu, ExternalsMore.AnyhowMustUseAssumption mu) ∧ (∃ mu, Database.AnyhowMustUseAssumption mu) ∧
-      (∃ mu, Operation.AnyhowMustUseAssumption mu) ∧
-      ∀ root : anyhow.Error → ErrRoot, ∃ mu, MetricsStore.AnyhowMustUseAssumption root mu :=
-  ⟨⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩,
-    fun _ => ⟨ok, fun e => ⟨e, rfl, rfl⟩⟩⟩
+      (∃ mu, Operation.AnyhowMustUseAssumption mu) :=
+  ⟨⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩⟩
 
 /-- The two contracts of the helpers of `into_binder` and the assumption about
 `Status::new_service_specific_error`, together: a serializer that returns the wire code of the

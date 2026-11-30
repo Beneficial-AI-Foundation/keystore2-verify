@@ -6,9 +6,15 @@ open Keystore2Verify.Externals
 
 open android_security_metrics.aidl.android.security.metrics
 
-/-- exact: the result, and the returned database, are those of `do_table_size_query` for the
+/-- boundary(KeystoreDB::do_table_size_query): the statement pins the arguments of the call and
+passes its whole outcome on; the transaction and the SQLite state that the query reads are not in
+its Lean signature (`get_table_size_stats` and `get_table_size_error` state the outcome through the
+contract for `do_table_size_query`).
+exact: the result, and the returned database, are those of `do_table_size_query` for the
 storage type `storage_type`, the query on `dbstat` with the two parameters `schema` (`?1`) and
-`table` (`?2`), in this order. Both strings are passed on unchanged, an empty one included. -/
+`table` (`?2`), in this order. Both strings are passed on unchanged, an empty one included.
+Intent: the code database.rs:1240-1252 (`get_table_size` asks `do_table_size_query` for the size of
+one table or index) and the test `test_query_all_valid_table_sizes` (database/tests.rs:2350). -/
 theorem get_table_size_query (self : database.KeystoreDB) (storage_type : Storage.Storage)
     (schema table : Str) :
     database.KeystoreDB.get_table_size self storage_type schema table =

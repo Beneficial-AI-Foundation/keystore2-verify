@@ -528,16 +528,16 @@ theorem read_characteristics_file_hw_closure (sl : SecLevel) (v : key_parameter.
   sorry
 
 /-- conditional: the closure of the software list of `read_characteristics_file`
-(legacy_blob.rs:733), which captures nothing, maps a value `v` to the key parameter of `v` at
-`SecurityLevel::KEYSTORE`, the number 100, and keeps its state. Hypothesis: the value 100 of the
-constant `KEYSTORE` (`KeystoreSecurityLevelSpec`).
+(legacy_blob.rs:733), which captures nothing (its state is `()`), maps a value `v` to the key
+parameter of `v` at `SecurityLevel::KEYSTORE`, the number 100, and keeps its state `()`.
+Hypothesis: the value 100 of the constant `KEYSTORE` (`KeystoreSecurityLevelSpec`).
 Intent: the code legacy_blob.rs:733 (`.map(|value| KeyParameter::new(value,
 SecurityLevel::KEYSTORE))`) and the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: the
 parameters of a characteristics file are all at `SecurityLevel::KEYSTORE`). -/
 theorem read_characteristics_file_sw_closure (hks : KeystoreSecurityLevelSpec)
-    (c : read_characteristics_file.closure_1) (v : key_parameter.KeyParameterValue) :
+    (v : key_parameter.KeyParameterValue) :
     read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut
-      c v = ok (mkKeyParameter v 100#i32, c) := by
+      () v = ok (mkKeyParameter v 100#i32, ()) := by
   sorry
 
 end Keystore2Verify.LegacyBlob

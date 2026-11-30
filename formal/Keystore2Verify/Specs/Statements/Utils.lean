@@ -274,8 +274,8 @@ recall key_characteristics_to_internal_closure
     (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
       closure.closure)
     (hmapDef : MapDefaultSpec innerFnMut srcI fnI)
-    (c : closure) (kc : KeyCharacteristics.KeyCharacteristics) :
-    ∃ m, outerFnMut.call_mut c kc = ok (m, c) ∧ srcI m = kc.authorizations ∧
+    (kc : KeyCharacteristics.KeyCharacteristics) :
+    ∃ m, outerFnMut.call_mut () kc = ok (m, ()) ∧ srcI m = kc.authorizations ∧
       fnI m = kc.securityLevel
 
 end KeyCharacteristicsToInternal

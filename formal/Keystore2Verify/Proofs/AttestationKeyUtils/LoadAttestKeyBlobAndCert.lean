@@ -140,9 +140,14 @@ theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
       ok (.Ok (g, blob, cert, bmeta), db1) := by
   sorry
 
-/-- exact: the permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry`
-calls `check_key_permission` with the permission `Use`, on the descriptor and the access vector it
-is given, and returns its result.
+/-- boundary(utils::check_key_permission): the statement pins the arguments of the call (the
+permission `Use`, the descriptor and the access vector) and passes its whole outcome on. What
+`check_key_permission` does is not stated: it reads the caller's uid and SELinux context from
+Binder, decides the permission (through the access vector, ownership or SELinux), and can panic
+when the SELinux key contexts cannot be opened (permission.rs:45-48).
+The permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry` calls
+`check_key_permission` with the permission `Use`, on the descriptor and the access vector it is
+given, and returns its result.
 Intent: the closure at attestation_key_utils.rs:112 (`|k, av| check_key_permission(KeyPerm::Use, k,
 &av)`): the caller needs the `Use` permission on the attestation key. -/
 theorem load_attest_key_blob_and_cert_closure_call (k : KeyDescriptor.KeyDescriptor)
