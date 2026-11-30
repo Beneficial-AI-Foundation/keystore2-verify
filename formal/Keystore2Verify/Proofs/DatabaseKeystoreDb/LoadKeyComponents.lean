@@ -15,16 +15,17 @@ four calls. The reads are inline hypotheses: three of them are not translated, a
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_key_parameters): the statement pins the
 outcomes of the metadata and parameter reads; the rows they read are SQLite state that the model
 does not represent.
-conditional: if the four reads return `Ok`, the result is `Ok` of the key entry with the id `key_id`,
-the blob information, the certificate and the certificate chain of the blob read, the uuid, the
-parameters and the metadata; the entry is a pure certificate exactly when the blob read says that
-there is no key blob. By the contract for `load_blob_components`, the blob read is what
+conditional: if the four reads return `Ok`, the result is `Ok` of the key entry with the id
+`key_id`, the blob information, the certificate and the certificate chain of the blob read, the
+uuid, the parameters and the metadata; the entry is a pure certificate exactly when the blob read
+says that there is no key blob. By the contract for `load_blob_components`, the blob read is what
 `BlobComponentsOf` says for the rows `rows tx key_id` of the key and the load bits `km` and `pub`:
 the newest row of each subcomponent type, the key blob only when `km` is set, the certificate and
-the chain only when `pub` is set, and the flag of a KeyMint blob row whether it was loaded or not.
-Hypotheses: the contract for `load_blob_components` with the observation `rows`; `load_km` and
-`load_public` of the load bits; the reads return `m`, `(has, kbi, cert, chain)`, `ps` and `u`; the
-`context` assumption at each call.
+the chain only when `pub` is set, and the flag of a KeyMint blob row whether it was loaded or not (a
+row whose blob is not loaded can hold `NULL`). Hypotheses: the contract for `load_blob_components`
+with the observation `rows`; `tx` is a transaction on a connection of keystore2 (`OnKeystoreConn`);
+`load_km` and `load_public` of the load bits; the reads return `m`, `(has, kbi, cert, chain)`, `ps`
+and `u`; the `context` assumption at each call.
 Intent: the code database.rs:2771-2797 (`pure_cert: !has_km_blob`), the query and loop of
 `load_blob_components` (database.rs:2221-2267), and the tests
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598: a `PUBLIC` load of a
@@ -38,7 +39,7 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
     (cert chain : Option (alloc.vec.Vec Std.U8))
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract rows)
+    (hlbc : LoadBlobComponentsContract rows) (htx : OnKeystoreConn tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))

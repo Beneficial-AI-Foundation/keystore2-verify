@@ -21,25 +21,57 @@ theorem get_total_size_query (self : database.KeystoreDB) (s : Storage.Storage)
         (Array.to_slice (Std.Array.empty Str)) := by
   sorry
 
-/-- conditional: when `get_total_size` returns `Ok stats`, `stats` is for the storage type
-`DATABASE`, its `size` is column 0 and its `unused_size` column 1 of the first row of the query on
-`page_count`, `page_size` and `freelist_count` (the page count and the free-list count, each times
-the page size). Hypotheses: `Storage::DATABASE` evaluates to `s`; the contract for
-`do_table_size_query` with the observation `cols`; the call returns `(Ok stats, self1)`.
+/-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
+of `get_total_size` is `Ok` of the stats for the storage type `DATABASE` with `size` `a` and
+`unused_size` `b` (the page count and the free-list count of the `persistent` schema, each times the
+page size). Hypotheses: `Storage::DATABASE` evaluates to `s`; the contract for `do_table_size_query`
+with the observations `walks`, `code` and `first`; the first attempt of the query on `page_count`,
+`page_size` and `freelist_count` gives `Ok (a, b)`; the call returns `(r, self1)`. An attempt that
+ends in a busy or locked error is retried, and a later attempt can read another state: that case
+is not stated (idealisation I4).
 Intent: the code database.rs:1229-1238 and 1219-1226, and the tests
 `test_query_all_valid_table_sizes` (database/tests.rs:2350) and
 `test_verify_key_table_size_reporting` (database/tests.rs:2424), which read the total size. -/
 theorem get_total_size_stats (self self1 : database.KeystoreDB) (s : Storage.Storage)
-    (cols : database.KeystoreDB → Str → Slice Str → Option (Std.I32 × Std.I32))
-    (stats : StorageStats.StorageStats)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : database.KeystoreDB → Str → Slice Str →
+      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (root : anyhow.Error → ErrRoot)
+    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
     (hdb : Storage.Storage.DATABASE = ok s)
-    (hc : DoTableSizeQueryContract cols)
-    (hres : database.KeystoreDB.get_total_size self = ok (.Ok stats, self1)) :
-    ∃ a b, cols self (toStr
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hfirst : first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) = some (a, b) ∧
-      stats = { storage_type := s, size := a, unused_size := b } := by
+        (Array.to_slice (Std.Array.empty Str)) = .Ok (a, b))
+    (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
+    r = .Ok { storage_type := s, size := a, unused_size := b } := by
+  sorry
+
+/-- conditional: when the first attempt of the size query fails with an error `e` that is final
+(its cause chain can be walked and its root cause is not an SQLite busy or locked error), the
+result of `get_total_size` is an error with the root cause of `e`. Hypotheses: `Storage::DATABASE`
+evaluates to `s`; the contract for `do_table_size_query` with the observations `walks`, `code` and
+`first`; the first attempt of the query gives `Err e`, and `e` is final (`FinalError`); the call
+returns `(r, self1)`.
+Intent: the code database.rs:1219-1225 (`with_transaction(..)?` passes the error on) and the doc
+comment database.rs:1576-1578 (only busy and locked errors are retried). -/
+theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Storage)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : database.KeystoreDB → Str → Slice Str →
+      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (root : anyhow.Error → ErrRoot)
+    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
+    (hdb : Storage.Storage.DATABASE = ok s)
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hfirst : first self (toStr
+        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+         "             FROM pragma_page_count(\'persistent\'),\n" ++
+         "                  pragma_page_size(\'persistent\'),\n" ++
+         "                  persistent.pragma_freelist_count();"))
+        (Array.to_slice (Std.Array.empty Str)) = .Err e) (hfinal : FinalError walks code e)
+    (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
+    ∃ e', r = .Err e' ∧ root e' = root e := by
   sorry

@@ -69,13 +69,6 @@ inductive DropSafe : Type → Prop where
   /-- `SystemTime`: the two closures of `DateTime::try_into` (database.rs:463, 469) capture `now`,
   a `SystemTime`, which is `Copy` and has no destructor. -/
   | systemTime : DropSafe std.time.SystemTime
-  /-- The closure of `dev_by_sec_level` (globals.rs:111) at the device type that keystore2 uses,
-  `DevicesMap<dyn IKeyMintDevice>` (globals.rs:154): it captures `&self`, a shared reference,
-  which is `Copy`; dropping it runs no code. The type is also that of an owned
-  `DevicesMap<dyn IKeyMintDevice>`, whose drop drops its `Strong<dyn IKeyMintDevice>` handles; the
-  handles that keystore2 stores are the Binder proxies that `connect_keymint` returns
-  (globals.rs:233-336), and dropping one releases a Binder reference. -/
-  | devBySecLevelClosure : DropSafe (globals.DevicesMap.dev_by_sec_level.closure KeyMintDevice)
   /-- The predicate of `AuthTokenEntry::satisfies` (database.rs:888-891): it captures `&self` and
   `&auth_type`, two shared references, which are `Copy`. -/
   | satisfiesClosure : DropSafe database.AuthTokenEntry.satisfies.closure

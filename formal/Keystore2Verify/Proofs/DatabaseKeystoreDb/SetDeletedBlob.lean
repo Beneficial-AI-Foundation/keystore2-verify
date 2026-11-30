@@ -41,21 +41,22 @@ theorem set_deleted_blob_closure_error (tx : rusqlite.transaction.Transaction)
 `r0` (`TxFirstAttempt`), the result is `r0` with context messages added to an error
 (`ContextOutcome`). The database returned is not stated. Hypotheses: `watch` returns; the contract
 for `with_transaction`; the first attempt with the closure on (`blob`, `blob_metadata`), the
-immediate behaviour `TX_set_deleted_blob` and the observations `begin` and `commit`; `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
+immediate behaviour `TX_set_deleted_blob` and the observations `begin`, `commit` (after the
+closure) and `drops` (the drop of the watch point returns); `format` and `from_str_nonconst` do not
+panic; the `context` assumption for `anyhow::Error`. With the statements
 about the closure, `r0` is `Ok ()` exactly when the blob was stored and committed.
 Intent: doc comment database.rs:1683-1686. -/
 theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (self : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit root)
+    (hwt : WithTransactionContract walks code begin commit drops root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::set_deleted_blob") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit (deletedBlobFn.call (blob, blob_metadata))
+    (hfirst : TxFirstAttempt walks code begin commit drops deletedBlobFn (blob, blob_metadata)
       self (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root Unit) :

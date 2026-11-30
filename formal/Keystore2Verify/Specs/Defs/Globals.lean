@@ -236,14 +236,16 @@ abbrev SecLevelInsertSpec (ents : Entries SecLevel database.Uuid) : Prop :=
 open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
 in
-/-- `Option::and_then` at the call of `dev_by_sec_level`: the shared assumption
-`ExternalsMore.OptionAndThenAssumption` at this closure. Its `None` case is stated only at the
-device type `ExternalsMore.KeyMintDevice` (`dyn IKeyMintDevice`, the one that keystore2 uses),
-whose closure is in `DropSafe` as `DropSafe.devBySecLevelClosure`; at another `T` it states
-nothing for `None`.
-Domain: the closure of `dev_by_sec_level`, the `None` case at `dyn IKeyMintDevice`; call sites:
-globals.rs:111. -/
+/-- `Option::and_then` at the call of `dev_by_sec_level`: on `None` it returns `None` and drops the
+closure unused, and on `Some x` it returns what the closure returns on `x` (the shared assumption
+`ExternalsMore.OptionAndThenAssumption` at this closure). The `None` case is stated here at this
+closure only: the closure of `dev_by_sec_level` (globals.rs:111) captures `&self`, a shared
+reference, so dropping it runs no code. Its translated type is also that of a closure that owns a
+`DevicesMap`, whose drop could run the destructor of a handle; such a closure is not this one, and
+the type is not in `ExternalsMore.DropSafe`.
+Domain: the closure of `dev_by_sec_level`; call sites: globals.rs:111. -/
 abbrev DevBySecLevelAndThenSpec {T : Type _} (inst : binder.FromIBinder T) : Prop :=
+  (∀ f, Option.and_then (bySecLevelFnOnce inst) none f = ok none) ∧
   ExternalsMore.OptionAndThenAssumption (bySecLevelFnOnce inst)
     (Option.and_then (bySecLevelFnOnce inst))
 

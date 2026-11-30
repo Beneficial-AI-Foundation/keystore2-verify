@@ -27,8 +27,8 @@ theorem DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBind
 
 /-- conditional: if `sec` is not a key of `uuid_by_sec_level`, the function returns `None`.
 Hypotheses: the assumptions for `HashMap::get` on `uuid_by_sec_level` and for `Option::and_then` at
-the closure of this function. Stated at the device type of keystore2, `dyn IKeyMintDevice`, where
-dropping the unused closure is safe (`ExternalsMore.DropSafe`).
+the closure of this function, whose `None` case is stated at this closure (it borrows the map, so
+dropping it unused runs no code). Stated at the device type of keystore2, `dyn IKeyMintDevice`.
 Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
 cache, or else a new connection) and its code (globals.rs:345-350). -/
 theorem DevicesMap_dev_by_sec_level_unknown
@@ -42,9 +42,9 @@ theorem DevicesMap_dev_by_sec_level_unknown
 
 /-- conditional: if `uuid_by_sec_level` maps `sec` to a `uuid` that is not a key of
 `devices_by_uuid` (a dangling entry), the function returns `None`. Hypotheses: the assumptions for
-`HashMap::get` on both maps and for `Option::and_then` at the closure of this function. Stated at
-the device type of keystore2, `dyn IKeyMintDevice`, where dropping the unused closure is safe
-(`ExternalsMore.DropSafe`).
+`HashMap::get` on both maps and for `Option::and_then` at the closure of this function, whose
+`None` case is stated at this closure (it borrows the map). Stated at the device type of keystore2,
+`dyn IKeyMintDevice`.
 Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
 cache, or else a new connection) and its code (globals.rs:345-350). -/
 theorem DevicesMap_dev_by_sec_level_dangling

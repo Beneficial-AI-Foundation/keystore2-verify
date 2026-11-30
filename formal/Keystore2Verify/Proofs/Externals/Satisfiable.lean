@@ -663,11 +663,12 @@ open Keystore2Verify.DatabaseKeystoreDb
 
 Each statement exhibits functions that satisfy a group of assumptions together: `query_row`,
 `optional` and `Row::get` with one error type and its root cause; the `i64` and `Option<String>`
-column conversions over the column values of the database core; `is_locked_error` and
-`with_transaction` over the same observations of the database; and the contracts for
-`find_auth_token_entry`, `load_key_entry_internal`, `do_table_size_query` and
-`load_blob_components`. Where an assumption is stated at an extracted symbol, the statement is
-about the assumption it instantiates.
+column conversions over the column values of the database core; `context` with a `&str` message
+on errors whose cause chain can be walked; `is_locked_error` and `with_transaction` over the same
+observations of the database; the contracts for `find_auth_token_entry`,
+`load_key_entry_internal`, `do_table_size_query` and `load_blob_components`; and `and_then` at
+the closure of `dev_by_sec_level`. Where an assumption is stated at an extracted symbol, the
+statement is about the assumption it instantiates.
 -/
 
 universe u
@@ -743,16 +744,25 @@ theorem sql_reads_satisfiable :
     all_goals exact ⟨fun h => by simp at h, fun s hs => by simp at hs,
       fun bs hb => by simp at hb, fun _ => ⟨_, rfl, rfl⟩⟩
 
+theorem walked_context_satisfiable (T E : Type) (walksE : E → Prop) (rootE : E → ErrRoot) :
+    ∃ (Err : Type) (root : Err → ErrRoot)
+      (ctx : core.result.Result T E → Str → Result (core.result.Result T Err)),
+      WalkedStrContextAssumption walksE rootE root ctx :=
+  ⟨ErrRoot, id, fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err x => ok (.Err (rootE x)),
+    fun _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+
 theorem transaction_laws_satisfiable (T F : Type)
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error))
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (root : anyhow.Error → ErrRoot) :
     (∃ isLocked, IsLockedErrorAssumption walks code isLocked) ∧
-    ∃ wt, WithTransactionAssumption inst walks code begin commit root wt := by
+    ∃ wt, WithTransactionAssumption inst walks code begin commit drops root wt := by
   refine ⟨⟨fun e => ok (code e).isBusyOrLocked, fun _ _ => rfl⟩, ?_⟩
   refine ⟨fun self b f => match begin self b with
     | .Err e => ok (.Err e, self)
@@ -760,7 +770,7 @@ theorem transaction_laws_satisfiable (T F : Type)
       let r ← inst.call f tx
       match r with
       | .Err e => ok (.Err e, self)
-      | .Ok (_, v) => match commit tx with
+      | .Ok (_, v) => match commit inst f tx with
         | .Err e => ok (.Err e, self)
         | .Ok () => ok (.Ok v, self), ?_⟩
   intro self b f _
@@ -779,11 +789,18 @@ theorem find_auth_token_entry_satisfiable (P : Type)
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry) :
     ∃ find, FindAuthTokenEntryAssumption inst tokens find := by
   classical
-  refine ⟨fun pd p => if (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) then
+  refine ⟨fun pd p =>
+    if ∃ perr, std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr) then fail .panic
+    else if (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) then
       ok (((tokens pd).filter (fun x => decide (inst.call p x = ok true))).argmax
-        (fun x => x.time_received.val)) else fail .panic, ?_⟩
+        (fun x => x.time_received.val)) else fail .panic, fun pd p perr h => ?_, ?_⟩
+  · exact ite_eq_left ⟨perr, h⟩
   intro pd p o h
   dsimp only at h
+  by_cases hpo : ∃ perr, std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)
+  · rw [ite_eq_left hpo] at h
+    exact absurd h (by simp)
+  rw [ite_eq_right hpo] at h
   by_cases hall : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b
   · rw [ite_eq_left hall, Result.ok.injEq] at h
     subst h
@@ -814,54 +831,84 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
     (root : anyhow.Error → ErrRoot) :
     ∃ internal, LoadKeyEntryInternalAssumption inst access root internal := by
   classical
-  refine ⟨fun self key kt _ uid cp => match access self key kt uid with
+  refine ⟨fun self key kt lb uid cp => match access self key kt uid with
     | .Err e => ok (.Err e, self)
     | .Ok acc =>
-      if hc : inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧ Nonempty database.KeyEntry
-      then ok (.Ok (acc.key_id, { Classical.choice hc.2 with id := acc.key_id }), self)
+      if hc : inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
+          ∃ (tx : rusqlite.transaction.Transaction) (ent : database.KeyEntry),
+            rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+              ok self.conn ∧
+            database.KeystoreDB.load_key_components tx lb acc.key_id = ok (.Ok ent) ∧
+            ent.id = acc.key_id
+      then ok (.Ok (acc.key_id, Classical.choose (Classical.choose_spec hc.2)), self)
       else if he : ∃ e, inst.call cp (acc.descriptor, acc.vector) = ok (.Err e) then
         ok (.Err (Classical.choose he), self)
       else fail .panic, ?_⟩
   intro self key kt lb uid cp r self1 h
-  refine ⟨fun x hx => ?_, fun acc e ha hc => ?_⟩
-  · subst hx
-    cases ha : access self key kt uid with
-    | Err e => simp [ha] at h
-    | Ok acc =>
-      simp only [ha] at h
-      by_cases hc : inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
-          Nonempty database.KeyEntry
-      · rw [dite_eq_left hc, Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-        obtain ⟨rfl, -⟩ := h
-        exact ⟨acc, rfl, hc.1, rfl, rfl⟩
-      · rw [dite_eq_right hc] at h
-        split_ifs at h with he
-        · simp at h
-        · simp at h
-  · have he : ∃ e', inst.call cp (acc.descriptor, acc.vector) = ok (.Err e') := ⟨e, hc⟩
-    have hne : ¬ (inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
-        Nonempty database.KeyEntry) := fun h' => by simp [hc] at h'
+  cases ha : access self key kt uid with
+  | Err e0 =>
+    simp only [ha, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    refine ⟨fun x hx => by simp at hx, fun e he => ?_, fun e he => ?_,
+      fun acc e he => by simp at he⟩
+    · simp only [core.result.Result.Err.injEq] at he
+      subst he
+      exact Or.inr (Or.inl ⟨e0, ha, rfl⟩)
+    · simp only [core.result.Result.Err.injEq] at he
+      subst he
+      exact ⟨e0, rfl, rfl⟩
+  | Ok acc =>
     simp only [ha] at h
-    rw [dite_eq_right hne, dite_eq_left he, Result.ok.injEq, Prod.mk.injEq] at h
-    refine ⟨_, h.1.symm, ?_⟩
-    have hs := (Classical.choose_spec he).symm.trans hc
-    simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
-    rw [hs]
+    by_cases hc : inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
+        ∃ (tx : rusqlite.transaction.Transaction) (ent : database.KeyEntry),
+          rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+            ok self.conn ∧
+          database.KeystoreDB.load_key_components tx lb acc.key_id = ok (.Ok ent) ∧
+          ent.id = acc.key_id
+    · rw [dite_eq_left hc, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      have hs := Classical.choose_spec (Classical.choose_spec hc.2)
+      refine ⟨fun x hx => ?_, fun e he => by simp at he, fun e he => by simp at he,
+        fun acc' e he hcb => ?_⟩
+      · simp only [core.result.Result.Ok.injEq] at hx
+        subst hx
+        exact ⟨acc, ha, hc.1, rfl, hs.2.2, _, hs.1, hs.2.1⟩
+      · simp only [core.result.Result.Ok.injEq] at he
+        subst he
+        rw [hc.1] at hcb
+        simp at hcb
+    · rw [dite_eq_right hc] at h
+      by_cases he : ∃ e, inst.call cp (acc.descriptor, acc.vector) = ok (.Err e)
+      · rw [dite_eq_left he, Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        refine ⟨fun x hx => by simp at hx, fun e' he' => ?_, fun e' he' => by simp at he',
+          fun acc' e' ha' hcb => ?_⟩
+        · simp only [core.result.Result.Err.injEq] at he'
+          subst he'
+          exact Or.inr (Or.inr ⟨acc, ha, Or.inl ⟨_, Classical.choose_spec he, rfl⟩⟩)
+        · simp only [core.result.Result.Ok.injEq] at ha'
+          subst ha'
+          have hs := (Classical.choose_spec he).symm.trans hcb
+          simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
+          exact ⟨_, rfl, by rw [hs]⟩
+      · rw [dite_eq_right he] at h
+        simp at h
 
-theorem do_table_size_query_satisfiable
-    (cols : database.KeystoreDB → Str → Slice Str → Option (Std.I32 × Std.I32)) :
-    ∃ dtsq, DoTableSizeQueryAssumption cols dtsq := by
-  refine ⟨fun self st q ps => match cols self q ps with
-    | some (a, b) => ok (.Ok { storage_type := st, size := a, unused_size := b }, self)
-    | none => fail .panic, ?_⟩
-  intro self st q ps r self1 h s hs
-  subst hs
-  cases hc : cols self q ps with
-  | none => simp [hc] at h
-  | some ab =>
-    obtain ⟨a, b⟩ := ab
-    simp only [hc, Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-    exact ⟨a, b, rfl, h.1.symm⟩
+theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
+    (code : anyhow.Error → SqliteRootCode)
+    (first : database.KeystoreDB → Str → Slice Str →
+      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (root : anyhow.Error → ErrRoot) :
+    ∃ dtsq, DoTableSizeQueryAssumption walks code first root dtsq := by
+  refine ⟨fun self st q ps => match first self q ps with
+    | .Ok (a, b) => ok (.Ok { storage_type := st, size := a, unused_size := b }, self)
+    | .Err e => ok (.Err e, self), ?_⟩
+  intro self st q ps r self1 h
+  refine ⟨fun a b hf => ?_, fun e hf _ => ?_⟩
+  · simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
+    exact h.1.symm
+  · simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
+    exact ⟨e, h.1.symm, rfl⟩
 
 /-- The newest row of the type `t` among `rs`, as the model of `load_blob_components` picks it. -/
 private def newest (rs : List BlobEntryRow) (t : database.SubComponentType) :
@@ -907,39 +954,54 @@ private theorem keyPart_eq_some {km : Bool} {rs : List BlobEntryRow} {r : BlobEn
   · rw [ite_eq_left rfl] at h
     exact ⟨rfl, h⟩
 
-/-- The certificate or chain blob that the model of `load_blob_components` returns. -/
-private noncomputable def newestPart (pub : Bool) (rs : List BlobEntryRow)
-    (t : database.SubComponentType) : Option (alloc.vec.Vec Std.U8) :=
-  if pub then (newest rs t).map (·.2.2) else none
+/-- The certificate or chain part that the model of `load_blob_components` returns, when it
+returns: `some none` when it is not loaded or there is no row of the type `t`, `some (some b)` when
+the newest such row holds the blob `b`, and `none` (the model panics, as Rust returns an error)
+when that row holds no blob. -/
+private noncomputable def certPart (pub : Bool) (rs : List BlobEntryRow)
+    (t : database.SubComponentType) : Option (Option (alloc.vec.Vec Std.U8)) :=
+  if pub then
+    match newest rs t with
+    | none => some none
+    | some r => r.2.2.map some
+  else some none
 
-private theorem newestPart_eq_none {pub : Bool} {rs : List BlobEntryRow}
-    {t : database.SubComponentType} :
-    newestPart pub rs t = none ↔ (pub = false ∨ ¬ ∃ r ∈ rs, r.2.1 = t) := by
-  unfold newestPart
+private theorem certPart_spec {pub : Bool} {rs : List BlobEntryRow}
+    {t : database.SubComponentType} {c : Option (alloc.vec.Vec Std.U8)}
+    (h : certPart pub rs t = some c) :
+    (c = none ↔ (pub = false ∨ ¬ ∃ r ∈ rs, r.2.1 = t)) ∧
+    (∀ b, c = some b → ∃ id, NewestOf rs t (id, t, some b)) := by
+  unfold certPart at h
   cases pub
-  · simp
-  · rw [ite_eq_left rfl, ← newest_eq_none]
-    refine ⟨fun h => Or.inr ?_, fun h => ?_⟩
-    · cases hn : newest rs t
-      · rfl
-      · rw [hn] at h; simp at h
-    · rw [h.resolve_left (by decide)]
-      rfl
-
-private theorem newestPart_eq_some {pub : Bool} {rs : List BlobEntryRow}
-    {t : database.SubComponentType} {c : alloc.vec.Vec Std.U8} (h : newestPart pub rs t = some c) :
-    ∃ id, NewestOf rs t (id, t, c) := by
-  unfold newestPart at h
-  cases pub
-  · simp at h
+  · simp only [Bool.false_eq_true, ite_false, Option.some.injEq] at h
+    subst h
+    exact ⟨iff_of_true rfl (Or.inl rfl), fun b hb => by simp at hb⟩
   · rw [ite_eq_left rfl] at h
     cases hn : newest rs t with
-    | none => rw [hn] at h; simp at h
+    | none =>
+      rw [hn] at h
+      dsimp only at h
+      rw [Option.some.injEq] at h
+      subst h
+      exact ⟨iff_of_true rfl (Or.inr (newest_eq_none.mp hn)), fun b hb => by simp at hb⟩
     | some r =>
       rw [hn] at h
-      simp only [Option.map_some, Option.some.injEq] at h
+      dsimp only at h
+      have hr := newest_of_eq_some hn
+      obtain ⟨b', hb'⟩ : ∃ b', r.2.2 = some b' := by
+        cases h2 : r.2.2 with
+        | none => rw [h2] at h; simp at h
+        | some b' => exact ⟨b', rfl⟩
+      rw [hb', Option.map_some, Option.some.injEq] at h
       subst h
-      exact ⟨r.1, newest_of_eq_some hn⟩
+      refine ⟨iff_of_false (by simp) ?_, fun b hb => ?_⟩
+      · rintro (h0 | h0)
+        · exact absurd h0 (by decide)
+        · exact h0 ⟨_, hr.1, hr.2.1⟩
+      · simp only [Option.some.injEq] at hb
+        subst hb
+        rw [hb'] at hr
+        exact ⟨r.1, hr⟩
 
 theorem load_blob_components_satisfiable
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow) :
@@ -950,21 +1012,22 @@ theorem load_blob_components_satisfiable
     let pub ← database.KeyEntryLoadBits.load_public lb
     if ∀ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB ∨
         r.2.1 = database.SubComponentType.CERT ∨ r.2.1 = database.SubComponentType.CERT_CHAIN then
-      match keyPart km (rows tx key_id) with
-      | none => ok (.Ok (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
-          none, newestPart pub (rows tx key_id) database.SubComponentType.CERT,
-          newestPart pub (rows tx key_id) database.SubComponentType.CERT_CHAIN))
-      | some r =>
-        if hm : ∃ md, database.BlobMetaData.load_from_db r.1 tx = ok (.Ok md) then
+      match certPart pub (rows tx key_id) database.SubComponentType.CERT,
+        certPart pub (rows tx key_id) database.SubComponentType.CERT_CHAIN,
+        keyPart km (rows tx key_id) with
+      | some c1, some c2, none =>
+        ok (.Ok (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
+          none, c1, c2))
+      | some c1, some c2, some (id, _, some b) =>
+        if hm : ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md) then
           ok (.Ok (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
-            some (r.2.2, Classical.choose hm),
-            newestPart pub (rows tx key_id) database.SubComponentType.CERT,
-            newestPart pub (rows tx key_id) database.SubComponentType.CERT_CHAIN))
-        else if he : ∃ e, database.BlobMetaData.load_from_db r.1 tx = ok (.Err e) then
+            some (b, Classical.choose hm), c1, c2))
+        else if he : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e) then
           ok (.Err (Classical.choose he))
         else fail .panic
+      | _, _, _ => fail .panic
     else fail .panic, ?_⟩
-  intro key_id lb tx km pub res hkm hpub h
+  intro key_id lb tx km pub res _ hkm hpub h
   simp only [hkm, hpub, bind_ok] at h
   by_cases hk : ∀ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB ∨
       r.2.1 = database.SubComponentType.CERT ∨ r.2.1 = database.SubComponentType.CERT_CHAIN
@@ -972,28 +1035,47 @@ theorem load_blob_components_satisfiable
   · rw [ite_eq_right hk] at h
     simp at h
   rw [ite_eq_left hk] at h
+  cases hc1 : certPart pub (rows tx key_id) database.SubComponentType.CERT with
+  | none => simp [hc1] at h
+  | some c1 =>
+  cases hc2 : certPart pub (rows tx key_id) database.SubComponentType.CERT_CHAIN with
+  | none => simp [hc1, hc2] at h
+  | some c2 =>
+  have s1 := certPart_spec hc1
+  have s2 := certPart_spec hc2
   cases hkb : keyPart km (rows tx key_id) with
   | none =>
-    simp only [hkb, Result.ok.injEq, core.result.Result.Ok.injEq] at h
+    simp only [hc1, hc2, hkb, Result.ok.injEq, core.result.Result.Ok.injEq] at h
     subst h
     exact ⟨hk, decide_eq_true_iff, iff_of_true rfl (keyPart_eq_none.mp hkb),
-      fun b md hb => by simp at hb, newestPart_eq_none, fun c hc => newestPart_eq_some hc,
-      newestPart_eq_none, fun c hc => newestPart_eq_some hc⟩
+      fun b md hb => by simp at hb, s1.1, s1.2, s2.1, s2.2⟩
   | some r =>
-    simp only [hkb] at h
-    by_cases hm : ∃ md, database.BlobMetaData.load_from_db r.1 tx = ok (.Ok md)
+    obtain ⟨id, t, ob⟩ := r
+    cases ob with
+    | none => simp [hc1, hc2, hkb] at h
+    | some b =>
+    simp only [hc1, hc2, hkb] at h
+    by_cases hm : ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md)
     · rw [dite_eq_left hm, Result.ok.injEq, core.result.Result.Ok.injEq] at h
       subst h
-      refine ⟨hk, decide_eq_true_iff, iff_of_false (by simp) (fun hc => ?_), fun b md hb => ?_,
-        newestPart_eq_none, fun c hc => newestPart_eq_some hc,
-        newestPart_eq_none, fun c hc => newestPart_eq_some hc⟩
+      have hn := keyPart_eq_some hkb
+      have hno := newest_of_eq_some hn.2
+      refine ⟨hk, decide_eq_true_iff, iff_of_false (by simp) (fun hc => ?_),
+        fun b' md hb => ?_, s1.1, s1.2, s2.1, s2.2⟩
       · have h0 := keyPart_eq_none.mpr hc
         rw [hkb] at h0
         simp at h0
       · simp only [Option.some.injEq, Prod.mk.injEq] at hb
         obtain ⟨rfl, rfl⟩ := hb
-        exact ⟨r.1, newest_of_eq_some (keyPart_eq_some hkb).2, Classical.choose_spec hm⟩
+        exact ⟨id, hno, Classical.choose_spec hm⟩
     · rw [dite_eq_right hm] at h
       split_ifs at h <;> simp at h
+
+theorem dev_by_sec_level_and_then_satisfiable (T U F : Type)
+    (inst : core.ops.function.FnOnce F T (Option U)) :
+    ∃ and_then, (∀ f, and_then none f = ok none) ∧ OptionAndThenAssumption inst and_then :=
+  ⟨fun o f => match o with
+      | none => ok none
+      | some x => inst.call_once f x, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 end Keystore2Verify.WitnessB4

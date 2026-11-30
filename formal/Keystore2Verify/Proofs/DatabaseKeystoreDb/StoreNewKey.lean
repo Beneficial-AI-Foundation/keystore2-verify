@@ -145,36 +145,258 @@ theorem store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
       root e' = root e := by
   sorry
 
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each helper call up to the failing one.
+conditional: if the key entry is created with the guard `g`, and storing the superseded blob `sb`
+(with its metadata `smd`) as `KEY_BLOB` returns an error `e`, the transaction closure of
+`store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
+outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:1962-1970 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
+    (sb : Slice Std.U8) (smd : database.BlobMetaData) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsb : bi.superseded_blob = some (sb, smd))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+      (some smd) = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each helper call up to the failing one.
+conditional: if the key entry is created with the guard `g`, the superseded blob (if any) is stored,
+and storing the key blob with its metadata as `KEY_BLOB` returns an error `e`, the transaction
+closure of `store_new_key` returns an error with the root cause of `e`, and no later step runs.
+Hypotheses: the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:1976-1983 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each helper call up to the failing one.
+conditional: if the key entry is created with the guard `g`, the superseded blob (if any) and the
+key blob are stored, and storing the certificate `c` as `CERT` returns an error `e`, the transaction
+closure of `store_new_key` returns an error with the root cause of `e`, and no later step runs.
+Hypotheses: the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:1984-1987 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
+    (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hc : ci.cert = some c)
+    (hcert : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+      (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each helper call up to the failing one.
+conditional: if the key entry is created with the guard `g`, the blobs and the certificate (if any)
+are stored, and storing the chain `c` as `CERT_CHAIN` returns an error `e`, the transaction closure
+of `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses:
+the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:1988-1997 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
+    (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hcert : ∀ c, ci.cert = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hc : ci.cert_chain = some c)
+    (hchain : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal,
+insert_keyparameter_internal): the statement pins the arguments and the outcome of each helper call
+up to the failing one.
+conditional: if the key entry is created with the guard `g`, the blobs, the certificate and the
+chain (if any) are stored, and storing the parameters returns an error `e`, the transaction closure
+of `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses:
+the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:1998-1999 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hcert : ∀ c, ci.cert = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hchain : ∀ c, ci.cert_chain = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+KeyMetaData::store_in_db): the statement pins the arguments and the outcome of each helper call up
+to the failing one.
+conditional: if the key entry is created with the guard `g`, the blobs and the parameters are
+stored, and storing the metadata `md` returns an error `e`, the transaction closure of
+`store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
+outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:2000 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hcert : ∀ c, ci.cert = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hchain : ∀ c, ci.cert_chain = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
+    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+KeyMetaData::store_in_db, rebind_alias): the statement pins the arguments and the outcome of each
+helper call up to the failing one.
+conditional: if the key entry is created with the guard `g`, every write is done, and binding the
+alias (the bytes `sa` of `a`) to the new key returns an error `e`, the transaction closure of
+`store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
+outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+Intent: the code database.rs:2001-2003 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
+theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str)
+    (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hcert : ∀ c, ci.cert = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hchain : ∀ c, ci.cert_chain = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
+    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
 /-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
 first attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`),
 the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
 is not stated. The transaction is run in the immediate mode `TX_store_new_key` on the tuple of the
 domain, the namespace, the key type, the uuid, the blob and certificate information, the parameters,
 the metadata and the alias. Hypotheses: `watch` returns; the contract for `with_transaction`; the
-first attempt with that closure and the observations `begin` and `commit`; `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
-about the closure, `r0` is `Ok g` for the guard `g` of the new key exactly when every step ran and
-the transaction was committed.
-Intent: doc comment database.rs:1924-1928 and the test `test_insert_and_load_full_keyentry_domain_app`
-(database/tests.rs:508), which loads the stored key back. -/
+first attempt with that closure and the observations `begin`, `commit` (after the closure) and
+`drops` (the drop of the watch point returns); `format` and `from_str_nonconst` do not panic; the
+`context` assumption for `anyhow::Error`. With the statements about the closure, `r0` is `Ok g` for
+the guard `g` of the new key exactly when every step ran and the transaction was committed.
+Intent: doc comment database.rs:1924-1928 and the test
+`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508), which loads the stored key
+back. -/
 theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit root)
+    (hwt : WithTransactionContract walks code begin commit drops root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit
-      (newKeyFn.call
-        (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a))
+    (hfirst : TxFirstAttempt walks code begin commit drops newKeyFn
+      (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root database.KeyIdGuard) :

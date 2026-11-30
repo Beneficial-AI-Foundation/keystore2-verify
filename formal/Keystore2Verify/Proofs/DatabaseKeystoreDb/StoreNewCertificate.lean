@@ -124,13 +124,122 @@ theorem store_new_certificate_closure_create_error (root : anyhow.Error → ErrR
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each step up to the failing one.
+conditional: if the key entry is created with the guard `g`, and storing the certificate `cert` as
+`CERT_CHAIN` returns an error `e`, the transaction closure of `store_new_certificate` returns an
+error with the root cause of `e`, and no later step runs. Hypotheses: the outcomes of the steps up
+to that one; the `context` assumptions.
+Intent: the code database.rs:2034-2042 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
+-/
+theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each step up to the failing one.
+conditional: if the key entry is created with the guard `g`, the certificate is stored and the empty
+metadata `m0` is made, and reading the clock (`DateTime::now`, which fails before the epoch or when
+the milliseconds overflow `i64`) returns an error `x`, the transaction closure of
+`store_new_certificate` returns an error with the root cause of `x`, and no later step runs.
+Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+Intent: the code database.rs:2044-2046 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
+-/
+theorem store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot)
+    (rootDt : database.DateTimeError → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (m0 : database.KeyMetaData)
+    (x : database.DateTimeError)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Err x))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (hdt : DateTimeStrCtxLaw rootDt root) :
+    ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = rootDt x := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, KeyMetaData::store_in_db):
+the statement pins the arguments and the outcome of each step up to the failing one.
+conditional: if the key entry is created with the guard `g`, the certificate is stored, the metadata
+`m1` holds the creation date `t` read from the clock, and storing `m1` returns an error `e`, the
+transaction closure of `store_new_certificate` returns an error with the root cause of `e`, and no
+later step runs. Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+Intent: the code database.rs:2047-2049 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
+-/
+theorem store_new_certificate_closure_metadata_error (root : anyhow.Error → ErrRoot)
+    (rootDt : database.DateTimeError → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
+    (t : database.DateTime) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
+    (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
+    (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (hdt : DateTimeStrCtxLaw rootDt root) :
+    ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, KeyMetaData::store_in_db,
+rebind_alias): the statement pins the arguments and the outcome of each step up to the failing one.
+conditional: if the key entry is created with the guard `g`, the certificate and the metadata are
+stored, and binding the alias (the bytes `sa` of `a`) to the new entry returns an error `e`, the
+transaction closure of `store_new_certificate` returns an error with the root cause of `e`, and no
+later step runs. Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+Intent: the code database.rs:2051-2052 (`.context(..)?` returns at once), so that `with_transaction`
+rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
+-/
+theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrRoot)
+    (rootDt : database.DateTimeError → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
+    (t : database.DateTime) (sa : Str) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
+    (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
+    (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
+    (hdt : DateTimeStrCtxLaw rootDt root) :
+    ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
+  sorry
+
 /-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
 first attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`),
 the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
 is not stated. The transaction is run in the immediate mode `TX_store_new_certificate` on the tuple
 of the domain, the namespace, the key type, the uuid, the certificate and the alias. Hypotheses:
 `watch` returns; the contract for `with_transaction`; the first attempt with that closure and the
-observations `begin` and `commit`; `format` and `from_str_nonconst` do not panic; the `context`
+observations `begin`, `commit` (after the closure) and `drops` (the drop of the watch point
+returns); `format` and `from_str_nonconst` do not panic; the `context`
 assumption for `anyhow::Error`.
 Intent: doc comment database.rs:2009-2011 and the test
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
@@ -138,17 +247,17 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit root)
+    (hwt : WithTransactionContract walks code begin commit drops root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit
-      (newCertFn.call (key.domain, key.nspace, key_type, km_uuid, cert, a))
+    (hfirst : TxFirstAttempt walks code begin commit drops newCertFn
+      (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root database.KeyIdGuard) :
