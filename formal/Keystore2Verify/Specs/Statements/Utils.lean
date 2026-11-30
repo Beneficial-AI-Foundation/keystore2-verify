@@ -268,6 +268,16 @@ recall key_characteristics_to_internal_flat
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) out.val
 
+recall key_characteristics_to_internal_closure
+    (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
+      into_iter.IntoIter KeyParameter.KeyParameter)
+    (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
+      closure.closure)
+    (hmapDef : MapDefaultSpec innerFnMut srcI fnI)
+    (c : closure) (kc : KeyCharacteristics.KeyCharacteristics) :
+    ∃ m, outerFnMut.call_mut c kc = ok (m, c) ∧ srcI m = kc.authorizations ∧
+      fnI m = kc.securityLevel
+
 end KeyCharacteristicsToInternal
 
 section KeyParametersToAuthorizations
@@ -295,44 +305,38 @@ recall key_parameters_to_authorizations_map
 end KeyParametersToAuthorizations
 
 section Compat2ResponseCode
-open android_security_apc.aidl.android.security.apc
-open ResponseCode.ResponseCode renaming OK → apcOk, CANCELLED → apcCancelled,
-  ABORTED → apcAborted, OPERATION_PENDING → apcOperationPending, IGNORED → apcIgnored,
-  SYSTEM_ERROR → apcSystemError
 
-recall compat_2_response_code_ok (c : ResponseCode.ResponseCode)
-    (hc : apcOk = ok c) : utils.compat_2_response_code 0#u32 = ok c
+recall compat_2_response_code_ok (hc : ApcCompatCodesSpec) :
+    utils.compat_2_response_code 0#u32 = ok 0#i32
 
-recall compat_2_response_code_cancelled (c : ResponseCode.ResponseCode)
-    (hc : apcCancelled = ok c) : utils.compat_2_response_code 1#u32 = ok c
+recall compat_2_response_code_cancelled (hc : ApcCompatCodesSpec) :
+    utils.compat_2_response_code 1#u32 = ok 1#i32
 
-recall compat_2_response_code_aborted (c : ResponseCode.ResponseCode)
-    (hc : apcAborted = ok c) : utils.compat_2_response_code 2#u32 = ok c
+recall compat_2_response_code_aborted (hc : ApcCompatCodesSpec) :
+    utils.compat_2_response_code 2#u32 = ok 2#i32
 
-recall compat_2_response_code_operation_pending (c : ResponseCode.ResponseCode)
-    (hc : apcOperationPending = ok c) : utils.compat_2_response_code 3#u32 = ok c
+recall compat_2_response_code_operation_pending (hc : ExternalsMore.ApcResponseCodesSpec) :
+    utils.compat_2_response_code 3#u32 = ok 3#i32
 
-recall compat_2_response_code_ignored (c : ResponseCode.ResponseCode)
-    (hc : apcIgnored = ok c) : utils.compat_2_response_code 4#u32 = ok c
+recall compat_2_response_code_ignored (hc : ExternalsMore.ApcResponseCodesSpec) :
+    utils.compat_2_response_code 4#u32 = ok 4#i32
 
-recall compat_2_response_code_system_error (c : ResponseCode.ResponseCode)
-    (hc : apcSystemError = ok c) : utils.compat_2_response_code 5#u32 = ok c
+recall compat_2_response_code_system_error (hc : ExternalsMore.ApcResponseCodesSpec) :
+    utils.compat_2_response_code 5#u32 = ok 5#i32
 
-recall compat_2_response_code_other (c : ResponseCode.ResponseCode) (rc : Std.U32)
-    (hrc : 6 ≤ rc.val) (hc : apcSystemError = ok c) :
-    utils.compat_2_response_code rc = ok c
+recall compat_2_response_code_other (rc : Std.U32) (hrc : 6 ≤ rc.val)
+    (hc : ExternalsMore.ApcResponseCodesSpec) :
+    utils.compat_2_response_code rc = ok 5#i32
+
 end Compat2ResponseCode
 
 section UiOpts2Compat
-open android_security_apc.aidl.android.security.apc
-open IProtectedConfirmation renaming FLAG_UI_OPTION_INVERTED → flagInverted,
-  FLAG_UI_OPTION_MAGNIFIED → flagMagnified
 
-recall ui_opts_2_compat_flags (opt i m : Std.I32)
-    (hi : flagInverted = ok i) (hm : flagMagnified = ok m) :
+recall ui_opts_2_compat_flags (hf : UiOptionFlagsSpec) (opt : Std.I32) :
     ∃ r, utils.ui_opts_2_compat opt = ok r ∧
-      (r.inverted = true ↔ (opt &&& i) ≠ 0#i32) ∧
-      (r.magnified = true ↔ (opt &&& m) ≠ 0#i32)
+      (r.inverted = true ↔ (opt &&& 1#i32) ≠ 0#i32) ∧
+      (r.magnified = true ↔ (opt &&& 2#i32) ≠ 0#i32)
+
 end UiOpts2Compat
 
 section AesGcm

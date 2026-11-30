@@ -72,13 +72,6 @@ open HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone renaming clone →
 open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
 open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
 
-recall auth_token_entry_wrap_clone_ok (self : AuthTokenEntryWrap)
-    (hat : HardwareAuthToken.HardwareAuthToken)
-    (h : hatClone self.auth_token
-      = ok hat) :
-    wrapClone self
-      = ok { auth_token := hat, time_received := self.time_received }
-
 recall auth_token_entry_wrap_clone (hC : HardwareAuthTokenCloneSpec)
     (self : AuthTokenEntryWrap) :
     wrapClone self = ok self

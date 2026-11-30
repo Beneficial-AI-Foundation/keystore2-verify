@@ -8,10 +8,6 @@ section RecentImport
 open Aeneas Aeneas.Std Result keystore2
 open legacy_importer.RecentImport.Insts
 
-recall recent_import_clone (x : legacy_importer.RecentImport) (s : String)
-    (h : alloc.string.String.Insts.CoreCloneClone.clone x.alias = ok s) :
-    CoreCloneClone.clone x = ok { uid := x.uid, «alias» := s }
-
 recall recent_import_eq_uid_differ (x y : legacy_importer.RecentImport) (h : x.uid ≠ y.uid) :
     CoreCmpPartialEqRecentImport.eq x y = ok false
 

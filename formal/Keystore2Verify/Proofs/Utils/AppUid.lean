@@ -42,9 +42,13 @@ theorem AppUid_owning_user (hmu : MultiuserGetUserIdSpec) (self : utils.AppUid) 
     ∃ r, utils.AppUid.owning_user self = ok r ∧ r.val = self.val % 2 ^ 32 / 100000 := by
   sorry
 
-/-- conditional: if `ThreadState::get_calling_uid` returns `ok u`, then `AppUid::calling`
+/-- boundary(binder::ThreadState::get_calling_uid): the statement pins the outcome of the read of
+the calling uid of the current Binder transaction (one read per statement, idealisation I3).
+conditional: if `ThreadState::get_calling_uid` returns `ok u`, then `AppUid::calling`
 returns the same number as an `i64`, so a value in `[0, 2^32)`. Hypothesis: the outcome of
-the external call (`hcall`). -/
+the external call (`hcall`).
+Intent: the doc comment utils.rs:87 (the calling uid for the current thread) and the code
+utils.rs:89 (`ThreadState::get_calling_uid() as i64`, a widening of the `u32`). -/
 theorem AppUid_calling (u : Std.U32) (hcall : binder.ThreadState.get_calling_uid = ok u) :
     ∃ r, utils.AppUid.calling = ok r ∧ r.val = u.val := by
   sorry

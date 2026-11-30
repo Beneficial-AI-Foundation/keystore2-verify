@@ -16,6 +16,8 @@ import Keystore2Verify.Specs.Defs.Entropy
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Specs.Defs.BootLevelKeysMore
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Specs.Defs.LegacyImporter
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -2094,3 +2096,352 @@ theorem super_key_contracts_satisfiable :
     exact ⟨rfl, fun k hk => by cases hk; exact ⟨rfl, ⟨_, rfl⟩, rfl⟩⟩
 
 end Keystore2Verify.WitnessB7
+
+namespace Keystore2Verify.WitnessRecon
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions of the database, per-boot database, legacy blob, legacy importer and
+utility statements
+
+Each statement exhibits functions, and where a type of the assumption is a parameter of its shape
+a carrier type, that satisfy an assumption or a group of assumptions that statements use together.
+An assumption stated at an opaque symbol is covered by the statement about the shape it
+instantiates.
+-/
+
+/-! ## Comparisons, defaults, equalities and clones -/
+
+/-- The byte vectors and the arrays of 16 bytes compare lexicographically. -/
+theorem byte_order_satisfiable :
+    (∃ cmp, Database.VecU8CmpAssumption cmp) ∧ ∃ cmp, Database.ArrayU8Cmp16Assumption cmp :=
+  ⟨⟨fun a b => ok (Database.lexCmp a.val b.val), fun _ _ => ⟨_, rfl, rfl⟩⟩,
+    ⟨fun a b => ok (Database.lexCmp a.val b.val), fun _ _ => ⟨_, rfl, rfl⟩⟩⟩
+
+/-- The default of an `Option` is `None` and the default of a vector is empty. -/
+theorem empty_defaults_satisfiable (T : Type) :
+    (∃ d, Database.OptionDefaultAssumption (T := T) d) ∧
+      (∃ d, Utils.OptionDefaultAssumption (T := T) d) ∧
+      (∃ d, Database.VecDefaultAssumption (T := T) d) ∧
+      ∃ d, LegacyBlob.VecStringDefaultAssumption d :=
+  ⟨⟨ok none, rfl⟩, ⟨ok none, rfl⟩,
+    ⟨ok (alloc.vec.Vec.from ([] : List T) (by simp)), _, rfl, alloc.vec.Vec.from_val _ _⟩,
+    ⟨ok (alloc.vec.Vec.from ([] : List String) (by simp)), _, rfl, alloc.vec.Vec.from_val _ _⟩⟩
+
+/-- The equality of two options compares their values with the equality `pe` of the values; for a
+type with a decidable equality it is that equality. -/
+theorem option_eq_satisfiable (T : Type) (pe : core.cmp.PartialEq T T) [DecidableEq T] :
+    (∃ eq, Database.OptionEqAssumption pe eq) ∧ ∃ eq, Utils.OptionEqAssumption (T := T) eq :=
+  ⟨⟨fun a b => match a, b with
+      | none, none => ok true
+      | none, some _ => ok false
+      | some _, none => ok false
+      | some x, some y => pe.eq x y, rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩,
+    ⟨fun a b => ok (decide (a = b)), fun _ _ => rfl⟩⟩
+
+/-- The clone of an authentication token is the token: the three assumptions about it (one in
+each module that uses it) hold together. -/
+theorem token_clone_satisfiable :
+    (∃ clone, ExternalsMore.HardwareAuthTokenCloneAssumption clone) ∧
+      (∃ clone, Database.HardwareAuthTokenCloneAssumption clone) ∧
+      ∃ clone, DatabasePerboot.HardwareAuthTokenCloneAssumption clone :=
+  ⟨⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩, ⟨ok, fun _ => rfl⟩⟩
+
+open Classical in
+/-- The equality of two authenticator types is the equality of their values. -/
+theorem authenticator_type_eq_satisfiable :
+    ∃ eq, DatabasePerboot.HardwareAuthenticatorTypeEqAssumption eq :=
+  ⟨fun a b => ok (decide (a = b)), fun _ _ => ⟨_, rfl, decide_eq_true_iff⟩⟩
+
+/-- The clone, the equality and the order of strings are those of Lean's `String`. -/
+theorem string_traits_satisfiable :
+    (∃ clone, LegacyImporter.StringCloneAssumption clone) ∧
+      (∃ eq, LegacyImporter.StringEqAssumption eq) ∧
+      ∃ cmp, LegacyImporter.StringCmpAssumption cmp :=
+  ⟨⟨ok, fun _ => rfl⟩, ⟨fun a b => ok (decide (a = b)), fun _ _ => rfl⟩,
+    ⟨fun a b => ok (compare a b), fun _ _ => rfl⟩⟩
+
+open Classical in
+/-- The equality of two kinds of `io::Error` is the equality of the kinds. -/
+theorem io_kind_eq_satisfiable : ∃ eq, LegacyBlob.IoKindEqAssumption eq :=
+  ⟨fun a b => ok (decide (a = b)), fun _ _ => ⟨_, rfl, decide_eq_true_iff⟩⟩
+
+open Classical in
+/-- For every observation `view` of a `ZVec`, an equality that compares the observations. -/
+theorem zvec_eq_satisfiable (Z α : Type) (view : Z → α) :
+    ∃ eq, LegacyBlob.ZVecEqAssumption view eq :=
+  ⟨fun a b => ok (decide (view a = view b)), fun _ _ => ⟨_, rfl, decide_eq_true_iff⟩⟩
+
+/-- For every comparison `c` of the elements, the lexicographic order of the vectors. -/
+theorem vec_cmp_satisfiable (T : Type) (ecmp : T → T → Result Ordering) (c : T → T → Ordering) :
+    ∃ cmp, LegacyBlob.VecCmpAssumption ecmp c cmp :=
+  ⟨fun a b => ok (LegacyBlob.lexOrd c a.val b.val), fun _ _ _ => rfl⟩
+
+/-! ## Maps of metadata and errors -/
+
+/-- For every view `view` of the maps from `i64` and every equality `pe` of the values, `get`
+reads the view and `eq` compares the two views key by key. -/
+theorem meta_map_get_eq_satisfiable (V : Type) (view : Database.MetaView V)
+    (pe : core.cmp.PartialEq V V) :
+    (∃ get, Database.HashMapGetAssumption view get) ∧
+      ∃ eq, Database.HashMapEqAssumption view pe eq := by
+  classical
+  exact ⟨⟨fun m k => ok (view m k), fun _ _ => rfl⟩,
+    ⟨fun m n => ok (decide (∀ k, (view m k = none ∧ view n k = none) ∨
+        ∃ a b, view m k = some a ∧ view n k = some b ∧ pe.eq a b = ok true)),
+      fun _ _ _ => ⟨_, rfl, decide_eq_true_iff⟩⟩⟩
+
+/-- An ad hoc error has the root cause `other`, and `must_use` returns its error. -/
+theorem anyhow_new_must_use_satisfiable (A : Type) :
+    (∃ (Err : Type) (root : Err → ErrRoot) (new : A → String → Result Err),
+      Database.AnyhowAdhocNewAssumption root new) ∧
+      (∃ must_use, Database.AnyhowMustUseAssumption must_use) ∧
+      ∃ must_use, ExternalsMore.AnyhowMustUseAssumption must_use :=
+  ⟨⟨ErrRoot, id, fun _ _ => ok .other, fun _ _ => ⟨_, rfl, rfl⟩⟩, ⟨ok, fun _ => rfl⟩,
+    ⟨ok, fun _ => rfl⟩⟩
+
+/-! ## Times and durations -/
+
+/-- The bounds of a `SystemTime` on a Unix target, as numerals. -/
+private theorem nanos_bounds :
+    Database.unixNanosMin = -9223372036854775808000000000 ∧
+      Database.unixNanosMax = 9223372036854775807999999999 := by
+  unfold Database.unixNanosMin Database.unixNanosMax
+  norm_num
+
+/-- The times of the model: nanoseconds since the epoch, in the range of a `SystemTime`. -/
+private abbrev MTime : Type :=
+  {t : Int // Database.unixNanosMin ≤ t ∧ t ≤ Database.unixNanosMax}
+
+/-- The durations of the model: nanoseconds, below `2^64` seconds as for a `Duration`. -/
+private abbrev MDur : Type := {n : Nat // n < 18446744073709551616000000000}
+
+private theorem since_bound (a b : MTime) :
+    (a.val - b.val).toNat < 18446744073709551616000000000 := by
+  have := a.property; have := b.property; have := nanos_bounds; omega
+
+/-- `SystemTime::duration_since` of the model. -/
+private def mSince (a b : MTime) : Result (core.result.Result MDur Unit) :=
+  if b.val ≤ a.val then ok (.Ok ⟨(a.val - b.val).toNat, since_bound a b⟩) else ok (.Err ())
+
+private theorem millis_bound (d : MDur) : d.val / 1000000 < 2 ^ UScalarTy.U128.numBits := by
+  have := d.property
+  rw [UScalarTy.U128_numBits_eq,
+    show (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 by norm_num]
+  omega
+
+/-- `Duration::as_millis` of the model. -/
+private def mAsMillis (d : MDur) : Result Std.U128 :=
+  ok (Std.U128.ofNatCore (d.val / 1000000) (millis_bound d))
+
+private theorem from_millis_bound (m : Std.U64) :
+    m.val * 1000000 < 18446744073709551616000000000 := by
+  have h := UScalar.hBounds m
+  rw [UScalarTy.U64_numBits_eq, show (2 : Nat) ^ 64 = 18446744073709551616 by norm_num] at h
+  omega
+
+/-- `Duration::from_millis` of the model. -/
+private def mFromMillis (m : Std.U64) : Result MDur :=
+  ok ⟨m.val * 1000000, from_millis_bound m⟩
+
+/-- `Duration::checked_sub` of the model. -/
+private def mDurSub (a b : MDur) : Result (Option MDur) :=
+  if b.val ≤ a.val then ok (some ⟨a.val - b.val, by have := a.property; omega⟩) else ok none
+
+/-- `SystemTime::checked_sub` of the model. -/
+private def mTimeSub (t : MTime) (d : MDur) : Result (Option MTime) :=
+  if h : Database.unixNanosMin ≤ t.val - (d.val : Int) ∧
+      t.val - (d.val : Int) ≤ Database.unixNanosMax then ok (some ⟨_, h⟩) else ok none
+
+/-- `SystemTime::checked_add` of the model. -/
+private def mTimeAdd (t : MTime) (d : MDur) : Result (Option MTime) :=
+  if h : Database.unixNanosMin ≤ t.val + (d.val : Int) ∧
+      t.val + (d.val : Int) ≤ Database.unixNanosMax then ok (some ⟨_, h⟩) else ok none
+
+/-- `i64::try_from(u128)` of the model. -/
+private def mI64OfU128 (m : Std.U128) :
+    Result (core.result.Result Std.I64 core.num.error.TryFromIntError) :=
+  if h : (m.val : Int) ≤ Std.I64.max then ok (.Ok (Std.I64.ofIntCore m.val (by scalar_tac)))
+  else ok (.Err (show core.num.error.TryFromIntError from ()))
+
+/-- `u64::try_from(i64)` of the model. -/
+private def mU64OfI64 (m : Std.I64) :
+    Result (core.result.Result Std.U64 core.num.error.TryFromIntError) :=
+  if h : 0 ≤ m.val then ok (.Ok (Std.U64.ofNatCore m.val.toNat (by scalar_tac)))
+  else ok (.Err (show core.num.error.TryFromIntError from ()))
+
+/-- The time assumptions hold together for one observation of the times and the durations in
+nanoseconds: times are the integers between `unixNanosMin` and `unixNanosMax`, durations the
+natural numbers below `2^64` seconds, and each function computes on them. -/
+theorem time_laws_satisfiable :
+    ∃ (Tm Du E : Type) (nanos : Tm → Int) (dnanos : Du → Nat) (epoch : Result Tm)
+      (since : Tm → Tm → Result (core.result.Result Du E)) (as_millis : Du → Result Std.U128)
+      (from_millis : Std.U64 → Result Du) (partial_cmp : Du → Du → Result (Option Ordering))
+      (dsub : Du → Du → Result (Option Du)) (sub add : Tm → Du → Result (Option Tm))
+      (i64_of_u128 : Std.U128 → Result (core.result.Result Std.I64 core.num.error.TryFromIntError))
+      (u64_of_i64 : Std.I64 → Result (core.result.Result Std.U64 core.num.error.TryFromIntError)),
+      Database.UnixEpochAssumption nanos epoch ∧
+      Database.DurationSinceAssumption nanos dnanos since ∧
+      Database.DurationAsMillisAssumption dnanos as_millis ∧
+      Database.DurationFromMillisAssumption dnanos from_millis ∧
+      Database.DurationPartialCmpAssumption dnanos partial_cmp ∧
+      Database.DurationCheckedSubAssumption dnanos dsub ∧
+      Database.SystemTimeCheckedSubAssumption nanos dnanos Database.unixNanosMin
+        Database.unixNanosMax sub ∧
+      Database.SystemTimeCheckedAddAssumption nanos dnanos Database.unixNanosMin
+        Database.unixNanosMax add ∧
+      Database.I64TryFromU128Assumption i64_of_u128 ∧
+      Database.U64TryFromI64Assumption u64_of_i64 := by
+  have hb := nanos_bounds
+  refine ⟨MTime, MDur, Unit, Subtype.val, Subtype.val, ok ⟨0, by omega⟩, mSince, mAsMillis,
+    mFromMillis, fun a b => ok (some (compare a.val b.val)), mDurSub, mTimeSub, mTimeAdd,
+    mI64OfU128, mU64OfI64, ⟨_, rfl, rfl⟩, ?_, ?_, ?_, fun _ _ => rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b
+    refine ⟨fun h => ⟨⟨_, since_bound a b⟩, by simp only [mSince, h, ↓reduceIte], ?_⟩,
+      fun h => ⟨(), ?_⟩⟩
+    · show ((a.val - b.val).toNat : Int) = a.val - b.val
+      omega
+    · have : ¬ b.val ≤ a.val := by omega
+      simp only [mSince, this, ↓reduceIte]
+  · intro d
+    exact ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩
+  · intro m
+    exact ⟨_, rfl, rfl⟩
+  · intro a b
+    refine ⟨fun h => ⟨⟨a.val - b.val, by have := a.property; omega⟩,
+      by simp only [mDurSub, h, ↓reduceIte], ?_⟩, fun h => ?_⟩
+    · show a.val - b.val + b.val = a.val
+      omega
+    · have : ¬ b.val ≤ a.val := by omega
+      simp only [mDurSub, this, ↓reduceIte]
+  · intro t d
+    refine ⟨fun h => ⟨⟨_, h⟩, by simp only [mTimeSub, h, and_self, ↓reduceDIte], rfl⟩,
+      fun h => ?_⟩
+    have : ¬ (Database.unixNanosMin ≤ t.val - (d.val : Int) ∧
+      t.val - (d.val : Int) ≤ Database.unixNanosMax) := by omega
+    simp only [mTimeSub, this, ↓reduceDIte]
+  · intro t d
+    refine ⟨fun h => ⟨⟨_, h⟩, by simp only [mTimeAdd, h, and_self, ↓reduceDIte], rfl⟩,
+      fun h => ?_⟩
+    have : ¬ (Database.unixNanosMin ≤ t.val + (d.val : Int) ∧
+      t.val + (d.val : Int) ≤ Database.unixNanosMax) := by omega
+    simp only [mTimeAdd, this, ↓reduceDIte]
+  · intro m
+    refine ⟨fun h => ⟨Std.I64.ofIntCore m.val (by scalar_tac),
+      by simp only [mI64OfU128, h, ↓reduceDIte], Std.I64.ofInt_val_eq _⟩, fun h => ⟨(), ?_⟩⟩
+    have : ¬ (m.val : Int) ≤ Std.I64.max := by omega
+    simp only [mI64OfU128, this, ↓reduceDIte]
+  · intro m
+    refine ⟨fun h => ⟨Std.U64.ofNatCore m.val.toNat (by scalar_tac),
+      by simp only [mU64OfI64, h, ↓reduceDIte], ?_⟩, fun h => ⟨(), ?_⟩⟩
+    · rw [Std.U64.ofNatCore_val_eq]
+      omega
+    · have : ¬ 0 ≤ m.val := by omega
+      simp only [mU64OfI64, this, ↓reduceDIte]
+
+/-! ## Strings, paths and the iterators of the legacy blob reader -/
+
+/-- `next` of the model on a list: it pops the head. -/
+private def listNext {T : Type} (l : List T) : Result (Option T × List T) :=
+  match l with
+  | [] => ok (none, [])
+  | x :: xs => ok (some x, xs)
+
+private theorem listNext_spec (T : Type) :
+    LegacyBlob.NextAssumption (id : List T → List T) listNext := by
+  intro it
+  cases it with
+  | nil => exact ⟨none, [], rfl, fun _ => ⟨rfl, rfl⟩, fun _ _ h => by simp at h⟩
+  | cons x xs =>
+    refine ⟨some x, xs, rfl, fun h => by simp at h, fun y ys h => ?_⟩
+    simp only [id, List.cons.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl⟩
+
+/-- The bytes of a `str` as a list with `next` popping the head: `bytes` and `next` hold together
+for one observation of the iterator. -/
+theorem str_bytes_next_satisfiable :
+    ∃ (I : Type) (view : I → List Std.U8) (bytes : Str → Result I)
+      (next : I → Result (Option Std.U8 × I)),
+      LegacyBlob.StrBytesAssumption view bytes ∧ LegacyBlob.NextAssumption view next :=
+  ⟨List Std.U8, id, fun s => ok s.val, listNext, fun _ => ⟨_, rfl, rfl⟩, listNext_spec _⟩
+
+open Classical in
+/-- `String::from_utf8` returns the string whose bytes are the vector when there is one, and an
+error otherwise. -/
+theorem string_from_utf8_satisfiable :
+    ∃ (E : Type) (from_utf8 : alloc.vec.Vec Std.U8 → Result (core.result.Result String E)),
+      LegacyBlob.StringFromUtf8Assumption from_utf8 := by
+  refine ⟨Unit, fun v => if h : LegacyBlob.ValidUtf8 v.val then ok (.Ok (Classical.choose h))
+    else ok (.Err ()), fun v => ?_⟩
+  by_cases h : LegacyBlob.ValidUtf8 v.val
+  · refine ⟨.Ok (Classical.choose h), by simp only [h, ↓reduceDIte], fun s hs => ?_,
+      fun _ he => by simp at he⟩
+    cases hs
+    exact Classical.choose_spec h
+  · exact ⟨.Err (), by simp only [h, ↓reduceDIte], fun _ hs => by simp at hs, fun _ _ => h⟩
+
+/-- A path buffer as its bytes: `clone` copies them and `push` appends a component as `pathPush`
+says; for every observation `bytes` of the pushed values. -/
+theorem path_buf_clone_push_satisfiable (A : Type) (bytes : A → List Std.U8) :
+    ∃ (B : Type) (view : B → List Std.U8) (clone : B → Result B) (push : B → A → Result B),
+      LegacyBlob.PathBufCloneAssumption view clone ∧
+        LegacyBlob.PathBufPushAssumption view bytes push :=
+  ⟨List Std.U8, id, ok, fun p a => ok (LegacyBlob.pathPush p (bytes a)), fun p => ⟨p, rfl, rfl⟩,
+    fun _ _ => ⟨_, rfl, rfl⟩⟩
+
+/-- The iterator pipeline of `read_characteristics_file` on list carriers: each `map` adapter is
+the list of the images of the items, the `Option` iterator the list of its value, `flatten` the
+concatenation, `chain` the append, and `next` pops the head. The assumptions hold together for
+every `FnMut` instance of the two closures. -/
+theorem char_pipeline_satisfiable (A B Fh Fs : Type) (hwInst : core.ops.function.FnMut Fh A B)
+    (swInst : core.ops.function.FnMut Fs A B) :
+    ∃ (I Mh Ms O Fl Ch : Type) (viewIn : I → List A) (viewHw : Mh → List B) (viewSw : Ms → List B)
+      (viewOpt : O → List Mh) (viewFlat : Fl → List B) (viewChain : Ch → List B)
+      (mapHw : I → Fh → Result Mh) (mapSw : I → Fs → Result Ms) (into : Option Mh → Result O)
+      (flatten : O → Result Fl) (chain : Fl → Ms → Result Ch) (next : Ch → Result (Option B × Ch)),
+      LegacyBlob.MapAssumption hwInst viewIn viewHw mapHw ∧
+      LegacyBlob.MapAssumption swInst viewIn viewSw mapSw ∧
+      LegacyBlob.OptionIntoIterAssumption viewOpt into ∧
+      LegacyBlob.FlattenAssumption viewOpt viewHw viewFlat flatten ∧
+      LegacyBlob.ChainAssumption viewFlat viewSw viewChain chain ∧
+      LegacyBlob.NextAssumption viewChain next := by
+  classical
+  -- the images of the items under a closure that keeps its state, when there is one
+  let img : {F : Type} → core.ops.function.FnMut F A B → List A → F → List B :=
+    fun inst l f => if h : ∃ g : A → B, ∀ a, inst.call_mut f a = ok (g a, f) then
+      l.map (Classical.choose h) else []
+  have himg : ∀ {F : Type} (inst : core.ops.function.FnMut F A B) (l : List A) (f : F)
+      (g : A → B), (∀ a, inst.call_mut f a = ok (g a, f)) → img inst l f = l.map g := by
+    intro F inst l f g hg
+    have h : ∃ g : A → B, ∀ a, inst.call_mut f a = ok (g a, f) := ⟨g, hg⟩
+    simp only [img, h, ↓reduceDIte]
+    congr 1
+    funext a
+    have := (Classical.choose_spec h a).symm.trans (hg a)
+    simp only [ok.injEq, Prod.mk.injEq] at this
+    exact this.1
+  refine ⟨List A, List A × Fh, List A × Fs, List (List A × Fh), List B, List B, id,
+    fun m => img hwInst m.1 m.2, fun m => img swInst m.1 m.2, id,
+    id, id, fun it f => ok (it, f), fun it f => ok (it, f), fun o => ok o.toList,
+    fun o => ok (o.flatMap fun m => img hwInst m.1 m.2), fun a m => ok (a ++ img swInst m.1 m.2),
+    listNext, fun it f g hg => ⟨_, rfl, himg hwInst it f g hg⟩,
+    fun it f g hg => ⟨_, rfl, himg swInst it f g hg⟩,
+    fun o => ⟨_, rfl, rfl⟩, fun _ => ⟨_, rfl, rfl⟩, fun _ _ => ⟨_, rfl, rfl⟩, listNext_spec _⟩
+
+/-! ## The `map` adapter of the utilities -/
+
+/-- `Iterator::map` of the utilities stores the source and the closure in the adapter, and `next`
+calls the closure on the next item of the source: the two hold together for the observations
+`iter` and `f` of the adapter. -/
+theorem utils_map_satisfiable (A B F : Type) (call : F → A → Result (B × F)) :
+    ∃ (mapFn : alloc.vec.into_iter.IntoIter A → F →
+        Result (core.iter.adapters.map.Map (alloc.vec.into_iter.IntoIter A) F))
+      (next : core.iter.adapters.map.Map (alloc.vec.into_iter.IntoIter A) F →
+        Result (Option B × core.iter.adapters.map.Map (alloc.vec.into_iter.IntoIter A) F)),
+      Utils.MapDefaultAssumption (fun m => m.iter) (fun m => m.f) mapFn ∧
+        Utils.MapNextAssumption (fun m => m.iter) (fun m => m.f) call next := by
+  obtain ⟨next, hnext⟩ := WitnessB2.iterator_adapters_satisfiable A B F call
+  exact ⟨fun it f => ok ⟨it, f⟩, next, fun _ _ => ⟨_, rfl, rfl, rfl⟩, hnext⟩
+
+end Keystore2Verify.WitnessRecon

@@ -54,8 +54,8 @@ theorem load_super_key_read_err (root : anyhow.Error → ErrRoot) (hmsg : Messag
 
 /-- conditional: if the super key file has another version than 3, or is a super key without a
 salt, or has an unknown type, `load_super_key` returns an error whose root cause is
-`Rc VALUE_CORRUPTED` (class `ks`). Hypotheses: those of `load_super_key_absent`, with the bytes `bs`
-of the file and the value `rc` of the constant `VALUE_CORRUPTED`.
+`Rc VALUE_CORRUPTED`, the number 8 (class `ks`). Hypotheses: those of `load_super_key_absent`, with
+the bytes `bs` of the file, and the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`).
 Intent: the code of `new_from_stream` (legacy_blob.rs:384-387, 462-470: "Super key without salt
 for key derivation."). -/
 theorem load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
@@ -67,13 +67,15 @@ theorem load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : Messa
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32)
-    (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
-/-- conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set,
+/-- boundary(keystore2_crypto::aes_gcm_decrypt): the statement pins the encrypted key, the IV, the
+tag and the derived key, and the outcome of the call; the model does not compute the decryption
+(one call per statement, idealisation I3).
+conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set,
 `derive_key_pbkdf2` returns the key `key` for the salt and the key size of the file, and
 `aes_gcm_decrypt` (called with the encrypted key, the IV, the tag and the bytes `ks` of `key`, in
 that order) returns `plain`, then `load_super_key` returns `Ok (Some plain)`, and the derived key
@@ -108,7 +110,10 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
     load_super_key self user pw = ok (.Ok (some plain)) ∧ ks.val.length = n.val := by
   sorry
 
-/-- conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set and
+/-- boundary(keystore2_crypto::Password::derive_key_pbkdf2): the statement pins the password, the
+salt and the key size, and the outcome of the call; the model does not compute the key derivation
+(one call per statement, idealisation I3).
+conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set and
 the key derivation returns an error `e`, `load_super_key` returns an error whose root cause is `e`
 (class `crypto`). In the Rust source this path returns before `aes_gcm_decrypt` is called.
 Hypotheses: the outcomes of the read and of the key derivation; the `context` assumptions for an
@@ -132,7 +137,9 @@ theorem load_super_key_derive_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
     ∃ e', load_super_key self user pw = ok (.Err e') ∧ root e' = ErrRoot.crypto e := by
   sorry
 
-/-- conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set, the
+/-- boundary(keystore2_crypto::aes_gcm_decrypt): the statement pins the encrypted key, the IV, the
+tag and the derived key, and the outcome of the call (one call per statement, idealisation I3).
+conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set, the
 key derivation returns `key`, and `aes_gcm_decrypt` returns an error `e` (for example a wrong
 password, which fails the authentication of the tag), `load_super_key` returns an error whose root
 cause is `e` (class `crypto`). Hypotheses: those of `load_super_key_decrypted`, with the outcome
@@ -211,9 +218,9 @@ theorem load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : Me
   sorry
 
 /-- conditional: if the super key file holds a blob value other than `PwEncrypted` (a file of
-another type), `load_super_key` returns an error whose root cause is `Rc VALUE_CORRUPTED` (class
-`ks`). Hypotheses: the outcome of the read, with the value `v` of the file; the value `rc` of the
-constant `VALUE_CORRUPTED`; the `context` assumptions for an `anyhow::Error` and for a
+another type), `load_super_key` returns an error whose root cause is `Rc VALUE_CORRUPTED`, the
+number 8 (class `ks`). Hypotheses: the outcome of the read, with the value `v` of the file; the value
+8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`); the `context` assumptions for an `anyhow::Error` and for a
 `keystore2::error::Error`; and the message assumptions.
 Intent: the code legacy_blob.rs:1333-1336 ("Found wrong blob type in legacy super key blob
 file."). -/
@@ -229,9 +236,9 @@ theorem load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : Mess
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = .bytes bs)
     (hhdr : BlobHeaderOk bs)
     (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v) (hnpw : blobValueIndex v ≠ 4)
-    (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hvc : ValueCorruptedSpec) :
     ∃ e', load_super_key self user pw = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
 end Keystore2Verify.LegacyBlob

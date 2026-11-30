@@ -90,11 +90,11 @@ theorem date_time_try_from_overflow (nanos : SystemTime → Int)
     ∃ e, dateTimeTryFrom t = ok (.Err (.TypeConversion e)) := by
   sorry
 
-/-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` before the Unix epoch, returns
-the error `SystemTimeError e`, where `e` is the error that `t.duration_since(UNIX_EPOCH)` returns.
-One clock read (idealisation I3). Hypotheses: `SystemTime::now` returned `t`, `UnixEpochSpec`,
+/-- boundary(SystemTime::now): conditional: `DateTime::now`, when `SystemTime::now` returned `t`
+before the Unix epoch, returns the error `SystemTimeError e`, where `e` is the error that
+`t.duration_since(UNIX_EPOCH)` returns. One clock read (idealisation I3). Hypotheses: `SystemTime::now` returned `t`, `UnixEpochSpec`,
 `DurationSinceSpec`.
-Intent: doc comment database.rs:415-416 (`now` may fail in the conversion to Unix epoch time) and
+Intent: doc comment database.rs:416-417 (`now` may fail in the conversion to Unix epoch time) and
 the derived conversion database.rs:404 (`#[from]`). -/
 theorem date_time_now_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
@@ -104,9 +104,13 @@ theorem date_time_now_before_epoch (nanos : SystemTime → Int)
       dateTimeNow = ok (.Err (.SystemTimeError e)) := by
   sorry
 
-/-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` at or after the Unix epoch
-with a millisecond count that fits in an `i64`, returns that count, rounded down. Hypotheses:
-`SystemTime::now` returned `t`, and the four assumptions of `date_time_try_from_ok`. -/
+/-- boundary(SystemTime::now): conditional: `DateTime::now`, when `SystemTime::now` returned `t` at
+or after the Unix epoch with a millisecond count that fits in an `i64`, returns that count, rounded
+down. One clock read (idealisation I3). Hypotheses: `SystemTime::now` returned `t`, and the four
+assumptions of `date_time_try_from_ok`.
+Intent: doc comment database.rs:416-417 (`now` denotes the current time) and the code
+database.rs:419 (the milliseconds since the Unix epoch, `as_millis().try_into()`), as the doc
+comment database.rs:393-394 describes a `DateTime`. -/
 theorem date_time_now_ok (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
@@ -132,13 +136,14 @@ theorem date_time_now_overflow (nanos : SystemTime → Int)
 before any conversion. One clock read (idealisation I3). Rust input: the Unix `SystemTime::now`
 panics when `clock_gettime(CLOCK_REALTIME)` fails (`std/src/sys/pal/unix/time.rs`, `Timespec::now`,
 which unwraps the result). Hypothesis: `SystemTime::now` returns `fail e`.
-Intent: database.rs:418 (`now` reads `SystemTime::now()` first); no caller catches the panic. -/
+Intent: database.rs:419 (`now` reads `SystemTime::now()` first); no caller catches the panic. -/
 theorem date_time_now_clock_fails (e : Error) (hnow : SystemTime.now = fail e) :
     dateTimeNow = fail e := by
   sorry
 
-/-- conditional: `TryInto<SystemTime> for DateTime`, when `SystemTime::now` returned `t` before the
-Unix epoch, returns the error `SystemTimeError e` for every `DateTime`, where `e` is the error that
+/-- boundary(SystemTime::now): conditional: `TryInto<SystemTime> for DateTime`, when
+`SystemTime::now` returned `t` before the Unix epoch, returns the error `SystemTimeError e` for every
+`DateTime`, where `e` is the error that
 `t.duration_since(UNIX_EPOCH)` returns. One clock read (idealisation I3). Hypotheses:
 `SystemTime::now` returned `t`, `UnixEpochSpec`, `DurationSinceSpec`.
 Intent: database.rs:457 (`now.duration_since(SystemTime::UNIX_EPOCH)?`) and the derived conversion

@@ -19,7 +19,8 @@ open HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone renaming clone →
 open database.perboot
 
 /-- Assumption about an external function, over the function `eq`: `eq a b` never panics, and it
-returns `true` exactly when `a = b`. -/
+returns `true` exactly when `a = b`.
+Domain: every pair of authenticator types; call sites: all translated uses (not restricted). -/
 def HardwareAuthenticatorTypeEqAssumption
     (eq : HardwareAuthenticatorType.HardwareAuthenticatorType →
       HardwareAuthenticatorType.HardwareAuthenticatorType → Result Bool) : Prop :=
@@ -29,19 +30,25 @@ def HardwareAuthenticatorTypeEqAssumption
 values (register record
 `ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecmppartialeqhardwareauthenticatortype-eq`).
 It is `HardwareAuthenticatorTypeEqAssumption` at the extracted symbol. Source: the AIDL stand-in
-derives `PartialEq` for this enum. -/
+derives `PartialEq` for this enum (`declare_binder_enum!`, fvs-harness/binder/src/lib.rs:471: the
+equality of the backing `i32`).
+Domain: every pair of authenticator types; call sites: all translated uses (not restricted). -/
 def HardwareAuthenticatorTypeEqSpec : Prop :=
   HardwareAuthenticatorTypeEqAssumption hatyEq
 
 /-- Assumption about an external function, over the function `clone`: `clone t` never panics and
-returns a value equal to `t`. -/
+returns a value equal to `t`. Idealisation: allocation never fails (the clone copies the `mac`
+vector of the token).
+Domain: every token; call sites: all translated uses (not restricted). -/
 def HardwareAuthTokenCloneAssumption
     (clone : HardwareAuthToken.HardwareAuthToken →
       Result HardwareAuthToken.HardwareAuthToken) : Prop :=
   ∀ t, clone t = ok t
 
 /-- The clone of a `HardwareAuthToken` never panics and returns an equal token: the shared
-assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`. -/
+assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`. Idealisation:
+allocation never fails (the clone copies the `mac` vector of the token).
+Domain: every token; call sites: all translated uses (not restricted). -/
 abbrev HardwareAuthTokenCloneSpec : Prop := ExternalsMore.HardwareAuthTokenCloneSpec
 
 /-- The number of a secure user id as a signed 64 bit integer. -/
@@ -71,8 +78,7 @@ token set, with the observation `held` of the set behind a guard now (after a wr
 that `back` gives holds the written set). It is `ExternalsMore.DerefMutAssumption` at the
 extracted symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a reference to
 the protected value, with no check).
-Domain: write guards of the token set; call sites: database/perboot.rs:86
-(`insert_auth_token_entry`). -/
+Domain: every write guard of the token set; call sites: all translated uses (not restricted). -/
 def TokenSetWriteDerefMutSpec
     (held : std.sync.poison.rwlock.RwLockWriteGuard TokenSet → TokenSet) : Prop :=
   ExternalsMore.DerefMutAssumption held
@@ -82,7 +88,7 @@ def TokenSetWriteDerefMutSpec
 `ks2-ext-std-sync-poison-rwlock-rwlockreadguard-insts-coreopsderefderef-deref`) at the token set,
 with the observation `held`. It is `ExternalsMore.DerefAssumption` at the extracted symbol.
 Source: `std/src/sync/poison/rwlock.rs`, `Deref for RwLockReadGuard`.
-Domain: read guards of the token set; call sites: database/perboot.rs:101 (`auth_tokens_len`). -/
+Domain: every read guard of the token set; call sites: all translated uses (not restricted). -/
 def TokenSetReadDerefSpec
     (held : std.sync.poison.rwlock.RwLockReadGuard TokenSet → TokenSet) : Prop :=
   ExternalsMore.DerefAssumption held

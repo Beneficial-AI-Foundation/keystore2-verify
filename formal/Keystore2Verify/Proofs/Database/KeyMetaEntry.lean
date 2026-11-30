@@ -44,7 +44,8 @@ returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
-and `DateTimeFromSqlContract`. The context message is not specified (idealisation I6).
+and `DateTimeFromSqlContract`.
+message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
 key metadata back unchanged. -/
@@ -78,7 +79,8 @@ returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
-and `DateTimeFromSqlContract`. The context message is not specified (idealisation I6).
+and `DateTimeFromSqlContract`.
+message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
 key metadata back unchanged. -/
@@ -112,7 +114,8 @@ returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
-and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+and `VecU8FromSqlSpec`.
+message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
 key metadata back unchanged. -/
@@ -147,7 +150,8 @@ returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
-and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+and `VecU8FromSqlSpec`.
+message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
 key metadata back unchanged. -/
@@ -181,7 +185,8 @@ returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
-and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+and `VecU8FromSqlSpec`.
+message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) loads
 key metadata back unchanged. -/
@@ -208,7 +213,8 @@ theorem key_meta_entry_new_from_sql_sec1_public_key
 /-- conditional: `new_from_sql` for a number that is not the number of a variant (below 0 or above
 4) returns an error. In the Rust source this branch does not read the column. The error comes
 from `anyhow!` and has a root cause that is none of the classified types: its class is `other`.
-Hypotheses: `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and `AnyhowMustUseSpec`. -/
+Hypotheses: `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and `AnyhowMustUseSpec`.
+message text not specified (idealisation I6). -/
 theorem key_meta_entry_new_from_sql_unknown_tag
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hnew : AnyhowAdhocNewSpec root)

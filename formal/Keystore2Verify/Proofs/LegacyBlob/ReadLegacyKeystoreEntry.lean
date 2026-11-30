@@ -232,9 +232,9 @@ theorem read_legacy_keystore_entry_err (inst : DecryptFn utils.AppUid)
 
 /-- conditional: if the file of the entry has another version than 3, or is a super key without a
 salt, or has an unknown type, `read_legacy_keystore_entry` returns an error whose root cause is
-`Rc VALUE_CORRUPTED` (class `ks`); the closure is dropped unused. Hypotheses: those of
-`read_legacy_keystore_entry_absent`, with the bytes `bs` of the file and the value `rc` of the
-constant `VALUE_CORRUPTED`.
+`Rc VALUE_CORRUPTED`, the number 8 (class `ks`); the closure is dropped unused. Hypotheses: those of
+`read_legacy_keystore_entry_absent`, with the bytes `bs` of the file, and the value 8 of the
+constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`).
 Intent: the code of `new_from_stream` (legacy_blob.rs:384-387, 462-470: a blob of an unknown
 version or type is `VALUE_CORRUPTED`) and legacy_blob.rs:820-821 (the error of the read is returned
 with a context). -/
@@ -252,9 +252,9 @@ theorem read_legacy_keystore_entry_corrupted (inst : DecryptFn utils.AppUid)
     (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8) (hfile : file (entryFileBytes (view self.path) user uid al.val) = .bytes bs)
-    (hbad : BlobCorrupted bs) (rc : Std.I32) (hrc : VALUE_CORRUPTED = ok rc) :
+    (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', read_legacy_keystore_entry inst self uid al decrypt = ok (.Err e') ∧
-      root e' = ErrRoot.ks (error.Error.Rc rc) := by
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
 /-- exact: the closure that `read_legacy_keystore_entry` passes to `Option::and_then` returns the

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `utils`
@@ -30,23 +31,31 @@ open core.iter.adapters.flatten.FlatMap.Insts.CoreIterTraitsIteratorIterator ren
 
 /-! ## Option -/
 
-/-- Assumption about an external function: `default` returns `None` and does not panic. -/
+/-- Assumption about an external function: `default` returns `None` and does not panic.
+Domain: every payload type; call sites: all translated uses (not restricted). -/
 def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
   default = ok none
 
 /-- Closed instance of `OptionDefaultAssumption` for `Option::<i32>::default()`. Record id
-`ks2-ext-core-option-option-insts-coredefaultdefault-default`. -/
+`ks2-ext-core-option-option-insts-coredefaultdefault-default`. Source: `core/src/option.rs`,
+`Default for Option` (`None`).
+Domain: the one constant `Option::<i32>::default()`; call sites: all translated uses (not
+restricted). -/
 def OptionDefaultI32Spec : Prop :=
   OptionDefaultAssumption (optionDefault Std.I32)
 
 /-- Assumption about an external function: `eq` on two options does not panic and returns `true`
-exactly when the two options are equal. -/
+exactly when the two options are equal.
+Domain: payload types with a decidable equality, every pair of options; call sites: all translated
+uses (not restricted). -/
 def OptionEqAssumption {T : Type} [DecidableEq T]
     (eq : Option T → Option T → Result Bool) : Prop :=
   ∀ a b, eq a b = ok (decide (a = b))
 
 /-- Closed instance of `OptionEqAssumption` for `Option::<i32>::eq` with the equality of `i32`.
-Record id `ks2-ext-core-option-option-insts-corecmppartialeqoption-eq`. -/
+Record id `ks2-ext-core-option-option-insts-corecmppartialeqoption-eq`. Source:
+`core/src/option.rs`, the derived `PartialEq for Option`, with the equality of `i32`.
+Domain: every pair of `Option<i32>`; call sites: all translated uses (not restricted). -/
 def OptionEqI32Spec : Prop :=
   OptionEqAssumption
     (optionEq (T := Std.I32) core.cmp.PartialEqI32)
@@ -127,7 +136,9 @@ are defined, so the assumptions use them directly. -/
 
 /-- Assumption about an external function, over `Iterator::map` (`mapDefault`) on the iterator
 of a `Vec`: the call does not panic, and the adapter it returns reads from the given iterator
-and holds the given closure state. -/
+and holds the given closure state.
+Domain: the `Vec` iterator as source, every closure; call sites: all translated uses (not
+restricted). -/
 def MapDefaultAssumption {A F : Type}
     (src : map.Map (into_iter.IntoIter A) F → into_iter.IntoIter A)
     (fn : map.Map (into_iter.IntoIter A) F → F)
@@ -141,7 +152,8 @@ on it, with the new source and the new closure state; if the closure fails, the 
 the same error; at the end of the source it returns `None` and keeps the exhausted source and the
 closure, so a later step returns `None` again (the adapter over a `Vec` iterator is fused).
 Source: `core/src/iter/adapters/map.rs`, `Map::next` (`self.iter.next().map(&mut self.f)`).
-Domain: the `Vec` iterator as source, every closure; call sites: utils.rs:255, 508. -/
+Domain: the `Vec` iterator as source, every closure; call sites: all translated uses (not
+restricted). -/
 def MapNextAssumption {A B F : Type}
     (src : map.Map (into_iter.IntoIter A) F → into_iter.IntoIter A)
     (fn : map.Map (into_iter.IntoIter A) F → F)
@@ -157,14 +169,20 @@ def MapNextAssumption {A B F : Type}
       ∃ m', next m = ok (none, m') ∧ src m' = i' ∧ fn m' = fn m)
 
 /-- Closed instance of `MapDefaultAssumption` at the extracted `Iterator::map`. Record id
-`ks2-ext-core-iter-traits-iterator-iterator-map-default`. -/
+`ks2-ext-core-iter-traits-iterator-iterator-map-default`. Source: `core/src/iter/traits/iterator.rs`,
+`Iterator::map` (`Map::new(self, f)`, which stores the iterator and the closure).
+Domain: the `Vec` iterator as source, every closure; call sites: all translated uses (not
+restricted). -/
 def MapDefaultSpec {A B F : Type} (fnInst : FnMut F A B)
     (src : map.Map (into_iter.IntoIter A) F → into_iter.IntoIter A)
     (fn : map.Map (into_iter.IntoIter A) F → F) : Prop :=
   MapDefaultAssumption src fn (Iterator.map.default (IteratorVecIntoIter A) fnInst)
 
 /-- Closed instance of `MapNextAssumption` at the extracted `Map::next`. Record id
-`ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`. -/
+`ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`. Source:
+`core/src/iter/adapters/map.rs`, `Map::next`.
+Domain: the `Vec` iterator as source, every closure; call sites: all translated uses (not
+restricted). -/
 def MapNextSpec {A B F : Type} (fnInst : FnMut F A B)
     (src : map.Map (into_iter.IntoIter A) F → into_iter.IntoIter A)
     (fn : map.Map (into_iter.IntoIter A) F → F) : Prop :=
@@ -194,7 +212,7 @@ for `valid` states: a step from a `valid` state that does not end the iteration 
 states. Source: `core/src/iter/adapters/flatten.rs`, `FlattenCompat::next` (the general
 implementation; the specialisation for inner iterators of at most one item does not apply to the
 closed instance).
-Domain: the closed instance `FlatMapNextSpec`; call sites: utils.rs:250. -/
+Domain: the closed instance `FlatMapNextSpec`; call sites: utils.rs:257. -/
 def FlatMapNextAssumption {A U F B M : Type}
     (src : M → into_iter.IntoIter A)
     (fn : M → F)
@@ -262,8 +280,9 @@ adapter of `key_characteristics_to_internal`: `FlatMapNextAssumption` at the ext
 the outer closure of utils.rs:250-256 and the `next` of `KcInner`. The inner iterator is a `map`
 over a `Vec` iterator, which is not an iterator of at most one item, so `FlatMap::next` runs the
 general `FlattenCompat::next`. Dropping an exhausted inner iterator frees the buffer of the vector
-and drops the closure, which captures a `SecurityLevel` (`Copy`): no code that can panic.
-Domain: that adapter; call sites: utils.rs:250. -/
+and drops the closure, which captures a `SecurityLevel` (`Copy`): no code that can panic. The
+`next` calls are made by the `collect` that ends the chain.
+Domain: that adapter, in states that are `valid`; call sites: utils.rs:257. -/
 def FlatMapNextSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
     (fn : KcFlatMap → closure) (front : KcFlatMap → Option KcInner) (valid : KcFlatMap → Prop) :
     Prop :=
@@ -272,5 +291,42 @@ def FlatMapNextSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.K
       (IntoIterator.Blanket kcInnerIter) kcOuterFnMut)
 
 end KeyCharacteristics
+
+/-! ## Constants of the APC interface
+
+`compat_2_response_code` and `ui_opts_2_compat` (utils.rs:526-546) return or test constants of the
+AIDL interface `android.security.apc`, which the translation declares as `Result` values. The
+generated stand-in defines each one as a fixed number; the assumptions below give it. The codes
+`OPERATION_PENDING`, `IGNORED` and `SYSTEM_ERROR` are `ExternalsMore.ApcResponseCodesSpec`. -/
+
+section ApcConstants
+open android_security_apc.aidl.android.security.apc
+
+/-- Assumption about three external constants of the APC `ResponseCode` (records
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-ok`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-cancelled`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-aborted`): `OK` is
+0, `CANCELLED` is 1 and `ABORTED` is 2. Each is `ExternalsMore.AidlConstAssumption` at the extracted
+constant. Source: keystore2/aidl/android/security/apc/ResponseCode.aidl:29, 33, 39 and the stand-in
+fvs-harness/aidl/android_security_apc/src/lib.rs:70-72.
+Domain: the three constants; call sites: all translated uses (not restricted). -/
+def ApcCompatCodesSpec : Prop :=
+  ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.OK 0#i32 ∧
+    ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.CANCELLED 1#i32 ∧
+    ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.ABORTED 2#i32
+
+/-- Assumption about two external constants of the APC interface `IProtectedConfirmation` (records
+`ks2-ext-android-security-apc-aidl-android-security-apc-iprotectedconfirmation-flag-ui-option-inverted`,
+`ks2-ext-android-security-apc-aidl-android-security-apc-iprotectedconfirmation-flag-ui-option-magnified`):
+`FLAG_UI_OPTION_INVERTED` is 1 and `FLAG_UI_OPTION_MAGNIFIED` is 2. Each is
+`ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
+keystore2/aidl/android/security/apc/IProtectedConfirmation.aidl:28, 33 and the stand-in
+fvs-harness/aidl/android_security_apc/src/lib.rs:37-38.
+Domain: the two constants; call sites: all translated uses (not restricted). -/
+def UiOptionFlagsSpec : Prop :=
+  ExternalsMore.AidlConstAssumption IProtectedConfirmation.FLAG_UI_OPTION_INVERTED 1#i32 ∧
+    ExternalsMore.AidlConstAssumption IProtectedConfirmation.FLAG_UI_OPTION_MAGNIFIED 2#i32
+
+end ApcConstants
 
 end Keystore2Verify.Utils
