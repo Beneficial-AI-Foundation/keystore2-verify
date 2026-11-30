@@ -49,8 +49,9 @@ theorem move_keystore_file_if_exists_not_found {F : Type} (hkeq : IoKindEqSpec)
 `Interrupted`, `move_keystore_file_if_exists` returns an error whose root cause is an
 `io::Error` (class `other`). Hypotheses: those of `move_keystore_file_if_exists_not_found`, with
 the kind `k`; the `context` assumption for an `io::Error`; and the message assumptions.
-Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrRoot)
@@ -64,7 +65,7 @@ theorem move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → Err
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound)
     (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
       ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry

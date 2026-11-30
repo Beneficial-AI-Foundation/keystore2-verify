@@ -41,25 +41,58 @@ def AnyhowMustUseSpec : Prop := AnyhowMustUseAssumption anyhow.__private.must_us
 /-! ## Values that are dropped
 
 The translation runs no destructor: dropping a value has no effect in the model and cannot panic.
-A Rust destructor can panic or have an effect, so an assumption about a function that drops a
-value it was given (an unused closure, an unused default) is asserted only at types that carry a
-`DropSafe` instance. -/
+A Rust destructor can panic or have an effect. An assumption about a function that drops a value
+it was given (an unused closure, predicate, context or default) states that case only for a type
+in the list `DropSafe`, as a premise `DropSafe F → …`; for any other type it states nothing there.
+Each constructor of `DropSafe` is one type that keystore2 passes to such a function, and says why
+dropping a value of that type runs no code that can panic. -/
 
-/-- Dropping a value of type `T` has no effect and does not panic. There is an instance only for
-a type whose destructor is known to do nothing that matters: a closure that captures only
-references or `Copy` values, or a value that keystore2 builds itself. Each instance says why. -/
-class DropSafe (T : Type) : Prop
+/-- The types of the values that keystore2 passes to an external function that can drop them
+unused, and whose drop runs no code that can panic. In the translation a closure has the tuple of
+its captures as its type, and a shared reference has the type of the value it points to. -/
+inductive DropSafe : Type → Prop where
+  /-- A closure that captures nothing: the translation gives it the type `Unit`, and dropping it
+  runs no code. The closures of this kind that keystore2 passes are those of `OperationDb::get`
+  (operation.rs:596), `get_atoms` (metrics_store.rs:169), `read_legacy_keystore_entry`
+  (legacy_blob.rs:823), `get_credential_encrypted_key_by_user_id_internal` (super_key.rs:429),
+  `is_asymmetric_key` (remote_provisioning.rs:76) and the `with_context` closures of
+  `new_from_sql` (database/utils.rs:188, which format string literals only). -/
+  | captureless : DropSafe Unit
+  /-- `SystemTime`: the two closures of `DateTime::try_into` (database.rs:463, 469) capture `now`,
+  a `SystemTime`, which is `Copy` and has no destructor. -/
+  | systemTime : DropSafe std.time.SystemTime
+  /-- The closure of `dev_by_sec_level` (globals.rs:111): it captures `&self`, a shared reference
+  to the `DevicesMap<T>`, which is `Copy`; dropping it runs no code. -/
+  | devBySecLevelClosure (T : Type) : DropSafe (globals.DevicesMap.dev_by_sec_level.closure T)
+  /-- The predicate of `AuthTokenEntry::satisfies` (database.rs:888-891): it captures `&self` and
+  `&auth_type`, two shared references, which are `Copy`. -/
+  | satisfiesClosure : DropSafe database.AuthTokenEntry.satisfies.closure
+  /-- The predicate of `augment_legacy_characteristics_file_with_key_characteristics`
+  (legacy_importer.rs:906): it captures `&legacy_kp`, a shared reference, which is `Copy`. -/
+  | augmentClosure (T I : Type) :
+      DropSafe
+        (legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure T I)
+  /-- `String`: the context messages of `context` (enforcements.rs:820-830; legacy_blob.rs:355,
+  360, 363; id_rotation.rs:76, 83, 86; legacy_blob.rs:842, 995, 1021, 1027, 1172). Its destructor
+  frees its buffer and runs no other code. -/
+  | string : DropSafe String
+  /-- `Vec<KeystoreAtom>`: the vector in the default `Ok(Vec::new())` of the `map_or` of
+  `get_atoms` (metrics_store.rs:167-168). `KeystoreAtom` is an AIDL parcelable with no `Drop`
+  impl; dropping the vector frees memory only. -/
+  | keystoreAtoms :
+      DropSafe
+        (alloc.vec.Vec android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom)
 
 /-- Assumption about an external function, over the function `and_then` and the closure instance
-`inst`: on `None` the call returns `None` and drops the closure; on `Some x` it returns the result
-of calling the closure on `x`. The closure type must be `DropSafe`, because the `None` case drops
-it. Source: `core/src/option.rs`, `Option::and_then`.
-Domain: closure types with a `DropSafe` instance; call sites: database.rs:463, 469;
+`inst`: on `None` the call returns `None` and drops the closure, which is stated only for a closure
+type in `DropSafe`; on `Some x` it returns the result of calling the closure on `x`.
+Source: `core/src/option.rs`, `Option::and_then`.
+Domain: the `None` case at closure types in `DropSafe`; call sites: database.rs:463, 469;
 globals.rs:111; legacy_blob.rs:823; operation.rs:596; super_key.rs:429. -/
-def OptionAndThenAssumption {T U F : Type} [DropSafe F]
-    (inst : core.ops.function.FnOnce F T (Option U))
+def OptionAndThenAssumption {T U F : Type} (inst : core.ops.function.FnOnce F T (Option U))
     (and_then : Option T → F → Result (Option U)) : Prop :=
-  (∀ f, and_then none f = ok none) ∧ (∀ x f, and_then (some x) f = inst.call_once f x)
+  (DropSafe F → ∀ f, and_then none f = ok none) ∧
+    (∀ x f, and_then (some x) f = inst.call_once f x)
 
 /-! ## The seed of the hash maps -/
 
@@ -69,6 +102,44 @@ the first `RandomState::new` of a thread asks the OS for random data and panics 
 statement that makes an empty map takes this as a premise; it is not an idealisation of
 allocation. -/
 def HasherSeeded : Prop := ∃ s, std.hash.random.RandomState.Insts.CoreDefaultDefault.default = ok s
+
+/-- The shape of an assumption about a call `mk` that makes an empty hash map or set, with the
+property `empty` of the result that the statement observes (for example `fun m => ents m = []`):
+if the hasher seed is available, the call never panics and returns a value with that property.
+Idealisation: allocation never fails (an empty table does not allocate).
+Domain: every call and property; the closed instances below fix the call; call sites: those of
+`HashMapNewSpec` and `HashMapDefaultSpec` (through them). -/
+def EmptyCollectionAssumption {M : Type} (empty : M → Prop) (mk : Result M) : Prop :=
+  HasherSeeded → ∃ m, mk = ok m ∧ empty m
+
+/-- Assumption about an external function: `HashMap::new` (record
+`ks2-ext-std-collections-hash-map-hashmapkvrandomstateglobal-new`) at the hasher `RandomState`,
+for the key and value types `K` and `V`, with the property `empty` that says that a map has no
+entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K` and `V` are free: `new` runs
+no code of the key or value type, only `RandomState::new`. Source:
+`std/src/collections/hash/map.rs`, `HashMap::new` (`Default::default()`), and
+`std/src/hash/random.rs`, `RandomState::new`.
+Domain: maps with the hasher `RandomState`; call sites: globals.rs:142; enforcements.rs:164. -/
+def HashMapNewSpec (K V : Type)
+    (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
+      Prop) : Prop :=
+  EmptyCollectionAssumption empty (std.collections.hash.map.HashMapKVRandomStateGlobal.new K V)
+
+/-- Assumption about an external function: `Default` of `HashMap` (record
+`ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`) at the hasher
+`RandomState`, for the key and value types `K` and `V`, with the property `empty` that says that a
+map has no entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K` and `V` are free:
+`default` runs no code of the key or value type, only `RandomState::default`. Source:
+`std/src/collections/hash/map.rs`, `Default for HashMap` (`HashMap::with_hasher(Default::default())`).
+Domain: maps with the hasher `RandomState`; call sites: globals.rs:143; super_key.rs:284 (the
+derived `Default` of `SkmState`); entropy.rs:31; apc.rs:167; database.rs:139-162, 210-238 (the
+derived `Default` of `KeyMetaData` and `BlobMetaData`), database.rs:708 (`KeyEntry`). -/
+def HashMapDefaultSpec (K V : Type)
+    (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
+      Prop) : Prop :=
+  EmptyCollectionAssumption empty
+    (std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default K V
+      std.hash.random.RandomState.Insts.CoreDefaultDefault)
 
 /-! ## Constructors of locks and shared pointers
 
@@ -85,14 +156,18 @@ Domain: every value and observation; call sites: enforcements.rs:71, 78, 79, 80,
 def ContainerNewAssumption {T C : Type} (inner : C → T) (new : T → Result C) : Prop :=
   ∀ v, ∃ c, new v = ok c ∧ inner c = v
 
-/-- Assumption about an external function, over the `Default` of a container, the call `dflt`
-that makes the default of the value type, and the observation `inner`: when `dflt` returns `v`,
-the default container is built without a panic and holds `v`. Idealisation: allocation never fails.
-Domain: every value type and observation; call sites: enforcements.rs:368; metrics_store.rs:94
-(through `MutexDefaultSpec`, `RwLockDefaultSpec` and `ArcDefaultSpec`). -/
-def ContainerDefaultAssumption {T C : Type} (inner : C → T) (dflt : Result T) (mk : Result C) :
+/-- The shape of an assumption about the `Default` `mk` of a container, with the observation
+`inner` of the value it holds and a property `P` of that value: the call never panics and the
+container it returns holds a value with the property `P`. The `Default` of a container makes the
+default of the value type inside the same call; the assumption states what can be observed of that
+nested value (for example that a set is empty, or that an option is `None`), and does not relate it
+to another call of the value type's `default`. Idealisation: allocation never fails.
+Domain: every call and property; the closed instances below fix the call and the property at each
+value type that keystore2 uses; call sites: those of `MutexDefaultSpec`, `RwLockDefaultSpec` and
+`ArcDefaultSpec` (through them). -/
+def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (mk : Result C) :
     Prop :=
-  ∀ v, dflt = ok v → ∃ c, mk = ok c ∧ inner c = v
+  ∃ c, mk = ok c ∧ P (inner c)
 
 /-- Assumption about an external function: `Mutex::new` (record
 `ks2-ext-std-sync-poison-mutex-mutex-new`), with the observation `inner` of the value in the
@@ -102,28 +177,84 @@ Domain: every value type; call sites: enforcements.rs:71, 79, 80, 164. -/
 def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
   ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
 
+/-- The set of unlocked users of `Enforcements` (`HashSet<AndroidUserId>`). -/
+abbrev UserIdSet : Type :=
+  std.collections.hash.set.HashSet utils.AndroidUserId std.hash.random.RandomState
+    alloc.alloc.Global
+
+/-- The inner map of `MetricsStore`: atom payloads with their counts. -/
+abbrev AtomCountMap : Type :=
+  std.collections.hash.map.HashMap
+    android_security_metrics.aidl.android.security.metrics.KeystoreAtomPayload.KeystoreAtomPayload
+    Std.I32 std.hash.random.RandomState alloc.alloc.Global
+
+/-- The map of `MetricsStore`: atom ids with their inner maps. -/
+abbrev AtomStoreMap : Type :=
+  std.collections.hash.map.HashMap android_security_metrics.aidl.android.security.metrics.AtomID.AtomID
+    AtomCountMap std.hash.random.RandomState alloc.alloc.Global
+
+/-- The set of auth tokens of `PerbootDB` (`HashSet<AuthTokenEntryWrap>`). -/
+abbrev AuthTokenSet : Type :=
+  std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap std.hash.random.RandomState
+    alloc.alloc.Global
+
+/-- The receiving end of the channel of confirmation tokens (`Receiver<Vec<u8>>`). -/
+abbrev TokenBytesReceiver : Type := std.sync.mpsc.Receiver (alloc.vec.Vec Std.U8)
+
 /-- Assumption about an external function: `Default` of `Mutex` (record
-`ks2-ext-std-sync-poison-mutex-mutex-insts-coredefaultdefault-default`), at the `Default` instance
-`inst` of the value type and with the observation `inner`. It is `ContainerDefaultAssumption` at
-the extracted symbol. Source: `std/src/sync/poison/mutex.rs`, `Default for Mutex`
-(`Mutex::new(Default::default())`).
-Domain: every value type with a `Default`; call sites: enforcements.rs:368 (the derived `Default`
-of `Enforcements`); metrics_store.rs:94 (the derived `Default` of `MetricsStore`). -/
-def MutexDefaultSpec {T : Type} (inst : core.default.Default T)
-    (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
-  ContainerDefaultAssumption inner inst.default
-    (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default inst)
+`ks2-ext-std-sync-poison-mutex-mutex-insts-coredefaultdefault-default`) at the two value types that
+keystore2 builds this way, with the observations `users` and `store` of the value in the mutex and
+`userElems` and `storeEnts` of the elements of that value. Each conjunct is
+`ContainerDefaultAssumption` at the extracted symbol and the `Default` instance of the value type:
+* `Mutex<HashSet<AndroidUserId>>`: if the hasher seed is available, the mutex holds an empty set;
+* `Mutex<HashMap<AtomID, HashMap<KeystoreAtomPayload, i32>>>`: if the hasher seed is available,
+  the mutex holds an empty map.
+Source: `std/src/sync/poison/mutex.rs`, `Default for Mutex` (`Mutex::new(Default::default())`),
+and `Default for HashSet` and `Default for HashMap` (an empty table with `RandomState::default()`).
+Domain: those two value types; call sites: enforcements.rs:368 (field `device_unlocked_set` of
+the derived `Default` of `Enforcements`); metrics_store.rs:94 (the derived `Default` of
+`MetricsStore`). -/
+def MutexDefaultSpec (users : std.sync.poison.mutex.Mutex UserIdSet → UserIdSet)
+    (userElems : UserIdSet → List utils.AndroidUserId)
+    (store : std.sync.poison.mutex.Mutex AtomStoreMap → AtomStoreMap)
+    (storeEnts : AtomStoreMap →
+      List (android_security_metrics.aidl.android.security.metrics.AtomID.AtomID × AtomCountMap)) :
+    Prop :=
+  (HasherSeeded → ContainerDefaultAssumption users (fun s => userElems s = [])
+      (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default
+        (std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault utils.AndroidUserId
+          std.hash.random.RandomState.Insts.CoreDefaultDefault))) ∧
+    (HasherSeeded → ContainerDefaultAssumption store (fun m => storeEnts m = [])
+      (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default
+        (std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID AtomCountMap
+          std.hash.random.RandomState.Insts.CoreDefaultDefault)))
 
 /-- Assumption about an external function: `Default` of `RwLock` (record
-`ks2-ext-std-sync-poison-rwlock-rwlock-insts-coredefaultdefault-default`), at the `Default`
-instance `inst` of the value type and with the observation `inner`. It is
-`ContainerDefaultAssumption` at the extracted symbol. Source: `std/src/sync/poison/rwlock.rs`,
-`Default for RwLock` (`RwLock::new(Default::default())`).
-Domain: every value type with a `Default`; call sites: enforcements.rs:368. -/
-def RwLockDefaultSpec {T : Type} (inst : core.default.Default T)
-    (inner : std.sync.poison.rwlock.RwLock T → T) : Prop :=
-  ContainerDefaultAssumption inner inst.default
-    (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default inst)
+`ks2-ext-std-sync-poison-rwlock-rwlock-insts-coredefaultdefault-default`) at the two value types
+that keystore2 builds this way, with the observations `task` and `tokens` of the value in the lock
+and `tokenElems` of the elements of a token set. Each conjunct is `ContainerDefaultAssumption` at
+the extracted symbol and the `Default` instance of the value type:
+* `RwLock<Option<Arc<AsyncTask>>>`: the lock holds `None`;
+* `RwLock<HashSet<AuthTokenEntryWrap>>`: if the hasher seed is available, the lock holds an empty
+  set.
+Source: `std/src/sync/poison/rwlock.rs`, `Default for RwLock` (`RwLock::new(Default::default())`),
+`core/src/option.rs`, `Default for Option` (`None`), and `Default for HashSet`.
+Domain: those two value types; call sites: enforcements.rs:368 (field `lock_state_task` of the
+derived `Default` of `Enforcements`); database/perboot.rs:67 (the derived `Default` of
+`PerbootDB`). -/
+def RwLockDefaultSpec
+    (task : std.sync.poison.rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : std.sync.poison.rwlock.RwLock AuthTokenSet → AuthTokenSet)
+    (tokenElems : AuthTokenSet → List database.perboot.AuthTokenEntryWrap) : Prop :=
+  ContainerDefaultAssumption task (fun o => o = none)
+      (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default
+        (core.option.Option.Insts.CoreDefaultDefault (alloc.sync.Arc async_task.AsyncTask))) ∧
+    (HasherSeeded → ContainerDefaultAssumption tokens (fun s => tokenElems s = [])
+      (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default
+        (std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault
+          database.perboot.AuthTokenEntryWrap std.hash.random.RandomState.Insts.CoreDefaultDefault)))
 
 /-- Assumption about an external function: `Arc::new` (record `ks2-ext-alloc-sync-arc-new`), with
 the observation `inner` of the value behind the pointer. It is `ContainerNewAssumption` at the
@@ -133,15 +264,23 @@ def ArcNewSpec (T : Type) (inner : alloc.sync.Arc T → T) : Prop :=
   ContainerNewAssumption inner (alloc.sync.Arc.new (T := T))
 
 /-- Assumption about an external function: `Default` of `Arc` (record
-`ks2-ext-alloc-sync-arc-insts-coredefaultdefault-default`), at the `Default` instance `inst` of
-the value type and with the observation `inner`. It is `ContainerDefaultAssumption` at the
-extracted symbol. Source: `alloc/src/sync.rs`, `Default for Arc` (`Arc::new(Default::default())`).
-Idealisation: allocation never fails.
-Domain: every value type with a `Default`; call sites: enforcements.rs:368. -/
-def ArcDefaultSpec {T : Type} (inst : core.default.Default T) (inner : alloc.sync.Arc T → T) :
+`ks2-ext-alloc-sync-arc-insts-coredefaultdefault-default`) at the one value type that keystore2
+builds this way, `Mutex<Option<Receiver<Vec<u8>>>>`, with the observations `target` of the mutex
+behind the `Arc` and `slot` of the value in the mutex: the call never panics and the mutex holds
+`None`. It is `ContainerDefaultAssumption` at the extracted symbol. Source: `alloc/src/sync.rs`,
+`Default for Arc` (`Arc::new(Default::default())`), with `Default for Mutex` and `Default for
+Option` inside. Idealisation: allocation never fails.
+Domain: that value type; call sites: enforcements.rs:368 (field `confirmation_token_receiver` of
+the derived `Default` of `Enforcements`). -/
+def ArcDefaultSpec
+    (target : alloc.sync.Arc (std.sync.poison.mutex.Mutex (Option TokenBytesReceiver)) →
+      std.sync.poison.mutex.Mutex (Option TokenBytesReceiver))
+    (slot : std.sync.poison.mutex.Mutex (Option TokenBytesReceiver) → Option TokenBytesReceiver) :
     Prop :=
-  ContainerDefaultAssumption inner inst.default
-    (alloc.sync.Arc.Insts.CoreDefaultDefault.default inst)
+  ContainerDefaultAssumption (fun a => slot (target a)) (fun o => o = none)
+    (alloc.sync.Arc.Insts.CoreDefaultDefault.default
+      (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault
+        (core.option.Option.Insts.CoreDefaultDefault TokenBytesReceiver)))
 
 /-! ## A finer view of the root cause of an error
 
@@ -165,13 +304,15 @@ inductive ErrDetail where
 /-- Assumption about an external function, over a `context` call on a `Result` and an observation
 `obs` of the root cause of the new error (`obsE` for the error of the input): an `Ok v` stays
 `Ok v`, and an `Err x` becomes an `Err e` whose root cause, seen through `obs`, is `obsE x`. The
-call never panics. This is `ResultContextLaw` with another observation than `ErrRoot`.
+call never panics. This is `ResultContextLaw` with another observation than `ErrRoot`. The `Ok`
+case drops the context, so it is stated only for a context type in `DropSafe`.
 Idealisation: allocation never fails.
-Domain: every input error and observation; call sites: enforcements.rs:820-821, 825-830;
-legacy_blob.rs:355, 360, 363. -/
+Domain: every input error and observation, the `Ok` case at context types in `DropSafe`; call
+sites: enforcements.rs:820-821, 825-830; legacy_blob.rs:355, 360, 363 (all with a `String`
+context). -/
 def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
-  (∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
+  (DropSafe C → ∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
   (∀ x c, ∃ e, context (.Err x) c = ok (.Err e) ∧ obs e = obsE x)
 
 /-! ## Constants of the AIDL stand-ins
@@ -331,71 +472,104 @@ def ToStringSpec : Prop :=
 /-! ## The root cause of an `io::Error`
 
 `anyhow` finds the root cause of an error by following `source` to its end. An `io::Error` built
-by the OS (`ErrorData::Os`, `Simple`, `SimpleMessage`) has no source, so it is its own root cause;
-a custom `io::Error` hands `source` on to the error it wraps, which can be a keystore2 error. The
-statements classify the root cause of an `io::Error` by a parameter `rootIo`, and a statement
-that concludes the class `other` takes the premise `IoNoSource` for the error it is about. -/
+by the OS (`ErrorData::Os`) or from a constant message (`Simple`, `SimpleMessage`) has no source,
+so it is its own root cause; a custom `io::Error` hands `source` on to the error it wraps, whose
+answer can change from one call to the next. The statements classify the root cause of an
+`io::Error` by a parameter `rootIo`. The assumptions below are stated only for the errors that the
+`std::fs` calls of keystore2 return (`IoFromFs`): a statement obtains `IoFromFs e` from its own
+hypothesis about the call that returned `e`. -/
 
-/-- The `io::Error` `e` has no source: `Error::source` returns `None`, as it does for the OS errors
-that `std::fs` returns. -/
-def IoNoSource (e : core.io.error.Error) : Prop :=
-  core.io.error.Error.Insts.CoreErrorError.source.{0} e = ok none
+/-- The `io::Error` `e` is returned by one of the `std::fs` calls that keystore2 makes on the
+paths of the statements: `fs::metadata`, `File::create`, `Metadata::modified`, `fs::read_dir`,
+`Path::read_dir`, the `next` of `ReadDir`, `fs::remove_file` or `fs::rename`. On Android these
+return an OS error (`Error::from_raw_os_error`) or a constant message (`const_error!`, for example
+for a path with a NUL byte), never a custom error. Call sites: id_rotation.rs:57, 75, 81;
+legacy_blob.rs:838, 994, 1015, 1027, 1170. -/
+def IoFromFs (e : core.io.error.Error) : Prop :=
+  (∃ (P : Type) (i : core.convert.AsRef P std.path.Path) (p : P),
+      std.fs.metadata i p = ok (.Err e)) ∨
+  (∃ (P : Type) (i : core.convert.AsRef P std.path.Path) (p : P),
+      std.fs.File.create i p = ok (.Err e)) ∨
+  (∃ md, std.fs.Metadata.modified md = ok (.Err e)) ∨
+  (∃ (P : Type) (i : core.convert.AsRef P std.path.Path) (p : P),
+      std.fs.read_dir i p = ok (.Err e)) ∨
+  (∃ p, std.path.Path.read_dir p = ok (.Err e)) ∨
+  (∃ it it', std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next it =
+      ok (some (.Err e), it')) ∨
+  (∃ (P : Type) (i : core.convert.AsRef P std.path.Path) (p : P),
+      std.fs.remove_file i p = ok (.Err e)) ∨
+  (∃ (P Q : Type) (i : core.convert.AsRef P std.path.Path) (j : core.convert.AsRef Q std.path.Path)
+      (p : P) (q : Q), std.fs.rename i j p q = ok (.Err e))
 
 /-- Assumption about an external function, over `source` of `io::Error` and the classifier
-`rootIo` of the root cause: an error whose `source` returns `None` is its own root cause, an
-`io::Error`, which is none of the classified types.
-Domain: every error whose `source` returns `None`; call sites: legacy_blob.rs:842, 995, 1021,
-1027, 1172; id_rotation.rs:76, 83, 86 (through `IoRootSpec`). -/
-def IoRootAssumption {IoErr : Type} {D : Type _} (source : IoErr → Result (Option D))
-    (rootIo : IoErr → ErrRoot) : Prop :=
-  ∀ e, source e = ok none → rootIo e = ErrRoot.other
+`rootIo` of the root cause: an error that a `std::fs` call of keystore2 returned (`IoFromFs`) has
+no source, so it is its own root cause, an `io::Error`, which is none of the classified types.
+Domain: the errors in `IoFromFs`; call sites: legacy_blob.rs:842, 995, 1021, 1027, 1172;
+id_rotation.rs:76, 83, 86 (through `IoRootSpec`). -/
+def IoRootAssumption {D : Type _} (source : core.io.error.Error → Result (Option D))
+    (rootIo : core.io.error.Error → ErrRoot) : Prop :=
+  ∀ e, IoFromFs e → source e = ok none ∧ rootIo e = ErrRoot.other
 
 /-- Assumption about an external function: `Error::source` of `io::Error` (record
 `ks2-ext-core-io-error-error-insts-coreerrorerror-source`), with the classifier `rootIo`. It is
 `IoRootAssumption` at the extracted symbol. Source: `std/src/io/error.rs`, `impl Error for
-io::Error`, `source` (`None` for the OS and simple variants), and `anyhow` 1.0.102 `root_cause`
-(`self.chain().last()`), with keystore2's classifier at error.rs:113-120.
-Domain: every `io::Error` whose `source` returns `None`; call sites: legacy_blob.rs:842, 995,
-1021, 1027, 1172; id_rotation.rs:76, 83, 86 (the `context` calls on an `io::Error`). -/
+io::Error`, `source` (`None` for the OS and simple variants; the `std::fs` calls of `IoFromFs`
+build no other variant), and `anyhow` 1.0.102 `root_cause` (`self.chain().last()`), with
+keystore2's classifier at error.rs:113-120.
+Domain: the errors in `IoFromFs`; call sites: legacy_blob.rs:842, 995, 1021, 1027, 1172;
+id_rotation.rs:76, 83, 86 (the `context` calls on an `io::Error`). -/
 def IoRootSpec (rootIo : core.io.error.Error → ErrRoot) : Prop :=
   IoRootAssumption core.io.error.Error.Insts.CoreErrorError.source.{0} rootIo
 
+/-- Assumption about an external function, over a `context` call on a `Result` that holds an
+`io::Error`, the classifier `rootIo` of the root cause of an `io::Error` and `root` of the new
+error: an `Ok v` stays `Ok v` (the context is dropped, so this is stated only for a context type in
+`DropSafe`), and an `Err x`, for an error that a `std::fs` call of keystore2 returned, becomes an
+`Err e` whose root cause has the class `rootIo x`. The call never panics. Idealisation: allocation
+never fails.
+Domain: errors in `IoFromFs`, the `Ok` case at context types in `DropSafe`; call sites:
+id_rotation.rs:76, 83, 86 (through `IdRotation.IoCtxAssumption`); legacy_blob.rs:842, 995, 1021,
+1027, 1172 (through `LegacyBlob.IoErrCtxLaw`). -/
+def IoContextAssumption {T C Err : Type} (rootIo : core.io.error.Error → ErrRoot)
+    (root : Err → ErrRoot)
+    (context : core.result.Result T core.io.error.Error → C →
+      Result (core.result.Result T Err)) : Prop :=
+  (DropSafe C → ∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
+  (∀ x c, IoFromFs x → ∃ e, context (.Err x) c = ok (.Err e) ∧ root e = rootIo x)
+
 /-! ## `anyhow!` on a string literal -/
 
-/-- The calls of `anyhow::__private::format_err` in the translation. Both build an error from a
-string literal with no formatting argument. `core.fmt.Arguments` is `Unit` in the model, so the
-literal is not visible in Lean: a statement names the call it relies on. -/
-inductive FormatErrSite where
-  /-- `Err(anyhow!("Crash count property is not set"))`, metrics_store.rs:152. -/
-  | crashCountNotSet
-  /-- `Err(anyhow!("In update_version: No rows were updated."))`, database/versioning.rs:72. -/
-  | noRowsUpdated
-
-/-- Assumption about an external function, over the function `format_err`, at one of its call
-sites: the call never panics, and the error it returns comes from a message, so its class under
-`root` is `other`.
-Domain: the two literal sites of `FormatErrSite`; call sites: metrics_store.rs:152,
-database/versioning.rs:72 (through `AnyhowFormatErrSpec`). -/
+/-- Assumption about an external function, over the function `format_err`: the call never panics,
+and the error it returns comes from a message, so its class under `root` is `other`.
+Domain: the two literal sites; call sites: metrics_store.rs:152, database/versioning.rs:72
+(through `AnyhowFormatErrSpec`). -/
 def AnyhowFormatErrAssumption {Err : Type} (root : Err → ErrRoot)
-    (format_err : core.fmt.Arguments → Result Err) (_site : FormatErrSite) : Prop :=
+    (format_err : core.fmt.Arguments → Result Err) : Prop :=
   ∃ e, format_err () = ok e ∧ root e = ErrRoot.other
 
 /-- Assumption about an external function: `anyhow::__private::format_err` (record
-`ks2-ext-anyhow-private-format-err`) at the call site `site`. It is `AnyhowFormatErrAssumption`
-at the extracted symbol. Source: `anyhow` 1.0.102, `src/lib.rs`, `__private::format_err`: when
-the arguments are a literal (`args.as_str()` is `Some`), it calls `Error::msg` on that `&str` and
-does not format, so it cannot reach a `Display` that fails. Idealisation: allocation never fails.
-Domain: the two literal sites of `FormatErrSite`; call sites: metrics_store.rs:152,
-database/versioning.rs:72. -/
-def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : FormatErrSite) : Prop :=
-  AnyhowFormatErrAssumption root anyhow.__private.format_err site
+`ks2-ext-anyhow-private-format-err`). It is `AnyhowFormatErrAssumption` at the extracted symbol.
+Source: `anyhow` 1.0.102, `src/lib.rs`, `__private::format_err`: when the arguments are a literal
+(`args.as_str()` is `Some`), it calls `Error::msg` on that `&str` and does not format, so it
+cannot reach a `Display` that fails.
+The translation erases the arguments of the call (`core.fmt.Arguments` is `Unit`), so this
+assumption cannot look at a call site: as written it gives the same outcome for every call,
+including a call that formats a value whose `Display` panics. The restriction to the literal sites
+is not in its text. It is the premise itself, which a statement takes only for a function that
+calls `format_err` on a string literal, together with the gate's check that every translated call
+of `format_err` is one of the two literal sites: `Err(anyhow!("Crash count property is not set"))`
+(metrics_store.rs:152) and `Err(anyhow!("In update_version: No rows were updated."))`
+(database/versioning.rs:72). Idealisation: allocation never fails.
+Domain: the two literal sites; call sites: metrics_store.rs:152, database/versioning.rs:72. -/
+def AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  AnyhowFormatErrAssumption root anyhow.__private.format_err
 
 /-! ## Columns of an SQLite row
 
 The translation keeps `rusqlite`'s `Row`, `ValueRef` and `FromSqlError` opaque. A statement observes
 the columns of a row through `cell : RowCells` (`None` when the index is not a column of the row),
-a column value through `vref : ValueRef → SqlValue`, and a conversion error through
-`fsk : FromSqlError → FromSqlErrorKind`. -/
+the bytes of the name of a column through `colName : ColNames`, a column value through
+`vref : ValueRef → SqlValue`, and a conversion error through `fsk : FromSqlError → FromSqlErrorKind`. -/
 
 /-- The value of an SQLite column (`rusqlite::types::ValueRef`), by storage class. The payload of a
 real is not observed: no `FromSql` that the statements use accepts a real. -/
@@ -426,21 +600,34 @@ the index is not below the number of columns. -/
 abbrev RowCells : Type :=
   rusqlite.row.Row → Std.Usize → Option rusqlite.types.value_ref.ValueRef
 
+/-- The observation of the column names of a `rusqlite` row: the bytes that SQLite gives as the
+name of the column at an index (`sqlite3_column_name`). -/
+abbrev ColNames : Type := rusqlite.row.Row → Std.Usize → List Std.U8
+
+/-- The bytes `bs` are valid UTF-8: they are the encoding of a string. -/
+def Utf8Ok (bs : List Std.U8) : Prop := ∃ s, utf8Bytes s = bs
+
 /-- Assumption about an external function, over `get` of a row with a `usize` index at one target
-type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation `fsk`
-of conversion errors and the classifier `rootSql` of the root cause of a `rusqlite::Error`.
-`get row i` reads the column `i` and calls `cr` once on its value:
+type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation `colName`
+of the column names, the observation `fsk` of conversion errors and the classifier `rootSql` of the
+root cause of a `rusqlite::Error`. `get row i` reads the column `i` and calls `cr` once on its
+value:
 * if `i` is not a column of the row, it returns an error (`InvalidColumnIndex`);
 * otherwise it returns the value that `cr` returns, fails when `cr` fails, and turns an error of
-  `cr` into a `rusqlite::Error`; for the kinds `invalidType` and `outOfRange` that error is
-  `InvalidColumnType` or `IntegralValueOutOfRange`.
+  `cr` into a `rusqlite::Error`: for the kind `outOfRange` that error is `IntegralValueOutOfRange`;
+  for the kind `invalidType` it is `InvalidColumnType`, which copies the column name, and this is
+  stated only for a column whose name is valid UTF-8 (`Utf8Ok`), since for another name
+  `column_name_unwrap` panics (`expect`); for the kind `other` (`FromSqlError::Other` and
+  `InvalidBlobSize`) it is `FromSqlConversionFailure`, which wraps the conversion error.
 `InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange` have no source, so each is
-its own root cause, of class `other`. Idealisation: allocation never fails (`InvalidColumnType`
-copies the column name, and reading a text or blob value asks SQLite for memory). The columns that
-keystore2 reads have UTF-8 names, so `column_name_unwrap` does not panic.
-Domain: every row type, column observation and conversion function; call sites:
-database/utils.rs:66; database.rs:2528, 3042 (through `RowGetSpec`). -/
+its own root cause, of class `other`; the root cause of `FromSqlConversionFailure` is that of the
+error it wraps, which is not stated. Idealisation: allocation never fails (`InvalidColumnType`
+copies the column name, and reading a text or blob value asks SQLite for memory).
+Domain: every row type, column observation and conversion function, and for the `invalidType`
+case the columns whose name is valid UTF-8; call sites: database/utils.rs:66; database.rs:2528,
+3042 (through `RowGetSpec`). -/
 def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V)
+    (colName : Rw → Std.Usize → List Std.U8)
     (fsk : FE → FromSqlErrorKind) (rootSql : Er → ErrRoot)
     (cr : V → Result (core.result.Result T FE))
     (get : Rw → Std.Usize → Result (core.result.Result T Er)) : Prop :=
@@ -448,8 +635,8 @@ def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V
     (cell row i = none → ∃ e, get row i = ok (.Err e) ∧ rootSql e = ErrRoot.other) ∧
     ∀ v, cell row i = some v →
       (∀ x, cr v = ok (.Ok x) → get row i = ok (.Ok x)) ∧
-      (∀ fe, cr v = ok (.Err fe) → fsk fe ≠ .other →
-        ∃ e, get row i = ok (.Err e) ∧ rootSql e = ErrRoot.other) ∧
+      (∀ fe, cr v = ok (.Err fe) → (fsk fe = .invalidType → Utf8Ok (colName row i)) →
+        ∃ e, get row i = ok (.Err e) ∧ (fsk fe ≠ .other → rootSql e = ErrRoot.other)) ∧
       (∀ f, cr v = fail f → get row i = fail f)
 
 /-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
@@ -457,33 +644,39 @@ def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V
 `Vec<u8>`, and keystore2's `DateTime`, `EncryptedBy` and `Uuid`. Each conjunct is
 `RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
 0.32.1, `src/row.rs`, `Row::get` and `RowIndex for usize` (`InvalidColumnIndex` when the index is
-not below the column count), and `src/error.rs`, `Error::source` (`None` for
+not below the column count; `InvalidColumnType` with `column_name_unwrap`, which panics on a name
+that is not valid UTF-8; `FromSqlConversionFailure` for the other conversion errors), `src/column.rs`,
+and `src/error.rs`, `Error::source` (`None` for
 `InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange`); the root cause is the
 last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2 classifies a
-`rusqlite::Error` root cause as `other`.
-Domain: `rusqlite` rows and `usize` indexes, at those five types; call sites: database/utils.rs:66
-(`SqlField::get`, at all five, from the two `new_from_sql`, database/utils.rs:188);
-database.rs:2528 (`Uuid`), 3042 (`i32`). -/
-def RowGetSpec (cell : RowCells)
+`rusqlite::Error` root cause as `other`. The columns that keystore2 reads this way have ASCII
+names from its own queries (`data` at database.rs:166-170, 242-245, read through `SqlField::new(1,
+row)`; `km_uuid` at database.rs:2525-2528; `domain` at database.rs:3038-3042), so the premise
+`Utf8Ok` holds at its call sites.
+Domain: `rusqlite` rows and `usize` indexes, at those five types, and for the `invalidType` case
+the columns whose name is valid UTF-8; call sites: database/utils.rs:57-66 (`SqlField::get`, at all
+five, from the two `new_from_sql`, database/utils.rs:182-192); database.rs:2528 (`Uuid`), 3042
+(`i32`). -/
+def RowGetSpec (cell : RowCells) (colName : ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
-  RowGetAssumption cell fsk rootSql
+  RowGetAssumption cell colName fsk rootSql
       I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         I32.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell fsk rootSql
+    RowGetAssumption cell colName fsk rootSql
       alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell fsk rootSql
+    RowGetAssumption cell colName fsk rootSql
       database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell fsk rootSql
+    RowGetAssumption cell colName fsk rootSql
       database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell fsk rootSql
+    RowGetAssumption cell colName fsk rootSql
       database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql)
@@ -540,28 +733,32 @@ def VecU8FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
 /-! ## Guards, transactions and sets
 
 The translation keeps the guards of `Mutex` and `RwLock`, a `rusqlite` transaction and `HashSet`
-opaque. The closed instances are in the spec files, at the concrete types that keystore2 uses. A
-statement observes the value behind a guard through `held`: the value that the lock
-protects when that guard is taken (one observation per lock call, so one read per statement). It
-observes the connection of a transaction through `conn`, and the elements of a set through
-`elems`, each stored element once. A write through a guard is discarded by the translation; no
-assumption here says what a later guard holds. -/
+opaque. The closed instances are in the spec files, at the concrete types that keystore2 uses; the
+parameterised assumptions here are only the shapes of those instances. A statement observes the
+value behind a guard through `held`: the value that the lock protects now, seen through that guard
+value. For a guard that `lock`, `read` or `write` just returned this is the value at acquisition.
+A write through `deref_mut` returns a function `back` that gives the guard after the write, which
+holds the written value; the translation of keystore2 discards that guard (a dropped write), so no
+statement says what a later lock call sees. A statement observes the connection of a transaction
+through `conn`, and the elements of a set through `elems`, each stored element once. -/
 
-/-- Assumption about an external function, over a `deref` and the observation `view` of its
-target: the call never panics and returns `view g`.
-Domain: every value and observation; call sites: database/perboot.rs:101 (through
+/-- The shape of an assumption about a `deref`, with the observation `view` of its target: the call
+never panics and returns `view g`.
+Domain: the closed instances; call sites: database/perboot.rs:101 (through
 `DatabasePerboot.TokenSetReadDerefSpec`); database/versioning.rs:67 (through `TxDerefSpec`). -/
 def DerefAssumption {G T : Type} (view : G → T) (deref : G → Result T) : Prop :=
   ∀ g, deref g = ok (view g)
 
-/-- Assumption about an external function, over a `deref_mut` and the observation `view` of its
-target: the call never panics and returns `view g`, with a function that writes a value back.
-Domain: every value and observation; call sites: database.rs:613-614 (through
+/-- The shape of an assumption about a `deref_mut` of a guard, with the observation `view` of the
+value behind the guard: the call never panics and returns `view g`, the value that the guard
+protects now, with a function `back` that gives the guard after a write; that guard protects the
+written value.
+Domain: the closed instances; call sites: database.rs:613-614 (through
 `Database.KeySetDerefMutSpec`); database/perboot.rs:86 (through
 `DatabasePerboot.TokenSetWriteDerefMutSpec`). -/
 def DerefMutAssumption {G T : Type} (view : G → T) (deref_mut : G → Result (T × (T → G))) :
     Prop :=
-  ∀ g, ∃ back, deref_mut g = ok (view g, back)
+  ∀ g, ∃ back, deref_mut g = ok (view g, back) ∧ ∀ t, view (back t) = t
 
 /-- Assumption about an external function: `Deref<Target = Connection>` of a `rusqlite`
 `Transaction` (record
@@ -572,30 +769,38 @@ Domain: every transaction; call sites: database/versioning.rs:67 (`update_versio
 def TxDerefSpec (conn : rusqlite.transaction.Transaction → rusqlite.Connection) : Prop :=
   DerefAssumption conn rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref
 
-/-- Assumption about an external function, over `len` of a set and the observation `elems`: the
-call never panics and returns the number of elements.
-Domain: every set and observation; call sites: database/perboot.rs:101 (through
+/-- The shape of an assumption about `len` of a set, with the observation `elems`: the call never
+panics and returns the number of elements.
+Domain: the closed instances; call sites: database/perboot.rs:101 (through
 `DatabasePerboot.TokenSetLenSpec`). -/
 def HashSetLenAssumption {S T : Type} (elems : S → List T) (len : S → Result Std.Usize) : Prop :=
   ∀ s, ∃ n, len s = ok n ∧ n.val = (elems s).length
 
-/-- Assumption about an external function, over `insert` of a set and the observation `elems`,
-for an element type whose `Eq` is equality: the call never panics, it returns `true` exactly when
-`x` is not an element, and the new set has the elements of the old one and `x`. Idealisation:
-allocation never fails.
-Domain: element types whose `Eq` is equality; call sites: database.rs:614 (through
-`Database.KeySetInsertSpec`). -/
-def HashSetInsertAssumption {S T : Type} (elems : S → List T)
-    (insert : S → T → Result (Bool × S)) : Prop :=
-  ∀ s x, ∃ b s', insert s x = ok (b, s') ∧ (b = true ↔ x ∉ elems s) ∧
-    ∀ y, y ∈ elems s' ↔ y = x ∨ y ∈ elems s
+/-- The shape of an assumption about `insert` of a set of `i64` (whose `Eq` is equality of the
+numbers), with the observation `elems`: when `x` is already an element, or the set has fewer than
+`usize::MAX` elements, the call never panics, returns `true` exactly when `x` is not an element,
+and the new set has the elements of the old one and `x`. A set never holds more elements than a
+`usize` counts, so a set of `usize::MAX` elements is outside the assumption when `x` is new.
+Idealisation: allocation never fails (a set that grows can still overflow its capacity before
+`usize::MAX` elements; that is treated like an allocation failure). The token set of
+`database/perboot.rs` is not covered: it is changed with `replace` (database/perboot.rs:86), and its
+element type compares only the token id fields (database/perboot.rs:45-63).
+Domain: sets of `i64` below `usize::MAX` elements or that hold `x`; call sites: database.rs:614
+(through `Database.KeySetInsertSpec`). -/
+def HashSetInsertAssumption {S : Type} (elems : S → List Std.I64)
+    (insert : S → Std.I64 → Result (Bool × S)) : Prop :=
+  ∀ s x, (x ∈ elems s ∨ (elems s).length < Std.Usize.max) →
+    ∃ b s', insert s x = ok (b, s') ∧ (b = true ↔ x ∉ elems s) ∧
+      ∀ y, y ∈ elems s' ↔ y = x ∨ y ∈ elems s
 
 /-! ## Equality of pairs -/
 
-/-- Assumption about an external function, over the `eq` of pairs and the comparisons `pa` and
-`pb` of the components: `eq a b` compares the first components and, only when they are equal, the
-second ones (`&&`); a failure of a component comparison is a failure of `eq`.
-Domain: every pair of component comparisons; call sites: database.rs:708;
+/-- The shape of an assumption about the `eq` of pairs, with the comparisons `pa` and `pb` of the
+components: `eq a b` compares the first components and, only when they are equal, the second ones
+(`&&`); a failure of a component comparison is a failure of `eq`. The two comparisons are pure
+functions here; the closed instance `PairEqSpec` fixes them at component types whose comparison
+has no effect.
+Domain: the closed instance; call sites: database.rs:708;
 shared_secret_negotiation.rs:57 (through `PairEqSpec`). -/
 def PairEqAssumption {A B : Type} (pa : core.cmp.PartialEq A A) (pb : core.cmp.PartialEq B B)
     (eq : A × B → A × B → Result Bool) : Prop :=

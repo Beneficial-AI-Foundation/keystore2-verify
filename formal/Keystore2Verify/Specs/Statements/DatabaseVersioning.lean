@@ -19,7 +19,7 @@ recall update_version_one_row (rootSql : rusqlite.error.Error → ErrRoot)
 
 recall update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (hCtx : RusqliteCtxLaw rootSql root)
-    (hfe : AnyhowFormatErrSpec root .noRowsUpdated) (hmu : AnyhowMustUseSpec)
+    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (n : Std.Usize)

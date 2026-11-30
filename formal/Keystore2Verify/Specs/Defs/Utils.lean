@@ -101,32 +101,31 @@ def MapNextSpec {A B F : Type} (fnInst : FnMut F A B)
     (fn : map.Map (into_iter.IntoIter A) F → F) : Prop :=
   MapNextAssumption src fn fnInst.call_mut (mapNext (IteratorVecIntoIter A) fnInst)
 
-/-- Assumption about an external function, over `Iterator::flat_map` (`flatMapDefault`) on the
-iterator of a `Vec`: the call does not panic, and the adapter it returns reads from the given
-iterator, holds the given closure state, has no inner iterator yet (`front m = none`), and is
-`valid`. The predicate `valid` is a parameter: it holds of the states of forward iteration,
-where no iterator is pending at the back of the adapter (the library adapter also has a back
-iterator, which only `next_back` fills). -/
-def FlatMapDefaultAssumption {A U F B : Type}
-    (src : flatten.FlatMap (into_iter.IntoIter A) U F B U → into_iter.IntoIter A)
-    (fn : flatten.FlatMap (into_iter.IntoIter A) U F B U → F)
-    (front : flatten.FlatMap (into_iter.IntoIter A) U F B U → Option U)
-    (valid : flatten.FlatMap (into_iter.IntoIter A) U F B U → Prop)
-    (flatMapDefault : into_iter.IntoIter A → F →
-      Result (flatten.FlatMap (into_iter.IntoIter A) U F B U)) : Prop :=
+/-- The shape of the assumption about an external function, over `Iterator::flat_map`
+(`flatMapDefault`) on the iterator of a `Vec`, with an adapter type `M`: the call does not panic,
+and the adapter it returns reads from the given iterator, holds the given closure state, has no
+inner iterator yet (`front m = none`), and is `valid`. The predicate `valid` is a parameter: it
+holds of the states of forward iteration, where no iterator is pending at the back of the adapter
+(the library adapter also has a back iterator, which only `next_back` fills).
+Domain: the closed instance `FlatMapDefaultSpec`; call sites: utils.rs:250. -/
+def FlatMapDefaultAssumption {A U F M : Type}
+    (src : M → into_iter.IntoIter A) (fn : M → F) (front : M → Option U) (valid : M → Prop)
+    (flatMapDefault : into_iter.IntoIter A → F → Result M) : Prop :=
   ∀ it f, ∃ m, flatMapDefault it f = ok m ∧ src m = it ∧ fn m = f ∧ front m = none ∧ valid m
 
-/-- Assumption about an external function, over `FlatMap::next` (`next`) with the outer closure
-`call` and the `next` of the inner iterator (`innerNext`). While the adapter has an inner
-iterator `j` (`front m = some j`), a step returns the next item of `j`; when `j` is exhausted the
-adapter goes on as if it had no inner iterator. While it has none, it takes the next element of
-the source and calls the closure, which gives the new inner iterator; at the end of the source
-it returns `None`, with no inner iterator and the exhausted source, in a `valid` state, so a later
-step returns `None` again (the adapter over a `Vec` iterator is fused). A failure of the inner
-`next` or of the closure is the failure of the step. Everything is said only for `valid` states:
-a step from a `valid` state that does not end the iteration leads to `valid` states.
-Source: `core/src/iter/adapters/flatten.rs`, `FlattenCompat::next`.
-Domain: the `Vec` iterator as source, every closure and inner iterator; call sites: utils.rs:250. -/
+/-- The shape of the assumption about an external function, over `FlatMap::next` (`next`) with the
+outer closure `call` and the `next` of the inner iterator (`innerNext`). While the adapter has an
+inner iterator `j` (`front m = some j`), a step returns the next item of `j`; when `j` is
+exhausted the adapter drops it and goes on as if it had no inner iterator. While it has none, it
+takes the next element of the source and calls the closure, which gives the new inner iterator; at
+the end of the source it returns `None`, with no inner iterator and the exhausted source, in a
+`valid` state, so a later step returns `None` again (the adapter over a `Vec` iterator is fused). A
+failure of the inner `next` or of the closure is the failure of the step. Everything is said only
+for `valid` states: a step from a `valid` state that does not end the iteration leads to `valid`
+states. Source: `core/src/iter/adapters/flatten.rs`, `FlattenCompat::next` (the general
+implementation; the specialisation for inner iterators of at most one item does not apply to the
+closed instance).
+Domain: the closed instance `FlatMapNextSpec`; call sites: utils.rs:250. -/
 def FlatMapNextAssumption {A U F B M : Type}
     (src : M → into_iter.IntoIter A)
     (fn : M → F)
@@ -150,24 +149,59 @@ def FlatMapNextAssumption {A U F B M : Type}
       ∀ u f', call (fn m) x = ok (u, f') →
         ∃ m', src m' = i' ∧ fn m' = f' ∧ front m' = some u ∧ valid m' ∧ next m = next m')
 
-/-- Closed instance of `FlatMapDefaultAssumption` at the extracted `Iterator::flat_map`. Record id
-`ks2-ext-core-iter-traits-iterator-iterator-flat-map-default`. -/
-def FlatMapDefaultSpec {A U F B : Type} (outer : FnMut F A U) (inner : Iterator U B)
-    (src : flatten.FlatMap (into_iter.IntoIter A) U F B U → into_iter.IntoIter A)
-    (fn : flatten.FlatMap (into_iter.IntoIter A) U F B U → F)
-    (front : flatten.FlatMap (into_iter.IntoIter A) U F B U → Option U)
-    (valid : flatten.FlatMap (into_iter.IntoIter A) U F B U → Prop) : Prop :=
-  FlatMapDefaultAssumption src fn front valid
-    (Iterator.flat_map.default (IteratorVecIntoIter A) (IntoIterator.Blanket inner) outer)
+section KeyCharacteristics
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open utils.key_characteristics_to_internal
+open closure.closure.Insts renaming CoreOpsFunctionFnMutTupleKeyParameterKeyParameter → kcInnerFnMut
+open closure.Insts renaming
+  CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure → kcOuterFnMut
+open core.iter.adapters.map.Map.Insts renaming CoreIterTraitsIteratorIterator → mapIterInst
 
-/-- Closed instance of `FlatMapNextAssumption` at the extracted `FlatMap::next`. Record id
-`ks2-ext-core-iter-adapters-flatten-flatmap-insts-coreitertraitsiteratoriterator-next`. -/
-def FlatMapNextSpec {A U F B : Type} (outer : FnMut F A U) (inner : Iterator U B)
-    (src : flatten.FlatMap (into_iter.IntoIter A) U F B U → into_iter.IntoIter A)
-    (fn : flatten.FlatMap (into_iter.IntoIter A) U F B U → F)
-    (front : flatten.FlatMap (into_iter.IntoIter A) U F B U → Option U)
-    (valid : flatten.FlatMap (into_iter.IntoIter A) U F B U → Prop) : Prop :=
-  FlatMapNextAssumption src fn front valid outer.call_mut inner.next
-    (flatMapNext (IteratorVecIntoIter A) (IntoIterator.Blanket inner) outer)
+/-- The inner iterator of `key_characteristics_to_internal`: the `map` of the closure that makes a
+`KeyParameter` with the captured security level, over the `Vec` iterator of the authorizations of
+one entry (utils.rs:252-255). -/
+abbrev KcInner : Type :=
+  map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure
+
+/-- The adapter of `key_characteristics_to_internal`: `flat_map` over the `Vec` iterator of the
+entries with the closure of utils.rs:250-256. -/
+abbrev KcFlatMap : Type :=
+  flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics) KcInner closure
+    key_parameter.KeyParameter KcInner
+
+/-- The `Iterator` instance of the inner iterator `KcInner`. -/
+noncomputable abbrev kcInnerIter : Iterator KcInner key_parameter.KeyParameter :=
+  mapIterInst (IteratorVecIntoIter KeyParameter.KeyParameter) kcInnerFnMut
+
+/-- Assumption about an external function: `Iterator::flat_map` (record
+`ks2-ext-core-iter-traits-iterator-iterator-flat-map-default`) at the call of
+`key_characteristics_to_internal`: `FlatMapDefaultAssumption` at the extracted symbol, with the
+`Vec` iterator of the entries as source, the closure of utils.rs:250-256 and the inner iterator
+`KcInner`. Source: `core/src/iter/traits/iterator.rs`, `Iterator::flat_map`
+(`FlatMap::new(self, f)`), and `core/src/iter/adapters/flatten.rs`.
+Domain: that call; call sites: utils.rs:250. -/
+def FlatMapDefaultSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
+    (fn : KcFlatMap → closure) (front : KcFlatMap → Option KcInner) (valid : KcFlatMap → Prop) :
+    Prop :=
+  FlatMapDefaultAssumption src fn front valid
+    (Iterator.flat_map.default (IteratorVecIntoIter KeyCharacteristics.KeyCharacteristics)
+      (IntoIterator.Blanket kcInnerIter) kcOuterFnMut)
+
+/-- Assumption about an external function: `FlatMap::next` (record
+`ks2-ext-core-iter-adapters-flatten-flatmap-insts-coreitertraitsiteratoriterator-next`) at the
+adapter of `key_characteristics_to_internal`: `FlatMapNextAssumption` at the extracted symbol, with
+the outer closure of utils.rs:250-256 and the `next` of `KcInner`. The inner iterator is a `map`
+over a `Vec` iterator, which is not an iterator of at most one item, so `FlatMap::next` runs the
+general `FlattenCompat::next`. Dropping an exhausted inner iterator frees the buffer of the vector
+and drops the closure, which captures a `SecurityLevel` (`Copy`): no code that can panic.
+Domain: that adapter; call sites: utils.rs:250. -/
+def FlatMapNextSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
+    (fn : KcFlatMap → closure) (front : KcFlatMap → Option KcInner) (valid : KcFlatMap → Prop) :
+    Prop :=
+  FlatMapNextAssumption src fn front valid kcOuterFnMut.call_mut kcInnerIter.next
+    (flatMapNext (IteratorVecIntoIter KeyCharacteristics.KeyCharacteristics)
+      (IntoIterator.Blanket kcInnerIter) kcOuterFnMut)
+
+end KeyCharacteristics
 
 end Keystore2Verify.Utils

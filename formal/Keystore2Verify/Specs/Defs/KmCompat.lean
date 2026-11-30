@@ -56,4 +56,22 @@ Domain: the constant; call sites: km_compat.rs:92, 108, 111. -/
 def HmacSha256LenSpec : Prop :=
   ExternalsMore.AidlConstAssumption keystore2_crypto.HMAC_SHA256_LEN 32#usize
 
+/-- Assumption about an external function, over a function `hmac` with the signature of
+`keystore2_crypto::hmac_sha256`: the call never panics, and an `Ok` tag has 32 bytes.
+Domain: every function and input; call sites: km_compat.rs:95, 114 (through `HmacSha256Spec`). -/
+def HmacSha256Assumption
+    (hmac : Slice Std.U8 → Slice Std.U8 →
+      Result (core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error)) : Prop :=
+  ∀ key msg, ∃ r, hmac key msg = ok r ∧ ∀ tag, r = .Ok tag → tag.val.length = 32
+
+/-- Assumption about an external function: `keystore2_crypto::hmac_sha256` never panics, and an
+`Ok` tag has 32 bytes. It is `HmacSha256Assumption` at the extracted symbol. Its record is the one
+of the fixed `Externals.KeystoreCryptoHmacSha256Spec`, which states only the length of an `Ok`
+tag; this assumption adds that the call returns. Source: keystore2/src/crypto/lib.rs:84-96: the
+tag buffer is `vec![0; HMAC_SHA256_LEN]` (32 bytes), and the BoringSSL call `hmacSha256` returns
+a `bool`, mapped to `Ok(tag)` or `Err(Error::HmacSha256Failed)`; nothing in the function panics.
+Idealisation: allocation never fails.
+Domain: every key and message; call sites: km_compat.rs:95, 114. -/
+def HmacSha256Spec : Prop := HmacSha256Assumption keystore2_crypto.hmac_sha256
+
 end Keystore2Verify.KmCompat

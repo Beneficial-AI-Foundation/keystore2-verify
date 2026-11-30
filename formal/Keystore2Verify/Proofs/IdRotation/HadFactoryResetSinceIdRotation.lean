@@ -113,8 +113,9 @@ theorem had_factory_reset_no_period_start (root : anyhow.Error → ErrRoot)
 `fs::metadata`, of the clock and duration calls (listed in `SuccessPath`) and of
 `Metadata::modified`; `format` and `from_str_nonconst` do not fail; the assumptions about
 `context` for a `SystemTimeError`, an `Option` and an `io::Error`.
-Premises `IoRootSpec rootIo` and `IoNoSource ie`: the `io::Error` `ie` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `ie` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
 conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
 caller as `SYSTEM_ERROR`. -/
@@ -129,7 +130,7 @@ theorem had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)
     (n32 : Std.U32) (d1 : core.time.Duration) (t : std.time.SystemTime)
     (hpath : SuccessPath creation st d p i i1 q n32 d1 t)
     (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie))
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ie) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
@@ -153,8 +154,9 @@ theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
 /-- conditional: if the stat fails with the kind `NotFound` and `File::create` fails, the result is
 an error. Hypotheses: the outcomes of `fs::metadata`, of `io::Error::kind` and of `File::create`;
 `format` and `from_str_nonconst` do not fail; the assumption about `context` for an `io::Error`.
-Premises `IoRootSpec rootIo` and `IoNoSource ce`: the `io::Error` `ce` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `ce` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
 conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
 caller as `SYSTEM_ERROR`. -/
@@ -166,7 +168,7 @@ theorem had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
     (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce))
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ce) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
@@ -175,8 +177,9 @@ root class `ErrRoot.other`. In the Rust source this branch does not call `File::
 Hypotheses: the outcomes of `fs::metadata` and of `io::Error::kind`; `format` and
 `from_str_nonconst` do not fail; the assumptions about `context` for an `io::Error` and an
 `anyhow::Error`.
-Premises `IoRootSpec rootIo` and `IoNoSource e0`: the `io::Error` `e0` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `e0` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
 conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2 error and reaches the
 caller as `SYSTEM_ERROR`. -/
@@ -188,6 +191,6 @@ theorem had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
     (hnf : k ≠ core.io.error.ErrorKind.NotFound)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e0) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry

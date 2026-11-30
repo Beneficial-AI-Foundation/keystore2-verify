@@ -166,8 +166,7 @@ open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
 
 recall token_receiver_map_default
     (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
-    (hnew : Globals.HashMapNewAssumption ents
-      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewEmptySpec utils.Challenge enforcements.TokenReceiver ents)
     (hseed : ExternalsMore.HasherSeeded)
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
@@ -330,27 +329,25 @@ open enforcements.TokenReceiverMap.Insts.CoreDefaultDefault renaming
 open enforcements.Enforcements.Insts.CoreDefaultDefault renaming default → enforcementsDefault
 
 recall enforcements_default
-    (users : UserSet → List utils.AndroidUserId) (husers : UserSetDefaultSpec users)
-    (unlocked : mutex.Mutex UserSet → UserSet)
-    (hunlocked : ExternalsMore.MutexDefaultSpec
-      (hashSetDefaultInst utils.AndroidUserId randomStateDefaultInst) unlocked)
+    (unlocked : mutex.Mutex UserSet → UserSet) (users : UserSet → List utils.AndroidUserId)
+    (store : mutex.Mutex ExternalsMore.AtomStoreMap → ExternalsMore.AtomStoreMap)
+    (storeEnts : ExternalsMore.AtomStoreMap →
+      List (android_security_metrics.aidl.android.security.metrics.AtomID.AtomID ×
+        ExternalsMore.AtomCountMap))
+    (hmutex : ExternalsMore.MutexDefaultSpec unlocked users store storeEnts)
     (task : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
       Option (alloc.sync.Arc async_task.AsyncTask))
-    (htask : ExternalsMore.RwLockDefaultSpec
-      (optionDefaultInst (alloc.sync.Arc async_task.AsyncTask)) task)
-    (hnone : Globals.OptionDefaultSpec (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : rwlock.RwLock ExternalsMore.AuthTokenSet → ExternalsMore.AuthTokenSet)
+    (tokenElems : ExternalsMore.AuthTokenSet → List database.perboot.AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens tokenElems)
     (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
-    (hnew : Globals.HashMapNewAssumption ents
-      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewEmptySpec utils.Challenge enforcements.TokenReceiver ents)
     (held : mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held)
-    (slot : mutex.Mutex (Option ByteReceiver) → Option ByteReceiver)
-    (hslot : ExternalsMore.MutexDefaultSpec (optionDefaultInst ByteReceiver) slot)
-    (hnone1 : Globals.OptionDefaultSpec ByteReceiver)
     (target : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)) →
       mutex.Mutex (Option ByteReceiver))
-    (harc : ExternalsMore.ArcDefaultSpec (mutexDefaultInst (optionDefaultInst ByteReceiver))
-      target)
+    (slot : mutex.Mutex (Option ByteReceiver) → Option ByteReceiver)
+    (harc : ExternalsMore.ArcDefaultSpec target slot)
     (hseed : ExternalsMore.HasherSeeded) :
     ∃ m rl m2 a, enforcementsDefault
       = ok { device_unlocked_set := m, lock_state_task := rl,

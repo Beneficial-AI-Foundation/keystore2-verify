@@ -125,7 +125,7 @@ a string literal.
 Intent: the doc comment of `read_keystore_crash_count` and the caller `get_atoms`
 (metrics_store.rs:144-153): an unset crash-count property is an error, not an empty list. -/
 theorem MetricsStore_get_atoms_crash_stats_none (root : anyhow.Error → ErrRoot)
-    (hfe : AnyhowFormatErrSpec root .crashCountNotSet) (hmu : AnyhowMustUseSpec root)
+    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec root)
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10125#i32)
     (hw : ∃ w, watchdog_helper.watchdog.watch

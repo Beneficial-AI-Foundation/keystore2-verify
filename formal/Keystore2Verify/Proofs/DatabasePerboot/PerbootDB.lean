@@ -14,13 +14,21 @@ open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 
-/-- conditional: if the default of the lock around the default (empty) set returns `rl`, `default`
-returns the database with the lock `rl`. Hypothesis: that call returns `ok rl`. The translation
-cannot say that the set is empty. -/
-theorem perboot_db_default_ok (rl : RwLock TokenSet)
-    (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
-      CoreDefaultDefault) = ok rl) :
-    perbootDefault = ok { auth_tokens := rl } := by
+/-- conditional: `default` returns the database whose lock holds an empty token set. `tokens`
+observes the set in a lock and `elems` the entries of a set (`task` is the observation of the other
+value type of the shared assumption). Hypotheses: the assumption about `RwLock::default`, whose
+conjunct at the token set says that the lock holds an empty set when the hasher seed is
+available, and that the hasher seed is available (Rust panics when the OS gives no random seed).
+Intent: the test `find_auth_token_entry_returns_latest` (database/tests.rs:2522-2551): a database
+made with `PerbootDB::new()` (database/tests.rs:57) counts exactly the three tokens inserted into
+it. -/
+theorem perboot_db_default_ok
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : ExternalsMore.HasherSeeded) :
+    ∃ rl, perbootDefault = ok { auth_tokens := rl } ∧ elems (tokens rl) = [] := by
   sorry
 
 /-- conditional: if the default of the lock fails with `e`, `default` fails with `e`. Hypothesis:

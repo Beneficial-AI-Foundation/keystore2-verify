@@ -18,15 +18,15 @@ open anyhow.context.ext.StdError
 open alloc.string.String.Insts renaming CoreFmtDisplay → StringDisplay
 
 /-- The `context` assumption at the call `result.context(s)` where `result` holds an
-`io::Error` and a value of type `T`, and `s` is a `String`. The class of the new error is the
-class `rootIo x` of the root cause of the `io::Error` `x`: an `io::Error` can wrap another error,
-so its class is a parameter, as for `rusqlite` errors. `ExternalsMore.IoRootSpec` gives the class
-`other` for an error with no source.
+`io::Error` and a value of type `T`, and `s` is a `String`: the shared assumption
+`ExternalsMore.IoContextAssumption`. The class of the new error is the class `rootIo x` of the
+root cause of the `io::Error` `x`, stated only for an error that a `std::fs` call of keystore2
+returned (`ExternalsMore.IoFromFs`); `ExternalsMore.IoRootSpec` gives the class `other` for it.
 Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
-Domain: every `io::Error` and every `T`; call sites: id_rotation.rs:76, 83, 86. -/
+Domain: errors in `IoFromFs` and every `T`; call sites: id_rotation.rs:76, 83, 86. -/
 abbrev IoCtxAssumption (rootIo : core.io.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
-  ResultContextLaw rootIo root
+  ExternalsMore.IoContextAssumption rootIo root
     (context (T := T) (Blanket core.io.error.Error.Insts.CoreErrorError) StringDisplay)
 
 /-- The `context` assumption at the call `result.context(s)` where `result` holds a

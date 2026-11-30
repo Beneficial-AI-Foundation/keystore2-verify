@@ -107,7 +107,7 @@ recall had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)
     (n32 : Std.U32) (d1 : core.time.Duration) (t : std.time.SystemTime)
     (hpath : SuccessPath creation st d p i i1 q n32 d1 t)
     (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie))
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ie) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 recall had_factory_reset_created (root : anyhow.Error → ErrRoot)
@@ -128,7 +128,7 @@ recall had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
     (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce))
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource ce) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 recall had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
@@ -139,7 +139,7 @@ recall had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
     (hnf : k ≠ core.io.error.ErrorKind.NotFound)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e0) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 end HadFactoryResetSinceIdRotation

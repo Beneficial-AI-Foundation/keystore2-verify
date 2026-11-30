@@ -48,7 +48,9 @@ theorem blob_meta_entry_db_tag :
 row, gives an error whose root cause is the `rusqlite` error of the read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `EncryptedByFromSqlContract`. The context message is not specified (idealisation
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `EncryptedByFromSqlContract`. The context message is not specified (idealisation
 I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
@@ -62,14 +64,15 @@ theorem blob_meta_entry_new_from_sql_encrypted_by
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : EncryptedByFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
     (sqlColumn cell vref data = some .null →
       blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy .Password))) ∧
     (∀ i, sqlColumn cell vref data = some (.integer i) →
       blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy (.KeyId i)))) ∧
-    ((¬ (sqlColumn cell vref data = some .null ∨
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ (sqlColumn cell vref data = some .null ∨
         ∃ i, sqlColumn cell vref data = some (.integer i))) →
       ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
@@ -80,7 +83,9 @@ that is not a column of the row, gives an error whose root cause is the `rusqlit
 read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
@@ -93,12 +98,13 @@ theorem blob_meta_entry_new_from_sql_salt
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
     (∀ bs, sqlColumn cell vref data = some (.blob bs) →
       ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
-    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
       ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -108,7 +114,9 @@ that is not a column of the row, gives an error whose root cause is the `rusqlit
 read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
@@ -121,12 +129,13 @@ theorem blob_meta_entry_new_from_sql_iv
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
     (∀ bs, sqlColumn cell vref data = some (.blob bs) →
       ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
-    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
       ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -136,7 +145,9 @@ or an index that is not a column of the row, gives an error whose root cause is 
 of the read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
@@ -149,12 +160,13 @@ theorem blob_meta_entry_new_from_sql_aead_tag
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
     (∀ bs, sqlColumn cell vref data = some (.blob bs) →
       ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
-    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
       ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -164,7 +176,9 @@ column of any other kind, or an index that is not a column of the row, gives an 
 cause is the `rusqlite` error of the read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `UuidFromSqlContract`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `UuidFromSqlContract`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
@@ -177,12 +191,13 @@ theorem blob_meta_entry_new_from_sql_km_uuid
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : UuidFromSqlContract vref fsk)
     (data : database.utils.SqlField) :
     (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length = 16 →
       ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
-    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ bs.length = 16) →
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ bs.length = 16) →
       ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -192,7 +207,9 @@ or an index that is not a column of the row, gives an error whose root cause is 
 of the read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `VecU8FromSqlSpec`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
@@ -205,12 +222,13 @@ theorem blob_meta_entry_new_from_sql_public_key
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
     (∀ bs, sqlColumn cell vref data = some (.blob bs) →
       ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
-    ((¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
       ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -220,7 +238,9 @@ a column of any other kind, or an index that is not a column of the row, gives a
 cause is the `rusqlite` error of the read, of class `other`.
 Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
-`RowGetSpec` and `I32FromSqlSpec`. The context message is not specified (idealisation I6).
+`RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
+UTF-8, as keystore2's column `data` is)
+and `I32FromSqlSpec`. The context message is not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field) and database.rs:231-233 (the boot level is an `i32`). -/
 theorem blob_meta_entry_new_from_sql_max_boot_level
@@ -231,13 +251,14 @@ theorem blob_meta_entry_new_from_sql_max_boot_level
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (hget : ExternalsMore.RowGetSpec cell fsk rootSql)
+    (colName : ExternalsMore.ColNames) (hget : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hcol : ExternalsMore.I32FromSqlSpec vref fsk)
     (data : database.utils.SqlField) :
     (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
       Std.I32.min ≤ i.val → i.val ≤ Std.I32.max →
       ∃ x, blobMetaEntryNewFromSql 6#i64 data = ok (.Ok (.MaxBootLevel x)) ∧ x.val = i.val) ∧
-    ((¬ ∃ i : Std.I64, sqlColumn cell vref data = some (.integer i) ∧
+    (ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (¬ ∃ i : Std.I64, sqlColumn cell vref data = some (.integer i) ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) →
       ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry

@@ -25,7 +25,11 @@ Hypotheses: the assumptions about external functions `MapDefaultSpec`, `MapNextS
 forward-iteration states); for every authorization, that its
 conversion returns normally (`hconv`: the extraction leaves `From<KeyParameter>` for
 `KeyParameterValue` opaque); and that the total number of authorizations of all the entries
-fits in a `usize` (`hbound`), as the collection into a vector requires. -/
+fits in a `usize` (`hbound`), as the collection into a vector requires. The assumptions about
+`flat_map` and its `next` are those of this call, with its outer closure and its inner iterator.
+Intent: the doc comment of `key_characteristics_to_internal` (utils.rs:243-244: it converts the key
+characteristics returned by KeyMint into the internal representation), with every parameter
+tagged by the security level of its entry (security_level.rs:174). -/
 theorem key_characteristics_to_internal_flat
     (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
       into_iter.IntoIter KeyParameter.KeyParameter)
@@ -50,10 +54,8 @@ theorem key_characteristics_to_internal_flat
       key_parameter.KeyParameter
       (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → Prop)
     (hmapDef : MapDefaultSpec innerFnMut srcI fnI) (hmapNext : MapNextSpec innerFnMut srcI fnI)
-    (hflatDef : FlatMapDefaultSpec outerFnMut (mapIterator (vecIntoIter _) innerFnMut)
-      src fn front valid)
-    (hflatNext : FlatMapNextSpec outerFnMut (mapIterator (vecIntoIter _) innerFnMut)
-      src fn front valid)
+    (hflatDef : FlatMapDefaultSpec src fn front valid)
+    (hflatNext : FlatMapNextSpec src fn front valid)
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
     (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
       ∃ v, intoFrom valueFromKp kp = ok v)
@@ -71,7 +73,8 @@ theorem key_characteristics_to_internal_flat
 is larger than the largest `usize`, `key_characteristics_to_internal` fails with a panic: the
 collection into a vector checks the size. Hypotheses: the same as for
 `key_characteristics_to_internal_flat`, except that the bound is replaced by its opposite
-(`hbig`). -/
+(`hbig`).
+Intent: the doc comment of `key_characteristics_to_internal` (utils.rs:243-244). -/
 theorem key_characteristics_to_internal_overflow
     (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
       into_iter.IntoIter KeyParameter.KeyParameter)
@@ -96,10 +99,8 @@ theorem key_characteristics_to_internal_overflow
       key_parameter.KeyParameter
       (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → Prop)
     (hmapDef : MapDefaultSpec innerFnMut srcI fnI) (hmapNext : MapNextSpec innerFnMut srcI fnI)
-    (hflatDef : FlatMapDefaultSpec outerFnMut (mapIterator (vecIntoIter _) innerFnMut)
-      src fn front valid)
-    (hflatNext : FlatMapNextSpec outerFnMut (mapIterator (vecIntoIter _) innerFnMut)
-      src fn front valid)
+    (hflatDef : FlatMapDefaultSpec src fn front valid)
+    (hflatNext : FlatMapNextSpec src fn front valid)
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
     (hconv : ∀ kc ∈ key_characteristics.val, ∀ kp ∈ kc.authorizations.val,
       ∃ v, intoFrom valueFromKp kp = ok v)

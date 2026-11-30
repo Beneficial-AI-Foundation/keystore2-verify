@@ -45,8 +45,9 @@ function returns at the error, so the iterator is not called again and nothing i
 what it would yield. Hypotheses: those of `list_user_ok`, with the calls of `next` for `pre`
 (`NextPrefix`, which leaves the iterator `dir1`), one call of `next` on `dir1` that returns `Err
 e`, and a call of each entry of `pre` that returns a name.
-Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`.
 The assumption about `OsStr::to_str` is exact for the bytes `osBytes` of a file name.
@@ -65,7 +66,7 @@ theorem list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpe
     (hpre : NextPrefix readDirNext dir (pre.map okEntry) dir1)
     (hn : readDirNext dir1 = ok (some (.Err e), dir2))
     (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 
@@ -87,8 +88,9 @@ theorem list_user_not_found (hdef : VecStringDefaultSpec)
 Hypotheses: the outcome of `make_user_path_name`; `as_path` of the path; the call `fs::read_dir`
 that the retry loop makes returns `Err e`; the kind `k` of `e` is neither `NotFound` nor
 `Interrupted`; the `context` assumption for an `io::Error`; and the assumption about `format`.
-Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
@@ -100,7 +102,7 @@ theorem list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFor
     (hr : readDirCall q = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k)
     (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 

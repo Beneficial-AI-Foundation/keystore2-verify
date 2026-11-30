@@ -66,41 +66,33 @@ def HashMapGetAssumption {K V : Type} (ents : Entries K V)
 `insert m k v` never panics, the map it returns binds `k` to `v` and keeps every other entry, and
 it returns the value that `m` bound to `k`, if any. Idealisation: allocation never fails, and a
 full map can grow. Source: `std/src/collections/hash/map.rs`, `HashMap::insert`.
-Domain: maps whose keys are compared by an `Eq` that is equality of values; call sites:
-globals.rs:134, 135; database/utils.rs:227. -/
+This is the shape of the assumption: `MapUpdate` compares keys by Lean equality, so it fits only a
+key type whose `Eq` is equality of values and whose `Hash` and `drop` run no code that can panic.
+The closed instances `DevicesInsertSpec` and `SecLevelInsertSpec` fix the key types `Uuid` (a
+`[u8; 16]` with derived `Eq` and `Hash`) and `SecurityLevel` (an `i32` with derived `Eq` and
+`Hash`), and the hasher `RandomState`.
+Domain: the closed instances; call sites: globals.rs:134, 135. -/
 def HashMapInsertAssumption {K V M : Type} (ents : M → List (K × V))
     (insert : M → K → V → Result (Option V × M)) : Prop :=
   (∀ m, NodupKeys (ents m)) ∧
   ∀ m k v, ∃ old m', insert m k v = ok (old, m') ∧ MapUpdate ents m m' k v ∧
     ∀ x, old = some x ↔ (k, x) ∈ ents m
 
-/-- The function `mk` makes a hash map from nothing: if the call `seed` that gets the random seed
-returns, the call never panics and the map it returns has no entry. The random state is not
-observed. This predicate cites no record; the two assumptions below do.
-Domain: every key and value type; call sites: globals.rs:142, 143; super_key.rs:284 (through the
-two assumptions below). -/
-def HashMapEmptyAssumption {K V M S : Type} (ents : M → List (K × V)) (seed : Result S)
-    (mk : Result M) : Prop :=
-  (∃ s, seed = ok s) → ∃ m, mk = ok m ∧ ents m = []
+/-- `HashMap::new` with the hasher `RandomState`: the shared assumption about this external function,
+`ExternalsMore.HashMapNewSpec`, with the property that the entries `ents` of the map are empty. If
+the hasher seed is available, the call never panics and returns a map with no entry.
+Domain: maps with the hasher `RandomState`; call sites: globals.rs:142; enforcements.rs:164. -/
+abbrev HashMapNewEmptySpec (K V : Type) (ents : Entries K V) : Prop :=
+  ExternalsMore.HashMapNewSpec K V (fun m => ents m = [])
 
-/-- Assumption about `HashMap::new` (register record
-`ks2-ext-std-collections-hash-map-hashmapkvrandomstateglobal-new`): if the hasher seed is
-available (`RandomState::default` returns), the call never panics and the map it returns has no
-entry. Idealisation: allocation never fails (an empty map does not allocate).
-Source: `std/src/collections/hash/map.rs`, `HashMap::new` (`Default::default()`, which calls
-`RandomState::new`).
-Domain: every key and value type; call sites: globals.rs:142; enforcements.rs:164. -/
-def HashMapNewAssumption {K V M : Type} (ents : M → List (K × V)) (mk : Result M) : Prop :=
-  HashMapEmptyAssumption ents std.hash.random.RandomState.Insts.CoreDefaultDefault.default mk
-
-/-- Assumption about `Default::default` of a hash map (register record
-`ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`): if the
-hasher seed is available (`RandomState::default` returns), the call never panics and the map it
-returns has no entry. Source: `std/src/collections/hash/map.rs`, `Default for HashMap`.
-Domain: every key and value type; call sites: globals.rs:143; super_key.rs:284 (the derived
-`Default` of `SkmState`); metrics_store.rs:94; entropy.rs:31; apc.rs:167. -/
-def HashMapDefaultAssumption {K V M : Type} (ents : M → List (K × V)) (mk : Result M) : Prop :=
-  HashMapEmptyAssumption ents std.hash.random.RandomState.Insts.CoreDefaultDefault.default mk
+/-- `Default::default` of a hash map with the hasher `RandomState`: the shared assumption about this
+external function, `ExternalsMore.HashMapDefaultSpec`, with the property that the entries `ents`
+of the map are empty. If the hasher seed is available, the call never panics and returns a map
+with no entry.
+Domain: maps with the hasher `RandomState`; call sites: globals.rs:143; super_key.rs:284 (the
+derived `Default` of `SkmState`); entropy.rs:31; apc.rs:167. -/
+abbrev HashMapDefaultEmptySpec (K V : Type) (ents : Entries K V) : Prop :=
+  ExternalsMore.HashMapDefaultSpec K V (fun m => ents m = [])
 
 /-- The iterator over the values of a hash map. -/
 abbrev Vals (K V : Type) : Type := Values K V
@@ -113,13 +105,14 @@ def HashMapValuesAssumption {K V : Type} (ents : Entries K V) (elems : Vals K V 
     (values : HMap K V → Result (Vals K V)) : Prop :=
   ∀ m, ∃ it, values m = ok it ∧ (elems it).Perm ((ents m).map Prod.snd)
 
-/-- Assumption about `next` of the `Values` iterator (register record
+/-- The shape of the assumption about `next` of the `Values` iterator (register record
 `ks2-ext-std-collections-hash-map-values-insts-coreitertraitsiteratoriteratorsharedav-next`).
 `next it` never panics. It returns the first value that is left and an iterator that has the
 rest, or `None` when no value is left, with an iterator that still has no value left (`Values`
 is fused). Source: `std/src/collections/hash/map.rs`, `Iterator for Values` and `FusedIterator for
-Values`.
-Domain: every `Values` iterator; call sites: globals.rs:122. -/
+Values`. The iterator type `I` is a parameter of the shape only; the closed instance
+`DevicesValuesNextSpec` fixes the fused `Values` iterator of `devices_by_uuid`.
+Domain: the closed instance; call sites: globals.rs:122. -/
 def ValuesNextAssumption {V I : Type} (elems : I → List V)
     (next : I → Result (Option V × I)) : Prop :=
   ∀ it, (elems it = [] → ∃ it', next it = ok (none, it') ∧ elems it' = []) ∧
@@ -239,14 +232,12 @@ open SecurityLevel.Insts renaming CoreCmpEq → secEq, CoreHashHash → secHash 
 abbrev SecLevelInsertSpec (ents : Entries SecLevel database.Uuid) : Prop :=
   HashMapInsertAssumption ents (HashMap.insert secEq secHash rsHasher)
 
-/-- The closure of `dev_by_sec_level` captures only `&self`: dropping it does nothing. -/
-instance (T : Type) : ExternalsMore.DropSafe (globals.DevicesMap.dev_by_sec_level.closure T) := ⟨⟩
-
 open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
 in
 /-- `Option::and_then` at the call of `dev_by_sec_level`: the shared assumption
-`ExternalsMore.OptionAndThenAssumption` at this closure.
+`ExternalsMore.OptionAndThenAssumption` at this closure (in `DropSafe` as
+`DropSafe.devBySecLevelClosure`).
 Domain: the closure of `dev_by_sec_level`; call sites: globals.rs:111. -/
 abbrev DevBySecLevelAndThenSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
   ExternalsMore.OptionAndThenAssumption (bySecLevelFnOnce inst)

@@ -54,9 +54,11 @@ def idOf (t : HardwareAuthToken.HardwareAuthToken) : AuthTokenId :=
 
 /-! ## The lock around the token set
 
-The statements observe the set behind a guard of the lock through `held` (the set when that guard
-is taken) and the entries of a set through `elems` (each stored entry once). The translation
-discards the set that `replace` returns, so no statement says what a later guard holds. -/
+The statements observe the set behind a guard of the lock through `held` (the set that the guard
+protects now: for a guard that `read` or `write` just returned, the set at acquisition) and the
+entries of a set through `elems` (each stored entry once; the element type compares only the token
+id fields, database/perboot.rs:45-63). The translation discards the guard after `replace`
+(a dropped write), so no statement says what a later guard holds. -/
 
 /-- The set type of the field `auth_tokens`. -/
 abbrev TokenSet : Type :=
@@ -65,8 +67,9 @@ abbrev TokenSet : Type :=
 
 /-- Assumption about an external function: `DerefMut` of `RwLockWriteGuard` (record
 `ks2-ext-std-sync-poison-rwlock-rwlockwriteguard-insts-coreopsderefderefmut-deref-mut`) at the
-token set, with the observation `held`. It is `ExternalsMore.DerefMutAssumption` at the extracted
-symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a reference to
+token set, with the observation `held` of the set behind a guard now (after a write, the guard
+that `back` gives holds the written set). It is `ExternalsMore.DerefMutAssumption` at the
+extracted symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a reference to
 the protected value, with no check).
 Domain: write guards of the token set; call sites: database/perboot.rs:86
 (`insert_auth_token_entry`). -/

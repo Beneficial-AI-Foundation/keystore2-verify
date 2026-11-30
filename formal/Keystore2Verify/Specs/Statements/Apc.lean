@@ -71,8 +71,7 @@ recall apc_state_new_ok
     (sender : Sender (alloc.vec.Vec Std.U8))
     (ents : HashMap utils.AppUid apc.RateInfo RandomState alloc.alloc.Global →
       List (utils.AppUid × apc.RateInfo))
-    (hdef : Globals.HashMapDefaultAssumption ents
-      (hashMapDefault utils.AppUid apc.RateInfo randomStateDefault))
+    (hdef : Globals.HashMapDefaultEmptySpec utils.AppUid apc.RateInfo ents)
     (hseed : ExternalsMore.HasherSeeded) :
     ∃ hm, apc.ApcState.new sender =
       ok { session := none, rate_limiting := hm, confirmation_token_sender := sender } ∧

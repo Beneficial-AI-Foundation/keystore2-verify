@@ -260,12 +260,12 @@ def HashMapGetAssumption {V : Type} (view : MetaView V)
 def HashMapGetSpec {V : Type} (view : MetaView V) : Prop :=
   HashMapGetAssumption view hmGet
 
-/-- Assumption about the `insert` of a map: `insert m k v` never panics. It returns the value that
-`m` held under `k` (if any) and a new map. In the new map `k` holds `v` and every other key is
-unchanged. Idealisation: allocation never fails.
+/-- The shape of the assumption about the `insert` of a map: `insert m k v` never panics. It returns
+the value that `m` held under `k` (if any) and a new map. In the new map `k` holds `v` and every
+other key is unchanged. Idealisation: allocation never fails.
 Source: `std/src/collections/hash/map.rs`, `HashMap::insert`.
-Domain: every map, key and value; call sites: database/utils.rs:227 (through
-`HashMapInsertSpec`). -/
+Domain: the closed instance `HashMapInsertSpec` (keys `i64`, hasher `RandomState`); call sites:
+database/utils.rs:227. -/
 def HashMapInsertAssumption {V M : Type} (view : M → Std.I64 → Option V)
     (insert : M → Std.I64 → V → Result (Option V × M)) : Prop :=
   ∀ m k v, ∃ m', insert m k v = ok (view m k, m') ∧ view m' k = some v ∧
@@ -278,23 +278,14 @@ Domain: maps from `i64`; call sites: database/utils.rs:227 (`KeyMetaData::add` a
 def HashMapInsertSpec {V : Type} (view : MetaView V) : Prop :=
   HashMapInsertAssumption view hmInsert
 
-/-- Assumption about the `default` of a map: if the call `seed` that gets the random seed returns,
-it never panics and returns the empty map. Idealisation: allocation never fails.
-Domain: every seed call and map; call sites: database.rs:139-162, 210-238, 708 (through
-`HashMapDefaultSpec`). -/
-def HashMapDefaultAssumption {V M S : Type} (view : M → Std.I64 → Option V) (seed : Result S)
-    (default : Result M) : Prop :=
-  (∃ s, seed = ok s) → ∃ m, default = ok m ∧ ∀ k, view m k = none
-
-/-- Assumption about `HashMap::default` (record
-`ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`), with the
-hasher seed `RandomState::default` as the seed call. Source: `std/src/collections/hash/map.rs`,
-`Default for HashMap`.
+/-- `HashMap::default` at maps from `i64` with the hasher `RandomState`: the shared assumption
+about this external function, `ExternalsMore.HashMapDefaultSpec`, with the property that no key
+holds a value (seen through `view`). If the hasher seed is available, the call never panics and
+returns an empty map.
 Domain: maps from `i64`; call sites: database.rs:139-162, 210-238 (the derived `Default` of
 `KeyMetaData` and `BlobMetaData`), database.rs:708 (the derived `Default` of `KeyEntry`). -/
-def HashMapDefaultSpec (V : Type) (view : MetaView V) : Prop :=
-  HashMapDefaultAssumption view std.hash.random.RandomState.Insts.CoreDefaultDefault.default
-    (hashMapDefault Std.I64 V rsDefault)
+abbrev HashMapDefaultSpec (V : Type) (view : MetaView V) : Prop :=
+  ExternalsMore.HashMapDefaultSpec Std.I64 V (fun m => ∀ k, view m k = none)
 
 /-- Assumption about the `eq` of maps, for a comparison `pe` of the values. If `pe` never fails,
 then `eq` never panics, and it returns `true` exactly when the two maps have the same keys and
@@ -319,17 +310,17 @@ end HashMap
 /-- Assumption about the `with_context` of a `Result`. It keeps an `Ok` value. For an `Err x`,
 it calls the closure to build the context. If the closure call returns, then `with_context` never
 panics and returns an error `e` whose root cause is that of `x`: its class is `rootE x`. If the
-closure call fails, `with_context` fails with the same error.
-Idealisation: allocation never fails. Idealisation: destruction never panics (the closure is a
-unit closure, and is dropped on the `Ok` branch).
+closure call fails, `with_context` fails with the same error. The `Ok` case drops the closure
+without calling it, so it is stated only for a closure type in `ExternalsMore.DropSafe`.
+Idealisation: allocation never fails.
 Source: `anyhow` 1.0.102, `src/context.rs`, `impl Context for Result`, `with_context`.
-Domain: unit closures that build a context; call sites: database/utils.rs:188 (the expansion of
-`impl_metadata!` for `KeyMetaEntry`, database.rs:139-162, and `BlobMetaEntry`,
-database.rs:210-238). -/
+Domain: the `Ok` case at closure types in `DropSafe`; call sites: database/utils.rs:188 (the
+expansion of `impl_metadata!` for `KeyMetaEntry`, database.rs:139-162, and `BlobMetaEntry`,
+database.rs:210-238; its closures capture nothing). -/
 def WithContextAssumption {T E F C Err : Type} (rootE : E → ErrRoot) (root : Err → ErrRoot)
     (ctx : core.result.Result T E → F → Result (core.result.Result T Err))
     (callOnce : F → Result C) : Prop :=
-  (∀ v f, ctx (.Ok v) f = ok (.Ok v)) ∧
+  (ExternalsMore.DropSafe F → ∀ v f, ctx (.Ok v) f = ok (.Ok v)) ∧
   (∀ x f c, callOnce f = ok c → ∃ e, ctx (.Err x) f = ok (.Err e) ∧ root e = rootE x) ∧
   (∀ x f err, callOnce f = fail err → ctx (.Err x) f = fail err)
 
@@ -340,11 +331,12 @@ If the closure with the state `c` returns `(p x, c)` for each element `x` left i
 total predicate `p` that leaves the state unchanged), then `any` never panics, returns `true`
 exactly when some element that is left satisfies `p`, and the returned iterator has left the
 elements after the first one that satisfies `p`, or none if no element does. A closure that fails
-or changes its state is outside this assumption.
+or changes its state is outside this assumption. `any` takes the closure by value and drops it
+when it returns, so the assumption is stated only for a closure type in `ExternalsMore.DropSafe`.
 Source: `core/src/slice/iter/macros.rs`, `Iterator::any` of a slice iterator. -/
 def IterAnyAssumption {T F : Type} (inst : FnMut F T Bool)
     (any : Iter T → F → Result (Bool × Iter T)) : Prop :=
-  ∀ (it : Iter T) (c : F) (p : T → Bool),
+  ExternalsMore.DropSafe F → ∀ (it : Iter T) (c : F) (p : T → Bool),
     (∀ x ∈ List.drop it.i it.slice.val, inst.call_mut c x = ok (p x, c)) →
     ∃ it', any it c = ok ((List.drop it.i it.slice.val).any p, it') ∧
       List.drop it'.i it'.slice.val =
@@ -353,7 +345,8 @@ def IterAnyAssumption {T F : Type} (inst : FnMut F T Bool)
 /-- Assumption about `Iter::any` on a slice iterator (record
 `ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`) for the closure
 `inst`.
-Domain: total predicates that leave the closure state unchanged; call sites: database.rs:888. -/
+Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
+call sites: database.rs:888 (its closure captures two shared references). -/
 def IterAnySpec {T F : Type} (inst : FnMut F T Bool) : Prop :=
   IterAnyAssumption inst (iterAny inst)
 
@@ -466,10 +459,11 @@ def unixNanosMin : Int := -(2 ^ 63) * 1000000000
 epoch (see `unixNanosMin`). -/
 def unixNanosMax : Int := (2 ^ 63 - 1) * 1000000000 + 999999999
 
-/-- Assumption about the `checked_sub` of a `SystemTime` and a `Duration`, for the times that a
-`SystemTime` can hold, from `lo` to `hi` nanoseconds: it never panics; when the earlier time at
-the given distance is in that range it returns `Some` of it, and otherwise `None`.
-Domain: every range `lo`..`hi`; call sites: database.rs:463 (through `SystemTimeCheckedSubSpec`). -/
+/-- The shape of the assumption about the `checked_sub` of a `SystemTime` and a `Duration`, for the
+times that a `SystemTime` can hold, from `lo` to `hi` nanoseconds: it never panics; when the
+earlier time at the given distance is in that range it returns `Some` of it, and otherwise `None`.
+Domain: the range of the closed instance `SystemTimeCheckedSubSpec` (the Unix range); call sites:
+database.rs:463. -/
 def SystemTimeCheckedSubAssumption {Tm Du : Type} (nanos : Tm → Int) (dnanos : Du → Nat)
     (lo hi : Int) (checked_sub : Tm → Du → Result (Option Tm)) : Prop :=
   ∀ t d,
@@ -486,10 +480,11 @@ Domain: Unix targets; call sites: database.rs:463. -/
 def SystemTimeCheckedSubSpec (nanos : SystemTime → Int) (dnanos : Duration → Nat) : Prop :=
   SystemTimeCheckedSubAssumption nanos dnanos unixNanosMin unixNanosMax SystemTime.checked_sub
 
-/-- Assumption about the `checked_add` of a `SystemTime` and a `Duration`, for the times that a
-`SystemTime` can hold, from `lo` to `hi` nanoseconds: it never panics; when the later time at the
-given distance is in that range it returns `Some` of it, and otherwise `None`.
-Domain: every range `lo`..`hi`; call sites: database.rs:469 (through `SystemTimeCheckedAddSpec`). -/
+/-- The shape of the assumption about the `checked_add` of a `SystemTime` and a `Duration`, for the
+times that a `SystemTime` can hold, from `lo` to `hi` nanoseconds: it never panics; when the later
+time at the given distance is in that range it returns `Some` of it, and otherwise `None`.
+Domain: the range of the closed instance `SystemTimeCheckedAddSpec` (the Unix range); call sites:
+database.rs:469. -/
 def SystemTimeCheckedAddAssumption {Tm Du : Type} (nanos : Tm → Int) (dnanos : Du → Nat)
     (lo hi : Int) (checked_add : Tm → Du → Result (Option Tm)) : Prop :=
   ∀ t d,
@@ -506,20 +501,12 @@ Domain: Unix targets; call sites: database.rs:469. -/
 def SystemTimeCheckedAddSpec (nanos : SystemTime → Int) (dnanos : Duration → Nat) : Prop :=
   SystemTimeCheckedAddAssumption nanos dnanos unixNanosMin unixNanosMax SystemTime.checked_add
 
-/-- The two closures of `DateTime::try_into` capture the `SystemTime` `now`, a `Copy` value:
-dropping them does nothing. -/
-instance : ExternalsMore.DropSafe
-    database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure := ⟨⟩
-
-/-- See the instance above. -/
-instance : ExternalsMore.DropSafe
-    database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1 := ⟨⟩
-
 /-- Assumption about `Option::and_then` (record `ks2-ext-core-option-option-and-then`) for the
-closure instance `inst`: the shared assumption `ExternalsMore.OptionAndThenAssumption`. The
-closure type must be `DropSafe`.
+closure instance `inst`: the shared assumption `ExternalsMore.OptionAndThenAssumption`, whose
+`None` case is stated only for a closure type in `ExternalsMore.DropSafe` (the two closures of
+`DateTime::try_into` have the type `SystemTime`, `DropSafe.systemTime`).
 Domain: the two closures of `DateTime::try_into`; call sites: database.rs:463, 469. -/
-def OptionAndThenSpec {T U F : Type} [ExternalsMore.DropSafe F] (inst : FnOnce F T (Option U)) :
+def OptionAndThenSpec {T U F : Type} (inst : FnOnce F T (Option U)) :
     Prop :=
   ExternalsMore.OptionAndThenAssumption inst (Option.and_then inst)
 
@@ -687,7 +674,9 @@ noncomputable abbrev keySetInsert (hs : KeySet) (k : Std.I64) :=
 
 /-- Assumption about an external function: `DerefMut` of `MutexGuard` (record
 `ks2-ext-std-sync-poison-mutex-mutexguard-insts-coreopsderefderefmut-deref-mut`) at the set of
-locked key ids, with the observation `held` of the set behind a guard. It is
+locked key ids, with the observation `held` of the set behind a guard now (for the guard that
+`lock` returns, the set at acquisition; after a write, the guard that `back` gives holds the
+written set). It is
 `ExternalsMore.DerefMutAssumption` at the extracted symbol. Source: `std/src/sync/poison/mutex.rs`,
 `DerefMut for MutexGuard` (a reference to the protected value, with no check).
 Domain: guards of the set of locked key ids; call sites: database.rs:613-614
@@ -701,7 +690,8 @@ is equality), with the observation `elems` of the ids in a set. It is
 `ExternalsMore.HashSetInsertAssumption` at the extracted symbol. Source:
 `std/src/collections/hash/set.rs`, `HashSet::insert` ("Returns whether the value was newly
 inserted"). Idealisation: allocation never fails.
-Domain: sets of `i64`; call sites: database.rs:614 (`KeyIdLockDb::try_get`). -/
+Domain: sets of `i64` below `usize::MAX` elements or that hold the id; call sites: database.rs:614
+(`KeyIdLockDb::try_get`). -/
 def KeySetInsertSpec (elems : KeySet → List Std.I64) : Prop :=
   ExternalsMore.HashSetInsertAssumption elems keySetInsert
 

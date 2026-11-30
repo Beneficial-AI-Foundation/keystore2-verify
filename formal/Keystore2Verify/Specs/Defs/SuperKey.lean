@@ -78,15 +78,11 @@ abbrev UserKeysGetSpec (ents : UserKeyEntries) : Prop :=
       Insts.CoreHashHash rsHasher (borrowSelf utils.AndroidUserId)
       Insts.CoreHashHash Insts.CoreCmpEq)
 
-/-- The closure of `get_credential_encrypted_key_by_user_id_internal` captures nothing: dropping
-it does nothing. -/
-instance : ExternalsMore.DropSafe
-    super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure := ⟨⟩
-
 open super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey → credentialFnOnce in
 /-- `Option::and_then` at the call of `get_credential_encrypted_key_by_user_id_internal`: the
-shared assumption `ExternalsMore.OptionAndThenAssumption` at this closure.
+shared assumption `ExternalsMore.OptionAndThenAssumption` at this closure, which captures nothing
+(`DropSafe.captureless`).
 Domain: the closure of `get_credential_encrypted_key_by_user_id_internal`; call sites:
 super_key.rs:429. -/
 abbrev CredentialAndThenSpec : Prop :=
@@ -94,17 +90,12 @@ abbrev CredentialAndThenSpec : Prop :=
 
 /-- The assumption for `Default::default` that makes the map `user_keys`. -/
 abbrev UserKeysEmptySpec (ents : UserKeyEntries) : Prop :=
-  HashMapDefaultAssumption ents
-    (CoreDefaultDefault.default utils.AndroidUserId
-      super_key.UserSuperKeys Insts.CoreDefaultDefault)
+  HashMapDefaultEmptySpec utils.AndroidUserId super_key.UserSuperKeys ents
 
 /-- The assumption for `Default::default` that makes the map `key_index`. -/
 abbrev KeyIndexEmptySpec
     (ents : Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global)) : Prop :=
-  HashMapDefaultAssumption ents
-    (CoreDefaultDefault.default Std.I64
-      (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global)
-      Insts.CoreDefaultDefault)
+  HashMapDefaultEmptySpec Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global) ents
 
 /-! ## Context calls -/
 

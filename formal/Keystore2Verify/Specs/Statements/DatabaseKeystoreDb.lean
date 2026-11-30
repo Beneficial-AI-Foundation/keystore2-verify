@@ -30,7 +30,7 @@ recall make_persistent_path_ok (db_root : std.path.Path)
     (hcow : LegacyBlob.CowStrDerefSpec) (u : String)
     (hu : ExternalsMore.utf8Bytes u = LegacyBlob.pathPush (pview db_root)
     (toStr "persistent.sqlite").val)
-    (hlen : (ExternalsMore.utf8Bytes u).length ≤ Std.Usize.max) :
+    (hlen : (ExternalsMore.utf8Bytes u).length + 5 ≤ Std.Isize.max) :
     database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u))
 
 recall make_persistent_path_not_utf8 (db_root : std.path.Path)
@@ -41,8 +41,12 @@ recall make_persistent_path_not_utf8 (db_root : std.path.Path)
     (hlossy : LegacyBlob.PathToStringLossySpec pview)
     (hcow : LegacyBlob.CowStrDerefSpec)
     (hbad : ¬ LegacyBlob.ValidUtf8
-      (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val)) :
-    ∃ u, database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u))
+      (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val))
+    (hcap : 4 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length ≤
+      Std.Isize.max) :
+    ∃ u, database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u)) ∧
+      (ExternalsMore.utf8Bytes u).length ≤
+        3 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length
 
 end MakePersistentPath
 

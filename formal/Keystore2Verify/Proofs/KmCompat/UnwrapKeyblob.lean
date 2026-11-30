@@ -94,22 +94,4 @@ theorem unwrap_keyblob_raw_hmac_err (hstart : CoreSliceStartsWithSpec) (keyblob 
     unwrapKeyblob keyblob = ok (.Raw keyblob) := by
   sorry
 
-/-- conditional: when the prefix matches and at least 32 bytes follow it but `hmac_sha256` fails
-with `x`, `unwrap_keyblob` fails with `x`. Hypotheses: the assumption
-`CoreSliceStartsWithSpec`; that the prefix is a prefix of the blob; the assumption that
-`HMAC_SHA256_LEN` is 32; that at least 32 bytes follow the prefix; the slice `inner` holds the
-bytes `unwrapInner`; and the outcome of `hmac_sha256` on `inner`, a failure.
-Intent: the doc comment and body of `unwrap_keyblob` (km_compat.rs:101-125) with
-`HMAC_SHA256_LEN` = 32 (keystore2/src/crypto/lib.rs:43): the last 32 bytes after the prefix are
-the tag. -/
-theorem unwrap_keyblob_fail_hmac (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
-    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
-    (hn : HmacSha256LenSpec)
-    (hlen : 32 ≤ (unwrapRest keyblob).length)
-    (inner : Slice Std.U8) (x : Error)
-    (hinner : inner.val = unwrapInner keyblob 32)
-    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = fail x) :
-    unwrapKeyblob keyblob = fail x := by
-  sorry
-
 end Keystore2Verify.KmCompat

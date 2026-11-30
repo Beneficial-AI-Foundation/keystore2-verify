@@ -11,18 +11,18 @@ open metrics_store.MetricsStore.Insts.CoreDefaultDefault renaming default → me
 
 /-- conditional: the derived `default` of `MetricsStore` returns the store whose mutex holds an
 empty map of maps. `ents` observes the entries of the outer map and `held` the value in the
-mutex. Hypotheses: the assumptions about `HashMap::default` and `Mutex::default`, and that the
-hasher seed is available.
+mutex (`users` and `userElems` are the observations of the other value type of the shared
+assumption). Hypotheses: the assumption about `Mutex::default`, whose conjunct at this map type
+says that the mutex holds an empty map when the hasher seed is available, and that the hasher seed
+is available.
 Intent: the doc comment of `MetricsStore` (metrics_store.rs:84-93): the store counts the atoms
 inserted into it, so a new store holds no atom. -/
 theorem MetricsStore_default_ok
-    (ents : AtomStore → List (Std.I32 × AtomMap))
-    (hdef : Globals.HashMapDefaultAssumption ents
-      (hashMapDefault AtomID.AtomID AtomMap randomStateDefault).default)
-    (hseed : ExternalsMore.HasherSeeded)
-    (held : Mutex AtomStore → AtomStore)
-    (hheld : ExternalsMore.MutexDefaultSpec
-      (hashMapDefault AtomID.AtomID AtomMap randomStateDefault) held) :
+    (users : Mutex ExternalsMore.UserIdSet → ExternalsMore.UserIdSet)
+    (userElems : ExternalsMore.UserIdSet → List utils.AndroidUserId)
+    (held : Mutex AtomStore → AtomStore) (ents : AtomStore → List (Std.I32 × AtomMap))
+    (hheld : ExternalsMore.MutexDefaultSpec users userElems held ents)
+    (hseed : ExternalsMore.HasherSeeded) :
     ∃ m, metricsStoreDefault = ok { metrics_store := m } ∧ ents (held m) = [] := by
   sorry
 

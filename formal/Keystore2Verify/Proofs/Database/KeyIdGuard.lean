@@ -16,15 +16,16 @@ the translation discards the new set (idealisation I2), so no statement says tha
 locked, that a second `try_get` for it returns `None`, or that dropping the guard releases it.
 conditional: if locking the mutex gives a guard `g` and `key_id` is not in the set behind `g`,
 `try_get` returns `Some(KeyIdGuard(key_id))`. One read of the set (idealisation I3). Hypotheses:
-`KeySetDerefMutSpec held` (the guard gives the set `held g`), `KeySetInsertSpec elems`, and `lock`
-returns `ok (Ok g)`.
+`KeySetDerefMutSpec held` (the guard gives the set `held g`), `KeySetInsertSpec elems`, `lock`
+returns `ok (Ok g)`, and the set has fewer than `usize::MAX` ids (a set never holds more; the
+insertion assumption is stated below that size).
 Intent: doc comment database.rs:608-611 (if the id is not taken, `try_get` returns a guard for
 it). -/
 theorem key_id_lock_db_try_get_acquired (self : database.KeyIdLockDb) (key_id : Std.I64)
     (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
     (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
     (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (hfree : key_id ∉ elems (held g)) :
+    (hfree : key_id ∉ elems (held g)) (hsize : (elems (held g)).length < Std.Usize.max) :
     keyIdLockDbTryGet self key_id = ok (some key_id) := by
   sorry
 

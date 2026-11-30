@@ -52,8 +52,9 @@ theorem is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs
 returns an error whose root cause is an `io::Error` (class `other`). Hypotheses: those of
 `is_empty_user_dir`, with the call `Path::read_dir` returning `Err e` whose kind `k` is not
 `Interrupted`, and no call of `next`.
-Premises `IoRootSpec rootIo` and `IoNoSource e`: the `io::Error` `e` comes from the OS and has no
-source, so its root cause is itself, of class `other`.
+Premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
+which the statement obtains from its hypothesis about that call), so it has no source and its
+root cause is itself, of class `other`.
 Intent: the Binder conversion at error.rs:113-120: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
@@ -66,7 +67,7 @@ theorem is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : Message
     (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
     (e : IoError) (hrd : pathReadDirCall pd = ok (.Err e)) (k : IoErrorKind)
     (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', is_empty_user self user = ok (.Err e') ∧ root e' = ErrRoot.other := by
   sorry
 

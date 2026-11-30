@@ -40,12 +40,9 @@ def AnyhowMustUseAssumption (must_use : anyhow.Error → Result anyhow.Error) : 
 this external function, `ExternalsMore.AnyhowMustUseSpec`. -/
 abbrev AnyhowMustUseSpec : Prop := ExternalsMore.AnyhowMustUseSpec
 
-/-- The closure of `OperationDb::get` captures nothing: dropping it does nothing. -/
-instance : ExternalsMore.DropSafe operation.OperationDb.get.closure := ⟨⟩
-
 /-- The closed instance of the shared assumption `ExternalsMore.OptionAndThenAssumption` for
 `Option::and_then` at the closure of `OperationDb::get` (record
-`ks2-ext-core-option-option-and-then`).
+`ks2-ext-core-option-option-and-then`). The closure captures nothing (`DropSafe.captureless`).
 Domain: the closure of `OperationDb::get`; call sites: operation.rs:596. -/
 def OptionAndThenSpec : Prop :=
   ExternalsMore.OptionAndThenAssumption getClosure (core.option.Option.and_then getClosure)

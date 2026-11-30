@@ -548,7 +548,7 @@ recall remove_legacy_keystore_entry_io_err (root : anyhow.Error → ErrRoot)
     (hfn : make_legacy_keystore_entry_filename self uid al = ok (some path))
     (hasp : pathBufAsPath path = ok q) (hrm : removeFileCall q = ok (.Err e))
     (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧
       root e' = ErrRoot.other
 
@@ -679,7 +679,7 @@ recall is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageS
     (hdir : pathIsDir p = ok true) (pd : std.path.Path) (hdd : pathBufDeref up = ok pd)
     (e : IoError) (hrd : pathReadDirCall pd = ok (.Err e)) (k : IoErrorKind)
     (hk : ioErrorKind e = ok k) (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', is_empty_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 end IsEmptyUser
@@ -719,7 +719,7 @@ recall list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpec
     (hpre : NextPrefix readDirNext dir (pre.map okEntry) dir1)
     (hn : readDirNext dir1 = ok (some (.Err e), dir2))
     (hnm : ∀ d ∈ pre, ∃ o, FileNameIs d o) (hlen : pre.length ≤ Std.Usize.max)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 recall list_user_not_found (hdef : VecStringDefaultSpec)
@@ -739,7 +739,7 @@ recall list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtForm
     (hr : readDirCall q = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k)
     (hne : k ≠ ioNotFound) (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', list_user self user = ok (.Err e') ∧ root e' = ErrRoot.other
 
 end ListUser
@@ -799,7 +799,7 @@ recall move_keystore_file_if_exists_err {F : Type} (root : anyhow.Error → ErrR
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (k : IoErrorKind) (hk : ioErrorKind e = ok k) (hne : k ≠ ioNotFound)
     (hni : k ≠ ioInterrupted)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hsrc : ExternalsMore.IoNoSource e) :
+    (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e', move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre mk =
       ok (.Err e') ∧ root e' = ErrRoot.other
 

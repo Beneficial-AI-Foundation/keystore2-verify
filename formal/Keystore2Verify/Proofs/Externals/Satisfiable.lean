@@ -8,6 +8,7 @@ import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Specs.Defs.KmCompat
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -159,8 +160,15 @@ theorem string_laws_satisfiable :
   · intro s h
     exact ⟨Slice.from (utf8Bytes s) h, by simp [h], Slice.from_val _ _⟩
 
-theorem io_root_satisfiable : ∃ rootIo : core.io.error.Error → ErrRoot, IoRootSpec rootIo :=
-  ⟨fun _ => .other, fun _ _ => rfl⟩
+theorem io_laws_satisfiable (T C : Type) :
+    ∃ (source : core.io.error.Error → Result (Option Unit)) (rootIo : core.io.error.Error → ErrRoot)
+      (Err : Type) (root : Err → ErrRoot)
+      (ctx : core.result.Result T core.io.error.Error → C → Result (core.result.Result T Err)),
+      IoRootAssumption source rootIo ∧ IoContextAssumption rootIo root ctx :=
+  ⟨fun _ => ok none, fun _ => .other, ErrRoot, id, fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err _ => ok (.Err .other),
+    fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩
 
 theorem context_laws_satisfiable (T E C O : Type) (rootE : E → ErrRoot) (obsE : E → O) :
     ∃ (Err : Type) (root : Err → ErrRoot) (obs : Err → O)
@@ -169,32 +177,33 @@ theorem context_laws_satisfiable (T E C O : Type) (rootE : E → ErrRoot) (obsE 
   ⟨ErrRoot × O, Prod.fst, Prod.snd, fun r _ => match r with
       | .Ok v => ok (.Ok v)
       | .Err x => ok (.Err (rootE x, obsE x)),
-    ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩, fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩
+    ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩, fun _ _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩
 
 theorem format_err_satisfiable :
     ∃ (Err : Type) (root : Err → ErrRoot) (format_err : core.fmt.Arguments → Result Err),
-      ∀ site, AnyhowFormatErrAssumption root format_err site :=
-  ⟨ErrRoot, id, fun _ => ok .other, fun _ => ⟨_, rfl, rfl⟩⟩
+      AnyhowFormatErrAssumption root format_err :=
+  ⟨ErrRoot, id, fun _ => ok .other, ⟨_, rfl, rfl⟩⟩
 
 theorem aidl_const_satisfiable (α : Type) (v : α) : ∃ c, AidlConstAssumption c v :=
   ⟨ok v, rfl⟩
 
-theorem option_helpers_satisfiable (T U F : Type) [DropSafe U] [DropSafe F]
-    (inst : core.ops.function.FnOnce F T (Option U)) (call_once : F → T → Result U) :
+theorem option_helpers_satisfiable (T U F V E G : Type)
+    (inst : core.ops.function.FnOnce F T (Option U))
+    (call_once : G → T → Result (core.result.Result V E)) :
     (∃ and_then, OptionAndThenAssumption inst and_then) ∧
       ∃ map_or, MetricsStore.OptionMapOrAssumption call_once map_or :=
   ⟨⟨fun o f => match o with
       | none => ok none
-      | some x => inst.call_once f x, fun _ => rfl, fun _ _ => rfl⟩,
+      | some x => inst.call_once f x, fun _ _ => rfl, fun _ _ => rfl⟩,
     ⟨fun o d f => match o with
       | none => ok d
-      | some x => call_once f x, fun _ _ => rfl, fun _ _ _ => rfl⟩⟩
+      | some x => call_once f x, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩⟩
 
-theorem hash_map_laws_satisfiable (K V S : Type) (seed : Result S) :
+theorem hash_map_laws_satisfiable (K V : Type) :
     ∃ (M : Type) (ents : M → List (K × V)) (insert : M → K → V → Result (Option V × M))
       (mk : Result M),
       Globals.HashMapInsertAssumption ents insert ∧
-        Globals.HashMapEmptyAssumption ents seed mk := by
+        EmptyCollectionAssumption (fun m => ents m = []) mk := by
   classical
   let M := {l : List (K × V) // Globals.NodupKeys l}
   have hnd : ∀ (l : List (K × V)) (k : K) (v : V), Globals.NodupKeys l →
@@ -230,11 +239,11 @@ theorem hash_map_laws_satisfiable (K V S : Type) (seed : Result S) :
       simp only [reduceCtorEq, false_iff]
       exact fun hx => h ⟨x, hx⟩
 
-theorem meta_map_laws_satisfiable (V S : Type) (seed : Result S) :
+theorem meta_map_laws_satisfiable (V : Type) :
     ∃ (M : Type) (view : M → Std.I64 → Option V)
       (insert : M → Std.I64 → V → Result (Option V × M)) (default : Result M),
       Database.HashMapInsertAssumption view insert ∧
-      Database.HashMapDefaultAssumption view seed default := by
+      EmptyCollectionAssumption (fun m => ∀ k, view m k = none) default := by
   classical
   refine ⟨Std.I64 → Option V, fun m k => m k, fun m k v => ok (m k, Function.update m k (some v)),
     ok (fun _ => none), ?_, fun _ => ⟨_, rfl, fun _ => rfl⟩⟩
@@ -297,7 +306,7 @@ theorem slice_any_satisfiable (T F : Type) (inst : core.ops.function.FnMut F T B
     refine ⟨{ slice := Slice.from _ (hlen it (Classical.choose h)), i := 0 }, ?_, ?_⟩
     · simp only [any, h, _root_.dite_true, hc.1]
     · simp only [Slice.from_val, List.drop_zero, hc.2]
-  exact ⟨any, key, key⟩
+  exact ⟨any, fun _ => key, fun _ => key⟩
 
 theorem system_time_laws_satisfiable (lo hi : Int) :
     ∃ (Tm Du : Type) (nanos : Tm → Int) (dnanos : Du → Nat)
@@ -329,7 +338,7 @@ theorem with_context_satisfiable (T E F C : Type) (rootE : E → ErrRoot)
       Database.WithContextAssumption rootE root ctx callOnce := by
   refine ⟨ErrRoot, id, fun r f => match r with
       | .Ok v => ok (.Ok v)
-      | .Err x => do let _ ← callOnce f; ok (.Err (rootE x)), fun _ _ => rfl, ?_, ?_⟩
+      | .Err x => do let _ ← callOnce f; ok (.Err (rootE x)), fun _ _ _ => rfl, ?_, ?_⟩
   · intro x f c hc
     exact ⟨_, by simp [hc], rfl⟩
   · intro x f err hc
@@ -354,27 +363,56 @@ theorem iterator_adapters_satisfiable (A B F : Type) (call : F → A → Result 
   · intro hx
     exact ⟨⟨i', m.f⟩, by simp [hx], rfl, rfl⟩
 
-theorem flat_map_next_satisfiable (A U F B : Type) (call : F → A → Result (U × F))
+/-- A model of `FlatMap::next` on the states (source, closure state, inner iterator): the loop of
+`FlattenCompat::next` with no back iterator. -/
+private def flatNextModel {A U F B : Type} (call : F → A → Result (U × F))
+    (innerNext : U → Result (Option B × U)) :
+    alloc.vec.into_iter.IntoIter A × F × Option U →
+      Result (Option B × (alloc.vec.into_iter.IntoIter A × F × Option U))
+  | (it, f, some j) => do
+    let (o, j') ← innerNext j
+    match o with
+    | some y => ok (some y, (it, f, some j'))
+    | none => flatNextModel call innerNext (it, f, none)
+  | (it, f, none) => do
+    let (o, i') ← alloc.vec.into_iter.IteratorIntoIter.next it
+    match o with
+    | none => ok (none, (i', f, none))
+    | some x => do
+      let (u, f') ← call f x
+      flatNextModel call innerNext (i', f', some u)
+partial_fixpoint
+
+theorem flat_map_laws_satisfiable (A U F B : Type) (call : F → A → Result (U × F))
     (innerNext : U → Result (Option B × U)) :
     ∃ (M : Type) (src : M → alloc.vec.into_iter.IntoIter A) (fn : M → F) (front : M → Option U)
-      (valid : M → Prop) (next : M → Result (Option B × M)),
-      Utils.FlatMapNextAssumption src fn front valid call innerNext next := by
+      (valid : M → Prop) (mk : alloc.vec.into_iter.IntoIter A → F → Result M)
+      (next : M → Result (Option B × M)),
+      Utils.FlatMapDefaultAssumption src fn front valid mk ∧
+        Utils.FlatMapNextAssumption src fn front valid call innerNext next := by
   refine ⟨alloc.vec.into_iter.IntoIter A × F × Option U, fun m => m.1, fun m => m.2.1,
-    fun m => m.2.2, fun m => m.2.2 = none ∧ m.1.val = [], fun m => ok (none, m), ?_⟩
-  · intro m hm
-    have hnext : alloc.vec.into_iter.IteratorIntoIter.next m.1 = ok (none, m.1) := by
-      unfold alloc.vec.into_iter.IteratorIntoIter.next
-      split <;> simp_all
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro j hj; simp_all
-    · intro j hj; simp_all
-    · intro j err hj; simp_all
-    · intro _ i' hi
-      rw [hnext] at hi
-      simp only [ok.injEq, Prod.mk.injEq, true_and] at hi
-      exact ⟨m, rfl, hi, rfl, hm.1, hm⟩
-    · intro _ x i' err hi; rw [hnext] at hi; simp at hi
-    · intro _ x i' hi; rw [hnext] at hi; simp at hi
+    fun m => m.2.2, fun _ => True, fun it f => ok (it, f, none), flatNextModel call innerNext,
+    fun it f => ⟨_, rfl, rfl, rfl, rfl, trivial⟩, ?_⟩
+  rintro ⟨it, f, fr⟩ -
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro j hj y j' hy
+    simp only at hj; subst hj
+    exact ⟨(it, f, some j'), by rw [flatNextModel.eq_1]; simp [hy], rfl, rfl, rfl, trivial⟩
+  · intro j hj j' hn
+    simp only at hj; subst hj
+    exact ⟨(it, f, none), rfl, rfl, rfl, trivial, by rw [flatNextModel.eq_1]; simp [hn]⟩
+  · intro j err hj he
+    simp only at hj; subst hj
+    rw [flatNextModel.eq_1]; simp [he]
+  · intro hf i' hi
+    simp only at hf; subst hf
+    exact ⟨(i', f, none), by rw [flatNextModel.eq_2]; simp [hi], rfl, rfl, rfl, trivial⟩
+  · intro hf x i' err hi hc
+    simp only at hf hi; subst hf
+    rw [flatNextModel.eq_2]; simp [hi, hc]
+  · intro hf x i' hi u f' hc
+    simp only at hf hi; subst hf
+    exact ⟨(i', f', some u), rfl, rfl, rfl, trivial, by rw [flatNextModel.eq_2]; simp [hi, hc]⟩
 
 open metrics_store.MetricsStore.get_atoms.closure.closure.Insts in
 theorem metrics_map_next_satisfiable :
@@ -398,11 +436,19 @@ theorem os_str_satisfiable (O : Type) (bytes : O → List Std.U8) :
     ∃ to_str, LegacyBlob.OsStrToStrAssumption bytes to_str := by
   classical
   refine ⟨fun os => if h : LegacyBlob.ValidUtf8 (bytes os) ∧ (bytes os).length ≤ Std.Usize.max
-    then ok (some (Slice.from (bytes os) h.2)) else ok none, fun os => ⟨?_, ?_⟩⟩
+    then ok (some (Slice.from (bytes os) h.2)) else ok none, fun os => ⟨?_, ?_, ?_⟩⟩
   · intro hv hl
     exact ⟨Slice.from (bytes os) hl, by simp [hv, hl], Slice.from_val _ _⟩
   · intro hv
     simp [hv]
+  · intro f hf
+    dsimp only at hf
+    by_cases h : LegacyBlob.ValidUtf8 (bytes os) ∧ (bytes os).length ≤ Std.Usize.max
+    · simp only [h, and_self, _root_.dite_true, ok.injEq] at hf
+      injection hf with hf
+      rw [← hf]
+      exact Slice.from_val _ _
+    · simp only [h, _root_.dite_false, ok.injEq, reduceCtorEq] at hf
 
 theorem path_laws_satisfiable :
     ∃ (P B : Type) (pview : P → List Std.U8) (view : B → List Std.U8) (own : P → Result B)
@@ -426,7 +472,7 @@ theorem path_laws_satisfiable :
     exact ⟨Slice.from p hl, by simp [hv, hl], Slice.from_val _ _⟩
   · intro hv
     simp only [id] at hv
-    exact ⟨"", by simp [hv]⟩
+    exact ⟨"", by simp [hv], by simp [utf8Bytes]⟩
   · intro s h
     exact ⟨Slice.from (utf8Bytes s) h, by simp [h], Slice.from_val _ _⟩
 
@@ -439,14 +485,14 @@ theorem cstring_laws_satisfiable :
       | some x => ok (some x),
     fun x => ⟨x, rfl, rfl⟩, rfl, fun x y h => by simp only [ok.injEq] at h; subst h; rfl⟩
 
-theorem container_laws_satisfiable (T S E : Type) (seed : Result S) :
+theorem container_laws_satisfiable (T : Type) :
     (∃ (inner : T → T) (new : T → Result T), ContainerNewAssumption inner new) ∧
-      (∀ dflt : Result T, ∃ (inner : T → T) (mk : Result T),
-        ContainerDefaultAssumption inner dflt mk) ∧
-      ∃ (elems : List E → List E) (mk : Result (List E)),
-        Enforcements.HashSetDefaultAssumption elems seed mk :=
+      (∀ (P : T → Prop) (v : T), P v →
+        ∃ (inner : T → T) (mk : Result T), ContainerDefaultAssumption inner P mk) ∧
+      ∃ (elems : List T → List T) (mk : Result (List T)),
+        EmptyCollectionAssumption (fun s => elems s = []) mk :=
   ⟨⟨id, ok, fun v => ⟨v, rfl, rfl⟩⟩,
-   fun dflt => ⟨id, dflt, fun v h => ⟨v, h, rfl⟩⟩,
+   fun _ v hv => ⟨id, ok v, ⟨v, rfl, hv⟩⟩,
    ⟨id, ok [], fun _ => ⟨[], rfl, rfl⟩⟩⟩
 
 theorem aidl_enum_traits_satisfiable :
@@ -454,6 +500,11 @@ theorem aidl_enum_traits_satisfiable :
       ∃ cmp, AidlCmpAssumption cmp :=
   ⟨⟨fun a b => ok (decide (a = b)), fun a b => ⟨decide (a = b), rfl, decide_eq_true_iff⟩⟩,
    ⟨ok, fun _ => rfl⟩, ⟨fun a b => ok (compare a.val b.val), fun _ _ => rfl⟩⟩
+
+theorem hmac_sha256_satisfiable : ∃ hmac, KmCompat.HmacSha256Assumption hmac :=
+  ⟨fun _ _ => ok (.Ok (alloc.vec.Vec.from (List.replicate 32 0#u8)
+      (by simp only [List.length_replicate]; scalar_tac))), fun _ _ =>
+    ⟨_, rfl, fun tag h => by simp only [core.result.Result.Ok.injEq] at h; subst h; simp⟩⟩
 
 end Keystore2Verify.WitnessB2
 
@@ -476,15 +527,15 @@ abbrev SqlCol : Type := {v : SqlValue // ∀ bs, v = .blob bs → bs.length ≤ 
 theorem sql_column_laws_satisfiable :
     ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
       (rootSql : Er → ErrRoot),
-      (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V)
+      (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V) (colName : Rw → Std.Usize → List Std.U8)
         (cr : V → Result (core.result.Result T FE)),
-        ∃ get, RowGetAssumption cell fsk rootSql cr get) ∧
+        ∃ get, RowGetAssumption cell colName fsk rootSql cr get) ∧
       (∃ cr, I32FromSqlAssumption vref fsk cr) ∧ (∃ cr, VecU8FromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.DateTimeFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.EncryptedByFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.UuidFromSqlAssumption vref fsk cr) := by
   refine ⟨SqlCol, FromSqlErrorKind, ErrRoot, Subtype.val, id, id, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro Rw T cell cr
+  · intro Rw T cell colName cr
     refine ⟨fun row i => match cell row i with
       | none => ok (.Err .other)
       | some v => do
@@ -494,7 +545,7 @@ theorem sql_column_laws_satisfiable :
         | .Err _ => ok (.Err .other), ?_⟩
     intro row i
     refine ⟨fun h => ⟨_, by simp [h], rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
-      fun fe hfe _ => ⟨_, by simp [hv, hfe], rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
+      fun fe hfe _ => ⟨_, by simp [hv, hfe], fun _ => rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
   · -- `i32`
     refine ⟨fun v => match v with
       | ⟨.integer i, _⟩ =>
@@ -561,8 +612,10 @@ theorem sql_column_laws_satisfiable :
 
 theorem lock_and_set_laws_satisfiable :
     (∃ (G S : Type) (held : G → S) (elems : S → List Std.I64)
-      (deref_mut : G → Result (S × (S → G))) (insert : S → Std.I64 → Result (Bool × S)),
-      DerefMutAssumption held deref_mut ∧ HashSetInsertAssumption elems insert) ∧
+      (deref_mut : G → Result (S × (S → G))) (insert : S → Std.I64 → Result (Bool × S))
+      (len : S → Result Std.Usize),
+      DerefMutAssumption held deref_mut ∧ HashSetInsertAssumption elems insert ∧
+        HashSetLenAssumption elems len) ∧
     (∀ E : Type, ∃ (S Gw Gr : Type) (heldW : Gw → S) (heldR : Gr → S) (elems : S → List E)
       (deref_mut : Gw → Result (S × (S → Gw))) (deref : Gr → Result S)
       (len : S → Result Std.Usize),
@@ -570,20 +623,29 @@ theorem lock_and_set_laws_satisfiable :
         HashSetLenAssumption elems len) ∧
     (∀ (Tx C : Type) (conn : Tx → C), ∃ deref, DerefAssumption conn deref) := by
   classical
-  refine ⟨⟨List Std.I64, List Std.I64, id, id, fun g => ok (g, fun s => s),
-    fun s x => if x ∈ s then ok (false, s) else ok (true, x :: s),
-    fun g => ⟨_, rfl⟩, ?_⟩, fun E => ?_, fun Tx C conn => ⟨fun t => ok (conn t), fun _ => rfl⟩⟩
-  · intro s x
-    by_cases hx : x ∈ s
-    · refine ⟨false, s, by simp [hx], by simp [hx], fun y => ⟨Or.inr, ?_⟩⟩
+  let S := {l : List Std.I64 // l.length ≤ Std.Usize.max}
+  let ins : S → Std.I64 → Result (Bool × S) := fun s x =>
+    if x ∈ s.val then ok (false, s)
+    else if h : s.val.length < Std.Usize.max then
+      ok (true, ⟨x :: s.val, by simp only [List.length_cons]; omega⟩)
+    else fail .panic
+  refine ⟨⟨S, S, id, Subtype.val, fun g => ok (g, fun s => s), ins,
+    fun s => ok (Std.Usize.ofNatCore s.val.length (by have := s.property; scalar_tac)),
+    fun g => ⟨_, rfl, fun _ => rfl⟩, ?_, fun s => ⟨_, rfl, by simp⟩⟩, fun E => ?_,
+    fun Tx C conn => ⟨fun t => ok (conn t), fun _ => rfl⟩⟩
+  · intro s x hs
+    by_cases hx : x ∈ s.val
+    · refine ⟨false, s, by simp [ins, hx], by simp [hx], fun y => ⟨Or.inr, ?_⟩⟩
       rintro (rfl | h)
       · exact hx
       · exact h
-    · refine ⟨true, x :: s, by simp [hx], by simp [hx], fun y => by simp⟩
-  · let S := {l : List E // l.length ≤ Std.Usize.max}
-    refine ⟨S, S, S, id, id, Subtype.val, fun g => ok (g, fun s => s), fun g => ok g,
+    · have hl : s.val.length < Std.Usize.max := hs.resolve_left hx
+      exact ⟨true, ⟨x :: s.val, by simp only [List.length_cons]; omega⟩,
+        by simp [ins, hx, hl], by simp [hx], fun y => by simp⟩
+  · let T := {l : List E // l.length ≤ Std.Usize.max}
+    refine ⟨T, T, T, id, id, Subtype.val, fun g => ok (g, fun s => s), fun g => ok g,
       fun s => ok (Std.Usize.ofNatCore s.val.length (by have := s.property; scalar_tac)),
-      fun g => ⟨_, rfl⟩, fun g => rfl, fun s => ⟨_, rfl, by simp⟩⟩
+      fun g => ⟨_, rfl, fun _ => rfl⟩, fun g => rfl, fun s => ⟨_, rfl, by simp⟩⟩
 
 theorem pair_eq_satisfiable (A B : Type) (pa : core.cmp.PartialEq A A)
     (pb : core.cmp.PartialEq B B) : ∃ eq, PairEqAssumption pa pb eq :=

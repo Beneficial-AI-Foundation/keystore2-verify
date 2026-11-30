@@ -45,15 +45,17 @@ predicate `p` that leaves the state unchanged and never fails), then `any it c` 
 it returns `true` exactly when some remaining element satisfies `p`. The returned iterator has
 left the elements after the first one that satisfies `p`, or none if no element does. The
 predicate must be total and leave the closure state unchanged: a closure that fails or changes its
-state is outside this assumption.
+state is outside this assumption. `any` takes the closure by value and drops it when it returns,
+so the assumption is stated only for a closure type in `ExternalsMore.DropSafe`.
 Source: `core/src/slice/iter/macros.rs`, `Iterator::any` of a slice iterator (`while let Some(x) =
 self.next() { if f(x) { return true; } } false`).
 Record `ks2-ext-core-slice-iter-iter-insts-coreitertraitsiteratoriteratorsharedat-any`.
-Domain: total predicates that leave the closure state unchanged; call sites:
-remote_provisioning.rs:76, legacy_importer.rs:906. -/
+Domain: total predicates that leave the closure state unchanged, at closure types in `DropSafe`;
+call sites: remote_provisioning.rs:76 (a closure that captures nothing), legacy_importer.rs:906 (a
+closure that captures a shared reference). -/
 def IterAnyAssumption {T F : Type} (inst : core.ops.function.FnMut F T Bool)
     (any : core.slice.iter.Iter T → F → Result (Bool × core.slice.iter.Iter T)) : Prop :=
-  ∀ (it : core.slice.iter.Iter T) (c : F) (p : T → Bool),
+  ExternalsMore.DropSafe F → ∀ (it : core.slice.iter.Iter T) (c : F) (p : T → Bool),
     (∀ x ∈ remaining it, inst.call_mut c x = ok (p x, c)) →
     ∃ it', any it c = ok ((remaining it).any p, it') ∧
       remaining it' = ((remaining it).dropWhile (fun x => !p x)).drop 1

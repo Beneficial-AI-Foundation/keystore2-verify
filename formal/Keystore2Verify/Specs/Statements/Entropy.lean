@@ -14,9 +14,7 @@ recall feeder_info_default
     (ents : std.collections.hash.map.HashMap SecurityLevel.SecurityLevel std.time.Instant
       std.hash.random.RandomState alloc.alloc.Global →
       List (SecurityLevel.SecurityLevel × std.time.Instant))
-    (hdef : Globals.HashMapDefaultAssumption ents
-      (hashMapDefault SecurityLevel.SecurityLevel std.time.Instant
-        std.hash.random.RandomState.Insts.CoreDefaultDefault))
+    (hdef : Globals.HashMapDefaultEmptySpec SecurityLevel.SecurityLevel std.time.Instant ents)
     (hseed : ExternalsMore.HasherSeeded) :
     ∃ hm, feederDefault = ok { last_feed := hm } ∧ ents hm = []
 

@@ -141,27 +141,6 @@ abbrev ChallengeMap : Type :=
   std.collections.hash.map.HashMap utils.Challenge enforcements.TokenReceiver RandomState
     alloc.alloc.Global
 
-/-- Assumption about an external function, over the `Default` `mk` of a set, the call `seed` that
-gets the random seed, and the observation `elems` of the elements of a set: if `seed` returns, the
-call never panics and the set it returns has no element. Idealisation: allocation never fails.
-Domain: every element type and observation; call sites: enforcements.rs:368 (through
-`UserSetDefaultSpec`). -/
-def HashSetDefaultAssumption {E M S : Type} (elems : M → List E) (seed : Result S)
-    (mk : Result M) : Prop :=
-  (∃ s, seed = ok s) → ∃ m, mk = ok m ∧ elems m = []
-
-/-- Assumption about an external function: `Default` of `HashSet` (record
-`ks2-ext-std-collections-hash-set-hashsettsglobal-insts-coredefaultdefault-default`) for the set of
-unlocked users, with the seed `RandomState::default` and the observation `elems`. It is
-`HashSetDefaultAssumption` at the extracted symbol. Source: `std/src/collections/hash/set.rs`,
-`Default for HashSet` (an empty set with `S::default()`).
-Domain: sets of `AndroidUserId`; call sites: enforcements.rs:368 (the derived `Default` of
-`Enforcements`). -/
-def UserSetDefaultSpec (elems : UserSet → List utils.AndroidUserId) : Prop :=
-  HashSetDefaultAssumption elems RandomState.Insts.CoreDefaultDefault.default
-    (HashSetTSGlobal.Insts.CoreDefaultDefault.default utils.AndroidUserId
-      RandomState.Insts.CoreDefaultDefault)
-
 /-- The call `set.remove(&user)` of `set_device_locked`. The Lean function returns the new set, and
 the generated code drops it. -/
 noncomputable def userSetRemove (hs : UserSet) (user : utils.AndroidUserId) :

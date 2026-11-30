@@ -40,7 +40,7 @@ Intent: the caller `upgrade_database` (database/versioning.rs:92) propagates thi
 version update that does not change exactly one row fails the upgrade. -/
 theorem update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (hCtx : RusqliteCtxLaw rootSql root)
-    (hfe : AnyhowFormatErrSpec root .noRowsUpdated) (hmu : AnyhowMustUseSpec)
+    (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (n : Std.Usize)

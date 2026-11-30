@@ -222,14 +222,16 @@ abbrev LegacyErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
 abbrev Utf8ErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   BlanketCtxLaw utf8ErrorInst (fun _ => ErrRoot.other) root T
 
-/-- The `context` assumption for an `io::Error`. The class of the new error is `rootIo x`, the
-class of the root cause of the `io::Error` `x`: a custom `io::Error` can wrap another error, so
-the class is a parameter. `ExternalsMore.IoRootSpec` gives the class `other` for an error with no
-source.
-Domain: every `io::Error` and every `T`; call sites: legacy_blob.rs:842, 995, 1021, 1027, 1172. -/
+/-- The `context` assumption for an `io::Error` with a `String` message (record
+`ks2-ext-core-result-result-insts-anyhowcontext-context`): the shared assumption
+`ExternalsMore.IoContextAssumption`. The class of the new error is `rootIo x`, the class of the
+root cause of the `io::Error` `x`, stated only for an error that a `std::fs` call of keystore2
+returned (`ExternalsMore.IoFromFs`); `ExternalsMore.IoRootSpec` gives the class `other` for it.
+Domain: errors in `IoFromFs` and every `T`; call sites: legacy_blob.rs:842, 995, 1021, 1027,
+1172. -/
 abbrev IoErrCtxLaw (rootIo : IoError → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) :
     Prop :=
-  BlanketCtxLaw ioErrorInst rootIo root T
+  ExternalsMore.IoContextAssumption rootIo root (context (T := T) (Blanket ioErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `legacy_blob::Error`, seen through the finer observation
 `detail`: the root cause of the new error is that `legacy_blob::Error`.
@@ -369,20 +371,24 @@ def PathBufDerefSpec (pview : std.path.Path → List Std.U8) (view : std.path.Pa
 
 /-- Assumption about an external function, over `to_string_lossy` of a path and the observation
 `pview` of its bytes: the call never panics; when the bytes are valid UTF-8 (and fit in a slice)
-it borrows them unchanged, and otherwise it returns an owned string (the bytes with each invalid
-sequence replaced by U+FFFD; that text is not stated).
+it borrows them unchanged, and otherwise it returns an owned string: the bytes with each invalid
+sequence replaced by U+FFFD (3 bytes), so at most 3 bytes for each byte of the path. That text is
+not stated further. Idealisation: allocation never fails (the owned string grows from the length
+of the path; a statement that relies on this takes a `≤ isize::MAX` bytes hypothesis).
 Domain: Unix paths (byte strings); call sites: database.rs:1178 (through
 `PathToStringLossySpec`). -/
 def PathToStringLossyAssumption {P : Type} (pview : P → List Std.U8)
     (lossy : P → Result (alloc.borrow.Cow Str String)) : Prop :=
   ∀ p, (ValidUtf8 (pview p) → (pview p).length ≤ Std.Usize.max →
       ∃ t, lossy p = ok (.Borrowed t) ∧ t.val = pview p) ∧
-    (¬ ValidUtf8 (pview p) → ∃ s, lossy p = ok (.Owned s))
+    (¬ ValidUtf8 (pview p) →
+      ∃ s, lossy p = ok (.Owned s) ∧ (utf8Bytes s).length ≤ 3 * (pview p).length)
 
 /-- Assumption about an external function: `Path::to_string_lossy` (register record
 `ks2-ext-std-path-path-to-string-lossy`). It is `PathToStringLossyAssumption` at the extracted
 symbol. Source: `std/src/path.rs`, `Path::to_string_lossy`, and `alloc/src/string.rs`,
-`String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise).
+`String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise: a copy of
+each valid run and `"\u{FFFD}"` for each invalid sequence of at least one byte).
 Domain: Unix paths (byte strings); call sites: database.rs:1178. -/
 def PathToStringLossySpec (pview : std.path.Path → List Std.U8) : Prop :=
   PathToStringLossyAssumption pview std.path.Path.to_string_lossy
@@ -424,14 +430,16 @@ abbrev StrToStringSpec : Prop := ExternalsMore.ToStringSpec
 /-- Assumption about an external function, over `to_str` of an OS string and the observation
 `bytes` of its encoded bytes: the call never panics; it returns `Some` of a `Str` with exactly
 those bytes when they are valid UTF-8 (and fit in a slice), and `None` when they are not valid
-UTF-8.
+UTF-8. Whenever it returns `Some f`, `f` has exactly the bytes of the OS string (so they are valid
+UTF-8).
 Domain: every `OsStr` (Unix byte strings); call sites: legacy_blob.rs:1028 (through
 `OsStrToStrSpec`). -/
 def OsStrToStrAssumption {O : Type} (bytes : O → List Std.U8) (to_str : O → Result (Option Str)) :
     Prop :=
   ∀ os, (ValidUtf8 (bytes os) → (bytes os).length ≤ Std.Usize.max →
       ∃ f, to_str os = ok (some f) ∧ f.val = bytes os) ∧
-    (¬ ValidUtf8 (bytes os) → to_str os = ok none)
+    (¬ ValidUtf8 (bytes os) → to_str os = ok none) ∧
+    (∀ f, to_str os = ok (some f) → f.val = bytes os)
 
 /-- Assumption about an external function (register record `ks2-ext-std-ffi-os-str-osstr-to-str`):
 `OsStrToStrAssumption` at the extracted symbol, with the observation `bytes` of the bytes of an
@@ -443,16 +451,13 @@ Domain: every `OsStr` (Unix byte strings); call sites: legacy_blob.rs:1028 (the 
 def OsStrToStrSpec (bytes : std.ffi.os_str.OsStr → List Std.U8) : Prop :=
   OsStrToStrAssumption bytes osStrToStr
 
-/-- The closure of `read_legacy_keystore_entry` captures nothing: dropping it does nothing. -/
-instance (F : Type) :
-    ExternalsMore.DropSafe (legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure F) :=
-  ⟨⟩
-
 /-- Assumption about an external function (register record `ks2-ext-core-option-option-and-then`).
 `and_then` keeps `none`, and applies the closure to the value of a `some`: the shared assumption
-`ExternalsMore.OptionAndThenAssumption`. The closure type must be `DropSafe`.
+`ExternalsMore.OptionAndThenAssumption`, whose `None` case is stated only for a closure type in
+`ExternalsMore.DropSafe` (the closure of `read_legacy_keystore_entry` captures nothing,
+`DropSafe.captureless`).
 Domain: the closure of `read_legacy_keystore_entry`; call sites: legacy_blob.rs:823. -/
-def OptionAndThenSpec {T U F : Type} [ExternalsMore.DropSafe F]
+def OptionAndThenSpec {T U F : Type}
     (inst : FnOnceTrait F T (Option U)) :
     Prop :=
   ExternalsMore.OptionAndThenAssumption inst (optionAndThen inst)

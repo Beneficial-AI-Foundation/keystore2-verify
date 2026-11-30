@@ -15,11 +15,8 @@ Intent: the derived `Default` of the Rust type builds empty maps; Rust panics in
 gives no random seed, so the statement takes `HasherSeeded`. -/
 theorem DevicesMap_default {T : Type} (inst : binder.FromIBinder T)
     (entsD : Entries database.Uuid (Device T)) (entsS : Entries SecLevel database.Uuid)
-    (hD : HashMapNewAssumption entsD
-      (HashMapKVRandomStateGlobal.new database.Uuid (Device T)))
-    (hS : HashMapDefaultAssumption entsS
-      (CoreDefaultDefault.default SecLevel
-        database.Uuid Insts.CoreDefaultDefault))
+    (hD : HashMapNewEmptySpec database.Uuid (Device T) entsD)
+    (hS : HashMapDefaultEmptySpec SecLevel database.Uuid entsS)
     (hseed : ExternalsMore.HasherSeeded) :
     ∃ d, CoreDefaultDefault.default inst = ok d ∧
       entsD d.devices_by_uuid = [] ∧ entsS d.uuid_by_sec_level = [] := by

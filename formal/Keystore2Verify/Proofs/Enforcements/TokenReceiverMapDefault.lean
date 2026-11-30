@@ -17,8 +17,7 @@ Intent: the doc comment of `map_and_cleanup_counter` (enforcements.rs:150-159: t
 (enforcements.rs:162-166): no challenge is outstanding at the start. -/
 theorem token_receiver_map_default
     (ents : ChallengeMap → List (utils.Challenge × enforcements.TokenReceiver))
-    (hnew : Globals.HashMapNewAssumption ents
-      (HashMapKVRandomStateGlobal.new utils.Challenge enforcements.TokenReceiver))
+    (hnew : Globals.HashMapNewEmptySpec utils.Challenge enforcements.TokenReceiver ents)
     (hseed : ExternalsMore.HasherSeeded)
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :

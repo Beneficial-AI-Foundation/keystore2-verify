@@ -36,12 +36,12 @@ noncomputable def updateExecute (c : rusqlite.Connection) (new_version : Std.U32
   rusqlite.Connection.execute Shared0SliceShared1P.Insts.RusqliteParamsParams c
     (toStr "UPDATE persistent.version SET version = ? WHERE id = 0;") (updateParams new_version)
 
-/-- `anyhow::__private::format_err` at the call site `site`: the shared assumption about this
-external function, `ExternalsMore.AnyhowFormatErrSpec`.
-Domain: the literal site `noRowsUpdated`; call sites: database/versioning.rs:72. -/
-abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) (site : ExternalsMore.FormatErrSite) :
-    Prop :=
-  ExternalsMore.AnyhowFormatErrSpec root site
+/-- `anyhow::__private::format_err`: the shared assumption about this external function,
+`ExternalsMore.AnyhowFormatErrSpec`. A statement takes it only for the call on a string literal.
+Domain: the literal site `anyhow!("In update_version: No rows were updated.")`; call sites:
+database/versioning.rs:72. -/
+abbrev AnyhowFormatErrSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  ExternalsMore.AnyhowFormatErrSpec root
 
 /-- `anyhow::__private::must_use` never panics and returns its argument: the shared assumption
 about this external function, `ExternalsMore.AnyhowMustUseSpec`.
