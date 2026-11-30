@@ -22,9 +22,22 @@ theorem get_user_generated_attestation_key_load_err (root : anyhow.Error → Err
         ok (.Err e', db1) ∧ root e' = root e := by
   sorry
 
+/-- conditional: if `load_attest_key_blob_and_cert` fails with `er` (a panic of `load_key_entry`,
+for example on a poisoned lock of the key ids), `get_user_generated_attestation_key` fails with
+`er`: the certificate is not parsed. Hypothesis: the outcome of the load.
+Intent: the body attestation_key_utils.rs:87-89: the load is the first step, and a panic in it is
+not caught. -/
+theorem get_user_generated_attestation_key_load_fail
+    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
+    (er : Error) (hload : loadAttest key caller_uid db = fail er) :
+    attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er := by
+  sorry
+
 /-- dropped effect: key-id lock release: the guard `g` of the loaded key drops on this path, and
-in Rust its destructor releases the lock on the key id (database.rs:629-635); the translation runs
-no destructor (idealisation I1).
+in Rust its destructor releases the lock on the key id (database.rs:629-636); the translation runs
+no destructor (idealisation I1). The destructor locks the mutex of the key id lock and panics when
+that lock is poisoned: the premise `dropsGuard g` says that the drop returns, and the run in which
+it panics is not stated.
 conditional: if the load returns the guard `g`, the key blob `blob`, the certificate `cert` and the
 blob metadata `bmeta`, and BoringSSL does not accept `cert` as a certificate (`subject` gives
 `none`), then `get_user_generated_attestation_key` returns an error whose root cause is the crypto
@@ -33,7 +46,7 @@ stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of the load; the assumption about `parse_subject_from_certificate`
 (`ParseSubjectSpec subject`) and `subject` of the bytes of `cert` is `none`; `format` and
 `from_str_nonconst` do not fail; the assumptions about `context` for an `anyhow::Error`
-(`AnyCtxLaw`) and for a crypto error (`CryptoCtxLaw`).
+(`AnyCtxLaw`) and for a crypto error (`CryptoCtxLaw`); `dropsGuard g`.
 Intent: the body attestation_key_utils.rs:91-92 and the doc comment of
 `parse_subject_from_certificate` (crypto/lib.rs:458): a certificate that cannot be parsed fails
 the attestation key load with `ExtractSubjectFailed`. -/
@@ -46,6 +59,7 @@ theorem get_user_generated_attestation_key_parse_err (root : anyhow.Error → Er
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (g : database.KeyIdGuard) (blob cert : alloc.vec.Vec Std.U8) (bmeta : database.BlobMetaData)
     (hload : loadAttest key caller_uid db = ok (.Ok (g, blob, cert, bmeta), db1))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsub : subject cert.val = none) :
     ∃ e, attestation_key_utils.get_user_generated_attestation_key key caller_uid db =
         ok (.Err e, db1) ∧

@@ -175,7 +175,7 @@ recall into_binder_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → E
     (hlog : LogPrivateApiLogSpec)
     (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
     (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e) (hf : formats e) :
+    (e : anyhow.Error) (hw : walks e) (hf : formats e) (hnz : wireCode (root e) ≠ 0#i32) :
     ∃ s, error.into_binder e = ok s ∧ code s = wireCode (root e)
 
 recall into_binder_no_message (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -183,7 +183,7 @@ recall into_binder_no_message (walks : anyhow.Error → Prop) (root : anyhow.Err
     (hser : AnyhowErrorToSerializedErrorContract walks root)
     (hcs : AnyhowErrorToCstringContract formats)
     (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e)
+    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
     (hmsg : error.anyhow_error_to_cstring e = ok none) :
     ∃ s, error.into_binder e = ok s ∧
       binder.Status.new_service_specific_error (wireCode (root e)) none = ok s ∧
@@ -196,7 +196,7 @@ recall into_binder_message (walks : anyhow.Error → Prop) (root : anyhow.Error 
     (hcs : AnyhowErrorToCstringContract formats)
     (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
     (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e)
+    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
     (hmsg : error.anyhow_error_to_cstring e = ok (some msg)) :
     ∃ m s, error.into_binder e = ok s ∧
       binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok s ∧

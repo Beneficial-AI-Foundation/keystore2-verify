@@ -401,6 +401,8 @@ open android_security_apc.aidl.android.security.apc.ResponseCode.ResponseCode in
 `ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-unimplemented`):
 `OPERATION_PENDING` is 3, `IGNORED` is 4, `SYSTEM_ERROR` is 5 and `UNIMPLEMENTED` is 6.
 Source: keystore2/aidl/android/security/apc/ResponseCode.aidl:43-55.
+keystore2 reads them in the shorthands of `apc::Error` (apc.rs:57, 62, 67, 72) and in
+`compat_2_response_code` (utils.rs:531-534).
 Domain: the four constants; call sites: all translated uses (not restricted). -/
 def ApcResponseCodesSpec : Prop :=
   AidlConstAssumption OPERATION_PENDING 3#i32 ∧ AidlConstAssumption IGNORED 4#i32 ∧
@@ -463,13 +465,15 @@ a reader of the status gets from `Status::service_specific_error()`, the wire co
 of a keystore2 service sees. -/
 
 /-- Assumption about an external function, over the function `new` and the observation `code`: for
-every code `c` and optional message, `new c m` returns a status whose service-specific code is `c`.
+every code `c` other than 0 and every optional message, `new c m` returns a status whose
+service-specific code is `c`. Nothing is stated for the code 0, which Binder reserves for "no
+error" (`STATUS_OK`): an error status with the service-specific code 0 is not stated.
 The message of the status is not stated (idealisation I6). Idealisation: allocation never fails.
-Domain: every code and message; call sites: error.rs:247; km_compat.rs:60 (through
+Domain: codes other than 0, every message; call sites: error.rs:247; km_compat.rs:60 (through
 `StatusServiceSpecificSpec`). -/
 def StatusServiceSpecificAssumption {S M : Type} (code : S → Std.I32)
     (new : Std.I32 → Option M → Result S) : Prop :=
-  ∀ c m, ∃ s, new c m = ok s ∧ code s = c
+  ∀ c m, c ≠ 0#i32 → ∃ s, new c m = ok s ∧ code s = c
 
 /-- Assumption about an external function: `binder::Status::new_service_specific_error` (record
 `ks2-ext-binder-status-new-service-specific-error`). It is `StatusServiceSpecificAssumption` at the
@@ -477,8 +481,12 @@ extracted symbol. Source: the Binder stand-in fvs-harness/binder/src/lib.rs:91-9
 `err` as its service-specific code), as Android's `binder` crate does
 (`Status::new_service_specific_error` builds the status with
 `AStatus_fromServiceSpecificError(WithMessage)`, and `service_specific_error()`
-returns that code; it panics only when the status cannot be allocated).
-Domain: every code and message; call sites: error.rs:247; km_compat.rs:60. -/
+returns that code; it panics only when the status cannot be allocated). The code 0 is outside the
+domain (see `StatusServiceSpecificAssumption`): the calls of keystore2 pass the wire code of an
+error, which is not 0 for the errors that keystore2 creates (error.rs:183-186: `map_km_error` makes
+a `Km` error only from a negative code; ResponseCode.aidl:38-60 has no 0), and the constant
+`UNSUPPORTED_KEY_FORMAT` (-17).
+Domain: codes other than 0, every message; call sites: error.rs:247; km_compat.rs:60. -/
 def StatusServiceSpecificSpec (code : binder.Status → Std.I32) : Prop :=
   StatusServiceSpecificAssumption code binder.Status.new_service_specific_error
 

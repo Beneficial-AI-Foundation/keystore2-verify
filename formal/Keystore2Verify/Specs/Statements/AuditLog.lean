@@ -35,7 +35,8 @@ recall log_key_generated_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.TAG_KEY_GENERATED = 210024#u32
 
 recall log_key_generated_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
-    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool) (c o : Std.I32)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
     (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
     (audit_log.log_key_generated key calling_app success = ok () →
       queued (keyEvent 210024#u32 key success o)) ∧
@@ -54,7 +55,8 @@ recall log_key_imported_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.TAG_KEY_IMPORTED = 210025#u32
 
 recall log_key_imported_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
-    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool) (c o : Std.I32)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
     (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
     (audit_log.log_key_imported key calling_app success = ok () →
       queued (keyEvent 210025#u32 key success o)) ∧
@@ -73,7 +75,8 @@ recall log_key_deleted_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.TAG_KEY_DESTROYED = 210026#u32
 
 recall log_key_deleted_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
-    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool) (c o : Std.I32)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
     (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
     (audit_log.log_key_deleted key calling_app success = ok () →
       queued (keyEvent 210026#u32 key success o)) ∧

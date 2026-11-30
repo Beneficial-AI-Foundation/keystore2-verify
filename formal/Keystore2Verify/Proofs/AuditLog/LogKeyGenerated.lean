@@ -21,16 +21,18 @@ theorem log_key_generated_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
 /-- boundary(audit_log::log_key_event): the statement pins the tag (210024), the key descriptor, the
 calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
 state that the model does not represent (idealisation I9).
-conditional: if `log_key_generated` returns, it has queued the security audit event of the key: the
-tag 210024, 1 or 0 for `success`, the alias of `key` or `"none"`, and the owner `o` that `key_owner`
-gives for the domain and namespace of `key` and the calling uid read as an `i32` (`c`). A failure
-is a panic. Whether the worker writes the event is not stated. Hypotheses: the contract of
-`log_key_event` (`LogKeyEventContract queued`, with the observation `queued` of the audit queue);
-the outcome `o` of `key_owner`.
+conditional: for a key of the domain `APP` (0) or `SELINUX` (2), if `log_key_generated` returns, it
+has queued the security audit event of the key: the tag 210024, 1 or 0 for `success`, the alias of
+`key` or `"none"`, and the owner `o` that `key_owner` gives for the domain and namespace of `key`
+and the calling uid read as an `i32` (`c`). A failure is a panic. Whether the worker writes the
+event is not stated. Hypotheses: the contract of `log_key_event` (`LogKeyEventContract queued`,
+with the observation `queued` of the audit queue); the outcome `o` of `key_owner`; the domain of
+`key` is `APP` or `SELINUX`. The case of another domain is not stated.
 Intent: the doc comment audit_log.rs:45 ("Logs key generation event to NIAP audit log") and the
 module doc comment audit_log.rs:15-16. -/
 theorem log_key_generated_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
-    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool) (c o : Std.I32)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
     (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
     (audit_log.log_key_generated key calling_app success = ok () →
       queued (keyEvent 210024#u32 key success o)) ∧

@@ -33,10 +33,11 @@ def keyEvent (tag : Std.U32) (key : KeyDescriptor.KeyDescriptor) (success : Bool
     owner := owner }
 
 /-- The shape of the contract of `log_key_event`, over the observation `queued` of the audit queue
-and the function `log_key_event`: on its returning path the call has queued the event of the key,
-with the owner that `key_owner` gives for the calling uid read as an `i32` (`c`, the same 32 bits
-as `calling_app`); a failure of the call is a panic. Whether the call returns is not stated
-(idealisation I7).
+and the function `log_key_event`, for a key of the domain `APP` (0) or `SELINUX` (2): on its
+returning path the call has queued the event of the key, with the owner that `key_owner` gives for
+the calling uid read as an `i32` (`c`, the same 32 bits as `calling_app`); a failure of the call is
+a panic. Whether the call returns is not stated (idealisation I7). The case of another domain is
+not stated.
 `queued ev` says that the low-priority queue of the logs handler (`LOGS_HANDLER`, globals.rs:174)
 has received a job that writes `ev` to the security log. The queue and the later write by the worker
 are state that the model does not represent (idealisation I9): this is an observation, and that the
@@ -44,11 +45,12 @@ worker writes the event, and when, is not stated.
 The function `key_owner` that it names is called only inside the opaque `log_key_event`
 (audit_log.rs:71) and the opaque `log_key_integrity_violation` (audit_log.rs:62), so the translation
 has no call of it.
-Domain: every tag, key, uid and flag; call sites: all translated uses (not restricted). -/
+Domain: keys of the domains `APP` and `SELINUX`, every tag, uid and flag; call sites: all translated
+uses (not restricted). -/
 def LogKeyEventAssumption (queued : AuditEvent → Prop)
     (log_key_event : Std.U32 → KeyDescriptor.KeyDescriptor → Std.U32 → Bool → Result Unit) :
     Prop :=
-  ∀ tag key calling_app success,
+  ∀ tag key calling_app success, (key.domain = 0#i32 ∨ key.domain = 2#i32) →
     (∀ (c o : Std.I32), c.bv = calling_app.bv →
       audit_log.key_owner key.domain key.nspace c = ok o →
       log_key_event tag key calling_app success = ok () → queued (keyEvent tag key success o)) ∧
@@ -56,15 +58,17 @@ def LogKeyEventAssumption (queued : AuditEvent → Prop)
 
 /-- Unproved assumption about keystore2 code: `log_key_event` (audit_log.rs:70-77, record
 `ks2-ext-audit-log-log-key-event`; opaque in the translation, which cannot translate the
-`structured_log!` closure). It is `LogKeyEventAssumption` at the opaque function: when the call
-returns, the low-priority queue of the logs handler has received the job that writes the event of
-the key (tag, success 0 or 1, alias or `"none"`, owner) to `LOG_ID_SECURITY`; a failure is a panic
-(the lock of the queue, or the start of its worker, `AsyncTask::queue_if`). That the worker writes
-the event, and the result of the write, which it ignores, are not stated.
+`structured_log!` closure). It is `LogKeyEventAssumption` at the opaque function: for a key of
+the domain `APP` or `SELINUX`, when the call returns, the low-priority queue of the logs handler has
+received the job that writes the event of the key (tag, success 0 or 1, alias or `"none"`, owner)
+to `LOG_ID_SECURITY`; a failure is a panic (the lock of the queue, or the start of its worker,
+`AsyncTask::queue_if`). That the worker writes the event, and the result of the write, which it
+ignores, are not stated. The case of another domain is not stated.
 Intent: the module doc comment audit_log.rs:15-16 (audit events for NIAP compliance) and the doc
 comments of `log_key_generated`, `log_key_imported` and `log_key_deleted` (audit_log.rs:45, 50,
 55); the callers in security_level.rs pass the outcome of the operation as `success`.
-Domain: every tag, key, uid and flag; call sites: audit_log.rs:47, 52, 57. -/
+Domain: keys of the domains `APP` and `SELINUX`, every tag, uid and flag; call sites:
+audit_log.rs:47, 52, 57. -/
 def LogKeyEventContract (queued : AuditEvent → Prop) : Prop :=
   LogKeyEventAssumption queued audit_log.log_key_event
 

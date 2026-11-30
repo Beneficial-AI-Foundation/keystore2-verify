@@ -2146,7 +2146,7 @@ theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop) (M : Type
       StatusServiceSpecificAssumption code new :=
   ⟨ErrRoot, fun _ => True, id, fun e => ok (Error.wireCode e), fun _ => ok none, Std.I32, id,
     fun c _ => ok c, fun _ _ => rfl, fun _ => trivial, fun _ _ _ _ _ _ => ⟨none, rfl⟩,
-    fun c _ => ⟨c, rfl, rfl⟩⟩
+    fun c _ _ => ⟨c, rfl, rfl⟩⟩
 
 /-- The shapes of the assumptions about `Duration::from_secs`, `Duration::checked_mul` and
 `Duration * u32`, together with the shape of `Database.DurationCheckedSubAssumption` (written
@@ -2262,9 +2262,9 @@ theorem queue_if_satisfiable (F : Type) :
 theorem log_key_event_satisfiable (queued : AuditLog.AuditEvent → Prop) :
     (∃ f, AuditLog.LogKeyEventAssumption queued f) ∧
       ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f :=
-  ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
+  ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
       fun _ h => by simp only [Result.fail.injEq] at h; exact h.symm⟩⟩,
-   ⟨fun _ _ _ _ => ok (), fun _ _ _ _ =>
+   ⟨fun _ _ _ _ => ok (), fun _ _ _ _ _ =>
       ⟨fun _ _ _ _ _ => trivial, fun _ h => (ok_not_fail h).elim⟩⟩⟩
 
 /-- `String::is_empty` as the test for the empty string satisfies the assumption about it. -/
@@ -2363,3 +2363,38 @@ theorem key_parameter_eq_satisfiable : ∃ eq, SwKeyblob.KeyParameterEqAssumptio
   exact ⟨fun x y => ok (decide (x = y)), fun x y => ⟨_, rfl, by simp⟩⟩
 
 end Keystore2Verify.WitnessReconS
+
+namespace Keystore2Verify.WitnessB8fix
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the restricted assumptions about the Binder status and the audit event
+
+Each statement exhibits a model in which the case that an assumption leaves out behaves otherwise,
+so the restriction is real.
+-/
+
+/-- A status constructor that puts another code (`i32::MIN`) in place of the code 0 and keeps every
+other code satisfies the assumption about
+`Status::new_service_specific_error`, which is stated for codes other than 0. -/
+theorem status_service_specific_zero_satisfiable (M : Type) :
+    ∃ new : Std.I32 → Option M → Result Std.I32,
+      StatusServiceSpecificAssumption id new ∧ new 0#i32 none = ok (-2147483648)#i32 :=
+  ⟨fun c _ => if c = 0#i32 then ok (-2147483648)#i32 else ok c,
+    fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
+
+/-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds for
+a `log_key_event` that returns for those keys, with every event counted as queued, and that fails
+with an error other than a panic for a key of any other domain: the contract says nothing about
+those keys. -/
+theorem log_key_event_other_domain_satisfiable :
+    ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f ∧
+      ∀ tag (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
+        calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
+        f tag key calling_app success = fail .undef := by
+  classical
+  exact ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
+    fun _ _ _ _ hd => ⟨fun _ _ _ _ _ => trivial, fun _ h => by simp [hd] at h⟩,
+    fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
+
+end Keystore2Verify.WitnessB8fix

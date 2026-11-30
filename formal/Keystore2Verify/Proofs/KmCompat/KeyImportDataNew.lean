@@ -24,7 +24,7 @@ theorem key_import_data_new_raw (key_data : Slice Std.U8) :
 `new_service_specific_error` makes from the code `UNSUPPORTED_KEY_FORMAT` (-17) and no message: its
 service-specific code, as a client reads it (`code`), is -17.
 Hypotheses: the format is neither 1 nor 3; the assumptions about the KeyMint `ErrorCode` constants
-and about `Status::new_service_specific_error`.
+and about `Status::new_service_specific_error` (stated for codes other than 0, which -17 is).
 Intent: the body km_compat.rs:57-63 (an import format other than `PKCS8` and `RAW` is rejected with
 the service-specific error `UNSUPPORTED_KEY_FORMAT`). -/
 theorem key_import_data_new_err (key_format : Std.I32) (key_data : Slice Std.U8)

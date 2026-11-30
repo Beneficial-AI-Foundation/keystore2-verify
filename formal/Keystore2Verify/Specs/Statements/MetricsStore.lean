@@ -64,6 +64,13 @@ recall MetricsStore_get_atoms_storage_stats_fail
     (hpull : metrics_store.pull_storage_stats = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x
 
+recall MetricsStore_get_atoms_storage_stats_watch_fail
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10103#i32) (x : Error)
+    (hw : watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling pull_storage_stats") = fail x) :
+    metrics_store.MetricsStore.get_atoms self atom_id = fail x
+
 recall MetricsStore_get_atoms_keys_per_uid_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10248#i32) (w : Option watchdog_rs.WatchPoint)
@@ -83,6 +90,13 @@ recall MetricsStore_get_atoms_keys_per_uid_fail
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
     (x : Error)
     (hpull : metrics_store.pull_keys_per_uid = fail x) :
+    metrics_store.MetricsStore.get_atoms self atom_id = fail x
+
+recall MetricsStore_get_atoms_keys_per_uid_watch_fail
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10248#i32) (x : Error)
+    (hw : watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x
 
 recall MetricsStore_get_atoms_crash_stats_some (root : anyhow.Error → ErrRoot)
@@ -142,6 +156,22 @@ recall MetricsStore_get_atoms_crash_stats_unparsable (root : anyhow.Error → Er
     (hc : parseI32 t = none) :
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other
+
+recall MetricsStore_get_atoms_crash_stats_watch_fail
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10125#i32) (x : Error)
+    (hw : watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = fail x) :
+    metrics_store.MetricsStore.get_atoms self atom_id = fail x
+
+recall MetricsStore_get_atoms_crash_stats_fail
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h : atom_id = 10125#i32)
+    (hw : ∃ w, watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
+    (x : Error)
+    (hread : metrics_store.read_keystore_crash_count = fail x) :
+    metrics_store.MetricsStore.get_atoms self atom_id = fail x
 
 recall MetricsStore_get_atoms_poisoned
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
