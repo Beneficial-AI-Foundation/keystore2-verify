@@ -317,6 +317,8 @@ inside a `rusqlite::Error` can do both) has no root cause that one value names: 
 domain, and in the model an external call is a function of its arguments (idealisation I3). If the
 closure call fails, `with_context` fails with the same error. The `Ok` case drops the closure
 without calling it, so it is stated only for a closure type in `ExternalsMore.DropSafe`.
+A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
+another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Idealisation: allocation never fails.
 Source: `anyhow` 1.0.102, `src/context.rs`, `impl Context for Result`, `with_context`.
 Domain: the `Ok` case at closure types in `DropSafe`, the `Err` case for errors whose cause chain
@@ -536,6 +538,8 @@ noncomputable abbrev rusqliteWithContext {T F : Type}
 `rusqlite` error: `rootSql` classifies the root cause of a `rusqlite` error (an observation, since
 a `rusqlite` error can wrap another error), and the `Err` case is stated for the errors whose cause
 chain can be walked (`walksSql`), the finite walk that gives the same causes every time.
+A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
+another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked, the closures of `new_from_sql`;
 call sites: database/utils.rs:188 (the expansion of `impl_metadata!`, database.rs:139-162,
 210-238). -/

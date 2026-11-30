@@ -369,6 +369,8 @@ names, and it is outside the domain. In the model an external call is a function
 (idealisation I3), so a `source` that answers differently for the same error is not represented.
 The `Ok` case drops the context: the closed instances fix the context type to `&str` (`Str`, a
 borrowed string) or `String`, whose drop runs no code that can panic.
+A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
+another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Idealisation: allocation never fails.
 Domain: errors whose cause chain can be walked, at the closed instances; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through

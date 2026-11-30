@@ -1088,9 +1088,9 @@ private theorem keyPart_present {rs : List BlobEntryRow} {pub : Bool} {id : Std.
 
 theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
     (root : anyhow.Error → ErrRoot) :
-    ∃ lbc, LoadBlobComponentsAssumption stock rows scanOk root lbc := by
+    ∃ lbc, LoadBlobComponentsAssumption stock rows scanOk decodes root lbc := by
   classical
   refine ⟨fun key_id lb tx => do
     let km ← database.KeyEntryLoadBits.load_km lb
@@ -1119,18 +1119,18 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
   swap
   · rw [ite_eq_left hk] at h
     obtain ⟨e, rfl, he⟩ := errOfClass_spec h
-    exact ⟨fun _ hr => (nomatch hr), fun _ => ⟨e, rfl, fun _ _ => he⟩,
-      fun hall => absurd hall hk, fun hall => absurd hall hk⟩
+    exact ⟨fun _ hr => (nomatch hr), fun _ => ⟨e, rfl, fun _ _ _ => he⟩,
+      fun _ hall => absurd hall hk, fun hall => absurd hall hk⟩
   rw [ite_eq_right (not_not_intro hk)] at h
   by_cases hp : LoadedBlobsPresent (rows tx key_id) km pub
   swap
   · rw [ite_eq_left hp] at h
     obtain ⟨e, rfl, he⟩ := errOfClass_spec h
     exact ⟨fun _ hr => (nomatch hr), fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
-      fun _ _ => ⟨e, rfl, fun _ => he⟩, fun _ hp' => absurd hp' hp⟩
+      fun _ _ _ => ⟨e, rfl, fun _ _ => he⟩, fun _ hp' => absurd hp' hp⟩
   rw [ite_eq_right (not_not_intro hp)] at h
   refine ⟨fun res hr => ?_, fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
-    fun _ hp' => absurd hp hp', fun _ _ hkmt id b x hnew hx => ?_⟩
+    fun _ _ hp' => absurd hp hp', fun _ _ hkmt id b x hnew hx => ?_⟩
   · subst hr
     cases hc1 : certPart pub (rows tx key_id) database.SubComponentType.CERT with
     | none => simp [hc1] at h
@@ -1177,7 +1177,7 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
       simp at hmd
     have hex : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e) := ⟨x, hx⟩
     simp only [hc1, hc2, hkp, dite_eq_right hnm, dite_eq_left hex, Result.ok.injEq] at h
-    refine ⟨_, h.symm, fun _ => ?_⟩
+    refine ⟨_, h.symm, fun _ _ => ?_⟩
     have hs := (Classical.choose_spec hex).symm.trans hx
     simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
     rw [hs]

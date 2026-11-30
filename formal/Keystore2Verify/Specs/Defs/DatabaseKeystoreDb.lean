@@ -52,7 +52,8 @@ root cause of a `rusqlite` error, and `walksSql` says that its cause chain can b
 ends in finitely many normally returning steps and gives the same causes on every walk). The root
 cause of the new error is the root cause of the `rusqlite` error, whatever error it wraps; an error
 whose `source` never ends or answers differently between walks is outside the domain (idealisation
-I3).
+I3). A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock
+that another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:2491
 (`delete_received_grants`), 2530 (`get_key_km_uuid`), 3129 (`pragma`). -/
 abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
@@ -130,7 +131,9 @@ whose drop runs no code), on a result that holds a `rusqlite` error and a `T`:
 `ExternalsMore.WalkedContextAssumption` at the extracted `context`. `rootSql` classifies the root
 cause of a `rusqlite` error, and `walksSql` says that its cause chain can be walked (the walk ends
 in finitely many normally returning steps and gives the same causes on every walk). The root cause
-of the new error is the root cause of the `rusqlite` error.
+of the new error is the root cause of the `rusqlite` error. A call that blocks forever (the capture
+of a backtrace for the new error, waiting on a lock that another thread never releases) does not
+return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:3050 (the
 transaction closure of `load_key_descriptor`, at `T = Option<KeyDescriptor>`). -/
 def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
@@ -170,16 +173,23 @@ runs on it: `c` is the connection of a `KeystoreDB` that `KeystoreDB::new` retur
 (database.rs:941-954: `make_connection` opens it in memory, attaches the database file and sets two
 PRAGMAs, database.rs:1183-1210, and `init_tables` creates the tables), and `stock c` holds.
 `stock c` observes that no callback is registered on `c`, or for every connection of the process,
-other than what `KeystoreDB::new` installs: no SQL function or collation (so `MAX` and the other
-built-in functions are SQLite's own), no virtual table module, no auto-extension, no authorizer, no
-commit, rollback or update hook, no progress handler or trace callback, and no busy handler other
-than the one that `Connection::open_in_memory` sets (SQLite's own busy timeout of 5000 ms, rusqlite
-0.32.1 `src/inner_connection.rs:119`, which sleeps and retries and calls no Rust code).
-The premise leaves out the runs in which such a callback changes what a query computes (an
+other than what `KeystoreDB::new` installs and the error log that keystore2's `main` sets: no SQL
+function or collation (so `MAX` and the other built-in functions are SQLite's own), no virtual table
+module, no auto-extension, no authorizer, no commit, rollback or update hook, no progress handler,
+no trace or profile callback, and no busy handler other than the one that
+`Connection::open_in_memory` sets (SQLite's own busy timeout of 5000 ms, rusqlite 0.32.1
+`src/inner_connection.rs:119`, which sleeps and retries and calls no Rust code).
+The error log is allowed: before it opens a connection, keystore2's `main` sets the process-wide
+SQLite error log to `sqlite_log_handler` (keystore2_main.rs:66-74) with rusqlite's
+`trace::config_log` (rusqlite 0.32.1 `src/trace.rs:13-38`, `SQLITE_CONFIG_LOG`). SQLite calls it
+with an error code and a message; it writes them to the system log and calls no SQLite function,
+and rusqlite catches a panic in it. So it does not change what a query computes and does not call
+back into a connection; a run in which it blocks forever does not return (idealisation I7).
+The premise leaves out the runs in which another callback changes what a query computes (an
 auto-extension that redefines `max` on each new connection), waits forever (an authorizer that
 blocks on `ROLLBACK`), or calls back into the connection while `rusqlite` holds it borrowed (a busy
 handler that runs `query_row`, which panics). keystore2's process satisfies it: no keystore2 code
-registers any of these callbacks, and its `rusqlite` dependency (keystore2/Cargo.toml:58) is built
+registers another callback, and its `rusqlite` dependency (keystore2/Cargo.toml:58) is built
 without the `functions` and `hooks` features. What is registered is ambient state of SQLite that
 the model does not represent, so `stock` is an observation, as `walks` is. -/
 def KeystoreConn (stock : rusqlite.Connection → Prop) (c : rusqlite.Connection) : Prop :=
@@ -223,8 +233,12 @@ predicate `dom` of the connections, query texts and parameters in its domain, th
   its error, or its failure;
 * for an error `x` the call returns `Err x`, and for no row it returns `Err noRows`. The reader is
   not called and is dropped, so these two cases are stated only for a reader type in `DropSafe`.
-`found` names one of the three outcomes, so the query must give one: a query that runs forever, or
-a callback that panics before the reader runs, is outside the domain that `dom` fixes.
+`found` names one of the three outcomes, so the query must give one: a callback that panics before
+the reader runs is outside the domain that `dom` fixes. A query that runs forever (a recursive
+query, or a table replaced by a recursive view, that never gives a row), and a call that blocks
+forever after the outcome is known (the reset of the statement when the rows are dropped, waiting
+on a file-system lock request that is never answered), do not return: nothing is stated about them
+(idealisation I7).
 Idealisation: allocation never fails; an external read is a function of its arguments.
 Domain: the connections, queries and parameters in `dom`, the two cases without a row at reader
 types in `DropSafe`; call sites: database.rs:2525-2529, 3037-3048, 3128 (through `QueryRowSpec`). -/
@@ -278,7 +292,7 @@ column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and 
 * a connection of keystore2 (`KeystoreConn stock`): a callback registered on the connection or in
   the process can change what the query computes, wait, or call back into the connection while
   `rusqlite` holds it borrowed (a busy handler that runs `query_row` makes it panic before the
-  reader runs); keystore2 registers none;
+  reader runs); keystore2 registers none of these (its error log only writes to the system log);
 * the literal query text of the call site (`kmUuidSql`, `descriptorSql`), or for `pragma` the text
   `PRAGMA persistent.{name}` for a name that its callers pass at that type (`pragmaI32Names`,
   `pragmaStringNames`): these queries read one row of a table by its key, or the value of a PRAGMA,
@@ -287,6 +301,9 @@ column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and 
 * for the first two, the parameters `params![key_id]` with one `i64` (`i64Params`): a parameter of
   another type, whose `to_sql` can fail or panic while the query binds it, is outside the domain.
 The error `noRows` has no source, so it is its own root cause, of class `other` for `rootSql`.
+A call that blocks forever (the end of the implicit read transaction when the rows are dropped,
+waiting on a file-system lock request that is never answered) does not return: nothing is stated
+about it (idealisation I7).
 Source: rusqlite 0.32.1, `src/lib.rs:696-704` (`prepare`, `check_no_tail`, then
 `Statement::query_row`), `src/statement.rs:373-380` (`query`, then
 `get_expected_row().and_then(f)`: the reader runs once, on the first row, and its result is
@@ -504,13 +521,16 @@ The commit is observed after the closure (`commit inst f tx`): what the closure 
 whether it succeeds. The drop of the watch point between the closure and the commit is a premise
 (`TxWatchReturns`), and so is the drop of the value of the closure that a failed commit discards
 (`dropsVal`, in `TxFirstAttempt`): when one of them panics, nothing is stated. The connection is
-one that keystore2 opened, with no callback registered on it or in the process (`stock`): a
-callback could make the rollback of the dropped transaction after a closure error wait forever (an
-authorizer that blocks on `ROLLBACK`), or make the commit or the start run code of its own; no
-keystore2 code registers one. An attempt that ends in a busy or locked error starts another
-attempt, which can run the closure again on a new transaction; nothing is stated about it, as
-SQLite is not modelled. The database returned is not stated. Not modelled: the committed or rolled
-back SQLite state and the effect of the notification of the garbage collector.
+one that keystore2 opened, with no callback registered on it or in the process other than its
+error log (`stock`): a callback could make the rollback of the dropped transaction after a closure
+error wait forever (an authorizer that blocks on `ROLLBACK`), or make the commit or the start run
+code of its own; no keystore2 code registers one. A call that blocks forever (the rollback of the
+dropped transaction, or the commit, waiting on a file-system lock request that is never answered)
+does not return: nothing is stated about it (idealisation I7). An attempt that ends in a busy or
+locked error starts another attempt, which can run the closure again on a new transaction; nothing
+is stated about it, as SQLite is not modelled. The database returned is not stated. Not modelled:
+the committed or rolled back SQLite state and the effect of the notification of the garbage
+collector.
 Intent: the doc comment database.rs:1576-1578 ("The transaction is committed only if f returns Ok
 and retried if DatabaseBusy or DatabaseLocked is encountered") and the callers' tests
 (`test_insert_and_load_full_keyentry_domain_app`, database/tests.rs:508;
@@ -561,7 +581,9 @@ The value that a failed commit discards is `()` for `set_deleted_blob` and `unbi
 `store_new_certificate` it is a `KeyIdGuard`, whose drop locks the mutex of the key id lock and
 panics when that mutex is poisoned (database.rs:629-635): the premise is `dropsGuard` of it. The key
 id lock that `create_key_entry_internal` takes inside these two closures (database.rs:1641) is not
-represented (idealisations I1, I2).
+represented (idealisations I1, I2). A call in which the rollback or the commit blocks forever (on a
+file-system lock request that is never answered) does not return: nothing is stated about it
+(idealisation I7).
 Intent: database.rs:1576-1578 and the tests of the callers (database/tests.rs:508, 565).
 Domain: those five closures (`unbind_key` with a callback that captures nothing), databases on a
 connection of keystore2, first attempts that are final, runs in which the watch point, its drop and
@@ -798,35 +820,50 @@ def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
     r.2.2.isSome
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components`
-(database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `rows` and `scanOk`,
-the root classifier `root` and the function `lbc`. `rows tx key_id` lists the rows of
-`persistent.blobentry` whose `keyentryid` is the key id, as the transaction sees them; their
-subcomponent type is read as a `u32`, so a table whose column `subcomponent_type` holds a value
-that is not one has no such list and is outside the domain. `scanOk tx key_id` observes that SQLite
-prepares and runs the query for the key id and gives each of its rows without an SQLite error (busy,
-locked, I/O, corruption). For load bits whose `load_km` and `load_public` are `km` and `pub`, when
-the call returns:
+(database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `rows`, `scanOk` and
+`decodes`, the root classifier `root` and the function `lbc`. `rows tx key_id` lists the rows of
+`persistent.blobentry` whose `keyentryid` is the key id, as the transaction sees them.
+`decodes tx key_id` observes that each of these rows can be listed as a `BlobEntryRow`: its `id` is
+an SQLite integer, and its `subcomponent_type` is an SQLite integer in the range of `u32`, which is
+what `row.get(1)` at `SubComponentType` reads (database.rs:787-790, 2236-2237). A cell of another
+kind (`NULL`, a negative integer or one above `u32::MAX`, text, a real, a blob) makes that read
+return an error (`InvalidColumnType`, `IntegralValueOutOfRange`) before the type of the row is
+looked at; such a row has no `BlobEntryRow`, and `rows` then lists the rows of the key only in part.
+`scanOk tx key_id` observes that SQLite prepares and runs the query for the key id and gives each
+of its rows without an SQLite error (busy, locked, I/O, corruption). For load bits whose `load_km`
+and `load_public` are `km` and `pub`, when the call returns:
 * if it returns `Ok res`, `res` is what `BlobComponentsOf` says: per subcomponent type the newest
   row (the query groups by type and takes `MAX(id)`), filtered by the load bits, and the flag of a
   KeyMint blob row. A row whose blob is not loaded can hold `NULL` (with the load bits `NONE` a key
   blob row sets the flag and is not read);
 * if a row has a type that is not known (`KnownSubcomponent`), the result is an error; when SQLite
-  gives the rows without an error and the blobs that are loaded are present
-  (`LoadedBlobsPresent`), its root cause is the keystore2 error `SYSTEM_ERROR` (`KsError::sys()`,
-  database.rs:2256);
-* if every row has a known type and a blob that is loaded is missing, the result is an error; when
-  SQLite gives the rows without an error, its root cause is the `rusqlite` error of reading that
-  cell as a blob (`InvalidColumnType`, which has no source), of class `other`;
+  gives the rows without an error, every row of the key decodes, and the blobs that are loaded are
+  present (`LoadedBlobsPresent`), its root cause is the keystore2 error `SYSTEM_ERROR`
+  (`KsError::sys()`, database.rs:2256);
+* if the rows have distinct ids, every row has a known type and a blob that is loaded is missing,
+  the result is an error; when SQLite gives the rows without an error and every row of the key
+  decodes, its root cause is the `rusqlite` error of reading that cell as a blob
+  (`InvalidColumnType`, which has no source), of class `other`;
 * if every row has a known type, the blobs that are loaded are present, `km` is set and reading the
   metadata of the newest key blob row returns an error `x` (`BlobMetaData::load_from_db`,
-  database.rs:2262-2266), the result is an error; when SQLite gives the rows without an error, its
-  root cause is that of `x`.
+  database.rs:2262-2266), the result is an error; when SQLite gives the rows without an error and
+  every row of the key decodes, its root cause is that of `x`.
 SQLite gives the rows of a `GROUP BY` in an order that the query does not fix, so with two failing
 rows the first one decides the root cause, and an SQLite error decides it when there is one: these
-cases state the root cause only when one failure is possible. Stated only for a transaction on a
-connection of keystore2 (`OnKeystoreConn stock`): with SQLite's own `MAX`, the other columns of a
-group come from its row with the largest id; a connection on which `max` is redefined (by an
-auto-extension, for example) could return another id, and none is registered in keystore2's process.
+cases state the root cause only when one failure is possible. A row that does not decode is such a
+failure, and then only the error is stated.
+Distinct ids: the newest row of a type is the one with the largest id, and two rows with that id
+both satisfy `NewestOf`; SQLite then takes the blob of one of them, so a `NULL` blob in the other
+need not make the call fail. keystore2's schema makes `id` the `INTEGER PRIMARY KEY` of the table
+(database.rs:1080-1086), so its ids are distinct; a table of another schema that `init_tables`
+keeps (`CREATE TABLE IF NOT EXISTS`) can repeat an id. On a table that keystore2 created and wrote,
+the ids are distinct and every row decodes: `SubComponentType` has a private field and three
+constants (database.rs:771-778), and `set_blob_internal` inserts the type it is given
+(database.rs:1725-1729).
+Stated only for a transaction on a connection of keystore2 (`OnKeystoreConn stock`): with SQLite's
+own `MAX`, the other columns of a group come from its row with the largest id; a connection on
+which `max` is redefined (by an auto-extension, for example) could return another id, and none is
+registered in keystore2's process.
 Intent: the query database.rs:2221-2228 and the code database.rs:2234-2267 (`has_km_blob` is set
 before the load bits are looked at; an unknown type is `Err(KsError::sys())`, database.rs:2256;
 `?` passes the errors of the reads and of `load_from_db` on), the test
@@ -834,11 +871,11 @@ before the load bits are looked at; an unknown type is `Err(KsError::sys())`, da
 a certificate entry is a pure certificate with the chain and no certificate) and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508).
 Domain: every key id and load bits, transactions on a connection of keystore2 (`OnKeystoreConn`),
-tables whose subcomponent types read as `u32`, runs that return; call sites: database.rs:2779
-(through `LoadBlobComponentsContract`). -/
+the missing-blob case for rows with distinct ids, the root causes for tables whose rows of the key
+decode, runs that return; call sites: database.rs:2779 (through `LoadBlobComponentsContract`). -/
 def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
     (root : anyhow.Error → ErrRoot)
     (lbc : Std.I64 → database.KeyEntryLoadBits → rusqlite.transaction.Transaction →
       Result (core.result.Result BlobComponents anyhow.Error)) : Prop :=
@@ -848,29 +885,33 @@ def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     lbc key_id lb tx = ok r →
     (∀ res, r = .Ok res → BlobComponentsOf (rows tx key_id) tx km pub res) ∧
     ((∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1) →
-      ∃ e, r = .Err e ∧ (scanOk tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
+      ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id →
+        LoadedBlobsPresent (rows tx key_id) km pub →
         root e = ErrRoot.ks Keystore2Verify.Permission.sysError)) ∧
-    ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+    (((rows tx key_id).map Prod.fst).Nodup →
+      (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       ¬ LoadedBlobsPresent (rows tx key_id) km pub →
-      ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other)) ∧
+      ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id → root e = ErrRoot.other)) ∧
     ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       LoadedBlobsPresent (rows tx key_id) km pub → km = true →
       ∀ id b x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
           (id, database.SubComponentType.KEY_BLOB, some b) →
         database.BlobMetaData.load_from_db id tx = ok (.Err x) →
-        ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = root x))
+        ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id → root e = root x))
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components` (record
 `ks2-ext-database-keystoredb-load-blob-components`), the contract `LoadBlobComponentsAssumption` at
 the opaque function.
 Intent: database.rs:2221-2228, 2234-2267; database/tests.rs:508, 565-598.
-Domain: transactions on a connection of keystore2, tables whose subcomponent types read as `u32`,
-runs that return; call sites: database.rs:2779 (`load_key_components`). -/
+Domain: transactions on a connection of keystore2, the missing-blob case for rows with distinct
+ids, the root causes for tables whose rows of the key decode, runs that return; call sites:
+database.rs:2779 (`load_key_components`). -/
 def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
     (root : anyhow.Error → ErrRoot) : Prop :=
-  LoadBlobComponentsAssumption stock rows scanOk root database.KeystoreDB.load_blob_components
+  LoadBlobComponentsAssumption stock rows scanOk decodes root
+    database.KeystoreDB.load_blob_components
 
 /-! ## Storage sizes -/
 

@@ -23,7 +23,9 @@ finitely many normally returning steps and gives the same causes on every walk) 
 whose root class is `rootSql x`. The classifier `rootSql` is a parameter: a `rusqlite::Error` can
 wrap another error (for example a boxed conversion failure), so its class is not fixed; a wrapped
 error whose `source` never ends or answers differently between walks is outside the domain
-(idealisation I3). The message type is `&str`.
+(idealisation I3). The message type is `&str`. A call that blocks forever (the capture of a
+backtrace for the new error, waiting on a lock that another thread never releases) does not
+return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database/versioning.rs:68. -/
 abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) : Prop :=
