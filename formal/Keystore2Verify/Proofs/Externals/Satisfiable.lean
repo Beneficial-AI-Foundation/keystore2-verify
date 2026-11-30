@@ -1663,14 +1663,15 @@ theorem local_key_with_satisfiable (T F R : Type) (inst : core.ops.function.FnOn
     | some c => inst.call_once f c,
     fun lk f => ⟨fun h => by simp [h], fun c h => by simp [h]⟩⟩
 
-/-- For every observation of the map and counter, of the stored receivers and of the strong
-counts of their requests, an `add_receiver` that panics on a poisoned lock and returns `()`
-otherwise satisfies the contract. -/
+/-- For every observation of the map and counter, of the stored receivers and of the largest
+strong counts of their requests during a call, an `add_receiver` that panics on a poisoned lock and
+returns `()` otherwise satisfies the contract. -/
 theorem add_receiver_satisfiable
     (held : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
       Enforcements.ChallengeMap × Std.U8)
     (stored : Enforcements.ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) :
+    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) :
     ∃ add, Enforcements.AddReceiverAssumption held stored strong add := by
   classical
   refine ⟨fun m _ _ =>
@@ -1704,15 +1705,17 @@ theorem check_and_update_key_usage_count_satisfiable
   · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
     exact h.1.symm
 
-/-- For every observation of the database file, the candidates and the parameter reads, a model
-of `get_app_uids_affected_by_sid` that keeps the candidates whose parameter read found the secure
-user id, without duplicates, satisfies the contract (with `()` as error). -/
-theorem get_app_uids_affected_by_sid_satisfiable (intact : database.KeystoreDB → Prop)
+/-- For every observation of the connection, the database file, the candidates and the parameter
+reads, a model of `get_app_uids_affected_by_sid` that keeps the candidates whose parameter read
+found the secure user id, without duplicates, satisfies the contract (with `()` as error). -/
+theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
+    (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) :
     ∃ f,
-      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) intact candidates bound f := by
+      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock intact candidates bound
+        f := by
   classical
   let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
       List utils.AppUid := fun db sid ks =>
@@ -1726,7 +1729,7 @@ theorem get_app_uids_affected_by_sid_satisfiable (intact : database.KeystoreDB �
         ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
       else ok (.Err (), db), ?_⟩
   intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ hl => ?_⟩
+  refine ⟨fun hn => ?_, fun ks hk _ _ _ hl => ?_⟩
   · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
     exact ⟨(), hf.1.symm⟩
   · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf

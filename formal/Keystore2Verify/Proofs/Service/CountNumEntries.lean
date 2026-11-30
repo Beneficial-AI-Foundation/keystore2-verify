@@ -110,6 +110,33 @@ theorem count_num_entries_tls_panics (self : service.KeystoreService) (domain : 
     count_num_entries self domain ns = fail Error.panic := by
   sorry
 
+/-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
+closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed,
+`count_num_entries_closure_borrow_panics`), `count_num_entries` fails with `er`. Hypotheses: the
+contract for `get_key_descriptor_for_lookup` with `LookupResolves`, the outcome of `DB`, the
+assumption about `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`, and the failure of the
+closure.
+Intent: the closure is called through `LocalKey::with` (service.rs:319), which passes a panic of its
+closure on. -/
+theorem count_num_entries_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = fail er) :
+    count_num_entries self domain ns = fail er := by
+  sorry
+
 /-- dropped write: if the closure of `count_num_entries` returns `Ok n` on the database cell `c` for
 the namespace `(d, ns)`, and the namespace has at most `i32::MAX` distinct aliases, `n` is the
 number of distinct aliases of its entries: the number of entries that the listing enumerates. The
@@ -137,4 +164,34 @@ theorem count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length := by
+  sorry
+
+/-- dropped write: the closure of `count_num_entries` panics when the database cell `c` is already
+borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, service.rs:319); this happens only if
+the closure runs inside another borrow of the same cell on this thread. The write-back of the borrow
+is discarded by the translation (idealisation I2). Hypothesis: the outcome of `borrow_mut` on `c`.
+Intent: `RefCell::borrow_mut` panics on a cell that is already borrowed (core/src/cell.rs). -/
+theorem count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    countClosure.call_once (d, ns) c = fail Error.panic := by
+  sorry
+
+/-- dropped write: if `count_key_entries` fails with `er` on the database `kd` behind the borrow of
+`c` (a panic, for example when the lock of the initializer of the legacy importer is poisoned,
+legacy_importer.rs:155), the closure of `count_num_entries` fails with `er`. The write-back of the
+borrow is discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c`, of
+`deref_mut` of the borrow (`kd`) and of `count_key_entries`.
+Intent: service.rs:319 (the closure does not catch a panic of `count_key_entries`). -/
+theorem count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : utils.count_key_entries kd d ns = fail er) :
+    countClosure.call_once (d, ns) c = fail er := by
   sorry

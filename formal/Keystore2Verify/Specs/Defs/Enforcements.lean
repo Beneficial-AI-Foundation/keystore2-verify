@@ -191,46 +191,55 @@ def DomainDependent : key_parameter.KeyParameterValue → Prop
 /-! ## Contracts for keystore2 functions that the translation keeps opaque -/
 
 /-- The requests of the receiver `r` and of the receivers stored in the map `mp` have at most
-`isize::MAX` strong references, with the observations `stored` (`stored mp v`: the receiver `v` is
-a value of the map `mp`) and `strong` (`strong w`: the number of strong references of the request
-that the weak reference `w` points to, 0 when the request is gone; one read, idealisation I3).
-These are the weak references that the cleanup of `add_receiver` upgrades (`is_obsolete`,
-enforcements.rs:212-214); `Weak::upgrade` panics with "Arc counter overflow" on a count above
-`isize::MAX` (`MAX_REFCOUNT` and the check in `checked_increment`, alloc/src/sync.rs:56-64,
-3441-3450). -/
+`isize::MAX` strong references at every time of a call, with the observations `stored`
+(`stored mp v`: the receiver `v` is a value of the map `mp`) and `peak` (`peak w`: the largest
+number of strong references that the request behind the weak reference `w` has at any time during
+the call, 0 when the request is gone for the whole call). These are the weak references that the
+cleanup of `add_receiver` upgrades (`is_obsolete`, enforcements.rs:212-214). `Weak::upgrade` loads
+the count and retries its compare-exchange while another thread changes the count, and panics with
+"Arc counter overflow" on every count that it loads above `isize::MAX` (`MAX_REFCOUNT` and
+`checked_increment`, alloc/src/sync.rs:56-64, 3436-3466; the retry loop of `try_update`,
+core/src/sync/atomic.rs:3797-3811). So the bound is on every count during the call, not on one
+read: another thread can clone the `Arc` between the load and the compare-exchange. -/
 def RequestCountsBounded (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (peak : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (mp : ChallengeMap) (r : enforcements.TokenReceiver) : Prop :=
-  ∀ v, (v = r ∨ stored mp v) → (strong v.req : Int) ≤ Std.Isize.max
+  ∀ v, (v = r ∨ stored mp v) → (peak v.req : Int) ≤ Std.Isize.max
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver`
 (enforcements.rs:189-200), over the observation `held` of the map and the cleanup counter in the
-mutex of the map when the call locks it (one read, idealisation I3), the observations `stored` and
-`strong` of `RequestCountsBounded` and the function `add`:
+mutex of the map when the call locks it (one read, idealisation I3), the observation `stored` of
+`RequestCountsBounded`, the observation `strong` of the call (`strong m c r w`: the largest number
+of strong references that the request behind `w` has at any time during the call `add m c r`, the
+`peak` of `RequestCountsBounded`) and the function `add`:
 * when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
 * when the lock is taken, the counter is not zero and the requests of the new receiver and of the
-  stored ones have at most `isize::MAX` strong references, the call returns `()`.
+  stored ones have at most `isize::MAX` strong references at every time during the call, the call
+  returns `()`.
 In keystore2 the counter is never zero there: it starts at 26 (`CLEANUP_PERIOD + 1`,
 enforcements.rs:164) and is set back to 26 when it reaches zero (enforcements.rs:194-198), so the
 premise only leaves out the `u8` underflow of a zero counter. The cleanup upgrades the weak
-reference of each receiver in the map; a request whose strong count is above `isize::MAX` (which
-safe Rust reaches only by leaking clones with `mem::forget`) makes that upgrade panic. That run is
-not stated: it is a resource limit, which the model treats as it treats allocation failure
-(idealisation I5); keystore2 leaks no clone of a request. Inserting into the map, removing the
-obsolete receivers and shrinking the map can allocate (idealisation I5); dropping a replaced or
-obsolete receiver frees a weak reference and a vector and runs no code that can panic.
+reference of each receiver in the map; a request whose strong count is above `isize::MAX` at a
+load of the upgrade (which safe Rust reaches only by leaking clones with `mem::forget`) makes that
+upgrade panic, also when another thread clones the `Arc` while the upgrade runs. That run, in which
+a concurrent clone overflows the count, is not stated: it is a resource limit, which the model
+treats as it treats allocation failure (idealisation I5); keystore2 leaks no clone of a request.
+Inserting into the map, removing the obsolete receivers and shrinking the map can allocate
+(idealisation I5); dropping a replaced or obsolete receiver frees a weak reference and a vector and
+runs no code that can panic.
 The new state is not stated: the receiver inserted at the challenge (replacing an older one), the
 counter decremented, and every 26th call the obsolete receivers removed and the counter reset are
 writes through the mutex guard that the translation discards (idealisation I2).
 Intent: the doc comment of the map, enforcements.rs:151-157; the caller
 `register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
 Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
-taken or poisoned, requests with at most `isize::MAX` strong references; call sites:
-enforcements.rs:740. -/
+taken or poisoned, requests with at most `isize::MAX` strong references at every time during the
+call; call sites: enforcements.rs:740. -/
 def AddReceiverAssumption
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (add : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       Result Unit) : Prop :=
   ∀ m c r,
@@ -238,7 +247,7 @@ def AddReceiverAssumption
       add m c r = fail .panic) ∧
     (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
       (held m.map_and_cleanup_counter).2 ≠ 0#u8 →
-      RequestCountsBounded stored strong (held m.map_and_cleanup_counter).1 r →
+      RequestCountsBounded stored (strong m c r) (held m.map_and_cleanup_counter).1 r →
       add m c r = ok ())
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
@@ -246,16 +255,20 @@ def AddReceiverAssumption
 opaque function.
 Intent: enforcements.rs:151-157, 735-741.
 Domain: every map whose counter is not zero, runs on a lock that is taken or poisoned, requests
-with at most `isize::MAX` strong references; call sites: enforcements.rs:740. -/
+with at most `isize::MAX` strong references at every time during the call; call sites:
+enforcements.rs:740. -/
 def AddReceiverContract
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) : Prop :=
+    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) : Prop :=
   AddReceiverAssumption held stored strong enforcements.TokenReceiverMap.add_receiver
 
 /-- What the first attempt of the transaction of `check_and_update_key_usage_count`
 (database.rs:2306-2335) does, as one observation of the database (idealisation I3; a retry after
-a busy or locked database sees the same, idealisation I4). -/
+a busy or locked database sees the same, idealisation I4). The limit is the `i32` that the read
+gives (database.rs:2307-2314); `USAGE_COUNT_LIMIT` is a `UINT` tag
+(android/hardware/security/keymint/Tag.aidl:61): a negative `i32` is a limit of `2^31` or more. -/
 inductive UsageCountRun where
   /-- The transaction began and the read of the `USAGE_COUNT_LIMIT` parameter of the key found no
   row (database.rs:2307-2318). -/

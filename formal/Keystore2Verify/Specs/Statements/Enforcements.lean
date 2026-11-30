@@ -340,6 +340,18 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (hrun : run kd key_id = .used) :
     afterFinishOnce.call_once key_id c = ok (.Ok ())
 
+recall after_finish_closure_update_fails (key_id : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = fail er) :
+    afterFinishOnce.call_once key_id c = fail er
+
 end AuthInfoAfterFinish
 
 section AuthInfoGetAuthTokens
@@ -640,20 +652,22 @@ open std.sync.poison.mutex
 recall register_op_auth_receiver_ok
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
     (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
-    (hreq : RequestCountsBounded stored strong (held self.op_auth_map.map_and_cleanup_counter).1
-      recv) :
+    (hreq : RequestCountsBounded stored (strong self.op_auth_map challenge recv)
+      (held self.op_auth_map.map_and_cleanup_counter).1 recv) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok ()
 
 recall register_op_auth_receiver_poisoned
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
@@ -840,6 +854,15 @@ recall enforcements_get_auth_tokens_age_search_fails
     (hnow : database.BootTime.now = ok now)
     (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
       = fail er) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
+
+recall enforcements_get_auth_tokens_now_fails
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
+    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = ok none)
+    (hnow : database.BootTime.now = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
 
 end EnforcementsGetAuthTokens

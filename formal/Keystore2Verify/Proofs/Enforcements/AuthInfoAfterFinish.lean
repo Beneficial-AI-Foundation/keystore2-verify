@@ -174,3 +174,22 @@ theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     (hrun : run kd key_id = .used) :
     afterFinishOnce.call_once key_id c = ok (.Ok ()) := by
   sorry
+
+/-- dropped write: if `check_and_update_key_usage_count` fails with `er` on the database `kd` behind
+the borrow of `c` (a panic, for example while its watch point is armed, database.rs:2304,
+idealisation I8), the closure of `after_finish` fails with `er`. The write-back of the borrow is
+discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c`, of `deref_mut` of the
+borrow (`kd`) and of `check_and_update_key_usage_count`.
+Intent: enforcements.rs:324-328 (the closure does not catch a panic of the update). -/
+theorem after_finish_closure_update_fails (key_id : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = fail er) :
+    afterFinishOnce.call_once key_id c = fail er := by
+  sorry

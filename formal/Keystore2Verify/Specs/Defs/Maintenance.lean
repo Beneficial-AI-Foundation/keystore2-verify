@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 
 /-!
 # Definitions for the statements about `maintenance.rs`
@@ -12,14 +13,22 @@ namespace Keystore2Verify.Maintenance
 open Aeneas Aeneas.Std Result keystore2
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::get_app_uids_affected_by_sid`
-(database.rs:3056-3123), over three observations of the database and the function `f`:
+(database.rs:3056-3123), over four observations of the database and the function `f`:
 * `candidates db user`, the outcome of the whole first `with_transaction` call
   (database.rs:3067-3094), one read: `some ks`, the key ids and namespaces (app uids) of the rows of
   `persistent.keyentry` with key type `Client`, domain `APP`, state `Live` and
   `namespace / 100000 = user`; `none` when that call returns an error;
 * `bound db id sid`, the outcome of the whole `with_transaction` call that reads the parameters of
   the key `id` (database.rs:3101-3112), one read per key: `some b` when it succeeds, with `b` true
-  exactly when a parameter of the key is `UserSecureID(sid)`; `none` when it returns an error;
+  exactly when a parameter row stored for the key in `persistent.keyparameter` is
+  `UserSecureID(sid)`; `none` when it returns an error. `b` is about the rows stored for the key,
+  read on keystore2's connection, not about what a read on another connection returns;
+* `stock`, as in `KeystoreConn`: no callback is registered on the connection of `db`, or for every
+  connection of the process, beyond what `KeystoreDB::new` and keystore2's SQLite error log install.
+  On such a connection and an intact file each query returns the rows stored. A connection with an
+  authorizer can make SQLite read NULL for a column, so that a successful read misses a stored
+  parameter; the result of a success is stated only for a connection of keystore2
+  (`KeystoreConn stock db.conn`), as for the other contracts of `KeystoreDB`;
 * `intact db`, the database file that the connection of `db` reads is intact: each index of
   `persistent.keyentry` and `persistent.keyparameter` (database.rs:1058-1078, 1134-1139) has
   exactly one entry for each row of its table, with the values of that row, as SQLite's
@@ -28,15 +37,15 @@ open Aeneas Aeneas.Std Result keystore2
   a query does not see that row (a candidate key, or the `UserSecureID` parameter of a key), and
   the result is not that of the rows. keystore2 assumes an intact database file; a corrupted file
   is ambient state that the model does not represent, and nothing is stated about it.
-Each observation is the outcome of a whole `with_transaction` call: an attempt that ends in a busy
-or locked database is retried inside the call (database.rs:1584-1607), and the observation is the
-outcome after the retries, so no premise on first attempts is needed.
+`candidates` and `bound` are outcomes of whole `with_transaction` calls: an attempt that ends in a
+busy or locked database is retried inside the call (database.rs:1584-1607), and the observation is
+the outcome after the retries, so no premise on first attempts is needed.
 When the call returns `r`: if the first transaction fails, `r` is an error; otherwise, when the
-database file is intact, the candidate rows have distinct ids and there are at most `usize::MAX`
-of them, `r` is `Ok uids`, where `uids` has no duplicates and holds exactly the app uids of the
-candidate keys whose parameter read succeeded and found `sid`. A failed parameter read skips its
-key (the key may have been deleted meanwhile, database.rs:3097-3100). The order of `uids` is not
-specified (it comes from a `HashSet`).
+connection is one of keystore2, the database file is intact, the candidate rows have distinct ids
+and there are at most `usize::MAX` of them, `r` is `Ok uids`, where `uids` has no duplicates and
+holds exactly the app uids of the candidate keys whose parameter read succeeded and found `sid`.
+A failed parameter read skips its key (the key may have been deleted meanwhile,
+database.rs:3097-3100). The order of `uids` is not specified (it comes from a `HashSet`).
 Distinct ids: the method collects the candidate rows into a map keyed by the id
 (database.rs:3085-3092), so of two rows with the same id it keeps one app uid. keystore2's schema
 declares `id INTEGER UNIQUE` (database.rs:1046-1047), and keystore2 creates each key with a random
@@ -46,10 +55,11 @@ and the contract is not stated for it.
 Intent: the AIDL doc comment keystore2/aidl/android/security/maintenance/
 IKeystoreMaintenance.aidl:122-138; the doc comment database.rs:3056-3059; the test
 `test_get_list_app_uids_for_sid` (database/tests.rs:2846).
-Domain: runs that return; for the result of a success, intact database files and candidate rows
-with distinct ids, at most `usize::MAX` of them; call sites: maintenance.rs:399. -/
+Domain: runs that return; for the result of a success, connections of keystore2, intact database
+files and candidate rows with distinct ids, at most `usize::MAX` of them; call sites:
+maintenance.rs:399. -/
 def GetAppUidsAffectedBySidAssumption {Err : Type}
-    (intact : database.KeystoreDB → Prop)
+    (stock : rusqlite.Connection → Prop) (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
@@ -58,7 +68,8 @@ def GetAppUidsAffectedBySidAssumption {Err : Type}
     Prop :=
   ∀ db user sid r db', f db user sid = ok (r, db') →
     (candidates db user = none → ∃ e, r = .Err e) ∧
-    ∀ ks, candidates db user = some ks → intact db → (ks.map Prod.fst).Nodup →
+    ∀ ks, candidates db user = some ks → DatabaseKeystoreDb.KeystoreConn stock db.conn →
+      intact db → (ks.map Prod.fst).Nodup →
       ks.length ≤ Std.Usize.max →
       ∃ uids, r = .Ok uids ∧ uids.val.Nodup ∧
         ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound db id sid = some true
@@ -67,14 +78,15 @@ def GetAppUidsAffectedBySidAssumption {Err : Type}
 `ks2-ext-database-keystoredb-get-app-uids-affected-by-sid`), the contract
 `GetAppUidsAffectedBySidAssumption` at the opaque function, for `anyhow::Error`.
 Intent: IKeystoreMaintenance.aidl:122-138; database.rs:3056-3059; database/tests.rs:2846.
-Domain: runs that return; for the result of a success, intact database files and candidate rows
-with distinct ids, at most `usize::MAX` of them; call sites: maintenance.rs:399. -/
+Domain: runs that return; for the result of a success, connections of keystore2, intact database
+files and candidate rows with distinct ids, at most `usize::MAX` of them; call sites:
+maintenance.rs:399. -/
 def GetAppUidsAffectedBySidContract
-    (intact : database.KeystoreDB → Prop)
+    (stock : rusqlite.Connection → Prop) (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) : Prop :=
-  GetAppUidsAffectedBySidAssumption (Err := anyhow.Error) intact candidates bound
+  GetAppUidsAffectedBySidAssumption (Err := anyhow.Error) stock intact candidates bound
     database.KeystoreDB.get_app_uids_affected_by_sid
 
 end Keystore2Verify.Maintenance

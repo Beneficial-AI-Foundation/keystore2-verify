@@ -337,6 +337,15 @@ recall store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e
 
+recall store_new_key_closure_create_fails
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (err : Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err
+
 recall store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)

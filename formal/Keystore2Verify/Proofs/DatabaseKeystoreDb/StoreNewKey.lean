@@ -149,6 +149,25 @@ theorem store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
       root e' = root e := by
   sorry
 
+/-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the
+outcome of the call. conditional: if creating the key entry fails with `err` (a panic:
+`rand::random` in `insert_with_retry`, database.rs:2997, seeds the thread's generator from the OS on
+its first use in a thread and panics when that read fails, a seeding that is not idealised, I5; or
+the mutex of the key id lock is poisoned, database.rs:600-602), the transaction closure of
+`store_new_key` fails with `err`: the panic is passed on, and no other helper is called. No guard
+exists yet on this path. Hypothesis: the outcome of `create_key_entry_internal`.
+Intent: the code database.rs:1953-1954 (the closure calls `create_key_entry_internal` first and does
+not catch a panic). -/
+theorem store_new_key_closure_create_fails
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (err : Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err := by
+  sorry
+
 /-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, and storing the superseded blob `sb`

@@ -80,6 +80,24 @@ recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     list_entries self domain ns = fail Error.panic
 
+recall list_entries_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
+    (hcl : listClosure.call_once (k.domain, k.nspace) c = fail er) :
+    list_entries self domain ns = fail er
+
 recall list_entries_batched_ok (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64) (start_past_alias : Option Str)
     (uid : Std.U32)
@@ -146,6 +164,24 @@ recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain 
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     list_entries_batched self domain ns start_past_alias = fail Error.panic
 
+recall list_entries_batched_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
+    (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = fail er) :
+    list_entries_batched self domain ns start_past_alias = fail er
+
 recall list_entries_closure_page
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (hlist : ListKeyEntriesContract entries)
@@ -162,6 +198,23 @@ recall list_entries_closure_page
     (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns none v.val
 
+recall list_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    listClosure.call_once (d, ns) c = fail Error.panic
+
+recall list_entries_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : utils.list_key_entries kd d ns none = fail er) :
+    listClosure.call_once (d, ns) c = fail er
+
 recall list_entries_batched_closure_page
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (hlist : ListKeyEntriesContract entries)
@@ -177,6 +230,25 @@ recall list_entries_batched_closure_page
     (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
     (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns cursor v.val
+
+recall list_entries_batched_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
+    (cursor : Option Str)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    batchClosure.call_once (d, ns, cursor) c = fail Error.panic
+
+recall list_entries_batched_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
+    (cursor : Option Str)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : utils.list_key_entries kd d ns cursor = fail er) :
+    batchClosure.call_once (d, ns, cursor) c = fail er
 
 end ListEntries
 
@@ -251,6 +323,24 @@ recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : D
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     count_num_entries self domain ns = fail Error.panic
 
+recall count_num_entries_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = fail er) :
+    count_num_entries self domain ns = fail er
+
 recall count_num_entries_closure_count
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (hcount : CountKeyEntriesContract entries)
@@ -267,6 +357,23 @@ recall count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length
+
+recall count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    countClosure.call_once (d, ns) c = fail Error.panic
+
+recall count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
+    (hcall : utils.count_key_entries kd d ns = fail er) :
+    countClosure.call_once (d, ns) c = fail er
 
 end CountNumEntries
 

@@ -246,3 +246,19 @@ theorem enforcements_get_auth_tokens_age_search_fails
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
   sorry
+
+/-- conditional: if the search by challenge finds nothing, the maximum age is not 0, and
+`BootTime::now()` fails with `er` (a panic: the read of the boot clock panics on an `i64` overflow
+of its arithmetic, `boot_time_now_fails`), `get_auth_tokens` fails with `er`, before the search by
+age. Hypotheses: the outcomes of the constant `ANY`, of the search by challenge (`none`) and of
+`BootTime::now()`.
+Intent: enforcements.rs:807-808; the failure of the clock read is passed on. -/
+theorem enforcements_get_auth_tokens_now_fails
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
+    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = ok none)
+    (hnow : database.BootTime.now = fail er) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
+  sorry
