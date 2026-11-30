@@ -68,21 +68,29 @@ def LookupRejects {Err : Type} (uid : Std.U32)
 (service.rs:270-308), over the calling uid `uid` (`ThreadState::get_calling_uid`), the outcomes
 `getInfo k0` of `check_key_permission(KeyPerm::GetInfo, &k0, &None)` and `listPerm` of
 `check_keystore_permission(KeystorePerm::List)` in this call (one read each, idealisation I3), the
-observation `walks`, the classifier `root` and the function `lookup`. The call never panics:
+observation `walks`, the classifier `root` and the function `lookup`. When the permission checks
+return:
 * when the lookup accepts (`LookupResolves`), it returns `Ok k`: the domain of `k` is the requested
   one; for `APP` the namespace is the caller's uid unless the caller may list other namespaces
   (`List`) and asked for one other than -1; for `SELINUX` it is the requested namespace;
 * when it rejects (`LookupRejects`), it returns an error with the root cause `c`: `INVALID_ARGUMENT`
   for a domain other than `APP` and `SELINUX`, the root cause of a failed `GetInfo` check that is
   not a SELinux denial, or that of a failed `List` check after a denial.
-A permission error whose cause chain cannot be walked is outside the contract.
+A permission error whose cause chain cannot be walked is outside the contract. A run in which a
+permission check panics is not stated: `getInfo` and `listPerm` observe checks that return, and
+no value of them describes such a run. The `GetInfo` check of a `SELINUX` namespace can panic: it
+looks up the namespace in the SELinux key backend (service.rs:294, utils.rs:150-165,
+permission.rs:50-52, 369-370), whose lazy initialiser unwraps the error of a failed open of the key
+context handle (permission.rs:45-48, keystore2/selinux/src/lib.rs:174-182), a fail-fast on a
+misconfigured device (the comment permission.rs:45-46).
 Security-relevant: it decides which namespace the listing calls read.
 Intent: the comment service.rs:289-293; the tests `keystore2_list_entries_fails_perm_denied`,
 `keystore2_list_entries_fails_invalid_arg`, `keystore2_list_entries_batched_fails_perm_denied`,
 `keystore2_get_number_of_entries_fails_invalid_arg` and `keystore2_list_entries_success`
 (keystore2/tests/list_entries.rs:151, 172, 632, 692, 53, the last at 129-139 for the caller's
 uid as namespace).
-Domain: permission errors whose cause chain can be walked; call sites: service.rs:311, 317, 342. -/
+Domain: permission checks that return, permission errors whose cause chain can be walked;
+call sites: service.rs:311, 317, 342. -/
 def GetKeyDescriptorForLookupAssumption {Err : Type} (uid : Std.U32)
     (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit Err)
     (listPerm : core.result.Result Unit Err) (walks : Err → Prop) (root : Err → ErrRoot)
@@ -99,7 +107,8 @@ def GetKeyDescriptorForLookupAssumption {Err : Type} (uid : Std.U32)
 `GetKeyDescriptorForLookupAssumption` at the opaque function, for `anyhow::Error`.
 Security-relevant.
 Intent: service.rs:289-293; keystore2/tests/list_entries.rs:53, 151, 172, 632, 692.
-Domain: permission errors whose cause chain can be walked; call sites: service.rs:311, 317, 342. -/
+Domain: permission checks that return, permission errors whose cause chain can be walked;
+call sites: service.rs:311, 317, 342. -/
 def GetKeyDescriptorForLookupContract (uid : Std.U32)
     (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
     (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)

@@ -64,10 +64,11 @@ recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     getAppUids user sid = fail Error.panic
 
 recall get_app_uids_closure_ok
+    (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract candidates bound)
+    (hq : GetAppUidsAffectedBySidContract intact candidates bound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -80,15 +81,16 @@ recall get_app_uids_closure_ok
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
-    (hlen : ks.length ≤ Std.Usize.max) :
+    (hint : intact kd) (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true
 
 recall get_app_uids_closure_query_err
+    (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract candidates bound)
+    (hq : GetAppUidsAffectedBySidContract intact candidates bound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)

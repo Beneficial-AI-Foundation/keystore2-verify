@@ -10,17 +10,25 @@ counter is not zero, `register_op_auth_receiver` returns `()`. The receiver inse
 challenge, the counter decremented and the cleanup of obsolete receivers are writes through the
 mutex guard that the model does not represent (idealisation I2): no statement claims them.
 Hypotheses: the contract for `TokenReceiverMap::add_receiver` (`AddReceiverContract`, with the
-observation `held` of the map and the counter); the outcome of the lock (a guard `g`); the counter
-is not zero (in keystore2 it never is, see `AddReceiverAssumption`).
+observation `held` of the map and the counter, and the observations `stored` and `strong` of the
+receivers in the map and of the strong counts of their requests); the outcome of the lock (a guard
+`g`); the counter is not zero (in keystore2 it never is, see `AddReceiverAssumption`); the requests
+of `recv` and of the receivers in the map have at most `isize::MAX` strong references
+(`RequestCountsBounded`): above it, the upgrade of a weak reference in the cleanup panics, a
+resource limit that is not stated (idealisation I5).
 Intent: the doc comment of `register_op_auth_receiver`, enforcements.rs:735-738; the doc comment
 of the map, enforcements.rs:151-157. -/
 theorem register_op_auth_receiver_ok
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (hadd : AddReceiverContract held)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
-    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8) :
+    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
+    (hreq : RequestCountsBounded stored strong (held self.op_auth_map.map_and_cleanup_counter).1
+      recv) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () := by
   sorry
 
@@ -31,7 +39,9 @@ error).
 Intent: enforcements.rs:190 (`lock().unwrap()`). -/
 theorem register_op_auth_receiver_poisoned
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (hadd : AddReceiverContract held)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :

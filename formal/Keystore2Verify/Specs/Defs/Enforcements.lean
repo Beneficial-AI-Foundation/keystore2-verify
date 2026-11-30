@@ -190,43 +190,68 @@ def DomainDependent : key_parameter.KeyParameterValue → Prop
 
 /-! ## Contracts for keystore2 functions that the translation keeps opaque -/
 
+/-- The requests of the receiver `r` and of the receivers stored in the map `mp` have at most
+`isize::MAX` strong references, with the observations `stored` (`stored mp v`: the receiver `v` is
+a value of the map `mp`) and `strong` (`strong w`: the number of strong references of the request
+that the weak reference `w` points to, 0 when the request is gone; one read, idealisation I3).
+These are the weak references that the cleanup of `add_receiver` upgrades (`is_obsolete`,
+enforcements.rs:212-214); `Weak::upgrade` panics with "Arc counter overflow" on a count above
+`isize::MAX` (`MAX_REFCOUNT` and the check in `checked_increment`, alloc/src/sync.rs:56-64,
+3441-3450). -/
+def RequestCountsBounded (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (mp : ChallengeMap) (r : enforcements.TokenReceiver) : Prop :=
+  ∀ v, (v = r ∨ stored mp v) → (strong v.req : Int) ≤ Std.Isize.max
+
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver`
 (enforcements.rs:189-200), over the observation `held` of the map and the cleanup counter in the
-mutex of the map when the call locks it (one read, idealisation I3) and the function `add`:
+mutex of the map when the call locks it (one read, idealisation I3), the observations `stored` and
+`strong` of `RequestCountsBounded` and the function `add`:
 * when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
-* when the lock is taken and the counter is not zero, the call returns `()`.
+* when the lock is taken, the counter is not zero and the requests of the new receiver and of the
+  stored ones have at most `isize::MAX` strong references, the call returns `()`.
 In keystore2 the counter is never zero there: it starts at 26 (`CLEANUP_PERIOD + 1`,
 enforcements.rs:164) and is set back to 26 when it reaches zero (enforcements.rs:194-198), so the
-premise only leaves out the `u8` underflow of a zero counter. Inserting into the map, removing the
+premise only leaves out the `u8` underflow of a zero counter. The cleanup upgrades the weak
+reference of each receiver in the map; a request whose strong count is above `isize::MAX` (which
+safe Rust reaches only by leaking clones with `mem::forget`) makes that upgrade panic. That run is
+not stated: it is a resource limit, which the model treats as it treats allocation failure
+(idealisation I5); keystore2 leaks no clone of a request. Inserting into the map, removing the
 obsolete receivers and shrinking the map can allocate (idealisation I5); dropping a replaced or
 obsolete receiver frees a weak reference and a vector and runs no code that can panic.
 The new state is not stated: the receiver inserted at the challenge (replacing an older one), the
-counter decremented, and every 25th call the obsolete receivers removed and the counter reset are
+counter decremented, and every 26th call the obsolete receivers removed and the counter reset are
 writes through the mutex guard that the translation discards (idealisation I2).
 Intent: the doc comment of the map, enforcements.rs:151-157; the caller
 `register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
 Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
-taken or poisoned; call sites: enforcements.rs:740. -/
+taken or poisoned, requests with at most `isize::MAX` strong references; call sites:
+enforcements.rs:740. -/
 def AddReceiverAssumption
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (add : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       Result Unit) : Prop :=
   ∀ m c r,
     (∀ pe, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Err pe) →
       add m c r = fail .panic) ∧
     (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
-      (held m.map_and_cleanup_counter).2 ≠ 0#u8 → add m c r = ok ())
+      (held m.map_and_cleanup_counter).2 ≠ 0#u8 →
+      RequestCountsBounded stored strong (held m.map_and_cleanup_counter).1 r →
+      add m c r = ok ())
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
 `ks2-ext-enforcements-tokenreceivermap-add-receiver`), the contract `AddReceiverAssumption` at the
 opaque function.
 Intent: enforcements.rs:151-157, 735-741.
-Domain: every map whose counter is not zero, runs on a lock that is taken or poisoned; call sites:
-enforcements.rs:740. -/
+Domain: every map whose counter is not zero, runs on a lock that is taken or poisoned, requests
+with at most `isize::MAX` strong references; call sites: enforcements.rs:740. -/
 def AddReceiverContract
-    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8) :
-    Prop :=
-  AddReceiverAssumption held enforcements.TokenReceiverMap.add_receiver
+    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) : Prop :=
+  AddReceiverAssumption held stored strong enforcements.TokenReceiverMap.add_receiver
 
 /-- What the first attempt of the transaction of `check_and_update_key_usage_count`
 (database.rs:2306-2335) does, as one observation of the database (idealisation I3; a retry after

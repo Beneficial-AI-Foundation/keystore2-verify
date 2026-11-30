@@ -639,16 +639,22 @@ open std.sync.poison.mutex
 
 recall register_op_auth_receiver_ok
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (hadd : AddReceiverContract held)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
-    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8) :
+    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
+    (hreq : RequestCountsBounded stored strong (held self.op_auth_map.map_and_cleanup_counter).1
+      recv) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok ()
 
 recall register_op_auth_receiver_poisoned
     (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (hadd : AddReceiverContract held)
+    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+    (strong : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (hadd : AddReceiverContract held stored strong)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :

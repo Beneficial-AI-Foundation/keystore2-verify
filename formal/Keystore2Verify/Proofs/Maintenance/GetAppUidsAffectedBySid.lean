@@ -103,20 +103,24 @@ theorem get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
   sorry
 
 /-- dropped write: if the first transaction of the query succeeds with the candidate keys `ks`
-(fewer than `usize::MAX`), the closure of `get_app_uids_affected_by_sid` returns `Ok uids`, where
-`uids` has no duplicates and holds exactly the app uids of the candidates whose parameter read
-succeeded and found `sid`; candidates whose read failed are skipped. The database `kd` behind the
-borrow of `c` is the one queried; the database that the call returns and the write-back of the
-borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c` and of
-`deref_mut` of the borrow (`kd`); that the query returns; the contract for the query
-(`GetAppUidsAffectedBySidContract`, with the observations `candidates` and `bound`).
+(at most `usize::MAX`, with distinct ids) on an intact database file, the closure of
+`get_app_uids_affected_by_sid` returns `Ok uids`, where `uids` has no duplicates and holds exactly
+the app uids of the candidates whose parameter read succeeded and found `sid`; candidates whose
+read failed are skipped. The database `kd` behind the borrow of `c` is the one queried; the
+database that the call returns and the write-back of the borrow are discarded (idealisation I2).
+Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that the
+query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the
+observations `intact`, `candidates` and `bound`); the database file of `kd` is intact and the
+candidate rows have distinct ids, as keystore2's schema makes them (`id INTEGER UNIQUE`,
+database.rs:1046-1047).
 Intent: the AIDL doc comment IKeystoreMaintenance.aidl:122-138; the test
 `test_get_list_app_uids_for_sid` (database/tests.rs:2846). -/
 theorem get_app_uids_closure_ok
+    (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract candidates bound)
+    (hq : GetAppUidsAffectedBySidContract intact candidates bound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -129,20 +133,21 @@ theorem get_app_uids_closure_ok
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
-    (hlen : ks.length ≤ Std.Usize.max) :
+    (hint : intact kd) (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true := by
   sorry
 
 /-- dropped write: if the first transaction of the query fails, the closure of
 `get_app_uids_affected_by_sid` returns an error. Hypotheses: as `get_app_uids_closure_ok`, with
-`candidates kd user = none`.
+`candidates kd user = none` and without the premises on the database file and the ids.
 Intent: database.rs:3067-3094 (the error of the first transaction is passed on with `?`). -/
 theorem get_app_uids_closure_query_err
+    (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract candidates bound)
+    (hq : GetAppUidsAffectedBySidContract intact candidates bound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
