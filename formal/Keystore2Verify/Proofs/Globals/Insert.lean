@@ -11,9 +11,11 @@ replaced. The security level in `hw` need not equal `sec`. The statement names t
 result of the translated function `Uuid::from`; that function is outside this file. Hypotheses:
 the assumptions for `HashMap::insert` on both maps, read through `entsD` and `entsS`.
 Each map has one entry per key, so `MapUpdate` fixes the entries of the new maps up to their order.
+The device type `T` is universe-polymorphic, so the statement covers keystore2's
+`dyn IKeyMintDevice`.
 Intent: the caller `connect_keymint` (globals.rs:350) records the device so that `dev_by_sec_level`
 and `devices` find exactly one entry for it. -/
-theorem DevicesMap_insert {T : Type} (inst : binder.FromIBinder T)
+theorem DevicesMap_insert {T : Type _} (inst : binder.FromIBinder T)
     (entsD : Entries database.Uuid (Device T)) (entsS : Entries SecLevel database.Uuid)
     (hD : DevicesInsertSpec entsD) (hS : SecLevelInsertSpec entsS)
     (self : globals.DevicesMap T) (sec : SecLevel) (dev : binder.Strong T) (hw : KmHwInfo) :

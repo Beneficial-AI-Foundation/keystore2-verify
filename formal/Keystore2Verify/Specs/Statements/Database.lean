@@ -715,7 +715,7 @@ recall date_time_error_from_system_time_error (e : std.time.SystemTimeError) :
     dateTimeErrorFromSystemTime e = ok (.SystemTimeError e)
 
 recall date_time_error_from_try_from_int_error (e : TryFromIntError) :
-    dateTimeErrorFromTryFromInt e = ok (.TypeConversion e)
+    ∃ e', dateTimeErrorFromTryFromInt e = ok (.TypeConversion e')
 
 end DateTimeError
 

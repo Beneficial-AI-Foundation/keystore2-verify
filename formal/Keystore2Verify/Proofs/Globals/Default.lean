@@ -10,10 +10,12 @@ open std.hash.random.RandomState
 /-- conditional: the default `DevicesMap` has two maps with no entry. Hypotheses: the assumption for
 `HashMap::new`, which makes `devices_by_uuid`, and the assumption for `Default::default`, which
 makes `uuid_by_sec_level`.
-Premise `HasherSeeded`: the hasher seed of the thread is available.
+Premise `HasherSeeded`: the hasher seed of the thread is available. The device type `T` is
+universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice` (`KEY_MINT_DEVICES`,
+globals.rs:153-155).
 Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
 gives no random seed, so the statement takes `HasherSeeded`. -/
-theorem DevicesMap_default {T : Type} (inst : binder.FromIBinder T)
+theorem DevicesMap_default {T : Type _} (inst : binder.FromIBinder T)
     (entsD : Entries database.Uuid (Device T)) (entsS : Entries SecLevel database.Uuid)
     (hD : HashMapNewEmptySpec database.Uuid (Device T) entsD)
     (hS : HashMapDefaultEmptySpec SecLevel database.Uuid entsS)

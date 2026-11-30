@@ -16,7 +16,11 @@ source are `In encrypt_with_password: Failed to generate salt.`,
 `keystore2/src/super_key.rs:601: Failed to encrypt new super key.`. The root cause of each error is
 a `keystore2_crypto` error. The empty `super_key` slice is not checked here. -/
 
-/-- dropped effect: the derived key `dk` (a `ZVec`) is zeroed and unlocked (`munlock`) when it
+/-- boundary(generate_salt, Password::derive_key_hkdf, aes_gcm_encrypt): the statement pins the
+outcomes of the three calls (one call each, idealisation I3); the random number generator that
+makes the salt and the IV, and the relation between the password, the salt, the derived key and
+the ciphertext, are not stated.
+dropped effect: the derived key `dk` (a `ZVec`) is zeroed and unlocked (`munlock`) when it
 drops at the end of the call; the model does not represent the drop (idealisation I1).
 conditional: if `generate_salt` returns the salt, `derive_key_hkdf` returns the key `dk`, and
 `aes_gcm_encrypt` returns `(ct, iv, tag)`, the function returns `Ok((ct, m))`: the ciphertext is as
@@ -55,10 +59,13 @@ theorem SuperKeyManager_encrypt_with_password_ok (root : anyhow.Error → ErrRoo
       ct.val.length = sk.length := by
   sorry
 
-/-- conditional: if `generate_salt` returns a `keystore2_crypto` error `e`, the function returns
+/-- boundary(keystore2_crypto::generate_salt): the statement pins the outcome of the call; the
+random number generator is not stated.
+conditional: if `generate_salt` returns a `keystore2_crypto` error `e`, the function returns
 an error whose root cause is `e`. In the Rust source this path returns before the key is derived.
 Hypotheses: the outcome of `generate_salt` and the assumption about `Result::context` at the
-first call. -/
+first call.
+Intent: the `?` at super_key.rs:593 (a failed salt generation is passed on with a context). -/
 theorem SuperKeyManager_encrypt_with_password_salt_error (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
     (sk : Slice Std.U8) (pw : keystore2_crypto.Password)
@@ -68,11 +75,14 @@ theorem SuperKeyManager_encrypt_with_password_salt_error (root : anyhow.Error �
       root e' = ErrRoot.crypto e := by
   sorry
 
-/-- conditional: if `generate_salt` returns the salt and `derive_key_hkdf` returns a
+/-- boundary(keystore2_crypto::generate_salt, Password::derive_key_hkdf): the statement pins the
+outcomes of the two calls; the random number generator and the key derivation are not stated.
+conditional: if `generate_salt` returns the salt and `derive_key_hkdf` returns a
 `keystore2_crypto` error `e`, the function returns an error whose root cause is `e`. In the Rust
 source this path returns before the metadata is built. Hypotheses: the outcomes of the two calls,
 the assumptions about `format`, `from_str_nonconst` and `Result::context` at the first two
-calls. -/
+calls.
+Intent: the `?` at super_key.rs:594-596 (a failed key derivation is passed on with a context). -/
 theorem SuperKeyManager_encrypt_with_password_derive_error (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
     (hc2 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
@@ -86,13 +96,19 @@ theorem SuperKeyManager_encrypt_with_password_derive_error (root : anyhow.Error 
       root e' = ErrRoot.crypto e := by
   sorry
 
-/-- dropped effect: the derived key `dk` (a `ZVec`) is zeroed and unlocked (`munlock`) when it
+/-- boundary(generate_salt, Password::derive_key_hkdf, aes_gcm_encrypt): the statement pins the
+outcomes of the three calls (one call each, idealisation I3); the random number generator and the
+cryptographic relation are not stated.
+dropped effect: the derived key `dk` (a `ZVec`) is zeroed and unlocked (`munlock`) when it
 drops; the model does not represent the drop (idealisation I1).
 conditional: if the salt and the key `dk` are made and `aes_gcm_encrypt` returns a
 `keystore2_crypto` error `e`, the function returns an error whose root cause is `e`. Hypotheses:
-the outcomes of the calls (including the view of `dk`); the hasher seed is available; the
-assumptions about `BlobMetaData::new` and `HashMap::insert` on the metadata map, `format`,
-`from_str_nonconst` and `Result::context` at the three calls.
+the outcomes of the calls (including the view `s` of `dk`); the assumption about
+`derive_key_hkdf` (`DeriveKeyHkdfSpec`), by which `s` has 32 bytes, a key length that
+`aes_gcm_encrypt` accepts (crypto/lib.rs:154-157), so `e` is not its key-length error but a failed
+random IV or encryption; the hasher seed is available; the assumptions about `BlobMetaData::new`
+and `HashMap::insert` on the metadata map, `format`, `from_str_nonconst` and `Result::context` at
+the three calls.
 Intent: the context message super_key.rs:601 (a failed encryption is reported to the caller). -/
 theorem SuperKeyManager_encrypt_with_password_aes_error (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
@@ -101,7 +117,7 @@ theorem SuperKeyManager_encrypt_with_password_aes_error (root : anyhow.Error →
       (alloc.vec.Vec Std.U8)))
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (ents : MetaEntries) (hins : MetaInsertSpec ents) (hseed : ExternalsMore.HasherSeeded)
-    (hbnew : BlobMetaDataNewSpec ents)
+    (hbnew : BlobMetaDataNewSpec ents) (hdkl : DeriveKeyHkdfSpec)
     (sk : Slice Std.U8) (pw : keystore2_crypto.Password) (salt : alloc.vec.Vec Std.U8)
     (dk : keystore2_crypto.zvec.ZVec) (s : Slice Std.U8)
     (e : keystore2_crypto.error.Error)

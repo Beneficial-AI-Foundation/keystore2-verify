@@ -158,14 +158,22 @@ def OptionDefaultSpec (T : Type) : Prop :=
   CoreDefaultDefault.default T = ok none
 
 /-- Assumption about an external function, over the clone `clone` of a Binder handle, a predicate
-`proxy` on handles and an observation `ident` of the Binder object behind a handle: the clone of a
-handle `d` that satisfies `proxy` never panics, and returns a handle that satisfies `proxy` and
-refers to the same Binder object.
-Domain: handles that satisfy `proxy`; call sites: globals.rs:117, 123 (through
-`StrongCloneSpec`). -/
-def StrongCloneAssumption {H β : Type} (proxy : H → Prop) (ident : H → β)
+`proxy` on handles, an observation `ident` of the Binder object behind a handle and the observation
+`weak` of the call (`weak d`: the largest weak count of the native Binder object behind `d` at any
+time during the call `clone d`; the weak count also counts the strong references): the clone of a
+handle `d` that satisfies `proxy`, while that count stays at most `0xfffff`, never panics, and
+returns a handle that satisfies `proxy` and refers to the same Binder object.
+The clone increments the native reference counts of the object (`AIBinder_incStrong`, which
+increments the weak count first), and libutils terminates the process when an increment reads a
+count above `MAX_COUNT` (`0xfffff`; system/core `libutils/binder/RefBase.cpp` 148-159, 453-464,
+567-575 at android-17.0.0_r1), before the clone converts the handle. Such a count needs more than a
+million live references to one object. The run in which the count overflows is not stated: it is a
+resource limit, which the model treats as it treats allocation failure (idealisation I5).
+Domain: handles that satisfy `proxy`, Binder objects whose weak count stays at most `0xfffff`
+during the call; call sites: globals.rs:117, 123 (through `StrongCloneSpec`). -/
+def StrongCloneAssumption {H β : Type} (proxy : H → Prop) (ident : H → β) (weak : H → Nat)
     (clone : H → Result H) : Prop :=
-  ∀ d, proxy d → ∃ d', clone d = ok d' ∧ proxy d' ∧ ident d' = ident d
+  ∀ d, proxy d → weak d ≤ 0xfffff → ∃ d', clone d = ok d' ∧ proxy d' ∧ ident d' = ident d
 
 /-- Assumption about the clone of a binder handle (register record
 `ks2-ext-binder-strong-insts-corecloneclone-clone`): `StrongCloneAssumption` at the extracted
@@ -173,13 +181,17 @@ symbol. `proxy d` says that `d` is a handle of a generated AIDL interface (a pro
 object or a local stub): for such a handle `FromIBinder::try_from(d.as_binder())` succeeds and
 gives a handle of the same Binder object. `ident` observes that object, which is what `Strong`
 compares in its `PartialEq` (`as_binder()`). Source: AOSP `libs/binder/rust/src/binder.rs`,
-`Clone for Strong<I>` (`FromIBinder::try_from(self.0.as_binder()).unwrap()`). Idealisation: the
-count of references does not overflow.
+`Clone for Strong<I>` (`FromIBinder::try_from(self.0.as_binder()).unwrap()`). The count premise
+and the run that is not stated are those of `StrongCloneAssumption`, with the observation `weak`.
+The interface type `T` is universe-polymorphic, so that the instance covers keystore2's
+`dyn IKeyMintDevice` (`ExternalsMore.KeyMintDevice`, a `Type 1`).
 Domain: handles that satisfy `proxy`: the KeyMint devices that keystore2 stores, all of which come
-from the service manager as generated AIDL proxies; call sites: globals.rs:117, 123. -/
-def StrongCloneSpec {T β : Type} (inst : binder.FromIBinder T) (proxy : binder.Strong T → Prop)
-    (ident : binder.Strong T → β) : Prop :=
-  StrongCloneAssumption proxy ident (CoreCloneClone.clone inst)
+from the service manager as generated AIDL proxies; Binder objects whose weak count stays at most
+`0xfffff` during the call; call sites: globals.rs:117, 123. -/
+def StrongCloneSpec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (weak : binder.Strong T → Nat) : Prop :=
+  StrongCloneAssumption proxy ident weak (CoreCloneClone.clone inst)
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 /-- The hardware information of a KeyMint device. -/
@@ -223,8 +235,10 @@ abbrev SecLevelGetSpec (ents : Entries SecLevel database.Uuid) : Prop :=
     (HashMap.get secEq secHash rsHasher (borrowSelf SecLevel)
       secHash secEq)
 
-/-- `HashMap::insert` on `devices_by_uuid`. -/
-abbrev DevicesInsertSpec {T : Type} (ents : Entries database.Uuid (Device T)) : Prop :=
+/-- `HashMap::insert` on `devices_by_uuid`.
+Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T` (universe-polymorphic, so
+keystore2's `dyn IKeyMintDevice` too); call sites: globals.rs:134. -/
+abbrev DevicesInsertSpec {T : Type _} (ents : Entries database.Uuid (Device T)) : Prop :=
   HashMapInsertAssumption ents (HashMap.insert uuidEq uuidHash rsHasher)
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
@@ -255,25 +269,32 @@ open globals.DevicesMap.devices.closure.Insts renaming
 open Values.Insts renaming
   CoreIterTraitsIteratorIteratorSharedAV → valuesIter
 
-/-- `HashMap::values` on `devices_by_uuid`. -/
-abbrev DevicesValuesSpec {T : Type} (ents : Entries database.Uuid (Device T))
+/-- `HashMap::values` on `devices_by_uuid`.
+Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T` (universe-polymorphic, so
+keystore2's `dyn IKeyMintDevice` too); call sites: globals.rs:121. -/
+abbrev DevicesValuesSpec {T : Type _} (ents : Entries database.Uuid (Device T))
     (elems : Vals database.Uuid (Device T) → List (Device T)) : Prop :=
   HashMapValuesAssumption ents elems HashMap.values
 
-/-- `next` of the `Values` iterator over the devices. -/
-abbrev DevicesValuesNextSpec {T : Type}
+/-- `next` of the `Values` iterator over the devices.
+Domain: the `Values` iterator of `devices_by_uuid`, every `T` (universe-polymorphic); call sites:
+globals.rs:124 (through `collect`). -/
+abbrev DevicesValuesNextSpec {T : Type _}
     (elems : Vals database.Uuid (Device T) → List (Device T)) : Prop :=
   ValuesNextAssumption elems
     (CoreIterTraitsIteratorIteratorSharedAV.next
       (K := database.Uuid) (V := Device T))
 
-/-- `Iterator::map` over the values of `devices_by_uuid` with the closure of `devices`. -/
-abbrev DevicesMapSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
+/-- `Iterator::map` over the values of `devices_by_uuid` with the closure of `devices`.
+Domain: the closure of `devices`, every `T` (universe-polymorphic); call sites: globals.rs:122. -/
+abbrev DevicesMapSpec {T : Type _} (inst : binder.FromIBinder T) : Prop :=
   IteratorMapAssumption (map.default
     (valuesIter database.Uuid (Device T)) (devicesFnMut inst))
 
-/-- `next` of the `Map` adapter over the values of `devices_by_uuid`. -/
-abbrev DevicesMapNextSpec {T : Type} (inst : binder.FromIBinder T) : Prop :=
+/-- `next` of the `Map` adapter over the values of `devices_by_uuid`.
+Domain: the closure of `devices`, every `T` (universe-polymorphic); call sites: globals.rs:124
+(through `collect`). -/
+abbrev DevicesMapNextSpec {T : Type _} (inst : binder.FromIBinder T) : Prop :=
   IterMapNextAssumption (valuesIter database.Uuid (Device T)) (devicesFnMut inst)
     (CoreIterTraitsIteratorIterator.next
       (valuesIter database.Uuid (Device T)) (devicesFnMut inst))
@@ -322,9 +343,10 @@ open rustutils.android.system_properties.PropertyWatcherError.Insts
 watcher error. The new error has no class that the model knows (`ErrRoot.other`), and an `Ok`
 stays `Ok`.
 Domain: the errors that `PropertyWatcher::new` and `PropertyWatcher::wait_for_value` return. In
-rustutils `system_properties.rs` at android-17.0.0_r1 no variant of `PropertyWatcherError` has a
-source, and `wait_for_value` wraps the result of its read callback in `Ok`, so no keystore2 error
-can be the root cause; call sites: globals.rs:486, 487. -/
+rustutils at android-17.0.0_r1 the only variants of `PropertyWatcherError` with a source are
+`BadNameError` (a `NulError`) and `BadCString` (a `Utf8Error`), and `wait_for_value` wraps the
+result of its read callback in `Ok`, so no keystore2 error can be the root cause; call sites:
+globals.rs:486, 487. -/
 abbrev WatcherCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket WatcherErrorError) StringDisplay)

@@ -170,11 +170,26 @@ recall get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.St
       ok pd)
     (hlen : authTokensLen pd = ok n)
     (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hfit : n.val * sz.val ≤ Std.Usize.max) :
+    (hfit : ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max) :
     ∃ stats : StorageStats.StorageStats,
       database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
       stats.storage_type = st ∧ stats.unused_size = 0#i32 ∧
-      stats.size.bv = BitVec.ofNat 32 (n.val * sz.val)
+      stats.size.val = ((n.val * sz.val : Nat) : Int)
+
+recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Storage.Storage)
+    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
+    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
+    (hlen : authTokensLen pd = ok n)
+    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
+    (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
+    (hfit : n.val * sz.val ≤ Std.Usize.max) :
+    ∃ stats : StorageStats.StorageStats,
+      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
+      stats.storage_type = st ∧ stats.unused_size.val ≤ stats.size.val
 
 recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
@@ -823,16 +838,19 @@ recall load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     LoadEntryErrorFrom inst access root self key key_type load_bits caller_uid check_permission
       e
 
-recall load_key_entry_locked_retry {T0 : Type}
+recall load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
+    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
+      core.result.Result database.KeyAccessInfo anyhow.Error)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
+    (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
@@ -908,15 +926,18 @@ recall load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : T
     LoadEntryErrorFrom inst access root self key key_type load_bits caller_uid check_permission
       e
 
-recall load_key_entry_loop_locked_step {T0 : Type}
+recall load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
+    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
+      core.result.Result database.KeyAccessInfo anyhow.Error)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
     (d : core.time.Duration)
+    (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hw : walks e)
@@ -1215,6 +1236,11 @@ recall load_key_components_metadata_fails (tx : rusqlite.transaction.Transaction
 recall load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes intact root)
     (m : database.KeyMetaData) (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x))

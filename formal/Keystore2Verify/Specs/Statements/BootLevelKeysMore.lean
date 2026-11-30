@@ -112,6 +112,7 @@ recall get_level_zero_key_km_and_strategy_strongbox_get_fails
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
     (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
     (sl : SecurityLevel.SecurityLevel) (tee : KM) (hT : teeLevel = ok sl)

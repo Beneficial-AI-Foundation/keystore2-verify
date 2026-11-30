@@ -150,7 +150,9 @@ theorem count_num_entries_closure_fails (self : service.KeystoreService) (domain
     count_num_entries self domain ns = fail er := by
   sorry
 
-/-- dropped write: if the closure of `count_num_entries` returns `Ok n` on the database cell `c` for
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the closure of `count_num_entries` returns `Ok n` on the database cell `c` for
 the namespace `(d, ns)`, and the namespace has at most `i32::MAX` distinct aliases, `n` is the
 number of distinct aliases of its entries: the number of entries that the listing enumerates. The
 database `kd` behind the borrow of `c` is the one read; the database that the count returns and the

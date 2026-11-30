@@ -300,7 +300,9 @@ theorem list_entries_batched_closure_fails (self : service.KeystoreService) (dom
     list_entries_batched self domain ns start_past_alias = fail er := by
   sorry
 
-/-- dropped write: if the closure of `list_entries` returns `Ok v` on the database cell `c` for the
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the closure of `list_entries` returns `Ok v` on the database cell `c` for the
 namespace `(d, ns)`, `v` is an intended page of the entries of that namespace
 (`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order, not empty while
 one remains, within the size limit unless it has one descriptor. The database `kd` behind the
@@ -358,7 +360,9 @@ theorem list_entries_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
     listClosure.call_once (d, ns) c = fail er := by
   sorry
 
-/-- dropped write: if the closure of `list_entries_batched` returns `Ok v` on the database cell `c`
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the closure of `list_entries_batched` returns `Ok v` on the database cell `c`
 for the namespace `(d, ns)`, from the cursor `cursor`, `v` is an intended page of the entries of
 that namespace (`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order,
 not empty while one remains, within the size limit unless it has one descriptor. The database `kd`

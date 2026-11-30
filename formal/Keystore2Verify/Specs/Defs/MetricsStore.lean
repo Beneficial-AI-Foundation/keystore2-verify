@@ -404,8 +404,10 @@ over the classifier `root`, the property read `read` and the function
 * a text that `str::parse::<i32>` reads as `c` (`crashCountOf`) gives `Ok(Some(c))`;
 * a text that it rejects gives an error whose root cause is the `ParseIntError`, which is none of
   the classified types (`other`);
-* a failed read gives an error whose root cause is the `PropertyWatcherError` (`other`: no
-  variant of it has a source).
+* a failed read gives an error whose root cause is of class `other`: the `PropertyWatcherError`,
+  or the source of the two variants that have one in rustutils at android-17.0.0_r1
+  (`BadNameError` holds a `NulError`, `BadCString` a `Utf8Error`, both `#[from]`), none of which
+  is a classified type.
 Once the read has returned, the call parses, converts the error with `From` and adds a context
 message, none of which panics. Idealisation: allocation never fails.
 Intent: the doc comments of `read_keystore_crash_count` (metrics_store.rs:849) and of its caller
@@ -457,7 +459,8 @@ Intent: the code of the function (metrics_store.rs:603-613: the closure `append`
 read and adds nothing; the function ends with `Ok(atom_vec)`); the caller `get_atoms`
 (metrics_store.rs:133-138) and IKeystoreMetrics.aidl:27-38 (an array of atoms; errors are reported
 as service specific errors).
-Domain: runs that return; call sites: metrics_store.rs:137. -/
+Domain: runs that return; call sites: metrics_store.rs:137; maintenance.rs:456 (in `dump_state`,
+which the translation keeps opaque). -/
 def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.StorageStats)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧ v.val = storageAtoms stat
@@ -466,7 +469,8 @@ def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.
 `ks2-ext-metrics-store-pull-storage-stats`), the contract `PullStorageStatsAssumption` at the
 opaque function.
 Intent: metrics_store.rs:603-613, 133-138; IKeystoreMetrics.aidl:27-38.
-Domain: runs that return; call sites: metrics_store.rs:137. -/
+Domain: runs that return; call sites: metrics_store.rs:137; maintenance.rs:456 (in `dump_state`,
+which the translation keeps opaque). -/
 def PullStorageStatsContract (stat : Int → Option StorageStats.StorageStats) : Prop :=
   PullStorageStatsAssumption stat metrics_store.pull_storage_stats
 

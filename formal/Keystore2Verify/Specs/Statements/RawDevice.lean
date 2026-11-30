@@ -43,6 +43,13 @@ recall lookup_from_desc_err (root : anyhow.Error → ErrRoot)
       ok (.Err e, db1)) :
     ∃ e', lookupFromDesc db key_desc key_type = ok (.Err e', db1) ∧ root e' = root e
 
+recall lookup_from_desc_fails (db : database.KeystoreDB)
+    (key_desc : KeyDescriptor.KeyDescriptor) (key_type : database.KeyType) (k : Std.U32)
+    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (er : Error)
+    (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
+      (UScalar.hcast .I64 k) () = fail er) :
+    lookupFromDesc db key_desc key_type = fail er
+
 end KeyMintDevice
 
 end Keystore2Verify.RawDevice

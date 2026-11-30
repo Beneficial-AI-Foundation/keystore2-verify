@@ -52,22 +52,51 @@ def MetaEntriesAre (ents : MetaEntries) (m0 m : database.BlobMetaData)
 /-- A super key behind an `Arc`. -/
 abbrev SuperKeyArc : Type := alloc.sync.Arc super_key.SuperKey
 
+/-- Assumption about an external function, over the clone `clone` of an `Arc` and the observation
+`strong` of the call (`strong a`: the largest strong count of the allocation behind `a` at any time
+during the call `clone a`): while that count stays at most `isize::MAX`, the call never panics and
+returns the same `Arc` (the model shows no count). `Arc::clone` increments the strong count and
+aborts the process when the count it read is above `isize::MAX` (`MAX_REFCOUNT`,
+alloc/src/sync.rs:56-64, 2533-2555). Such a count is reached only by leaking clones
+(`mem::forget`); keystore2 leaks none. The run in which the count overflows is not stated: it is a
+resource limit, which the model treats as it treats allocation failure (idealisation I5). The
+`Arc` type `A` is a parameter of the shape only; `ArcCloneSpec` fixes `Arc<SuperKey>`.
+Domain: the closed instance; call sites: super_key.rs:528 (through `ArcCloneSpec`). -/
+def ArcCloneAssumption {A : Type} (strong : A → Nat) (clone : A → Result A) : Prop :=
+  ∀ a, (strong a : Int) ≤ Std.Isize.max → clone a = ok a
+
 /-- Assumption about the clone of an `Arc` of a super key (register record
-`ks2-ext-alloc-sync-arc-insts-corecloneclone-clone`). The call never panics and returns the same
-`Arc`. Idealisation: the count of references does not overflow. -/
-def ArcCloneSpec : Prop :=
-  ∀ a : SuperKeyArc,
-    CoreCloneClone.clone
-      Insts.CoreAllocAllocatorClone a = ok a
+`ks2-ext-alloc-sync-arc-insts-corecloneclone-clone`): `ArcCloneAssumption` at the extracted
+symbol, with the observation `strong` of the call. The run in which the count overflows is not
+stated.
+Domain: `Arc<SuperKey>` whose strong count stays at most `isize::MAX` during the call; call sites:
+super_key.rs:528. -/
+def ArcCloneSpec (strong : SuperKeyArc → Nat) : Prop :=
+  ArcCloneAssumption strong
+    (CoreCloneClone.clone Insts.CoreAllocAllocatorClone)
+
+/-- Assumption about an external function, over `cloned` of an option of an `Arc` and the
+observation `strong` of `ArcCloneAssumption` (the largest strong count of the allocation behind
+the `Arc` during the call): on `None` the call returns `None`, and on `Some(a)`, while that count of
+`a` stays at most `isize::MAX`, the call never panics and returns the same option (`cloned` calls
+`Arc::clone` on the value, core/src/option.rs:2162-2167). The run in which the count overflows is
+not stated (idealisation I5, as for `ArcCloneAssumption`). The `Arc` type `A` is a parameter of the
+shape only; `OptionClonedArcSpec` fixes `Arc<SuperKey>`.
+Domain: the closed instance; call sites: super_key.rs:429 (through `OptionClonedArcSpec`). -/
+def OptionClonedArcAssumption {A : Type} (strong : A → Nat)
+    (cloned : Option A → Result (Option A)) : Prop :=
+  ∀ o, (∀ a, o = some a → (strong a : Int) ≤ Std.Isize.max) → cloned o = ok o
 
 /-- Assumption about `Option::cloned` at an `Arc` of a super key (register record
-`ks2-ext-core-option-optionshared0t-cloned`). The call never panics and returns the same option:
-the `Arc` inside is the same. Idealisation: the count of references does not overflow. -/
-def OptionClonedArcSpec : Prop :=
-  ∀ o : Option SuperKeyArc,
-    OptionShared0T.cloned
+`ks2-ext-core-option-optionshared0t-cloned`): `OptionClonedArcAssumption` at the extracted symbol,
+with the observation `strong` of the call. The `Arc` inside is the same.
+Domain: `None`, and `Some` of an `Arc<SuperKey>` whose strong count stays at most `isize::MAX`
+during the call; call sites: super_key.rs:429. -/
+def OptionClonedArcSpec (strong : SuperKeyArc → Nat) : Prop :=
+  OptionClonedArcAssumption strong
+    (OptionShared0T.cloned
       (Insts.CoreCloneClone super_key.SuperKey
-        Insts.CoreAllocAllocatorClone) o = ok o
+        Insts.CoreAllocAllocatorClone))
 
 /-- The user keys: the entries of the map `user_keys` of the manager state. -/
 abbrev UserKeyEntries : Type := Entries utils.AndroidUserId super_key.UserSuperKeys
@@ -110,6 +139,34 @@ abbrev CryptoStrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
     (context (T := T) (StdBlanket CryptoErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
+/-! ## Key derivation -/
+
+/-- Assumption about an external function, over the view `deref` of a secret vector as a slice and
+the key derivation `derive` (the shape): when `derive pw salt AES_256_KEY_LENGTH` returns `Ok z`,
+`z` has 32 bytes. `Password::derive_key_hkdf` extracts a key from the password and the salt with
+HKDF and expands it with `hkdf_expand(out_len, ..)`, which makes the vector with
+`ZVec::new(out_len)` and returns it whole (crypto/lib.rs:237-241, 280-291; zvec.rs:46-54);
+`AES_256_KEY_LENGTH` is 32 (crypto/lib.rs:37). Nothing is said about the bytes, or when the call
+returns `Err` or panics. The secret type `Z` is a parameter of the shape only; `DeriveKeyHkdfSpec`
+fixes `ZVec`.
+Domain: the closed instance; call sites: super_key.rs:595 (through `DeriveKeyHkdfSpec`). -/
+def DeriveKeyHkdfLenAssumption {Z : Type} (deref : Z → Result (Slice Std.U8))
+    (derive : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
+      Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=
+  ∀ pw salt z, derive pw salt keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok z) →
+    ∃ s, deref z = ok s ∧ s.length = 32
+
+/-- Assumption about an external function: `Password::derive_key_hkdf` (register record
+`ks2-ext-keystore2-crypto-password-derive-key-hkdf`), `DeriveKeyHkdfLenAssumption` at the
+extracted symbol, with the `deref` of `ZVec` as the view. With it the key that
+`encrypt_with_password` passes to `aes_gcm_encrypt` has 32 bytes, a length that `aes_gcm_encrypt`
+accepts (crypto/lib.rs:154-157), so its key-length error is not reached.
+Domain: the output length `AES_256_KEY_LENGTH`; call sites: super_key.rs:595; 550 (in
+`extract_super_key_from_key_entry`, which the translation keeps opaque). -/
+def DeriveKeyHkdfSpec : Prop :=
+  DeriveKeyHkdfLenAssumption keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref
+    keystore2_crypto.Password.derive_key_hkdf
+
 /-! ## Contracts of the opaque functions of `super_key.rs` and of `BlobMetaData::new` -/
 
 /-- Unproved assumption about keystore2 code: `BlobMetaData::new` (record
@@ -119,7 +176,11 @@ with the observation `ents` of the entries of the map. If the hasher seed is ava
 never panics and returns metadata with no entry. Idealisation: an empty table does not allocate.
 Intent: the doc comment database/utils.rs:218 (a new, empty instance) and `HashMap::new`
 (std/src/collections/hash/map.rs: an empty map).
-Domain: the hasher `RandomState`; call sites: super_key.rs:597. -/
+The definition is the shape `EmptyCollectionAssumption` at the opaque function: its witness
+(`blob_metadata_new_satisfiable`) instantiates that shape with a model constructor, not this
+closed contract on the opaque `BlobMetaData::new`.
+Domain: the hasher `RandomState`; call sites: super_key.rs:597; raw_device.rs:270 (in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
 def BlobMetaDataNewSpec (ents : MetaEntries) : Prop :=
   ExternalsMore.EmptyCollectionAssumption (fun m : database.BlobMetaData => ents m.data = [])
     database.BlobMetaData.new
@@ -203,27 +264,41 @@ def CredentialInstalled {UK V K R : Type} (ents : UK → List (utils.AndroidUser
 parameters), over the observation `view` of the fields of a super key, the cause-chain predicate
 `walks`, the classifier `root`, the parts `userKeys`, `keyIndex` and `cache` of a manager state,
 the observations `ukEnts` and `kiEnts` of the entries of the two maps, the observations `cred`
-and `rest` of a value of `user_keys`, and the function `install`. For a manager `s`, a user and a
-key `k`:
-* if the identifier of `k` is `DatabaseId(id)`, the call returns `Ok(())` and a manager whose
-  key index binds `id` to a weak reference (the model does not show its target) and keeps the other
-  entries, whose map of user keys holds `k` as the credential-encrypted key of `user`
-  (`CredentialInstalled`), and whose boot level cache is that of `s`;
+and `rest` of a value of `user_keys`, the observation `weak` of the call (`weak s user k`: the
+largest weak count of the allocation behind `k` at any time during the call `install s user k`)
+and the function `install`. For a manager `s`, a user and a key `k`:
+* if the identifier of `k` is `DatabaseId(id)` and the weak count of `k` stays at most
+  `isize::MAX` during the call, the call returns `Ok(())` and a manager whose key index binds `id`
+  to a weak reference (the model does not show its target) and keeps the other entries, whose map
+  of user keys holds `k` as the credential-encrypted key of `user` (`CredentialInstalled`), and
+  whose boot level cache is that of `s`;
 * if it is `BootLevel(_)`, the call returns the manager `s` unchanged and an error whose cause chain
   can be walked and whose root cause is `Error::sys()`.
-Idealisations: allocation never fails; the counts of references do not overflow.
+The weak reference is made by `Arc::downgrade` before the insertion (super_key.rs:293-295).
+`Arc::downgrade` loads the weak count of the allocation (its `Weak` references plus one for its
+strong references together, alloc/src/sync.rs:447-450), retries its compare-exchange while another
+thread changes the count, and panics with "Arc counter overflow" on every count that it loads
+above `isize::MAX` (`MAX_REFCOUNT`, alloc/src/sync.rs:56-64, 2048-2074). So the bound is on every
+count during the call, not on one read. A count above `isize::MAX` is reached only by leaking weak
+references (`mem::forget`); keystore2 leaks none. The run in which the count overflows is not
+stated: it is a resource limit, which the model treats as it treats allocation failure
+(idealisation I5). The call clones no `Arc`, so it reads no strong count. Idealisation: allocation
+never fails.
 Intent: the code super_key.rs:379-389 and 292-299, the doc comment of
 `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: the key stays in memory once the user
 has unlocked), and `lookup_key` (super_key.rs:391-397: a key is found by its database id through the
 key index).
-Domain: every manager, user and key; call sites: super_key.rs:528. -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call;
+call sites: super_key.rs:528, 1148 (in `initialize_user`, which the translation keeps opaque). -/
 def InstallCredentialKeyAssumption {S UK KI C V W K R Err : Type} (view : K → SuperKeyFields K)
     (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
     (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
     (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
+    (weak : S → utils.AndroidUserId → K → Nat)
     (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S)) : Prop :=
   ∀ s user k,
-    (∀ id, (view k).id = .DatabaseId id → ∃ s', install s user k = ok (.Ok (), s') ∧
+    (∀ id, (view k).id = .DatabaseId id → (weak s user k : Int) ≤ Std.Isize.max →
+      ∃ s', install s user k = ok (.Ok (), s') ∧
       cache s' = cache s ∧ (∃ w, MapUpdate kiEnts (keyIndex s) (keyIndex s') id w) ∧
       CredentialInstalled ukEnts cred rest restEmpty (userKeys s) (userKeys s') user k) ∧
     (∀ lv, (view k).id = .BootLevel lv → ∃ e, install s user k = ok (.Err e, s) ∧ walks e ∧
@@ -247,14 +322,19 @@ def userKeysRest (u : super_key.UserSuperKeys) : UserKeysRest :=
 `InstallCredentialKeyAssumption` at the opaque function and the fields of `SuperKeyManager`; the
 default of the other fields is `None` (the derived `Default` of `UserSuperKeys`,
 super_key.rs:264).
+The observation `weak` of the call is that of the shape (the largest weak count of the allocation
+behind the key during the call); the run in which `Arc::downgrade` overflows the count is not
+stated.
 Intent: super_key.rs:379-389, 292-299, 266-272, 391-397.
-Domain: every manager, user and key; call sites: super_key.rs:528. -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call;
+call sites: super_key.rs:528, 1148 (in `initialize_user`, which the translation keeps opaque). -/
 def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) (ukEnts : UserKeyEntries)
-    (kiEnts : KeyIndexEntries) : Prop :=
+    (kiEnts : KeyIndexEntries)
+    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat) : Prop :=
   InstallCredentialKeyAssumption view walks root (fun s : super_key.SuperKeyManager =>
       s.data.user_keys) (fun s => s.data.key_index) (fun s => s.data.boot_level_key_cache)
-    ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts
+    ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts weak
     super_key.SuperKeyManager.install_credential_encrypted_key_for_user
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`
@@ -270,7 +350,8 @@ Intent: the comment super_key.rs:776-777 (the new key is encrypted with a key de
 password before it is stored) and the code super_key.rs:787-792 (the identifier is the id of the
 stored entry); the caller `get_or_create_super_key` (doc comment super_key.rs:795: the key is
 created when it does not exist).
-Domain: runs that return; call sites: super_key.rs:815. -/
+Domain: runs that return; call sites: super_key.rs:815, 1145 (in `initialize_user`, which the
+translation keeps opaque). -/
 def CreateSuperKeyAssumption {S D K Err : Type} (view : K → SuperKeyFields K)
     (create : S → D → utils.AndroidUserId → super_key.SuperKeyType → keystore2_crypto.Password →
       Option K → Result (core.result.Result K Err × S × D)) : Prop :=
@@ -282,7 +363,8 @@ def CreateSuperKeyAssumption {S D K Err : Type} (view : K → SuperKeyFields K)
 `ks2-ext-super-key-superkeymanager-create-super-key`), the contract `CreateSuperKeyAssumption` at
 the opaque function.
 Intent: super_key.rs:776-777, 787-792, 795.
-Domain: runs that return; call sites: super_key.rs:815. -/
+Domain: runs that return; call sites: super_key.rs:815, 1145 (in `initialize_user`, which the
+translation keeps opaque). -/
 def CreateSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc) : Prop :=
   CreateSuperKeyAssumption view super_key.SuperKeyManager.create_super_key
 

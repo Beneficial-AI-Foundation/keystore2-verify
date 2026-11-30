@@ -21,23 +21,30 @@ other entries, and the boot level cache is unchanged. The key has the algorithm 
 identifier `DatabaseId(entry.id)` and no key to re-encrypt with, and `entry` has a
 password-protected blob. Hypotheses: the outcome of the extraction; the contracts of the two
 calls; the assumptions about `Arc::clone`, `format`, `from_str_nonconst` and `Result::context` for
-an `anyhow::Error` whose cause chain can be walked at the two calls.
+an `anyhow::Error` whose cause chain can be walked at the two calls; the reference counts of `k`
+stay at most `isize::MAX` during the clone (`strong`, the strong count) and during the
+installation (`weak`, the weak count that `Arc::downgrade` reads): above it `Arc::clone` aborts and
+`Arc::downgrade` panics, runs that are not stated (resource limits, idealisation I5).
 Intent: the comment super_key.rs:517 (the cache is populated from the super key blob loaded from
 the database), the doc comment of `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: once
 unlocked the key stays in memory) and `lookup_key` (super_key.rs:391-395: a key is found by its
 database id through the key index). -/
 theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
-    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (harc : ArcCloneSpec)
+    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
+    (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts)
+    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
-      ok (.Ok k)) :
+      ok (.Ok k))
+    (hstrong : (strong k : Int) ≤ Std.Isize.max)
+    (hweak : (weak self user k : Int) ≤ Std.Isize.max) :
     ∃ self', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧

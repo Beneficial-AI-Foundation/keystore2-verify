@@ -49,17 +49,21 @@ theorem get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storag
       database.KeystoreDB.get_table_size self st (toStr "persistent") t := by
   sorry
 
-/-- dropped effect: the watch point is disarmed when it drops at the end of the call; the model
+/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
+token entries that the read of the per-boot token set gives (one read, idealisation I3) and the
+size `sz` of an entry; the token set is ambient state that the model does not represent.
+dropped effect: the watch point is disarmed when it drops at the end of the call; the model
 does not represent the disarm (idealisation I1).
-conditional: for `Storage::AUTH_TOKEN` (11), the database is returned unchanged and the result
-is `Ok` of statistics with this storage type, `unused_size` zero, and `size` equal to the
-number of token entries `n` times the size `sz` of an entry, cut to 32 bits (`as i32`, which wraps).
+conditional: for `Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size
+`sz` of an entry is at most `i32::MAX`, the database is returned unchanged and the result is `Ok`
+of statistics with this storage type, `unused_size` zero, and `size` equal to `n * sz`.
 Hypotheses: `watch_millis_with` returns `w`, and so does the drop of `w` when the call returns
 (`WatchDropReturns`); `deref` of the shared per-boot state returns `pd`; `auth_tokens_len pd`
 returns `n` (the read lock is not poisoned); `size_of::<AuthTokenEntry>()` returns `sz`; the
-product fits in a `usize`.
-Intent: database.rs:1290-1299 (the size of the in-memory token set) and the caller
-`pull_storage_stats` (metrics_store.rs:627). -/
+product is at most `i32::MAX`.
+Intent: database.rs:1290-1299 (the size of the in-memory token set, no unused size), the caller
+`pull_storage_stats` (metrics_store.rs:627) and the test `test_verify_auth_table_size_reporting`
+(database/tests.rs:2481-2493: the reported size grows when a token is added). -/
 theorem get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
     (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
@@ -70,14 +74,48 @@ theorem get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.S
       ok pd)
     (hlen : authTokensLen pd = ok n)
     (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hfit : n.val * sz.val ≤ Std.Usize.max) :
+    (hfit : ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max) :
     ∃ stats : StorageStats.StorageStats,
       database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
       stats.storage_type = st ∧ stats.unused_size = 0#i32 ∧
-      stats.size.bv = BitVec.ofNat 32 (n.val * sz.val) := by
+      stats.size.val = ((n.val * sz.val : Nat) : Int) := by
   sorry
 
-/-- conditional: for `Storage::AUTH_TOKEN` (11), if the product of `n` and `sz` does not fit in a
+/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
+token entries that the read of the per-boot token set gives (one read, idealisation I3) and the
+size `sz` of an entry; the token set is ambient state that the model does not represent.
+dropped effect: the watch point is disarmed when it drops at the end of the call; the model
+does not represent the disarm (idealisation I1).
+conditional: for `Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size
+`sz` of an entry is above `i32::MAX` and fits in a `usize`, the database is returned unchanged
+and the result is `Ok` of statistics with this storage type whose unused size is at most its
+size, so that the size is not negative.
+open: verification of this intended behaviour is incomplete
+Hypotheses: those of `get_storage_stat_auth_token`, with the product above `i32::MAX` and at most
+`usize::MAX`.
+Intent: test_query_all_valid_table_sizes (database/tests.rs:2363: `stat.size >= stat.unused_size`
+for every storage type, `AUTH_TOKEN` included) and `assert_storage_increased`
+(database/tests.rs:2385: the size of the token set does not decrease when a token is added). -/
+theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Storage.Storage)
+    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
+    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
+    (hlen : authTokensLen pd = ok n)
+    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
+    (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
+    (hfit : n.val * sz.val ≤ Std.Usize.max) :
+    ∃ stats : StorageStats.StorageStats,
+      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
+      stats.storage_type = st ∧ stats.unused_size.val ≤ stats.size.val := by
+  sorry
+
+/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
+token entries that the read of the per-boot token set gives (one read) and the size `sz` of an
+entry; the token set is ambient state that the model does not represent.
+conditional: for `Storage::AUTH_TOKEN` (11), if the product of `n` and `sz` does not fit in a
 `usize`, the function fails with an integer overflow (a panic in debug builds of the Rust source).
 Hypotheses as in `get_storage_stat_auth_token`, except the last, and without the drop of the
 watch point (the call does not return).
@@ -95,7 +133,9 @@ theorem get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : 
     database.KeystoreDB.get_storage_stat self st = fail Error.integerOverflow := by
   sorry
 
-/-- conditional: for `Storage::AUTH_TOKEN` (11), if `auth_tokens_len` fails with `err`, the function
+/-- boundary(PerbootDB::auth_tokens_len): the statement pins the failure of the read of the
+per-boot token set.
+conditional: for `Storage::AUTH_TOKEN` (11), if `auth_tokens_len` fails with `err`, the function
 fails with the same `err`, and `size_of` and the multiplication are not needed. In the Rust source
 this includes the panic on a poisoned read lock; `err` can also come from another failure inside
 that helper. Hypotheses: `watch_millis_with` returns `w`; `deref` of the shared per-boot state

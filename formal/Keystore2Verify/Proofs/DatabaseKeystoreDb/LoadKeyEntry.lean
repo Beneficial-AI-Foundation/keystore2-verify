@@ -106,28 +106,35 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
       e := by
   sorry
 
-/-- dropped effect: a key id lock that the failing call took is released when its guard drops
+/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
+contract for it says which step an error comes from.
+dropped effect: a key id lock that the failing call took is released when its guard drops
 (database.rs:629-636); the model has no lock set (idealisations I1, I2).
 conditional: if `load_key_entry_internal` returns an SQLite busy or locked error, the function
 waits for the retry interval and goes on from the database `self1` that the failing call returned
 (not from `self`): its result is the result of the loop continued from `self1`. In the Rust source
 the watchdog is created once, before the loop, so the loop is continued and the public method is not
 started again. Hypotheses: `watch` returns, and so does the drop of its watch point when the
-method returns (`WatchDropReturns drops w`); the call returns `(Err e, self1)`; the contract for
+method returns (`WatchDropReturns drops w`); the callback is one that keystore2 passes
+(`PermCheckCallback`); the contract for `load_key_entry_internal` with the observation `access`, as
+in the other statements of this method; the call returns `(Err e, self1)`; the contract for
 `is_locked_error`, the cause chain of `e` can be walked and its root cause is a busy or locked
 error; the retry interval `DB_BUSY_RETRY_INTERVAL` evaluates to `d`; `sleep d` returns.
 Intent: the code database.rs:2363-2366 (`sleep(DB_BUSY_RETRY_INTERVAL)`, then `continue`) and the
 doc comment database.rs:1576-1578. -/
-theorem load_key_entry_locked_retry {T0 : Type}
+theorem load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
+    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
+      core.result.Result database.KeyAccessInfo anyhow.Error)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
+    (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
@@ -255,23 +262,30 @@ theorem load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : 
       e := by
   sorry
 
-/-- dropped effect: a key id lock that the failing call took is released when its guard drops
+/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
+contract for it says which step an error comes from.
+dropped effect: a key id lock that the failing call took is released when its guard drops
 (database.rs:629-636); the model has no lock set (idealisations I1, I2).
 conditional: one pass of the loop: if `load_key_entry_internal` from `self` returns an SQLite busy
 or locked error, the loop waits for the retry interval and continues from the database `self1` that
-the failing call returned. Hypotheses: the call returns `(Err e, self1)`; the contract for
+the failing call returned. Hypotheses: the callback is one that keystore2 passes
+(`PermCheckCallback`); the contract for `load_key_entry_internal` with the observation `access`, as
+in the other statements of this loop; the call returns `(Err e, self1)`; the contract for
 `is_locked_error`, the cause chain of `e` can be walked and its root cause is a busy or locked error;
 the retry interval evaluates to `d`; `sleep d` returns.
 Intent: the code database.rs:2363-2366 and the doc comment database.rs:1576-1578. -/
-theorem load_key_entry_loop_locked_step {T0 : Type}
+theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
+    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
+      core.result.Result database.KeyAccessInfo anyhow.Error)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
     (d : core.time.Duration)
+    (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hw : walks e)

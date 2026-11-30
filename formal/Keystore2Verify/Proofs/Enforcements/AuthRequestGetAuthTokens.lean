@@ -30,7 +30,8 @@ theorem auth_request_get_auth_tokens_slot_poisoned (self : enforcements.AuthRequ
     enforcements.AuthRequest.get_auth_tokens self = fail Error.panic := by
   sorry
 
-/-- dropped write: see `auth_request_get_auth_tokens_op_auth`.
+/-- boundary(MutexGuard::deref_mut): the statement pins the content of the token slot (one read).
+dropped write: see `auth_request_get_auth_tokens_op_auth`.
 conditional: if the token slot is empty, the function returns an error whose root cause is
 `Error::Km(KEY_USER_NOT_AUTHENTICATED)`, whatever the state of the request. Hypotheses: the outcomes
 of the lock `Mutex::lock` on `self.hat` (it returns the guard `g`), of `deref_mut` on `g` (it
@@ -50,7 +51,8 @@ theorem auth_request_get_auth_tokens_no_token (root : anyhow.Error → ErrRoot)
       root e = ErrRoot.ks (error.Error.Km ec) := by
   sorry
 
-/-- dropped write: the token is taken out of the slot through the mutex guard (`take()`,
+/-- boundary(MutexGuard::deref_mut): the statement pins the content of the token slot (one read).
+dropped write: the token is taken out of the slot through the mutex guard (`take()`,
 enforcements.rs:89-95), so a later call finds the slot empty; the translation discards that
 write (idealisation I2), and no statement says what the slot holds afterwards.
 conditional: for a request in the state `OpAuth` whose slot holds the token `hat`, the function
@@ -94,7 +96,9 @@ theorem auth_request_get_auth_tokens_timestamp_poisoned (root : anyhow.Error →
     enforcements.AuthRequest.get_auth_tokens self = fail Error.panic := by
   sorry
 
-/-- dropped write: see `auth_request_get_auth_tokens_op_auth`.
+/-- boundary(MutexGuard::deref_mut, Receiver::recv): the statement pins the content of the token
+slot (one read) and the outcome of the receive from the timestamp worker.
+dropped write: see `auth_request_get_auth_tokens_op_auth`.
 conditional: for a request in the state `TimeStamp recv` whose slot holds the token `hat`, if
 the receive on `recv` returns the timestamp token `tst`, the function returns `Ok (hat, Some tst)`.
 Hypotheses: the outcomes of `Mutex::lock` on `self.hat` (the guard `g`), of `deref_mut` on `g` (the
@@ -121,7 +125,9 @@ theorem auth_request_get_auth_tokens_timestamp_ok (root : anyhow.Error → ErrRo
     enforcements.AuthRequest.get_auth_tokens self = ok (.Ok (hat, some tst)) := by
   sorry
 
-/-- dropped write: see `auth_request_get_auth_tokens_op_auth`.
+/-- boundary(MutexGuard::deref_mut, Receiver::recv): the statement pins the content of the token
+slot (one read) and the outcome of the receive from the timestamp worker.
+dropped write: see `auth_request_get_auth_tokens_op_auth`.
 conditional: for a request in the state `TimeStamp recv` whose slot holds the token `hat`, if
 the receive on `recv` returns the error `e` that the worker sent, the function returns an error
 whose root cause is `e`. Hypotheses: those of `auth_request_get_auth_tokens_timestamp_ok`, with

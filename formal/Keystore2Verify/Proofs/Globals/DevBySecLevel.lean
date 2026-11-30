@@ -9,18 +9,23 @@ The map is not changed (the Rust takes `&self`). Hypotheses: the assumptions for
 both maps (read through `entsS` and `entsD`), for `Option::and_then` at the closure of this
 function, and for the clones of the handle and of the hardware information.
 The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
-stored handle that satisfies `proxy` (a generated AIDL handle).
+stored handle that satisfies `proxy` (a generated AIDL handle) and whose Binder object has at most
+`0xfffff` weak references during the clone (`weak`): above it libutils terminates the process,
+and that run is not stated (a resource limit, idealisation I5). The device type `T` is
+universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice`.
 Intent: the caller `get_keymint_device` (globals.rs:345-352) returns the device registered for the
 security level, and Binder calls on the clone reach that device. -/
-theorem DevicesMap_dev_by_sec_level_found {T β : Type} (inst : binder.FromIBinder T)
+theorem DevicesMap_dev_by_sec_level_found {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
     (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
     (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
-    (hdev : StrongCloneSpec inst proxy ident) (hhw : KmHwInfoCloneSpec)
+    (weak : binder.Strong T → Nat)
+    (hdev : StrongCloneSpec inst proxy ident weak) (hhw : KmHwInfoCloneSpec)
     (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
     (dev : binder.Strong T) (hw : KmHwInfo)
     (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
-    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) (hp : proxy dev) :
+    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) (hp : proxy dev)
+    (hweak : weak dev ≤ 0xfffff) :
     ∃ dev', globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev', hw, uuid)) ∧
       proxy dev' ∧ ident dev' = ident dev := by
   sorry

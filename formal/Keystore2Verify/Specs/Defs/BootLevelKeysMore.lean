@@ -33,8 +33,10 @@ classifier `root`, the property read `read` and the result `f`. When the read of
 * an absent property gives `Ok(None)`;
 * a text `p` gives `Ok(levelStrategyOf p)`: one of the four accepted texts gives its level and
   strategy, and any other text gives `Ok(None)`;
-* a failed read gives an error whose root cause is the `PropertyWatcherError` (`other`: no variant
-  of it has a source).
+* a failed read gives an error whose root cause is of class `other`: the `PropertyWatcherError`,
+  or the source of the two variants that have one in rustutils at android-17.0.0_r1
+  (`BadNameError` holds a `NulError`, `BadCString` a `Utf8Error`, both `#[from]`), none of which
+  is a classified type.
 After the read the call splits and compares the text, logs (idealisation I6) and adds a context
 message; none of these panics. Idealisation: allocation never fails.
 Intent: the doc comment of `PROPERTY_NAME` (boot_level_keys.rs:48-52: the property, set at build
@@ -67,7 +69,8 @@ every device. Its value is the field `version` of the device, which the opaque t
 show, so the value is not stated: a statement that needs it observes it. The device type `D` is a
 parameter of the shape only; the closed contract fixes `KeyMintDevice`.
 Intent: the doc comment raw_device.rs:93 and the body `self.version`, a read of a field.
-Domain: every device; call sites: boot_level_keys.rs:100, 106. -/
+Domain: every device; call sites: boot_level_keys.rs:100, 106; raw_device.rs:265 (in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
 def KmVersionAssumption {D : Type} (version : D → Result Std.I32) : Prop :=
   ∀ d, ∃ v, version d = ok v
 
@@ -75,7 +78,8 @@ def KmVersionAssumption {D : Type} (version : D → Result Std.I32) : Prop :=
 `ks2-ext-raw-device-keymintdevice-version`), the contract `KmVersionAssumption` at the opaque
 function. With it the version branch of `get_level_zero_key_km_and_strategy` has no failure case.
 Intent: raw_device.rs:93-96.
-Domain: every device; call sites: boot_level_keys.rs:100, 106. -/
+Domain: every device; call sites: boot_level_keys.rs:100, 106; raw_device.rs:265 (in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
 def KmVersionContract : Prop := KmVersionAssumption raw_device.KeyMintDevice.version
 
 /-- The root class of `Error::Km(ErrorCode::HARDWARE_TYPE_UNAVAILABLE)`; the code is -68 in

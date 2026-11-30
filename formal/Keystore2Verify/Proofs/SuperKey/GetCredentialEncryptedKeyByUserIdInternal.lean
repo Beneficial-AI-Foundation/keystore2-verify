@@ -7,13 +7,20 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verif
 `Some(k)`, the function returns `Some(k)`: a clone of the same `Arc`. Nothing else changes (the
 Rust takes `&self`). Hypotheses: the assumptions about `HashMap::get` on `user_keys` (read through
 `ents`), `Option::and_then` at the closure of this function, `Option::as_ref` and
-`Option::cloned` at `Arc<SuperKey>`. -/
+`Option::cloned` at `Arc<SuperKey>`, with the observation `strong` of the clone; the strong count
+of `k` stays at most `isize::MAX` during the clone (above it `Arc::clone` aborts the process, a
+run that is not stated, idealisation I5).
+Intent: the doc comment of the caller `get_credential_encrypted_key_by_user_id`
+(super_key.rs:414-415: the user's key once the user has unlocked since boot) and of
+`UserSuperKeys::credential_encrypted` (super_key.rs:266-272). -/
 theorem SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_some
     (ents : UserKeyEntries) (hget : UserKeysGetSpec ents) (hand : CredentialAndThenSpec)
-    (hasref : OptionAsRefSpec SuperKeyArc) (hcl : OptionClonedArcSpec)
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (e : super_key.UserSuperKeys) (k : SuperKeyArc)
-    (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = some k) :
+    (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = some k)
+    (hstrong : (strong k : Int) ≤ Std.Isize.max) :
     super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal self user =
       ok (some k) := by
   sorry
@@ -32,10 +39,13 @@ theorem SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_no_user
 /-- conditional: if `user_keys` has an entry for `user` whose `credential_encrypted` is `None`,
 the function returns `None`. Hypotheses: the assumptions about `HashMap::get` on `user_keys`,
 `Option::and_then` at the closure of this function, `Option::as_ref` and `Option::cloned` at
-`Arc<SuperKey>`. -/
+`Arc<SuperKey>` (with any observation `strong`: `None` is not cloned).
+Intent: the doc comment of the caller `get_credential_encrypted_key_by_user_id`
+(super_key.rs:414-415: `None` if the user has not unlocked since boot). -/
 theorem SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_none
     (ents : UserKeyEntries) (hget : UserKeysGetSpec ents) (hand : CredentialAndThenSpec)
-    (hasref : OptionAsRefSpec SuperKeyArc) (hcl : OptionClonedArcSpec)
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (e : super_key.UserSuperKeys)
     (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = none) :

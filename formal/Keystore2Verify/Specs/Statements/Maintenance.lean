@@ -36,7 +36,9 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
@@ -50,11 +52,15 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (stored : Std.I64 → Prop)
-    (hstored : ∀ id b, bound kd id sid = some b → (b = true ↔ stored id))
-    (legacy : utils.AppUid → Prop) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b)
+    (ldr : legacy_blob.LegacyBlobLoader) (m : LegacyListing)
+    (lents : Globals.Entries utils.AppUid LegacyAliases) (lset : LegacyAliases → List String)
+    (kmb : utils.AppUid → String → Option (legacy_blob.Blob × legacy_blob.LegacyKeyCharacteristics))
+    (hleg : LegacyReads legacy_blob.LegacyBlobLoader.list_keystore_entries_for_user
+      legacy_blob.LegacyBlobLoader.load_by_uid_alias ldr user m lents lset kmb) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ stored id) ∨ legacy u
+      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ storedBound kd id sid) ∨
+        LegacyBoundApp lents lset m kmb user sid u
 
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -112,7 +118,9 @@ recall get_app_uids_closure_ok
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -127,12 +135,36 @@ recall get_app_uids_closure_ok
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
-    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (stored : Std.I64 → Prop)
-    (hstored : ∀ id b, bound kd id sid = some b → (b = true ↔ stored id))
-    (legacy : utils.AppUid → Prop) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ stored id) ∨ legacy u
+      ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true
+
+recall get_app_uids_closure_read_fails
+    (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
+    (intact : database.KeystoreDB → Prop)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (candidates : database.KeystoreDB → utils.AndroidUserId →
+      Option (List (Std.I64 × utils.AppUid)))
+    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
+    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
+    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
+    (id : Std.I64) (u : utils.AppUid) (hmem : (id, u) ∈ ks)
+    (hfail : bound kd id sid = none) (hst : storedBound kd id sid) :
+    ∀ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) → u ∈ uids.val
 
 recall get_app_uids_closure_query_err
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
@@ -141,7 +173,9 @@ recall get_app_uids_closure_query_err
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)

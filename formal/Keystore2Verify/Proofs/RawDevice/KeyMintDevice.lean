@@ -61,3 +61,17 @@ theorem lookup_from_desc_err (root : anyhow.Error → ErrRoot)
       ok (.Err e, db1)) :
     ∃ e', lookupFromDesc db key_desc key_type = ok (.Err e', db1) ∧ root e' = root e := by
   sorry
+
+/-- conditional: if `load_key_entry` fails with `er` (a panic, for example when the lock of the
+key id lock set or of the watchdog state is poisoned), `lookup_from_desc` fails with `er`, before
+the context is added. Hypotheses: the external constant `AID_KEYSTORE` is `k`, passed as an `i64`
+(the value is kept), and the failure of `load_key_entry`.
+Intent: the code raw_device.rs:156-157 (the lookup calls `load_key_entry` and does not catch a
+panic). -/
+theorem lookup_from_desc_fails (db : database.KeystoreDB)
+    (key_desc : KeyDescriptor.KeyDescriptor) (key_type : database.KeyType) (k : Std.U32)
+    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (er : Error)
+    (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
+      (UScalar.hcast .I64 k) () = fail er) :
+    lookupFromDesc db key_desc key_type = fail er := by
+  sorry

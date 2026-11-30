@@ -192,10 +192,12 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verif
 
 recall SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_some
     (ents : UserKeyEntries) (hget : UserKeysGetSpec ents) (hand : CredentialAndThenSpec)
-    (hasref : OptionAsRefSpec SuperKeyArc) (hcl : OptionClonedArcSpec)
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (e : super_key.UserSuperKeys) (k : SuperKeyArc)
-    (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = some k) :
+    (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = some k)
+    (hstrong : (strong k : Int) ≤ Std.Isize.max) :
     super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal self user =
       ok (some k)
 
@@ -208,7 +210,8 @@ recall SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_no_user
 
 recall SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_none
     (ents : UserKeyEntries) (hget : UserKeysGetSpec ents) (hand : CredentialAndThenSpec)
-    (hasref : OptionAsRefSpec SuperKeyArc) (hcl : OptionClonedArcSpec)
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (e : super_key.UserSuperKeys)
     (he : (user, e) ∈ ents self.data.user_keys) (hk : e.credential_encrypted = none) :
@@ -222,16 +225,20 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verif
 
 recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
-    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (harc : ArcCloneSpec)
+    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
+    (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts)
+    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
-      ok (.Ok k)) :
+      ok (.Ok k))
+    (hstrong : (strong k : Int) ≤ Std.Isize.max)
+    (hweak : (weak self user k : Int) ≤ Std.Isize.max) :
     ∃ self', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
@@ -312,7 +319,7 @@ recall SuperKeyManager_encrypt_with_password_aes_error (root : anyhow.Error → 
       (alloc.vec.Vec Std.U8)))
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (ents : MetaEntries) (hins : MetaInsertSpec ents) (hseed : ExternalsMore.HasherSeeded)
-    (hbnew : BlobMetaDataNewSpec ents)
+    (hbnew : BlobMetaDataNewSpec ents) (hdkl : DeriveKeyHkdfSpec)
     (sk : Slice Std.U8) (pw : keystore2_crypto.Password) (salt : alloc.vec.Vec Std.U8)
     (dk : keystore2_crypto.zvec.ZVec) (s : Slice Std.U8)
     (e : keystore2_crypto.error.Error)
@@ -381,6 +388,8 @@ recall SuperKeyManager_get_or_create_super_key_load_error (root : anyhow.Error �
       reencrypt_with = ok (.Err e', self, db1) ∧ root e' = root e
 
 recall SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
+    (hxc : ExtractSuperKeyContract view walks root)
     (dropsGuard : database.KeyIdGuard → Prop)
     (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
     (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
@@ -391,7 +400,40 @@ recall SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Erro
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke
       password reencrypt_with = ok (.Err e)) :
     ∃ e', super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Err e', self, db1) ∧ root e' = root e
+      reencrypt_with = ok (.Err e', self, db1) ∧ root e' = root e ∧
+      (¬ PasswordBlob ke → root e' = valueCorrupted) ∧
+      (PasswordBlob ke → ∃ c, root e' = ErrRoot.crypto c)
+
+recall SuperKeyManager_get_or_create_super_key_load_fails
+    (self : super_key.SuperKeyManager) (db : database.KeystoreDB)
+    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc) (er : Error)
+    (hload : database.KeystoreDB.load_super_key db key_type user = fail er) :
+    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
+      reencrypt_with = fail er
+
+recall SuperKeyManager_get_or_create_super_key_extract_fails
+    (dropsGuard : database.KeyIdGuard → Prop)
+    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
+    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
+    (g : database.KeyIdGuard) (ke : database.KeyEntry) (er : Error)
+    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1))
+    (hgd : dropsGuard g)
+    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke
+      password reencrypt_with = fail er) :
+    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
+      reencrypt_with = fail er
+
+recall SuperKeyManager_get_or_create_super_key_create_fails
+    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
+    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc) (er : Error)
+    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1))
+    (hcreate : super_key.SuperKeyManager.create_super_key self db1 user key_type password
+      reencrypt_with = fail er) :
+    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
+      reencrypt_with = fail er
 
 end GetOrCreateSuperKey
 

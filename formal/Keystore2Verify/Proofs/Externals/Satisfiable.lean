@@ -293,9 +293,10 @@ theorem values_next_satisfiable (V : Type) :
     fun it => ⟨fun h => by subst h; exact ⟨[], rfl, rfl⟩,
       fun x xs h => by subst h; exact ⟨xs, rfl, rfl⟩⟩⟩
 
-theorem strong_clone_satisfiable (H β : Type) (proxy : H → Prop) (ident : H → β) :
-    ∃ clone, Globals.StrongCloneAssumption proxy ident clone :=
-  ⟨fun d => ok d, fun d hd => ⟨d, rfl, hd, rfl⟩⟩
+theorem strong_clone_satisfiable (H β : Type) (proxy : H → Prop) (ident : H → β)
+    (weak : H → Nat) :
+    ∃ clone, Globals.StrongCloneAssumption proxy ident weak clone :=
+  ⟨fun d => ok d, fun d hd _ => ⟨d, rfl, hd, rfl⟩⟩
 
 /-- `any` and `dropWhile` agree for two predicates that agree on the list. -/
 private theorem any_dropWhile_congr {T : Type} (l : List T) (p q : T → Bool)
@@ -1715,17 +1716,18 @@ theorem check_and_update_key_usage_count_satisfiable
     exact h.1.symm
 
 /-- For every observation of the connection, its class, the database file, the candidates and the
-parameter reads, a model of `get_app_uids_affected_by_sid` that keeps the candidates whose parameter
-read found the secure user id, without duplicates, satisfies the contract (with `()` as error, of
-class `other`, whose walk returns). -/
+parameter reads (a read can fail), with the stored rows that the successful reads report (a key
+whose read fails is not bound in the model's rows), a model of `get_app_uids_affected_by_sid` that
+keeps the candidates whose parameter read found the secure user id, without duplicates, satisfies
+the contract (with `()` as error, of class `other`, whose walk returns). -/
 theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
     (sqlOwn : database.KeystoreDB → Prop) (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) :
-    ∃ f,
+    ∃ (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop), ∃ f,
       Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
-        (fun _ => True) (fun _ => ErrRoot.other) candidates bound f := by
+        (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f := by
   classical
   let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
       List utils.AppUid := fun db sid ks =>
@@ -1733,13 +1735,14 @@ theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection �
   have hlen : ∀ db sid ks, (sel db sid ks).length ≤ ks.length := fun db sid ks =>
     (List.dedup_sublist _).length_le.trans
       ((List.length_map _).le.trans (List.length_filter_le _ _))
-  refine ⟨fun db user sid => match candidates db user with
+  refine ⟨fun db id sid => bound db id sid = some true, fun db user sid =>
+    match candidates db user with
     | none => ok (.Err (), db)
     | some ks => if h : ks.length ≤ Std.Usize.max then
         ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
       else ok (.Err (), db), ?_⟩
   intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ _ _ hl => ?_⟩
+  refine ⟨fun hn => ?_, fun ks hk _ _ _ => ⟨fun id u b _ hb => by simp [hb], fun _ hl _ => ?_⟩⟩
   · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
     exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
   · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
@@ -1885,7 +1888,10 @@ private def keysPerUidCount (n : Std.Usize) : Std.I32 :=
 private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
   { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
 
-/-- For every outcome `rows` of the query, the model returns one atom for each row. -/
+/-- For every outcome `rows` of the query, the model returns one atom for each row when the atoms
+fit in a `Vec` (at most `usize::MAX` of them), and panics otherwise; the contract constrains only a
+call that returns, so the panic satisfies it. A faithful query returns at most ten rows
+(`KEYS_PER_UID_MAX_UIDS`, metrics_store.rs:73-75, 637). -/
 theorem pull_keys_per_uid_satisfiable (rows : Option (List (Std.I32 × Std.Usize))) :
     ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
       MetricsStore.PullKeysPerUidAssumption rows f := by
@@ -1997,7 +2003,10 @@ theorem km_get_or_none_satisfiable {D Err : Type} (walks : Err → Prop) (root :
 /-- `BlobMetaData::new` is the shared assumption about an empty collection at the metadata type,
 whose map is its field: a model of `HashMap::insert` and of a constructor of an empty map
 satisfies both assumptions together, as `WitnessB2.hash_map_laws_satisfiable` shows; here the
-metadata is the map itself. -/
+metadata is the map itself. This witness instantiates the parameterised shape
+(`EmptyCollectionAssumption` with a model constructor and carrier), not the closed contract
+`SuperKey.BlobMetaDataNewSpec` on the opaque `BlobMetaData::new`, as the convention of this file
+says. -/
 theorem blob_metadata_new_satisfiable (V : Type) :
     ∃ (M : Type) (ents : M → List (Std.I64 × V))
       (insert : M → Std.I64 → V → Result (Option V × M)) (B : Type) (data : B → M) (new : Result B),
@@ -2041,12 +2050,14 @@ private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap S
 /-- The contracts of `extract_super_key_from_key_entry`, `install_credential_encrypted_key_for_user`
 and `create_super_key` hold together in a model with live states: the extraction returns a key with
 the identifier of the entry for a password-protected blob, the installation binds the key in both
-maps, and the creation returns a new key with a database identifier. -/
+maps (the weak count of every key is 0 in the model, so the count premise holds), and the creation
+returns a new key with a database identifier. -/
 theorem super_key_contracts_satisfiable :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
       (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
       (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
       (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
+      (weak : S → utils.AndroidUserId → K → Nat)
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
@@ -2054,12 +2065,12 @@ theorem super_key_contracts_satisfiable :
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D)),
       SuperKey.ExtractSuperKeyAssumption view walks root extract ∧
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
-        rest restEmpty kiEnts install ∧
+        rest restEmpty kiEnts weak install ∧
       SuperKey.CreateSuperKeyAssumption view create := by
   classical
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 Unit, Unit,
     Option WKey, Unit, Unit, ErrRoot, Unit, WKey.fields, fun _ => True, id, Prod.fst, Prod.snd,
-    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
+    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val, fun _ _ _ => 0,
     fun alg entry _ rw => if SuperKey.PasswordBlob entry then
       ok (.Ok (.mk alg (.DatabaseId entry.id) rw)) else ok (.Err SuperKey.valueCorrupted),
     fun s user k => match k.fields.id with
@@ -2080,7 +2091,7 @@ theorem super_key_contracts_satisfiable :
       cases he
       exact ⟨trivial, fun _ => rfl, fun h => absurd h hp⟩
   · intro s user k
-    refine ⟨fun id hid => ?_, fun lv hlv => ?_⟩
+    refine ⟨fun id hid _ => ?_, fun lv hlv => ?_⟩
     · refine ⟨(s.1.set user (some k), s.2.set id ()), by simp [hid], rfl,
         ⟨(), WMap.set_update _ _ _⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
       by_cases h : ∃ old, (user, old) ∈ s.1.val
@@ -2094,3 +2105,81 @@ theorem super_key_contracts_satisfiable :
     exact ⟨rfl, fun k hk => by cases hk; exact ⟨rfl, ⟨_, rfl⟩, rfl⟩⟩
 
 end Keystore2Verify.WitnessB7
+
+namespace Keystore2Verify.WitnessB7fix
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions added or changed by the follow-up to the metrics, boot level, super
+key, globals and maintenance statements
+
+As in the rest of this file, each statement exhibits functions, and where a type is a parameter of
+the shape a carrier type, for the parameterised shape of an assumption; the closed assumptions on
+the opaque or extracted functions are covered by the shapes they instantiate.
+-/
+
+/-- For every `Arc` type and every observation `strong` of the strong count during a call, a clone
+and a `cloned` that return their argument satisfy the two shapes together. -/
+theorem arc_clone_satisfiable (A : Type) (strong : A → Nat) :
+    ∃ (clone : A → Result A) (cloned : Option A → Result (Option A)),
+      SuperKey.ArcCloneAssumption strong clone ∧ SuperKey.OptionClonedArcAssumption strong cloned :=
+  ⟨fun a => ok a, fun o => ok o, fun _ _ => rfl, fun _ _ => rfl⟩
+
+/-- A key derivation that returns a zero vector of the requested length, viewed as itself, satisfies
+the shape of the assumption about `derive_key_hkdf`: for `AES_256_KEY_LENGTH` it gives 32 bytes. -/
+theorem derive_key_hkdf_satisfiable :
+    ∃ (Z : Type) (deref : Z → Result (Slice Std.U8))
+      (derive : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
+        Result (core.result.Result Z keystore2_crypto.error.Error)),
+      SuperKey.DeriveKeyHkdfLenAssumption deref derive := by
+  refine ⟨Slice Std.U8, fun s => ok s,
+    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac))), ?_⟩
+  intro pw salt z hz
+  simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hz
+  subst hz
+  refine ⟨_, rfl, ?_⟩
+  simp [Slice.length, Slice.from_val, keystore2_crypto.AES_256_KEY_LENGTH]
+
+/-- The crypto context assumptions (`Entropy.CryptoStrCtxAssumption`, `SuperKey.CryptoStrCtxSpec`)
+are the shape `ResultContextLaw` with the crypto root class, at `anyhow`'s `context`. This witness,
+like `Externals.anyhow_laws_satisfiable`, instantiates the parameterised shape with a model context
+function and the carrier `ErrRoot × Unit`, not the closed assumption on the opaque `context`, as
+the convention of this file says. -/
+theorem crypto_context_satisfiable (T C : Type) :
+    ∃ (Err : Type) (root : Err → ErrRoot)
+      (ctx : core.result.Result T keystore2_crypto.error.Error → C →
+        Result (core.result.Result T Err)),
+      ResultContextLaw (fun x => ErrRoot.crypto x) root ctx := by
+  obtain ⟨Err, root, _, ctx, h, -⟩ :=
+    WitnessB2.context_laws_satisfiable T keystore2_crypto.error.Error C Unit
+      (fun x => ErrRoot.crypto x) (fun _ => ())
+  exact ⟨Err, root, ctx, h⟩
+
+open Maintenance in
+/-- The reads of the legacy store and a legacy key bound to `sid` can hold together, with live
+states: in a model whose listing for user 0 has the app `10001` with one alias and whose load of
+that key gives characteristics that hold `UserSecureID(sid)`, the reads succeed and the app is
+bound to `sid`. -/
+theorem legacy_reads_satisfiable (sid : utils.SecureUserId) :
+    ∃ (L M A B SK E R : Type) (list : L → utils.AndroidUserId → Result (core.result.Result M E))
+      (load : L → utils.AppUid → Str → Option SK →
+        Result (core.result.Result (Option (B × legacy_blob.LegacyKeyCharacteristics) × R) E))
+      (ldr : L) (user : utils.AndroidUserId) (m : M) (lents : M → List (utils.AppUid × A))
+      (lset : A → List String)
+      (kmb : utils.AppUid → String → Option (B × legacy_blob.LegacyKeyCharacteristics))
+      (u : utils.AppUid),
+      LegacyReads list load ldr user m lents lset kmb ∧
+        LegacyBoundApp lents lset m kmb user sid u := by
+  let kp : key_parameter.KeyParameter := { value := .UserSecureID sid, security_level := 1#i32 }
+  let kc : legacy_blob.LegacyKeyCharacteristics :=
+    .Cache (alloc.vec.Vec.from [kp] (by simp; scalar_tac))
+  let app : utils.AppUid := (10001#i64 : Std.I64)
+  let usr : utils.AndroidUserId := (0#i32 : Std.I32)
+  refine ⟨Unit, List (utils.AppUid × List String), List String, Unit, Unit, Unit, Unit,
+    fun _ _ => ok (.Ok [(app, ["a"])]), fun _ _ _ _ => ok (.Ok (some ((), kc), ())),
+    (), usr, [(app, ["a"])], id, id, fun _ _ => some ((), kc), app,
+    ⟨rfl, fun _ _ _ _ _ _ _ => ⟨(), rfl⟩⟩, ?_, ["a"], "a", (), kc, by simp, by simp, rfl, kp, ?_, rfl⟩
+  · simp [app, usr]
+  · simp [kc, LegacyBlob.lkcList, alloc.vec.Vec.from_val]
+
+end Keystore2Verify.WitnessB7fix

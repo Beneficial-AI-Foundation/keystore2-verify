@@ -13,7 +13,12 @@ theorem date_time_error_from_system_time_error (e : std.time.SystemTimeError) :
     dateTimeErrorFromSystemTime e = ok (.SystemTimeError e) := by
   sorry
 
-/-- exact: `From<TryFromIntError>` never fails and wraps the error in `TypeConversion`. -/
+/-- exact: `From<TryFromIntError>` never fails and returns a `TypeConversion` error.
+`TryFromIntError` is a zero-sized error in Rust (a struct around `()`), and Aeneas models it as
+`Unit`: the conversion carries no data, so the statement says only which variant the result is,
+and not that it depends on `e`.
+Intent: the attribute `#[from]` on `DateTimeError::TypeConversion` (database.rs:406-408: a failed
+integer conversion is reported as this variant). -/
 theorem date_time_error_from_try_from_int_error (e : TryFromIntError) :
-    dateTimeErrorFromTryFromInt e = ok (.TypeConversion e) := by
+    ∃ e', dateTimeErrorFromTryFromInt e = ok (.TypeConversion e') := by
   sorry

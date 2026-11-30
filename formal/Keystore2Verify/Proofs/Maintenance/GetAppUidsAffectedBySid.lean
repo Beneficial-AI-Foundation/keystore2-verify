@@ -32,26 +32,32 @@ theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
   sorry
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
-gives the database `kd`, and the first transaction of the query on `kd` succeeds with the candidate
-keys `ks` (the live client `APP` keys of the user), `get_app_uids_affected_by_sid` returns
+gives the database `kd`, the first transaction of the query on `kd` succeeds with the candidate
+keys `ks` (the live client `APP` keys of the user) and the parameter read of every candidate
+succeeds, and the reads of the legacy store succeed, `get_app_uids_affected_by_sid` returns
 `Ok uids`, where `uids` has no duplicates and holds exactly the app uids of the user's apps whose
 keys are auth-bound to `sid`: the candidates whose parameter rows stored in the database hold
-`UserSecureID(sid)`, whether or not their read succeeded, and the apps with a key of the legacy
-store that is not imported yet and is bound to `sid`.
+`UserSecureID(sid)` (`storedBound`), and the apps of the user with a key of the legacy store that
+is not imported yet and is bound to `sid` (`LegacyBoundApp`).
 open: verification of this intended behaviour is incomplete
-The intended result is stated against two observations, one read each (idealisation I3):
-`stored id`, a parameter row stored in `persistent.keyparameter` for the key `id` is
-`UserSecureID(sid)` (the read `bound` gives it when it succeeds, `hstored`), and `legacy u`, the app
-uid `u` of the user has a key in the legacy (Keystore 1.0) store, not imported into the database
-yet, whose stored key characteristics hold `UserSecureID(sid)`, as the store is during the call.
+The legacy store is observed through the translation's own functions of the legacy loader `ldr`
+(keystore2's `LEGACY_BLOB_LOADER`, globals.rs:165, held by `LEGACY_IMPORTER`, globals.rs:171; the
+statics are not in the translation): the listing of the user's legacy keys and the load of each
+listed key, one read each (idealisation I3, `LegacyReads`), with the observations `lents` and
+`lset` of the listing and `kmb` of the loads. A run in which a read of the legacy store fails is
+not stated, nor one in which the parameter read of a candidate fails
+(`get_app_uids_closure_read_fails` states that case for the closure).
 Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
 `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcomes of `borrow_mut` on `c` and of
 `deref_mut` of the borrow (`kd`); that the query returns; the contract for the query
-(`GetAppUidsAffectedBySidContract`, with the observations `stock`, `sqlOwn`, `intact`, `candidates`
-and `bound`); the connection of `kd` is one of keystore2 of the class `sqlOwn`, its database file is
-intact and the candidate rows have distinct ids, at most `usize::MAX` of them; the candidates have
-namespaces that are not negative; `format` and `from_str_nonconst` do not fail; the assumptions
-about `context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep an `Ok`.
+(`GetAppUidsAffectedBySidContract`, with the observations `stock`, `sqlOwn`, `intact`,
+`candidates`, `bound` and `storedBound`); the connection of `kd` is one of keystore2 of the class
+`sqlOwn`, its database file is intact and the candidate rows have distinct ids, at most
+`usize::MAX` of them; the candidates have namespaces that are not negative; the parameter read of
+every candidate succeeds; the reads of the legacy store (`LegacyReads` at
+`list_keystore_entries_for_user` and `load_by_uid_alias`); `format` and `from_str_nonconst` do not
+fail; the assumptions about `context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep an
+`Ok`.
 Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
 to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
 904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
@@ -77,7 +83,9 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
@@ -91,11 +99,15 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (stored : Std.I64 → Prop)
-    (hstored : ∀ id b, bound kd id sid = some b → (b = true ↔ stored id))
-    (legacy : utils.AppUid → Prop) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b)
+    (ldr : legacy_blob.LegacyBlobLoader) (m : LegacyListing)
+    (lents : Globals.Entries utils.AppUid LegacyAliases) (lset : LegacyAliases → List String)
+    (kmb : utils.AppUid → String → Option (legacy_blob.Blob × legacy_blob.LegacyKeyCharacteristics))
+    (hleg : LegacyReads legacy_blob.LegacyBlobLoader.list_keystore_entries_for_user
+      legacy_blob.LegacyBlobLoader.load_by_uid_alias ldr user m lents lset kmb) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ stored id) ∨ legacy u := by
+      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ storedBound kd id sid) ∨
+        LegacyBoundApp lents lset m kmb user sid u := by
   sorry
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
@@ -183,33 +195,27 @@ theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Pro
     getAppUids user sid = fail er := by
   sorry
 
-/-- dropped write: if the first transaction of the query succeeds with the candidate keys `ks` (at
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the first transaction of the query succeeds with the candidate keys `ks` (at
 most `usize::MAX`, with distinct ids) on a connection of keystore2 of the class `sqlOwn` and an
-intact database file, the closure of `get_app_uids_affected_by_sid` returns `Ok uids`, where `uids`
-has no duplicates and holds exactly the app uids of the user's apps whose keys are auth-bound to
-`sid`: the candidates whose parameter rows stored in the database hold `UserSecureID(sid)`, whether
-or not their read succeeded, and the apps with a key of the legacy store that is not imported yet
-and is bound to `sid`. The database `kd` behind the borrow of `c` is the one queried; the database
-that the call returns and the write-back of the borrow are discarded (idealisation I2).
-open: verification of this intended behaviour is incomplete
-The intended result is stated against two observations, one read each (idealisation I3):
-`stored id`, a parameter row stored in `persistent.keyparameter` for the key `id` is
-`UserSecureID(sid)` (the read `bound` gives it when it succeeds, `hstored`), and `legacy u`, the app
-uid `u` of the user has a key in the legacy (Keystore 1.0) store, not imported into the database
-yet, whose stored key characteristics hold `UserSecureID(sid)`, as the store is during the call.
+intact database file, and the parameter read of every candidate succeeds, the closure of
+`get_app_uids_affected_by_sid` returns `Ok uids`, where `uids` has no duplicates and holds exactly
+the app uids of the candidates whose parameter read found `UserSecureID(sid)`. The closure only
+calls the database method. The database `kd` behind the borrow of `c` is the one queried; the
+database that the call returns and the write-back of the borrow are discarded (idealisation I2).
 Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that the
 query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the observations
-`stock`, `sqlOwn`, `intact`, `candidates` and `bound`, and `walks` and `root` of its errors); the
-connection of `kd` is one of keystore2 (`KeystoreConn`: no authorizer or other callback beyond what
-`KeystoreDB::new` and keystore2's SQLite error log install) of the class `sqlOwn` (SQLite evaluates
-the two queries through the file's current schema and with its own functions), its database file is
-intact and the candidate rows have distinct ids, as keystore2's schema makes them
-(`id INTEGER UNIQUE`, database.rs:1046-1047); the candidates have namespaces that are not negative.
-Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
-to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
-904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
-division `namespace / 100000` would put into user 0 is a state that keystore2 never creates.
-Intent: AIDL IKeystoreMaintenance.aidl:122-138; the test `test_get_list_app_uids_for_sid`
+`stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and `walks` and `root` of its
+errors); the connection of `kd` is one of keystore2 (`KeystoreConn`: no authorizer or other
+callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install) of the class
+`sqlOwn` (SQLite evaluates the two queries through the file's current schema and with its own
+functions), its database file is intact and the candidate rows have distinct ids, as keystore2's
+schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the parameter read of every
+candidate succeeds. A run in which a parameter read fails is stated by
+`get_app_uids_closure_read_fails`.
+Intent: the doc comment database.rs:3056-3059 (the app uids of the user that have keys
+authenticated by the secure user id) and the test `test_get_list_app_uids_for_sid`
 (database/tests.rs:2846). -/
 theorem get_app_uids_closure_ok
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
@@ -218,7 +224,9 @@ theorem get_app_uids_closure_ok
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -233,12 +241,54 @@ theorem get_app_uids_closure_ok
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
-    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (stored : Std.I64 → Prop)
-    (hstored : ∀ id b, bound kd id sid = some b → (b = true ↔ stored id))
-    (legacy : utils.AppUid → Prop) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ stored id) ∨ legacy u := by
+      ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true := by
+  sorry
+
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the first transaction of the query succeeds with the candidate keys `ks` on a
+connection of keystore2 of the class `sqlOwn` and an intact database file, and the parameter read
+of a candidate key `id` with the app uid `u` fails (`bound kd id sid = none`) while the parameter
+rows stored for `id` hold `UserSecureID(sid)` (`storedBound kd id sid`), the closure of
+`get_app_uids_affected_by_sid` does not return an `Ok` list that leaves `u` out: an `Ok uids` that
+it returns holds `u`. The statement does not say whether the closure returns an error or such a
+list. The database `kd` behind the borrow of `c` is the one queried; the database that the call
+returns and the write-back of the borrow are discarded (idealisation I2).
+open: verification of this intended behaviour is incomplete
+Hypotheses: as `get_app_uids_closure_ok`, without the premises that the candidate rows have
+distinct ids, that there are at most `usize::MAX` of them and that every parameter read succeeds;
+the candidate `(id, u)`, whose parameter read fails and whose stored rows hold `UserSecureID(sid)`.
+Intent: AIDL IKeystoreMaintenance.aidl:122-138 (the app uids that have keys auth-bound to the
+given SID, so that the platform learns which apps would be affected); the doc comment
+database.rs:3056-3059. -/
+theorem get_app_uids_closure_read_fails
+    (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
+    (intact : database.KeystoreDB → Prop)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (candidates : database.KeystoreDB → utils.AndroidUserId →
+      Option (List (Std.I64 × utils.AppUid)))
+    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
+    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
+    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
+    (id : Std.I64) (u : utils.AppUid) (hmem : (id, u) ∈ ks)
+    (hfail : bound kd id sid = none) (hst : storedBound kd id sid) :
+    ∀ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) → u ∈ uids.val := by
   sorry
 
 /-- dropped write: if the first transaction of the query fails on a connection of keystore2, the
@@ -246,9 +296,9 @@ closure of `get_app_uids_affected_by_sid` returns an error whose cause chain can
 and whose root cause is of class `other` (a `rusqlite` error): the error that the caller reports as
 `SYSTEM_ERROR`, unlike the `CANNOT_ATTEST_IDS` of a failed permission check. With
 `get_app_uids_affected_by_sid_db_err`, the method returns an error of that class. Hypotheses: as
-`get_app_uids_closure_ok`, with `candidates kd user = none`, the connection of `kd` one of keystore2
-(`KeystoreConn`), and without the premises on the class of the connection, the database file and the
-candidates.
+`get_app_uids_closure_ok` (the contract with the observation `storedBound` too), with
+`candidates kd user = none`, the connection of `kd` one of keystore2 (`KeystoreConn`), and without
+the premises on the class of the connection, the database file, the candidates and their reads.
 Intent: database.rs:3067-3094 (the error of the first transaction is passed on with `?`); the caller
 maintenance.rs:649 maps it with `into_logged_binder` to `SYSTEM_ERROR` (error.rs:277-287), and a
 failed permission check gives `CANNOT_ATTEST_IDS` (utils.rs:210-215). -/
@@ -259,7 +309,9 @@ theorem get_app_uids_closure_query_err
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound)
+    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
+      storedBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
