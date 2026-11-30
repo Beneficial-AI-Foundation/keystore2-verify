@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Service
 
 namespace Keystore2Verify.Service
 open Aeneas Aeneas.Std Result keystore2
@@ -29,7 +30,10 @@ theorem get_supplementary_attestation_info_poisoned (self : service.KeystoreServ
     getSupp self (-1879047468)#i32 = fail Error.panic := by
   sorry
 
-/-- conditional: for `MODULE_HASH`, if the stored module information is `Some v`, the result is
+/-- boundary(RwLockReadGuard::deref): the statement pins the module information that the read of
+the lock gives (one read of the stored option, idealisation I3); the stored value is process-wide
+state that `set_module_info` writes and the model does not represent.
+conditional: for `MODULE_HASH`, if the stored module information is `Some v`, the result is
 `Ok v`: the bytes that were stored. Hypotheses: the outcomes of `ENCODED_MODULE_INFO`, of
 `RwLock::read` (the guard `g`) and of the dereference of `g` (the stored option `some v`, one read);
 the assumption about `Option::clone` (`OptionCloneSpec`: the clone is equal); the constant
@@ -51,13 +55,16 @@ theorem get_supplementary_attestation_info_some (root : anyhow.Error → ErrRoot
     getSupp self (-1879047468)#i32 = ok (.Ok v) := by
   sorry
 
-/-- conditional: for `MODULE_HASH`, if no module information was stored (the stored option is
-`None`), the result is an error whose root cause is the keystore2 error `Rc(INFO_NOT_AVAILABLE)`.
-Hypotheses: the outcomes of `ENCODED_MODULE_INFO`, of `RwLock::read` (the guard `g`) and of the
-dereference of `g` (the stored option `none`, one read); the assumption about `Option::clone`
-(`OptionCloneSpec`); the constant `ResponseCode::INFO_NOT_AVAILABLE` is `rc`; `format` and
-`from_str_nonconst` do not fail; the assumption about `context` for a keystore2 error
-(`KsCtxAssumption`).
+/-- boundary(RwLockReadGuard::deref): the statement pins the module information that the read of
+the lock gives (one read of the stored option, idealisation I3).
+conditional: for `MODULE_HASH`, if no module information was stored (the stored option is
+`None`), the result is an error whose root cause is the keystore2 error `Rc(INFO_NOT_AVAILABLE)`
+(28). Hypotheses: the outcomes of `ENCODED_MODULE_INFO`, of `RwLock::read` (the guard `g`) and of
+the dereference of `g` (the stored option `none`, one read); the assumption about `Option::clone`
+(`OptionCloneSpec`); the assumption that the constant `ResponseCode::INFO_NOT_AVAILABLE` is 28
+(`InfoNotAvailableSpec`); `format` and `from_str_nonconst` do not fail; the assumption about
+`context` for a keystore2 error (`KsCtxAssumption`).
+message text not specified (idealisation I6)
 Intent: service.rs:326-329 (`ok_or(Error::Rc(ResponseCode::INFO_NOT_AVAILABLE))`, "Module info not
 received"). -/
 theorem get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot)
@@ -67,8 +74,7 @@ theorem get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
     (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok none)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (rc : ResponseCode.ResponseCode)
-    (hrc : ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc) :
+    (hK : InfoNotAvailableSpec) :
     ∃ e, getSupp self (-1879047468)#i32 = ok (.Err e) ∧
-      root e = ErrRoot.ks (error.Error.Rc rc) := by
+      root e = ErrRoot.ks (error.Error.Rc 28#i32) := by
   sorry

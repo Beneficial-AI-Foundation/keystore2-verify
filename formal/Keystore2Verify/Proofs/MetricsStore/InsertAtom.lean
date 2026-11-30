@@ -22,8 +22,13 @@ dropped. So the statements say when `insert_atom` returns `()` and when it fails
 about the counts that the store holds afterwards. Each theorem names the outcome of every call
 that its path evaluates. In the Rust source the lock is taken first on every path. -/
 
-/-- conditional: if `Mutex::lock` returns a poison error `p`, `insert_atom` fails with a panic (the
-`unwrap` of the lock result). Hypothesis: the outcome of `lock`. -/
+/-- dropped write: no count is written on this path; the counts that the other paths write through
+the mutex guard are not applied by the translation (idealisation I2).
+conditional: if `Mutex::lock` returns a poison error `p`, `insert_atom` fails with a panic (the
+`unwrap` of the lock result). Hypothesis: the outcome of `lock`.
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_poisoned
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (p : PoisonError (MutexGuard AtomStore))
@@ -31,9 +36,15 @@ theorem insert_atom_poisoned
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.panic := by
   sorry
 
-/-- conditional: if the inner map of `atom_id` has fewer than 250 entries (`i`) and the count `c`
+/-- dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
+the counts that the store holds afterwards.
+conditional: if the inner map of `atom_id` has fewer than 250 entries (`i`) and the count `c`
 that `or_insert` returns for `atom` is below `i32::MAX`, `insert_atom` returns `()`. Hypotheses:
-the outcomes of `lock`, `deref_mut`, the two `entry` calls, `or_default`, `len` and `or_insert`. -/
+the outcomes of `lock`, `deref_mut`, the two `entry` calls, `or_default`, `len` and `or_insert`.
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_count_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
@@ -55,8 +66,14 @@ theorem insert_atom_count_ok
     metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
   sorry
 
-/-- conditional: the same as `insert_atom_count_ok`, but the count `c` is `i32::MAX`: the
-increment overflows and `insert_atom` fails with an integer overflow. -/
+/-- dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
+the counts that the store holds afterwards.
+conditional: the same as `insert_atom_count_ok`, but the count `c` is `i32::MAX`: the
+increment overflows and `insert_atom` fails with an integer overflow.
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_count_overflow
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
@@ -78,11 +95,17 @@ theorem insert_atom_count_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
 
-/-- conditional: if the inner map of `atom_id` has 250 or more entries, the overflow map (the
+/-- dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
+the counts that the store holds afterwards.
+conditional: if the inner map of `atom_id` has 250 or more entries, the overflow map (the
 inner map of `KEYSTORE2_ATOM_WITH_OVERFLOW`) has fewer than 250 (`i1`) and the count `c` that
 `or_insert` returns for the overflow payload is below `i32::MAX`, `insert_atom` returns `()`. This
 holds even if `atom` is already a key of the full map. Hypotheses: the outcomes of the calls on
-this path, in the order of the Rust source. -/
+this path, in the order of the Rust source.
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_overflow_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
@@ -118,8 +141,14 @@ theorem insert_atom_overflow_ok
     metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
   sorry
 
-/-- conditional: the same as `insert_atom_overflow_ok`, but the count `c` is `i32::MAX`: the
-increment overflows and `insert_atom` fails with an integer overflow. -/
+/-- dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
+the counts that the store holds afterwards.
+conditional: the same as `insert_atom_overflow_ok`, but the count `c` is `i32::MAX`: the
+increment overflows and `insert_atom` fails with an integer overflow.
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_overflow_count_overflow
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
@@ -155,10 +184,16 @@ theorem insert_atom_overflow_count_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
 
-/-- conditional: if both the inner map of `atom_id` and the overflow map have 250 or more
+/-- dropped write: on this path the Rust source writes no count, but the inner and overflow maps
+that `entry(..).or_default()` creates through the mutex guard are not written back by the
+translation (idealisation I2).
+conditional: if both the inner map of `atom_id` and the overflow map have 250 or more
 entries, `insert_atom` returns `()`. In the Rust source this path records nothing and logs an
 error, if the log level allows it. Hypotheses: the outcomes of the calls on this path, and the
-shared assumptions about the log calls (`max_level`, the `Level` comparison, `loc`, `log`). -/
+shared assumptions about the log calls (`max_level`, the `Level` comparison, `loc`, `log`).
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205). -/
 theorem insert_atom_full
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)

@@ -31,7 +31,9 @@ theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e := by
   sorry
 
-/-- conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
 gives the database `kd`, the first transaction of the query on `kd` succeeds with the candidate
 keys `ks` (the live client `APP` keys of the user) and the parameter read of every candidate
 succeeds, and the reads of the legacy store succeed, `get_app_uids_affected_by_sid` returns

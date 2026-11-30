@@ -77,6 +77,7 @@ that keystore2 passes (`PermCheckCallback`); the contract for `load_key_entry_in
 observation `access`; the call returns `(Err e, self1)`; the contract for `is_locked_error`, and `e`
 is a final error for it (`FinalError`); `format` and `from_str_nonconst` do not panic; the `context`
 assumption for `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2363-2369 (`return Err(e).context(ks_err!())`), the doc comment
 database.rs:1576-1578 (only busy and locked errors are retried), and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:531-534: loading an unbound key
@@ -163,6 +164,7 @@ observation `access`; `load_key_entry_internal` returns an error
 (`FinalError`, with the contract for `is_locked_error`); the outcomes of the resolution and of the
 callback; `format` and `from_str_nonconst` do not panic; the `context` assumption for
 `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the comment database.rs:2399-2400 ("It is vital that we return here if the permission is
 denied") and the integration test keystore2/tests/grant_key.rs:135-147 (a denied load returns
 `PERMISSION_DENIED`). -/
@@ -238,6 +240,7 @@ passes (`PermCheckCallback`); the contract for `load_key_entry_internal` with th
 `access`; the call returns `(Err e, self1)`; the contract for `is_locked_error`, and `e` is final
 (`FinalError`); `format` and `from_str_nonconst` do not panic; the `context` assumption for
 `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2363-2369, the doc comment database.rs:1576-1578, and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:531-534). -/
 theorem load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}

@@ -45,6 +45,7 @@ cannot be read as a `T`), the result is an `Err e` whose root cause is the root 
 `rusqlite` error `x` (`rootSql x`), and the database is returned unchanged. Hypotheses as in
 `pragma_value`, except that `query_row` returns `Err x`, whose cause chain can be walked
 (`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
+message text not specified (idealisation I6)
 Intent: the callers in maintenance.rs:483-495 print "unknown value" when the read fails;
 database.rs:3129 adds the context "failed to read pragma". -/
 theorem pragma_error (rootSql : rusqlite.error.Error → ErrRoot)

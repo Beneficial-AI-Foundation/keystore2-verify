@@ -87,6 +87,7 @@ theorem get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
 result is an `Err e` of root class `other` (the error `QueryReturnedNoRows`). Hypotheses as in
 `get_key_km_uuid_found`, except that SQLite gives no row; the cause chain of `QueryReturnedNoRows`
 can be walked (`walksSql noRows`: it has no source).
+message text not specified (idealisation I6)
 Intent: `query_row` returns `QueryReturnedNoRows` for an empty result (rusqlite `src/row.rs:101-106`),
 and the caller `load_key_components` (database.rs:2771) fails the load. -/
 theorem get_key_km_uuid_no_row (rootSql : rusqlite.error.Error → ErrRoot)
@@ -111,6 +112,7 @@ theorem get_key_km_uuid_no_row (rootSql : rusqlite.error.Error → ErrRoot)
 the result is an `Err e` whose root cause is the root cause of `x` (`rootSql x`). Hypotheses as in
 `get_key_km_uuid_found`, except that SQLite gives the error `x`, whose cause chain can be walked
 (`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
+message text not specified (idealisation I6)
 Intent: the caller `load_key_components` (database.rs:2771) propagates the error with a context. -/
 theorem get_key_km_uuid_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
@@ -136,6 +138,7 @@ bytes, the result is an `Err e` of root class `other`. Hypotheses as in `get_key
 except that column 0 of the row, if present, is not a blob of 16 bytes (and its name is valid UTF-8
 if it is not a blob), and the cause chain of the error of the reader can be walked (`walksSql`: the
 errors of `Row::get` at `Uuid` have no source).
+message text not specified (idealisation I6)
 Intent: the length check of `FromSql for Uuid` (database.rs:347-353); the caller
 `load_key_components` (database.rs:2771) fails the load. -/
 theorem get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)

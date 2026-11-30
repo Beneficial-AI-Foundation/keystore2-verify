@@ -41,7 +41,10 @@ open alloc.string.String renaming push_str → stringPushStr
 kinds of call in these methods start from a keystore2 error or from a `rusqlite` error. -/
 
 /-- A call `Err(keystore2_error).context(s)` with a `String` message, on a result that holds a
-`T`. The root cause of the new error is the keystore2 error. -/
+`T`. The root cause of the new error is the keystore2 error.
+Domain: every keystore2 error (no variant of `error::Error` has a source, error.rs, so the context
+error's cause chain ends at it), every `String` context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
@@ -81,14 +84,27 @@ abbrev StrToOwnedSpec : Prop := ExternalsMore.StrToOwnedSpec
 Domain: every `String` and `&str`; call sites: database.rs:1178, 2488, 3128. -/
 abbrev StringPushStrSpec : Prop := ExternalsMore.StringPushStrSpec
 
+/-- Assumption about an external function, over the classifier `root` and `msg` of an error from a
+`String` message: `msg s` never panics, and the error it returns has a root cause that is a plain
+message, which is of class `other` for `root`. Nothing is said about the message text. Source:
+`anyhow` 1.0.102, `Error::msg` (a `MessageError` with no source). Idealisation: allocation never
+fails. The error type `Err` is a parameter of the shape only; `AnyhowErrorMsgSpec` fixes
+`anyhow::Error`.
+Domain: every `String`;
+call sites: all translated uses (not restricted). -/
+def AnyhowErrorMsgAssumption {Err : Type} (root : Err → ErrRoot)
+    (msg : String → Result Err) : Prop :=
+  ∀ s, ∃ e, msg s = ok e ∧ root e = ErrRoot.other
+
 /-- Assumption about an external function: `anyhow::Error::msg` at the type `String` (register
-record `ks2-ext-anyhow-error-error-msg`).
+record `ks2-ext-anyhow-error-error-msg`), `AnyhowErrorMsgAssumption` at the extracted symbol.
 `msg s` never panics. The error it returns has a root cause that is a plain message, which is of
 class `other` for the classifier `root`. Nothing is said about the message text.
-Idealisation: allocation never fails. -/
+Idealisation: allocation never fails.
+Domain: every `String`;
+call sites: all translated uses (not restricted). -/
 def AnyhowErrorMsgSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  ∀ s : String, ∃ e, errorMsg StringDisplay StringDebug s = ok e ∧
-    root e = ErrRoot.other
+  AnyhowErrorMsgAssumption root (errorMsg StringDisplay StringDebug)
 
 /-! ## Blobs -/
 
@@ -121,6 +137,15 @@ def storageTableName : Int → Option Str
 /-- The number of `Storage::DATABASE`. -/
 def storageDatabase : Int := 15
 
+open android_security_metrics.aidl.android.security.metrics in
+/-- Assumption about an external constant: `Storage::DATABASE` of the metrics AIDL (record
+`ks2-ext-android-security-metrics-aidl-android-security-metrics-storage-storage-database`) is 15
+(`storageDatabase`). It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source:
+Storage.aidl (fvs-harness/aidl/android_security_metrics/src/lib.rs:468).
+Domain: the constant; call sites: database.rs:1231. -/
+def StorageDatabaseSpec : Prop :=
+  ExternalsMore.AidlConstAssumption Storage.Storage.DATABASE 15#i32
+
 /-- The number of `Storage::AUTH_TOKEN`. -/
 def storageAuthToken : Int := 11
 
@@ -135,7 +160,9 @@ of the new error is the root cause of the `rusqlite` error. A call that blocks f
 of a backtrace for the new error, waiting on a lock that another thread never releases) does not
 return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:3050 (the
-transaction closure of `load_key_descriptor`, at `T = Option<KeyDescriptor>`). -/
+transaction closure of `load_key_descriptor`, at `T = Option<KeyDescriptor>`);
+database/versioning.rs:68 (`update_version`, whose statements take the same assumption as
+`DatabaseVersioning.RusqliteCtxLaw`). -/
 def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walksSql rootSql root
@@ -144,8 +171,9 @@ def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
 
 /-- A call `r.context("..")` with a `&str` message, on a result that holds a `DateTimeError` and a
 `DateTime`. `rootDt` classifies the root cause of a `DateTimeError`.
-Domain: every `DateTimeError`; call sites: database.rs:2046 (the transaction closure of
-`store_new_certificate`). -/
+Domain: every `DateTimeError` and every `&str` context (the one translated use is
+database.rs:2046, the transaction closure of `store_new_certificate`);
+call sites: all translated uses (not restricted). -/
 abbrev DateTimeStrCtxLaw (rootDt : database.DateTimeError → ErrRoot)
     (root : anyhow.Error → ErrRoot) : Prop :=
   ResultContextLaw rootDt root
@@ -418,8 +446,9 @@ a function of its arguments (idealisation I3); the premise `walks e` leaves it o
 Intent: the doc comment of `with_transaction` (database.rs:1576-1578: "retried if DatabaseBusy or
 DatabaseLocked is encountered") and the test `test_database_busy_error_code`
 (database/tests.rs:1311), which reads the code `DatabaseBusy` at the root cause of a failed begin.
-Domain: errors whose cause chain can be walked, with the same causes on every walk (`walks`);
-call sites: database.rs:1600, 2364 (through `IsLockedErrorContract`). -/
+Domain: errors whose cause chain can be walked, with the same causes on every walk (`walks`)
+(Rust also calls it at database.rs:1600, in `with_transaction`, which the translation keeps
+opaque, so no translated call); call sites: database.rs:2364 (through `IsLockedErrorContract`). -/
 def IsLockedErrorAssumption (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (isLocked : anyhow.Error → Result Bool) : Prop :=
   ∀ e, walks e → isLocked e = ok (code e).isBusyOrLocked
@@ -431,7 +460,8 @@ function. Rust: `matches!` on `e.root_cause().downcast_ref::<rusqlite::ffi::Erro
 Intent: database.rs:1576-1578 and the test `test_database_busy_error_code`
 (database/tests.rs:1311).
 Domain: errors whose cause chain can be walked, with the same causes on every walk (idealisation
-I3); call sites: database.rs:1600 (`with_transaction`), 2364 (`load_key_entry`). -/
+I3) (Rust also calls it at database.rs:1600, in `with_transaction`, which the translation keeps
+opaque, so no translated call); call sites: database.rs:2364 (`load_key_entry`). -/
 def IsLockedErrorContract (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode) :
     Prop :=
   IsLockedErrorAssumption walks code database.KeystoreDB.is_locked_error

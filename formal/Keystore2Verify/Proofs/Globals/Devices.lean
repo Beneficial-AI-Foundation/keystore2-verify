@@ -35,4 +35,24 @@ theorem DevicesMap_devices {T : Type _} {β : Type} (inst : binder.FromIBinder T
         ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel)) := by
   sorry
 
+open globals.DevicesMap.devices.closure.Insts renaming
+  CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel →
+    devicesFnMut
+in
+/-- conditional: the closure that `devices` passes to `Iterator::map` (globals.rs:123), on a stored
+pair `(dev, hw)`, returns a clone of the handle `dev` with the security level of `hw`, and keeps
+its (empty) state. The handle is a clone: it is stated through the Binder object `ident` it refers
+to, for a handle that satisfies `proxy` and whose Binder object has at most `0xfffff` weak
+references during the clone (`weak`), as in `DevicesMap_devices`. Hypothesis: the assumption about
+the clone of the binder handle (`StrongCloneSpec`).
+Intent: the code globals.rs:123 (`.map(|(dev, hw_info)| (dev.clone(), hw_info.securityLevel))`)
+and the caller `get_keymint_devices` (globals.rs:372-374). -/
+theorem DevicesMap_devices_closure {T : Type _} {β : Type} (inst : binder.FromIBinder T)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (weak : binder.Strong T → Nat) (hdev : StrongCloneSpec inst proxy ident weak)
+    (dev : binder.Strong T) (hw : KmHwInfo) (hp : proxy dev) (hweak : weak dev ≤ 0xfffff) :
+    ∃ dev', (devicesFnMut inst).call_mut () (dev, hw) = ok ((dev', hw.securityLevel), ()) ∧
+      proxy dev' ∧ ident dev' = ident dev := by
+  sorry
+
 end Keystore2Verify.Globals

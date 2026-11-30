@@ -1675,22 +1675,26 @@ theorem local_key_with_satisfiable (T F R : Type) (inst : core.ops.function.FnOn
     | some c => inst.call_once f c,
     fun lk f => ⟨fun h => by simp [h], fun c h => by simp [h]⟩⟩
 
-/-- For every observation of the map and counter, of the stored receivers and of the largest
-strong counts of their requests during a call, an `add_receiver` that panics on a poisoned lock,
-fails as the lock fails, and returns `()` otherwise satisfies the contract. -/
+/-- For every observation of the map and counter, of the stored receivers, of the largest strong
+counts of their requests during a call and of whether the drops of the requests that the cleanup
+releases return, an `add_receiver` that panics on a poisoned lock, fails as the lock fails, and
+returns `()` otherwise satisfies the contract. -/
 theorem add_receiver_satisfiable
     (held : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
       Enforcements.ChallengeMap × Std.U8)
     (stored : Enforcements.ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) :
-    ∃ add, Enforcements.AddReceiverAssumption held stored strong add :=
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop) :
+    ∃ add, Enforcements.AddReceiverAssumption held stored strong dropsReq add :=
   ⟨fun m _ _ => do
     let g ← std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter
     match g with
     | .Ok _ => ok ()
     | .Err _ => fail .panic,
-    fun m c r => ⟨fun pe h => by simp [h], fun er h => by simp [h], fun g h _ _ => by simp [h]⟩⟩
+    fun m c r => ⟨fun pe h => by simp [h], fun er h => by simp [h],
+      fun g h _ _ _ => by simp [h]⟩⟩
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 open ErrorCode.ErrorCode in
@@ -2183,3 +2187,117 @@ theorem legacy_reads_satisfiable (sid : utils.SecureUserId) :
   · simp [kc, LegacyBlob.lkcList, alloc.vec.Vec.from_val]
 
 end Keystore2Verify.WitnessB7fix
+
+namespace Keystore2Verify.WitnessReconW
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+open core.iter.adapters.map core.iter.traits.iterator core.ops.function
+
+/-!
+# Models for the shapes of the assumptions about the globals, super key, metrics, enforcements and
+database statements that had no witness
+
+As in the rest of this file, each statement exhibits functions, and where a type is a parameter of
+the shape a carrier type, for the parameterised shape of an assumption; the closed assumptions on
+the extracted functions are covered by the shapes they instantiate.
+-/
+
+/-- For every type, an `as_ref` and a `clone` that return their argument and a `default` that
+returns `None` satisfy the three shapes together. -/
+theorem option_and_clone_satisfiable (T : Type) :
+    ∃ (as_ref : Option T → Result (Option T)) (default : Result (Option T))
+      (clone : T → Result T),
+      Globals.OptionAsRefAssumption as_ref ∧ Globals.OptionDefaultAssumption default ∧
+        Globals.CloneIdAssumption clone :=
+  ⟨fun o => ok o, ok none, fun x => ok x, fun _ => rfl, rfl, fun _ => rfl⟩
+
+/-- Clones of an auth token and of an atom payload that return their argument satisfy the two
+shapes together. -/
+theorem token_and_payload_clone_satisfiable :
+    ∃ tok pay, HardwareAuthTokenCloneAssumption tok ∧ MetricsStore.AtomPayloadCloneAssumption pay :=
+  ⟨fun t => ok t, fun p => ok p, fun _ => rfl, fun _ => rfl⟩
+
+/-- For every inner iterator and closure, a map of lists with `values` that lists the values,
+`Iterator::map` that pairs the iterator with the closure and a `next` of the adapter that applies
+the closure to the next item satisfy the three shapes together, with live states. -/
+theorem devices_iteration_satisfiable (K V I F A B : Type) (it : Iterator I A)
+    (fm : FnMut F A B) :
+    ∃ (M Iv : Type) (ents : M → List (K × V)) (elems : Iv → List V) (values : M → Result Iv)
+      (map : I → F → Result (Map I F)) (next : Map I F → Result (Option B × Map I F)),
+      Globals.HashMapValuesAssumption ents elems values ∧ Globals.IteratorMapAssumption map ∧
+        Globals.IterMapNextAssumption it fm next :=
+  ⟨List (K × V), List V, id, id, fun m => ok (m.map Prod.snd), fun i f => ok ⟨i, f⟩,
+    fun m => do
+      let (o, i') ← it.next m.iter
+      match o with
+      | none => ok (none, ⟨i', m.f⟩)
+      | some x => do
+        let (y, f') ← fm.call_mut m.f x
+        ok (some y, ⟨i', f'⟩),
+    fun _ => ⟨_, rfl, List.Perm.refl _⟩, fun _ _ => rfl, fun _ _ => rfl⟩
+
+/-- `⌊log₁₀ n⌋ < k` for `n < 2^k` and `0 < k`. -/
+private theorem log10_lt {n k : Nat} (hk : 0 < k) (h : n < 2 ^ k) : Nat.log 10 n < k := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simpa using hk
+  · exact Nat.log_lt_of_lt_pow (by omega)
+      (lt_of_lt_of_le h (Nat.pow_le_pow_left (by norm_num) k))
+
+/-- `ilog10` that returns `⌊log₁₀ v⌋` and `pow` that returns `10^e` when it fits and fails
+otherwise satisfy the four shapes of the rounding arithmetic together, and so does an
+`Iterator::map` that pairs the iterator of an inner map with the closure of `get_atoms`. -/
+theorem metrics_arithmetic_satisfiable :
+    ∃ (ilog64 : Std.U64 → Result Std.U32) (pow64 : Std.U64 → Std.U32 → Result Std.U64)
+      (ilog32 : Std.U32 → Result Std.U32) (pow32 : Std.U32 → Std.U32 → Result Std.U32)
+      (map : MetricsStore.AtomIter → Unit → Result (Map MetricsStore.AtomIter Unit)),
+      MetricsStore.U64Ilog10Assumption ilog64 ∧ MetricsStore.U64PowTenAssumption pow64 ∧
+      MetricsStore.U32Ilog10Assumption ilog32 ∧ MetricsStore.U32PowTenAssumption pow32 ∧
+      MetricsStore.IteratorMapAssumption map := by
+  refine ⟨fun v => ok (Std.U32.ofNatCore (Nat.log 10 v.val)
+      (by have := log10_lt (k := 64) (by norm_num) (show v.val < 2 ^ 64 by scalar_tac)
+          scalar_tac)),
+    fun _ e => if h : 10 ^ e.val < 2 ^ 64 then ok (Std.U64.ofNatCore (10 ^ e.val)
+      (by scalar_tac)) else fail .integerOverflow,
+    fun v => ok (Std.U32.ofNatCore (Nat.log 10 v.val)
+      (by have := log10_lt (k := 32) (by norm_num) (show v.val < 2 ^ 32 by scalar_tac)
+          scalar_tac)),
+    fun _ e => if h : 10 ^ e.val < 2 ^ 32 then ok (Std.U32.ofNatCore (10 ^ e.val) h)
+      else fail .integerOverflow,
+    fun it _ => ok ⟨it, ()⟩, ?_, ?_, ?_, ?_, fun _ => rfl⟩
+  · intro v _
+    exact ⟨_, rfl, by simp⟩
+  · intro e _ _
+    refine ⟨fun h => ⟨Std.U64.ofNatCore (10 ^ e.val) (by scalar_tac),
+      by simp only [h, _root_.dite_true], by simp⟩, fun h => ⟨.integerOverflow, ?_⟩⟩
+    have : ¬ (10 ^ e.val < 2 ^ 64) := by omega
+    simp only [this, _root_.dite_false]
+  · intro v _
+    exact ⟨_, rfl, by simp⟩
+  · intro e _ h2
+    have h : 10 ^ e.val < 2 ^ 32 :=
+      lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num) h2) (by norm_num)
+    exact ⟨Std.U32.ofNatCore (10 ^ e.val) h, by simp only [h, _root_.dite_true], by simp⟩
+
+/-- For every observation `millis` of a duration whose values fit in a `u128` (the values of the
+real observation are below `2^74`), an `as_millis` that returns that value satisfies the shape. -/
+theorem duration_as_millis_satisfiable (millis : core.time.Duration → Nat)
+    (h : ∀ d, millis d < 2 ^ 128) :
+    ∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis :=
+  ⟨fun d => ok (Std.U128.ofNatCore (millis d) (h d)), fun d => ⟨_, rfl, by simp⟩⟩
+
+/-- A map that is its list of pairs, with an iterator that is the list it has left, satisfies the
+shape of the assumption about `HashMap::iter` on an inner map, with live states. -/
+theorem atom_map_iter_satisfiable :
+    ∃ (M I : Type) (entries : M → List (MetricsStore.AtomPayload × Std.I32))
+      (seqOf : I → List (MetricsStore.AtomPayload × Std.I32)) (iter : M → Result I),
+      MetricsStore.HashMapIterAssumption entries seqOf iter :=
+  ⟨List (MetricsStore.AtomPayload × Std.I32), List (MetricsStore.AtomPayload × Std.I32), id, id,
+    fun m => ok m, fun _ => ⟨_, rfl, rfl⟩⟩
+
+/-- With the carrier `ErrRoot`, a `msg` that returns the class `other` satisfies the shape of the
+assumption about `anyhow::Error::msg`. -/
+theorem anyhow_error_msg_satisfiable :
+    ∃ (Err : Type) (root : Err → ErrRoot) (msg : String → Result Err),
+      DatabaseKeystoreDb.AnyhowErrorMsgAssumption root msg :=
+  ⟨ErrRoot, id, fun _ => ok .other, fun _ => ⟨_, rfl, rfl⟩⟩
+
+end Keystore2Verify.WitnessReconW

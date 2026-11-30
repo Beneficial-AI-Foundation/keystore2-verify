@@ -61,33 +61,39 @@ theorem auth_info_get_auth_tokens_waiting_err (root : anyhow.Error → ErrRoot)
 
 /-- conditional: if the operation needs a per-operation token that was never requested
 (`OpAuthRequired`), `get_auth_tokens` returns an error whose root cause is
-`Error::Km(KEY_USER_NOT_AUTHENTICATED)`, and leaves the auth info unchanged. Hypotheses: the outcome
-of the constant `KEY_USER_NOT_AUTHENTICATED` (it is `ec`); the shared assumptions about
-`from_str_nonconst` and `format`; and the `context` assumption at the call that adds the message to
-a keystore2 error. -/
+`Error::Km(KEY_USER_NOT_AUTHENTICATED)` (-26), and leaves the auth info unchanged. Hypotheses: the
+assumption that the constant `KEY_USER_NOT_AUTHENTICATED` is -26 (`KeyUserNotAuthenticatedSpec`);
+the shared assumptions about `from_str_nonconst` and `format`; and the `context` assumption at the
+call that adds the message to a keystore2 error.
+message text not specified (idealisation I6)
+Intent: the doc comment enforcements.rs:334-335 (the function fails with
+`ErrorCode::KEY_USER_NOT_AUTHENTICATED` when the tokens it needs are not there) and the code
+enforcements.rs:353-357. -/
 theorem auth_info_get_auth_tokens_op_auth_required (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : KsStringCtxAssumption root (Option AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (sids : alloc.vec.Vec utils.SecureUserId)
     (ty : AuthType)
-    (ec : KmErrorCode)
-    (h : self.state = OpAuthRequired sids ty) (hec : keyUserNotAuthenticated = ok ec) :
+    (hK : KeyUserNotAuthenticatedSpec)
+    (h : self.state = OpAuthRequired sids ty) :
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
-      root e = ErrRoot.ks (error.Error.Km ec) := by
+      root e = ErrRoot.ks (error.Error.Km (-26)#i32) := by
   sorry
 
 /-- conditional: if the operation needs a timestamp token that was never requested
 (`TimeStampRequired`), `get_auth_tokens` returns an error whose root cause is
-`Error::Km(KEY_USER_NOT_AUTHENTICATED)`, and leaves the auth info unchanged. Hypotheses: those of
-`auth_info_get_auth_tokens_op_auth_required`. -/
+`Error::Km(KEY_USER_NOT_AUTHENTICATED)` (-26), and leaves the auth info unchanged. Hypotheses: those
+of `auth_info_get_auth_tokens_op_auth_required`.
+message text not specified (idealisation I6)
+Intent: the doc comment enforcements.rs:334-335 and the code enforcements.rs:353-357. -/
 theorem auth_info_get_auth_tokens_timestamp_required (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : KsStringCtxAssumption root (Option AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (hat : AuthToken)
-    (ec : KmErrorCode)
-    (h : self.state = TimeStampRequired hat) (hec : keyUserNotAuthenticated = ok ec) :
+    (hK : KeyUserNotAuthenticatedSpec)
+    (h : self.state = TimeStampRequired hat) :
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
-      root e = ErrRoot.ks (error.Error.Km ec) := by
+      root e = ErrRoot.ks (error.Error.Km (-26)#i32) := by
   sorry
 
 /-- conditional: if the auth info waits on the request `req` and getting the tokens of the request

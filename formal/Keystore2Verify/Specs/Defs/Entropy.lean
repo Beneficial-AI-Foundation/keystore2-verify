@@ -18,7 +18,8 @@ open keystore2_crypto.error.Error.Insts
 error and a value of type `T`, and the message is a `&str` constant. The root cause of the new
 error is that crypto error.
 Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
-Domain: crypto errors (none has a source) and a `&str` context; call sites: entropy.rs:91. -/
+Domain: every crypto error (none has a source) and every `&str` context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev CryptoStrCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.crypto x) root
     (context (T := T) (Blanket CoreErrorError)

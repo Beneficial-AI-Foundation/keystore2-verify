@@ -56,7 +56,11 @@ def MapUpdate {K V M : Type} (ents : M → List (K × V)) (m m' : M) (k : K) (v 
 /-- Assumption about `HashMap::get` (register record
 `ks2-ext-std-collections-hash-map-hashmap-get`). `get m k` never panics, and it returns `some v`
 exactly when `(k, v)` is an entry. The keys of the maps in these files are compared by an `Eq`
-that is equality of values. Idealisation: hashing never panics. -/
+that is equality of values. Idealisation: hashing never panics.
+Domain: every map and key of the closed instances `DevicesGetSpec`, `SecLevelGetSpec`,
+`SuperKey.MetaGetSpec` and `SuperKey.UserKeysGetSpec`, whose key types have a derived `Eq` and
+`Hash` and whose hasher is `RandomState`;
+call sites: all translated uses (not restricted). -/
 def HashMapGetAssumption {K V : Type} (ents : Entries K V)
     (get : HMap K V → K → Result (Option V)) : Prop :=
   ∀ m k, ∃ r, get m k = ok r ∧ ∀ v, r = some v ↔ (k, v) ∈ ents m
@@ -70,8 +74,9 @@ This is the shape of the assumption: `MapUpdate` compares keys by Lean equality,
 key type whose `Eq` is equality of values and whose `Hash` and `drop` run no code that can panic.
 The closed instances `DevicesInsertSpec` and `SecLevelInsertSpec` fix the key types `Uuid` (a
 `[u8; 16]` with derived `Eq` and `Hash`) and `SecurityLevel` (an `i32` with derived `Eq` and
-`Hash`), and the hasher `RandomState`.
-Domain: the closed instances; call sites: globals.rs:134, 135. -/
+`Hash`), and the hasher `RandomState`; `SuperKey.MetaInsertSpec` fixes the tag type `i64`.
+Domain: every map, key and value of the closed instances;
+call sites: all translated uses (not restricted). -/
 def HashMapInsertAssumption {K V M : Type} (ents : M → List (K × V))
     (insert : M → K → V → Result (Option V × M)) : Prop :=
   (∀ m, NodupKeys (ents m)) ∧
@@ -100,9 +105,14 @@ abbrev Vals (K V : Type) : Type := Values K V
 /-- Assumption about `HashMap::values` (register record
 `ks2-ext-std-collections-hash-map-hashmap-values`). `values m` never panics. The values that the
 returned iterator has left, `elems it` in the order of iteration, are the values of the entries of
-`m`, each as many times as it occurs. -/
-def HashMapValuesAssumption {K V : Type} (ents : Entries K V) (elems : Vals K V → List V)
-    (values : HMap K V → Result (Vals K V)) : Prop :=
+`m`, each as many times as it occurs. Source: `std/src/collections/hash/map.rs`, `HashMap::values`
+(an iterator over the table, no allocation). The map type `M` and the iterator type `I` are
+parameters of the shape only; the closed instance `DevicesValuesSpec` fixes the map
+`devices_by_uuid` and its `Values` iterator.
+Domain: every map of the closed instance;
+call sites: all translated uses (not restricted). -/
+def HashMapValuesAssumption {K V M I : Type} (ents : M → List (K × V)) (elems : I → List V)
+    (values : M → Result I) : Prop :=
   ∀ m, ∃ it, values m = ok it ∧ (elems it).Perm ((ents m).map Prod.snd)
 
 /-- The shape of the assumption about `next` of the `Values` iterator (register record
@@ -112,7 +122,8 @@ rest, or `None` when no value is left, with an iterator that still has no value 
 is fused). Source: `std/src/collections/hash/map.rs`, `Iterator for Values` and `FusedIterator for
 Values`. The iterator type `I` is a parameter of the shape only; the closed instance
 `DevicesValuesNextSpec` fixes the fused `Values` iterator of `devices_by_uuid`.
-Domain: the closed instance; call sites: globals.rs:122. -/
+Domain: every iterator of the closed instance;
+call sites: all translated uses (not restricted). -/
 def ValuesNextAssumption {V I : Type} (elems : I → List V)
     (next : I → Result (Option V × I)) : Prop :=
   ∀ it, (elems it = [] → ∃ it', next it = ok (none, it') ∧ elems it' = []) ∧
@@ -122,7 +133,10 @@ def ValuesNextAssumption {V I : Type} (elems : I → List V)
 
 /-- Assumption about `Iterator::map` (register record
 `ks2-ext-core-iter-traits-iterator-iterator-map-default`). `map i f` never panics, and it pairs the
-iterator with the function. -/
+iterator with the function. Source: `core/src/iter/traits/iterator.rs`, `Iterator::map`
+(`Map::new(self, f)`).
+Domain: the closed instance `DevicesMapSpec`; call sites: globals.rs:123 (through
+`DevicesMapSpec`). -/
 def IteratorMapAssumption {I F : Type} (map : I → F → Result (Map I F)) :
     Prop :=
   ∀ i f, map i f = ok ⟨i, f⟩
@@ -130,7 +144,10 @@ def IteratorMapAssumption {I F : Type} (map : I → F → Result (Map I F)) :
 /-- Assumption about `next` of the `Map` adapter (register record
 `ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`). `next` of the
 adapter takes the next item of the inner iterator and applies the function to it, as the
-standard library does. -/
+standard library does. Source: `core/src/iter/adapters/map.rs`, `Iterator for Map`
+(`self.iter.next().map(&mut self.f)`).
+Domain: the closed instance `DevicesMapNextSpec`; call sites: globals.rs:124 (through `collect`
+and `DevicesMapNextSpec`). -/
 def IterMapNextAssumption {I F A B : Type} (it : Iterator I A)
     (fm : FnMut F A B)
     (next : Map I F →
@@ -145,17 +162,37 @@ def IterMapNextAssumption {I F A B : Type} (it : Iterator I A)
 
 /-! ## `Option` helpers and clones -/
 
-/-- Assumption about `Option::as_ref` (register record `ks2-ext-core-option-option-as-ref`). The
-call never panics and returns the same option. -/
+/-- Assumption about an external function, over `as_ref` of an option: the call never panics and
+returns the same option (the translation erases the reference that Rust's `Option<&T>` holds).
+Source: `core/src/option.rs`, `Option::as_ref`.
+Domain: every option, every `T`;
+call sites: all translated uses (not restricted). -/
+def OptionAsRefAssumption {T : Type} (as_ref : Option T → Result (Option T)) : Prop :=
+  ∀ o, as_ref o = ok o
+
+/-- Assumption about `Option::as_ref` (register record `ks2-ext-core-option-option-as-ref`):
+`OptionAsRefAssumption` at the extracted symbol. The call never panics and returns the same
+option.
+Domain: every option, every `T`;
+call sites: all translated uses (not restricted). -/
 def OptionAsRefSpec (T : Type) : Prop :=
-  ∀ o : Option T, Option.as_ref o = ok o
+  OptionAsRefAssumption (Option.as_ref (T := T))
+
+/-- Assumption about an external function, over the `default` of an option: the call never panics
+and returns `None`. Source: `core/src/option.rs`, `Default for Option`.
+Domain: every `T`;
+call sites: all translated uses (not restricted). -/
+def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
+  default = ok none
 
 /-- Assumption about `Option::default` (register record
-`ks2-ext-core-option-option-insts-coredefaultdefault-default`). The call never panics and returns
-`None`. Source: `core/src/option.rs`, `Default for Option`.
-Domain: every type; call sites: super_key.rs:264, 302; enforcements.rs:368. -/
+`ks2-ext-core-option-option-insts-coredefaultdefault-default`): `OptionDefaultAssumption` at the
+extracted symbol. The call never panics and returns `None`. Source: `core/src/option.rs`,
+`Default for Option`.
+Domain: every type;
+call sites: all translated uses (not restricted). -/
 def OptionDefaultSpec (T : Type) : Prop :=
-  CoreDefaultDefault.default T = ok none
+  OptionDefaultAssumption (CoreDefaultDefault.default T)
 
 /-- Assumption about an external function, over the clone `clone` of a Binder handle, a predicate
 `proxy` on handles, an observation `ident` of the Binder object behind a handle and the observation
@@ -193,6 +230,13 @@ def StrongCloneSpec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (weak : binder.Strong T → Nat) : Prop :=
   StrongCloneAssumption proxy ident weak (CoreCloneClone.clone inst)
 
+/-- Assumption about an external function `clone`: it never panics and returns an equal value.
+Idealisation: allocation never fails.
+Domain: the closed instance `KmHwInfoCloneSpec`; call sites: globals.rs:117 (through
+`KmHwInfoCloneSpec`). -/
+def CloneIdAssumption {T : Type} (clone : T → Result T) : Prop :=
+  ∀ x, clone x = ok x
+
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 /-- The hardware information of a KeyMint device. -/
 abbrev KmHwInfo : Type := KeyMintHardwareInfo.KeyMintHardwareInfo
@@ -200,10 +244,14 @@ abbrev KmHwInfo : Type := KeyMintHardwareInfo.KeyMintHardwareInfo
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 open KeyMintHardwareInfo.KeyMintHardwareInfo.Insts.CoreCloneClone renaming clone → hwInfoClone in
 /-- Assumption about the clone of the hardware information (register record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyminthardwareinfo-keyminthardwareinfo-insts-corecloneclone-clone`).
-The call never panics and returns an equal value. Idealisation: allocation never fails. -/
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyminthardwareinfo-keyminthardwareinfo-insts-corecloneclone-clone`):
+`CloneIdAssumption` at the extracted symbol. The call never panics and returns an equal value.
+Source: the generated parcelable derives `Clone`, which clones each field. Idealisation:
+allocation never fails.
+Domain: every hardware information;
+call sites: all translated uses (not restricted). -/
 def KmHwInfoCloneSpec : Prop :=
-  ∀ h, hwInfoClone h = ok h
+  CloneIdAssumption hwInfoClone
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
 /-- The security level type of KeyMint. -/
@@ -221,7 +269,8 @@ open RandomState.Insts renaming CoreHashBuildHasherDefaultHasher → rsHasher
 open core.borrow.Borrow renaming Blanket → borrowSelf
 
 /-- `HashMap::get` on `devices_by_uuid`.
-Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T`; call sites: globals.rs:116. -/
+Domain: every map `devices_by_uuid` of a `DevicesMap<T>` and every key, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev DevicesGetSpec {T : Type _} (ents : Entries database.Uuid (Device T)) : Prop :=
   HashMapGetAssumption ents
     (HashMap.get uuidEq uuidHash rsHasher (borrowSelf database.Uuid)
@@ -229,21 +278,26 @@ abbrev DevicesGetSpec {T : Type _} (ents : Entries database.Uuid (Device T)) : P
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
 open SecurityLevel.Insts renaming CoreCmpEq → secEq, CoreHashHash → secHash in
-/-- `HashMap::get` on `uuid_by_sec_level`. -/
+/-- `HashMap::get` on `uuid_by_sec_level`.
+Domain: every map `uuid_by_sec_level` and every level;
+call sites: all translated uses (not restricted). -/
 abbrev SecLevelGetSpec (ents : Entries SecLevel database.Uuid) : Prop :=
   HashMapGetAssumption ents
     (HashMap.get secEq secHash rsHasher (borrowSelf SecLevel)
       secHash secEq)
 
 /-- `HashMap::insert` on `devices_by_uuid`.
-Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T` (universe-polymorphic, so
-keystore2's `dyn IKeyMintDevice` too); call sites: globals.rs:134. -/
+Domain: every map `devices_by_uuid` of a `DevicesMap<T>`, key and value, every `T`
+(universe-polymorphic, so keystore2's `dyn IKeyMintDevice` too);
+call sites: all translated uses (not restricted). -/
 abbrev DevicesInsertSpec {T : Type _} (ents : Entries database.Uuid (Device T)) : Prop :=
   HashMapInsertAssumption ents (HashMap.insert uuidEq uuidHash rsHasher)
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
 open SecurityLevel.Insts renaming CoreCmpEq → secEq, CoreHashHash → secHash in
-/-- `HashMap::insert` on `uuid_by_sec_level`. -/
+/-- `HashMap::insert` on `uuid_by_sec_level`.
+Domain: every map `uuid_by_sec_level`, level and `Uuid`;
+call sites: all translated uses (not restricted). -/
 abbrev SecLevelInsertSpec (ents : Entries SecLevel database.Uuid) : Prop :=
   HashMapInsertAssumption ents (HashMap.insert secEq secHash rsHasher)
 
@@ -270,15 +324,16 @@ open Values.Insts renaming
   CoreIterTraitsIteratorIteratorSharedAV → valuesIter
 
 /-- `HashMap::values` on `devices_by_uuid`.
-Domain: the map `devices_by_uuid` of a `DevicesMap<T>`, every `T` (universe-polymorphic, so
-keystore2's `dyn IKeyMintDevice` too); call sites: globals.rs:121. -/
+Domain: every map `devices_by_uuid` of a `DevicesMap<T>`, every `T` (universe-polymorphic, so
+keystore2's `dyn IKeyMintDevice` too);
+call sites: all translated uses (not restricted). -/
 abbrev DevicesValuesSpec {T : Type _} (ents : Entries database.Uuid (Device T))
     (elems : Vals database.Uuid (Device T) → List (Device T)) : Prop :=
   HashMapValuesAssumption ents elems HashMap.values
 
 /-- `next` of the `Values` iterator over the devices.
-Domain: the `Values` iterator of `devices_by_uuid`, every `T` (universe-polymorphic); call sites:
-globals.rs:124 (through `collect`). -/
+Domain: every `Values` iterator of `devices_by_uuid`, every `T` (universe-polymorphic);
+call sites: all translated uses (not restricted). -/
 abbrev DevicesValuesNextSpec {T : Type _}
     (elems : Vals database.Uuid (Device T) → List (Device T)) : Prop :=
   ValuesNextAssumption elems
@@ -286,7 +341,7 @@ abbrev DevicesValuesNextSpec {T : Type _}
       (K := database.Uuid) (V := Device T))
 
 /-- `Iterator::map` over the values of `devices_by_uuid` with the closure of `devices`.
-Domain: the closure of `devices`, every `T` (universe-polymorphic); call sites: globals.rs:122. -/
+Domain: the closure of `devices`, every `T` (universe-polymorphic); call sites: globals.rs:123. -/
 abbrev DevicesMapSpec {T : Type _} (inst : binder.FromIBinder T) : Prop :=
   IteratorMapAssumption (map.default
     (valuesIter database.Uuid (Device T)) (devicesFnMut inst))
@@ -322,6 +377,15 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint.Er
 /-- The error code of KeyMint. -/
 abbrev KmErrorCode : Type := ErrorCode
 
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode in
+/-- Assumption about an external constant: `ErrorCode::HARDWARE_TYPE_UNAVAILABLE` of KeyMint (record
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-hardware-type-unavailable`)
+is -68. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ErrorCode.aidl
+(fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:180).
+Domain: the constant; call sites: globals.rs:450. -/
+def HardwareTypeUnavailableSpec : Prop :=
+  ExternalsMore.AidlConstAssumption ErrorCode.HARDWARE_TYPE_UNAVAILABLE (-68)#i32
+
 /-- The error `e` has the root cause `error::Error::Km(ec)`. -/
 def KmRoot (root : anyhow.Error → ErrRoot) (ec : KmErrorCode) (e : anyhow.Error) : Prop :=
   root e = ErrRoot.ks (error.Error.Km ec)
@@ -330,7 +394,10 @@ open core.result.Result.Insts.AnyhowContext in
 open anyhow.context.ext.StdError renaming Blanket → StdBlanket in
 open error.Error.Insts renaming CoreErrorError → KsErrorError in
 /-- A call `Err(keystore2_error).context(format!(..))` on a result that holds a `T`. The root
-cause of the new error is the keystore2 error, and an `Ok` stays `Ok`. -/
+cause of the new error is the keystore2 error, and an `Ok` stays `Ok`.
+Domain: every keystore2 error (no variant of `error::Error` has a source, error.rs, so the context
+error's cause chain ends at it), every `String` context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev KsCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
@@ -342,11 +409,11 @@ open rustutils.android.system_properties.PropertyWatcherError.Insts
 /-- A call `r.context(..)` with a `String` message on a result that holds a `T` and a property
 watcher error. The new error has no class that the model knows (`ErrRoot.other`), and an `Ok`
 stays `Ok`.
-Domain: the errors that `PropertyWatcher::new` and `PropertyWatcher::wait_for_value` return. In
-rustutils at android-17.0.0_r1 the only variants of `PropertyWatcherError` with a source are
-`BadNameError` (a `NulError`) and `BadCString` (a `Utf8Error`), and `wait_for_value` wraps the
-result of its read callback in `Ok`, so no keystore2 error can be the root cause; call sites:
-globals.rs:486, 487. -/
+Domain: every `PropertyWatcherError` and every `String` context. In rustutils at
+android-17.0.0_r1 the only variants of `PropertyWatcherError` with a source are `BadNameError` (a
+`NulError`) and `BadCString` (a `Utf8Error`), so no keystore2 error can be the root cause of any
+of them (and `wait_for_value` wraps the result of its read callback in `Ok`);
+call sites: all translated uses (not restricted). -/
 abbrev WatcherCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket WatcherErrorError) StringDisplay)
@@ -354,7 +421,9 @@ abbrev WatcherCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
 /-- Assumption about `anyhow::Error::from` at a binder status code (register record
 `ks2-ext-anyhow-error-insts-coreconvertfrom-from`). The call never panics and the root cause of
 the error is not a class that the model knows (`ErrRoot.other`). Idealisation: allocation never
-fails. -/
+fails.
+Domain: every binder `StatusCode` (an `i32` newtype with no source);
+call sites: all translated uses (not restricted). -/
 def StatusCodeFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ErrorFromLaw root (fun _ => ErrRoot.other)
     (anyhowFrom statusErrorError).«from»

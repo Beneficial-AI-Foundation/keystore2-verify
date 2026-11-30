@@ -22,6 +22,7 @@ is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned uncha
 Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns,
 and so does the drop of its watch point when the method returns (`WatchDropReturns drops w`);
 `format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
+message text not specified (idealisation I6)
 Intent: the context message database.rs:2028 ("Need alias and domain must be APP or SELINUX.") of
 the check database.rs:2021-2030, and the doc comment database.rs:2009-2011 (the new entry is bound to
 the given alias). -/
@@ -41,6 +42,7 @@ theorem store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
 /-- conditional: a descriptor with an alias and a domain that is neither `APP` (0) nor `SELINUX`
 (2) is rejected, with the same result as in `store_new_certificate_no_alias`. Hypotheses as
 there.
+message text not specified (idealisation I6)
 Intent: the context message database.rs:2028 ("Need alias and domain must be APP or SELINUX."). -/
 theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
@@ -58,6 +60,7 @@ theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
 /-- conditional: a descriptor with an alias and the domain `APP` (0) or `SELINUX` (2), but with a
 blob, is rejected, with the same result as in `store_new_certificate_no_alias`. Hypotheses as
 there.
+message text not specified (idealisation I6)
 Intent: the check database.rs:2021-2030, whose accepted patterns require `blob: None` (a new entry
 is addressed by its alias, not by a blob). -/
 theorem store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
@@ -116,6 +119,7 @@ of the call. conditional: if creating the key entry returns an error `e`, the tr
 of `store_new_certificate` returns an error with the root cause of `e`, and no other step runs.
 Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
 `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2032-2033 (`.context(..)?` returns at once), so that
 `with_transaction` rolls the transaction back. -/
 theorem store_new_certificate_closure_create_error (root : anyhow.Error → ErrRoot)
@@ -138,6 +142,7 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2034-2042 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -195,6 +200,7 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2044-2046 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -226,6 +232,7 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2047-2049 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -259,6 +266,7 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2051-2052 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/

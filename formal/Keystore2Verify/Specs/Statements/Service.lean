@@ -431,10 +431,9 @@ recall get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
     (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok none)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (rc : ResponseCode.ResponseCode)
-    (hrc : ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc) :
+    (hK : InfoNotAvailableSpec) :
     ∃ e, getSupp self (-1879047468)#i32 = ok (.Err e) ∧
-      root e = ErrRoot.ks (error.Error.Rc rc)
+      root e = ErrRoot.ks (error.Error.Rc 28#i32)
 
 end GetSupplementaryAttestationInfo
 

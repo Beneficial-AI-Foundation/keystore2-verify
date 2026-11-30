@@ -98,6 +98,7 @@ theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → E
 other than `QueryReturnedNoRows` for the query, returns an `Err e` whose root cause is the root cause
 of `x` (`rootSql x`). Hypotheses as in `load_key_descriptor_closure_found`, except that SQLite gives
 the error `x`, which is not `noRows`, and the cause chain of `x` can be walked (`walksSql x`).
+message text not specified (idealisation I6)
 Intent: database.rs:3049-3050 (`optional` keeps every other error, and the context is added). -/
 theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
@@ -125,6 +126,7 @@ alias that is not UTF-8), returns an `Err e` whose root cause is the root cause 
 not turned into `Ok None`. Hypotheses as in `load_key_descriptor_closure_found`, except that the
 reader returns `Err x` on the row; `x` is not `noRows` (a reader error never is) and its cause chain
 can be walked (`walksSql x`).
+message text not specified (idealisation I6)
 Intent: the code database.rs:3040-3050 (each `row.get(..)?` of the reader returns its error, and
 `optional` turns only `QueryReturnedNoRows` into `None`). -/
 theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error → ErrRoot)

@@ -43,6 +43,7 @@ call. conditional: if the access tuple resolves to `acc` and the permission call
 `e` on its descriptor and access vector, the transaction closure returns an error with the root cause
 of `e`. No hypothesis is made about `remove_key_rows`: it is not called, and no row is removed.
 Hypotheses: the outcomes of the two calls; the `context` assumption for `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the comment database.rs:2512-2515 ("It is vital that we return here if the permission is
 denied"). -/
 theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) {T0 : Type}
@@ -63,6 +64,7 @@ call. conditional: if the access tuple of the descriptor cannot be resolved (err
 no such key), the transaction closure returns an error with the root cause of `e`; the callback is
 not called. Hypotheses: `load_access_tuple` returns `Err e`; the `context` assumption for
 `anyhow::Error`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2509-2510 (`.context(..)?` returns at once). -/
 theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
@@ -81,6 +83,7 @@ conditional: if the access tuple resolves to `acc`, the callback returns `Ok` on
 access vector, and `remove_key_rows` on the key id of `acc` returns an error `e`, the transaction
 closure returns an error with the root cause of `e`. Hypotheses: the outcomes of the three calls;
 the `context` assumption for `anyhow::Error` at the three result types.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2518-2520 (`remove_key_rows(..).map(..).context(..)` keeps the error),
 so that `with_transaction` rolls the transaction back and the key stays bound (doc comment
 database.rs:2496-2497). -/

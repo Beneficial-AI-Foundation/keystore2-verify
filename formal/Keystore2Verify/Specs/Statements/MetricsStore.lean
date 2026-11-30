@@ -179,6 +179,18 @@ recall MetricsStore_get_atoms_unrecognized (root : anyhow.Error → ErrRoot)
     ∃ e, metrics_store.MetricsStore.get_atoms self atom_id = ok (RErr e) ∧
       root e = ErrRoot.other
 
+open metrics_store.MetricsStore.get_atoms.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError
+    → atomsClosure in
+recall MetricsStore_get_atoms_closure
+    (entries : AtomMap → List (AtomPayload × Std.I32))
+    (seqOf : AtomIter → List (AtomPayload × Std.I32))
+    (hit : HashMapIterSpec entries seqOf) (hmap : IteratorMapSpec) (hnext : MapNextSpec seqOf)
+    (hcl : AtomPayloadCloneSpec) (inner : AtomMap)
+    (hlen : (entries inner).length ≤ Std.Usize.max) :
+    ∃ v, atomsClosure.call_once () inner = ok (ROk v) ∧
+      v.val = (entries inner).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))
+
 end GetAtoms
 
 section InsertAtom

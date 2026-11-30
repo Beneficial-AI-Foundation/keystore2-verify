@@ -53,23 +53,23 @@ end MakePersistentPath
 section GetTotalSize
 open android_security_metrics.aidl.android.security.metrics
 
-recall get_total_size_query (self : database.KeystoreDB) (s : Storage.Storage)
-    (hdb : Storage.Storage.DATABASE = ok s) :
+recall get_total_size_query (self : database.KeystoreDB)
+    (hdb : StorageDatabaseSpec) :
     database.KeystoreDB.get_total_size self =
-      database.KeystoreDB.do_table_size_query self s (toStr
+      database.KeystoreDB.do_table_size_query self 15#i32 (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
         (Array.to_slice (Std.Array.empty Str))
 
-recall get_total_size_stats (self self1 : database.KeystoreDB) (s : Storage.Storage)
+recall get_total_size_stats (self self1 : database.KeystoreDB)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (first : database.KeystoreDB → Str → Slice Str →
       core.result.Result (Std.I32 × Std.I32) anyhow.Error)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
-    (hdb : Storage.Storage.DATABASE = ok s)
+    (hdb : StorageDatabaseSpec)
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
@@ -78,7 +78,7 @@ recall get_total_size_stats (self self1 : database.KeystoreDB) (s : Storage.Stor
          "                  persistent.pragma_freelist_count();"))
         (Array.to_slice (Std.Array.empty Str)) = .Ok (a, b))
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
-    r = .Ok { storage_type := s, size := a, unused_size := b }
+    r = .Ok { storage_type := 15#i32, size := a, unused_size := b }
 
 recall get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Storage)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)

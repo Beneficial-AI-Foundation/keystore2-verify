@@ -155,53 +155,74 @@ applies it to the extracted symbol. The power assumptions cover base 10 and the 
 the callers reach. -/
 
 /-- Assumption about an external function `ilog10` on `u64`: for a positive argument it returns
-`⌊log₁₀ v⌋` and does not panic. Nothing is assumed for 0, where Rust panics. -/
+`⌊log₁₀ v⌋` and does not panic. Nothing is assumed for 0, where Rust panics. Source:
+`core/src/num/uint_macros.rs`, `ilog10` (panics only for 0).
+Domain: positive arguments; call sites: metrics_store.rs:780 (through `U64Ilog10Spec`). -/
 def U64Ilog10Assumption (ilog10 : Std.U64 → Result Std.U32) : Prop :=
   ∀ v : Std.U64, 0 < v.val → ∃ e, ilog10 v = ok e ∧ e.val = Nat.log 10 v.val
 
 /-- Closed instance of `U64Ilog10Assumption` for `u64::ilog10` (record id
-`ks2-ext-core-num-u64-ilog10`). -/
+`ks2-ext-core-num-u64-ilog10`).
+Domain: positive arguments (the rounding branch of `round_logarithmic`, `val` above the
+threshold); call sites: metrics_store.rs:780. -/
 def U64Ilog10Spec : Prop := U64Ilog10Assumption u64Ilog10
 
 /-- Assumption about an external function `pow` on `u64`, for base 10 and the exponents 1 to 20
 (the exponents `round_logarithmic` reaches). If `10^e` fits in a `u64` the call returns it. If it
 does not fit, the call panics (`fail`). Target assumption: the second part holds for builds with
-overflow checks, as Android builds are. -/
+overflow checks, as Android builds are. Source: `core/src/num/uint_macros.rs`, `pow`.
+Domain: base 10 and the exponents 1 to 20; call sites: metrics_store.rs:781 (through
+`U64PowSpec`). -/
 def U64PowTenAssumption (pow : Std.U64 → Std.U32 → Result Std.U64) : Prop :=
   ∀ e : Std.U32, 1 ≤ e.val → e.val ≤ 20 →
     (10 ^ e.val < 2 ^ 64 → ∃ r, pow 10#u64 e = ok r ∧ r.val = 10 ^ e.val) ∧
     (2 ^ 64 ≤ 10 ^ e.val → ∃ x, pow 10#u64 e = fail x)
 
 /-- Closed instance of `U64PowTenAssumption` for `u64::pow` (record id
-`ks2-ext-core-num-u64-pow`). -/
+`ks2-ext-core-num-u64-pow`).
+Domain: base 10 and the exponents 1 to 20; call sites: metrics_store.rs:781. -/
 def U64PowSpec : Prop := U64PowTenAssumption u64Pow
 
 /-- Assumption about an external function `ilog10` on `u32`: for an argument of at least 101 (the
-values that `round_latency` passes) it returns `⌊log₁₀ v⌋` and does not panic. -/
+values that `round_latency` passes) it returns `⌊log₁₀ v⌋` and does not panic. Source:
+`core/src/num/uint_macros.rs`, `ilog10`.
+Domain: arguments of at least 101; call sites: metrics_store.rs:798 (through `U32Ilog10Spec`). -/
 def U32Ilog10Assumption (ilog10 : Std.U32 → Result Std.U32) : Prop :=
   ∀ v : Std.U32, 101 ≤ v.val → ∃ e, ilog10 v = ok e ∧ e.val = Nat.log 10 v.val
 
 /-- Closed instance of `U32Ilog10Assumption` for `u32::ilog10` (record id
-`ks2-ext-core-num-u32-ilog10`). -/
+`ks2-ext-core-num-u32-ilog10`).
+Domain: arguments of at least 101 (the last branch of `round_latency`); call sites:
+metrics_store.rs:798. -/
 def U32Ilog10Spec : Prop := U32Ilog10Assumption u32Ilog10
 
 /-- Assumption about an external function `pow` on `u32`, for base 10 and the exponents 2 to 9
-(the exponents `round_latency` reaches). The call returns `10^e` and does not panic. -/
+(the exponents `round_latency` reaches). The call returns `10^e` and does not panic. Source:
+`core/src/num/uint_macros.rs`, `pow` (`10^9 < 2^32`).
+Domain: base 10 and the exponents 2 to 9; call sites: metrics_store.rs:798 (through
+`U32PowSpec`). -/
 def U32PowTenAssumption (pow : Std.U32 → Std.U32 → Result Std.U32) : Prop :=
   ∀ e : Std.U32, 2 ≤ e.val → e.val ≤ 9 → ∃ r, pow 10#u32 e = ok r ∧ r.val = 10 ^ e.val
 
 /-- Closed instance of `U32PowTenAssumption` for `u32::pow` (record id
-`ks2-ext-core-num-u32-pow`). -/
+`ks2-ext-core-num-u32-pow`).
+Domain: base 10 and the exponents 2 to 9; call sites: metrics_store.rs:798. -/
 def U32PowSpec : Prop := U32PowTenAssumption u32Pow
 
 /-- Assumption about an external function `as_millis`, over the observation `millis` of a
-duration as a whole number of milliseconds. The call does not panic and returns that number. -/
+duration as a whole number of milliseconds. The call does not panic and returns that number.
+Source: `core/src/time.rs`, `Duration::as_millis` (`secs * 1000 + nanos / 1_000_000` as a `u128`,
+which cannot overflow: a duration has at most `u64::MAX` seconds).
+Domain: every duration;
+call sites: all translated uses (not restricted). -/
 def DurationAsMillisAssumption (millis : core.time.Duration → Nat)
     (as_millis : core.time.Duration → Result Std.U128) : Prop :=
   ∀ d, ∃ m, as_millis d = ok m ∧ m.val = millis d
 
 /-- Closed instance of `DurationAsMillisAssumption` for `Duration::as_millis` (record id
-`ks2-ext-core-time-duration-as-millis`). -/
+`ks2-ext-core-time-duration-as-millis`).
+Domain: every duration;
+call sites: all translated uses (not restricted). -/
 def DurationAsMillisSpec (millis : core.time.Duration → Nat) : Prop :=
   DurationAsMillisAssumption millis durationAsMillis
 
@@ -223,16 +244,13 @@ def AnyhowMustUseAssumption (root : anyhow.Error → ErrRoot)
 def AnyhowMustUseSpec (root : anyhow.Error → ErrRoot) : Prop :=
   AnyhowMustUseAssumption root anyhow.__private.must_use
 
-/-- Assumption about an external function `Error::msg` for a `String` message: it never panics.
-The error it returns comes from a message, so its class under `root` is `other`. -/
-def AnyhowErrorMsgAssumption (root : anyhow.Error → ErrRoot)
-    (msg : String → Result anyhow.Error) : Prop :=
-  ∀ s, ∃ e, msg s = ok e ∧ root e = ErrRoot.other
-
-/-- Closed instance of `AnyhowErrorMsgAssumption` for `anyhow::Error::msg` at `String` (record id
-`ks2-ext-anyhow-error-error-msg`). -/
-def AnyhowErrorMsgStringSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  AnyhowErrorMsgAssumption root (anyhowMsg stringDisplay stringDebug)
+/-- `anyhow::Error::msg` at `String`: the shared assumption about this external function,
+`DatabaseKeystoreDb.AnyhowErrorMsgSpec`. The call never panics and the error it returns comes
+from a message, so its class under `root` is `other`.
+Domain: every `String`;
+call sites: all translated uses (not restricted). -/
+abbrev AnyhowErrorMsgStringSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  DatabaseKeystoreDb.AnyhowErrorMsgSpec root
 
 /-! ## The map of counted atoms
 
@@ -265,26 +283,36 @@ abbrev AtomMap : Type :=
 abbrev AtomIter : Type := Iter AtomPayload Std.I32
 
 /-- Assumption about an external function `HashMap::iter` on an inner map. It never panics. The
-iterator it returns yields the pairs `entries m`, once each, in this order. -/
-def HashMapIterAssumption (entries : AtomMap → List (AtomPayload × Std.I32))
-    (seqOf : AtomIter → List (AtomPayload × Std.I32))
-    (iter : AtomMap → Result AtomIter) : Prop :=
+iterator it returns yields the pairs `entries m`, once each, in this order. Source:
+`std/src/collections/hash/map.rs`, `HashMap::iter` (an iterator over the table, no allocation).
+The map type `M` and the iterator type `I` are parameters of the shape only; the closed instance
+`HashMapIterSpec` fixes the inner map and its iterator.
+Domain: every inner map of the closed instance;
+call sites: all translated uses (not restricted). -/
+def HashMapIterAssumption {M I : Type} (entries : M → List (AtomPayload × Std.I32))
+    (seqOf : I → List (AtomPayload × Std.I32))
+    (iter : M → Result I) : Prop :=
   ∀ m, ∃ it, iter m = ok it ∧ seqOf it = entries m
 
 /-- Closed instance of `HashMapIterAssumption` for `HashMap::iter` (record id
-`ks2-ext-std-collections-hash-map-hashmap-iter`). -/
+`ks2-ext-std-collections-hash-map-hashmap-iter`).
+Domain: every inner map;
+call sites: all translated uses (not restricted). -/
 def HashMapIterSpec (entries : AtomMap → List (AtomPayload × Std.I32))
     (seqOf : AtomIter → List (AtomPayload × Std.I32)) : Prop :=
   HashMapIterAssumption entries seqOf HashMap.iter
 
 /-- Assumption about an external function `Iterator::map` at the iterator of an inner map and the
-closure of `get_atoms`. It never panics and pairs the iterator with the closure. -/
+closure of `get_atoms`. It never panics and pairs the iterator with the closure. Source:
+`core/src/iter/traits/iterator.rs`, `Iterator::map` (`Map::new(self, f)`).
+Domain: the closed instance; call sites: metrics_store.rs:172 (through `IteratorMapSpec`). -/
 def IteratorMapAssumption
     (map : AtomIter → Unit → Result (Map AtomIter Unit)) : Prop :=
   ∀ it : AtomIter, map it () = ok ⟨it, ()⟩
 
 /-- Closed instance of `IteratorMapAssumption` for `Iterator::map` (record id
-`ks2-ext-core-iter-traits-iterator-iterator-map-default`). -/
+`ks2-ext-core-iter-traits-iterator-iterator-map-default`).
+Domain: the inner closure of `get_atoms`; call sites: metrics_store.rs:172. -/
 def IteratorMapSpec : Prop :=
   IteratorMapAssumption
     (iteratorMapDefault (atomIterInst AtomPayload Std.I32)
@@ -298,7 +326,8 @@ for the next pair `p`, `next` returns `a` and the iterator that has the rest sti
 the closure fails, `next` fails with the same error.
 Source: `core/src/iter/adapters/map.rs`, `Map::next`, and `std/src/collections/hash/map.rs`,
 `FusedIterator for Iter`.
-Domain: the closed instance; call sites: metrics_store.rs:170-176. -/
+Domain: the closed instance; call sites: metrics_store.rs:176 (through `collect` and
+`MapNextSpec`). -/
 def MapNextAssumption {I : Type} (seqOf : I → List (AtomPayload × Std.I32))
     (next : Map I Unit →
       Result (Option Atom × Map I Unit)) : Prop :=
@@ -310,20 +339,28 @@ def MapNextAssumption {I : Type} (seqOf : I → List (AtomPayload × Std.I32))
       next ⟨it, ()⟩ = fail err)
 
 /-- Closed instance of `MapNextAssumption` for `Map::next` (record id
-`ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`). -/
+`ks2-ext-core-iter-adapters-map-map-insts-coreitertraitsiteratoriterator-next`).
+Domain: the iterator of an inner map and the inner closure of `get_atoms`; call sites:
+metrics_store.rs:176 (through `collect`). -/
 def MapNextSpec (seqOf : AtomIter → List (AtomPayload × Std.I32)) : Prop :=
   MapNextAssumption seqOf
     (mapNext
       (atomIterInst AtomPayload Std.I32) atomClosureFnMut)
 
 /-- Assumption about an external function `clone` on an atom payload: it never panics and returns
-an equal value. -/
+an equal value. Source: the generated `KeystoreAtomPayload` derives `Clone`, which clones each
+field (fvs-harness/aidl/android_security_metrics/src/lib.rs:324-341). Idealisation: allocation
+never fails.
+Domain: every payload;
+call sites: all translated uses (not restricted). -/
 def AtomPayloadCloneAssumption (clone : AtomPayload → Result AtomPayload) : Prop :=
   ∀ p, clone p = ok p
 
 /-- Closed instance of `AtomPayloadCloneAssumption` for `KeystoreAtomPayload::clone` (record id
 below, no line break possible):
-`ks2-ext-android-security-metrics-aidl-android-security-metrics-keystoreatompayload-keystoreatompayload-insts-corecloneclone-clone`. -/
+`ks2-ext-android-security-metrics-aidl-android-security-metrics-keystoreatompayload-keystoreatompayload-insts-corecloneclone-clone`.
+Domain: every payload;
+call sites: all translated uses (not restricted). -/
 def AtomPayloadCloneSpec : Prop :=
   AtomPayloadCloneAssumption payloadClone
 
@@ -382,7 +419,7 @@ open rustutils.android.system_properties renaming PropertyWatcherError → PropW
 /-- The shape of an assumption about an external function, over the `default` of `KeystoreAtom`:
 the call never panics and returns an atom whose `count` is 0. Its payload is not stated: the
 caller replaces it.
-Domain: the closed instance; call sites: metrics_store.rs:151 (through
+Domain: the closed instance; call sites: metrics_store.rs:150 (through
 `KeystoreAtomDefaultSpec`). -/
 def KeystoreAtomDefaultAssumption (default : Result Atom) : Prop :=
   ∃ ka, default = ok ka ∧ ka.count = 0#i32
@@ -393,7 +430,7 @@ below, no line break possible):
 It is `KeystoreAtomDefaultAssumption` at the extracted symbol. Source: the generated code of
 KeystoreAtom.aidl (fvs-harness/aidl/android_security_metrics/src/lib.rs:315-321: `count` is
 `Default::default()`, 0 for an `i32`).
-Domain: the one call; call sites: metrics_store.rs:151 (`..Default::default()` in `get_atoms`). -/
+Domain: the one call; call sites: metrics_store.rs:150 (`..Default::default()` in `get_atoms`). -/
 def KeystoreAtomDefaultSpec : Prop := KeystoreAtomDefaultAssumption atomDefault
 
 /-- Unproved assumption about keystore2 code: `read_keystore_crash_count` (metrics_store.rs:850-856)
@@ -459,8 +496,8 @@ Intent: the code of the function (metrics_store.rs:603-613: the closure `append`
 read and adds nothing; the function ends with `Ok(atom_vec)`); the caller `get_atoms`
 (metrics_store.rs:133-138) and IKeystoreMetrics.aidl:27-38 (an array of atoms; errors are reported
 as service specific errors).
-Domain: runs that return; call sites: metrics_store.rs:137; maintenance.rs:456 (in `dump_state`,
-which the translation keeps opaque). -/
+Domain: runs that return (Rust also calls it at maintenance.rs:456, in `dump_state`, which the
+translation keeps opaque, so no translated call); call sites: metrics_store.rs:137. -/
 def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.StorageStats)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧ v.val = storageAtoms stat
@@ -469,8 +506,8 @@ def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.
 `ks2-ext-metrics-store-pull-storage-stats`), the contract `PullStorageStatsAssumption` at the
 opaque function.
 Intent: metrics_store.rs:603-613, 133-138; IKeystoreMetrics.aidl:27-38.
-Domain: runs that return; call sites: metrics_store.rs:137; maintenance.rs:456 (in `dump_state`,
-which the translation keeps opaque). -/
+Domain: runs that return (Rust also calls it at maintenance.rs:456, in `dump_state`, which the
+translation keeps opaque, so no translated call); call sites: metrics_store.rs:137. -/
 def PullStorageStatsContract (stat : Int → Option StorageStats.StorageStats) : Prop :=
   PullStorageStatsAssumption stat metrics_store.pull_storage_stats
 

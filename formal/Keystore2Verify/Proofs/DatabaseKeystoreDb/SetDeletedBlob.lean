@@ -28,6 +28,7 @@ theorem set_deleted_blob_closure_ok (tx : rusqlite.transaction.Transaction)
 call, as in `set_deleted_blob_closure_ok`.
 conditional: if `set_blob_internal` returns an error `e`, the transaction closure returns the same
 error.
+message text not specified (idealisation I6)
 Intent: the code database.rs:1690-1699 (`need_gc` keeps an error unchanged), so that
 `with_transaction` rolls the transaction back. -/
 theorem set_deleted_blob_closure_error (tx : rusqlite.transaction.Transaction)

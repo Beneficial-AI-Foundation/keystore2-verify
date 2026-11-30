@@ -264,4 +264,24 @@ theorem MetricsStore_get_atoms_unrecognized (root : anyhow.Error → ErrRoot)
       root e = ErrRoot.other := by
   sorry
 
+open metrics_store.MetricsStore.get_atoms.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError
+    → atomsClosure in
+/-- conditional: the closure that `get_atoms` passes to `Option::map_or` (metrics_store.rs:169-177),
+on an inner map `inner`, returns `Ok v`, where `v` has one atom for each pair `(payload, count)` of
+`inner`, in the order of its iterator (`entries`): the payload, cloned, with the count of the pair.
+Hypotheses: the assumptions about `HashMap::iter`, `Iterator::map`, `Map::next` and the clone of a
+payload, for the views `entries` and `seqOf`; and that the vector length fits in a `usize`.
+Intent: the doc comment metrics_store.rs:127-129 (the atom objects stored for the atom number) and
+the code metrics_store.rs:169-177. -/
+theorem MetricsStore_get_atoms_closure
+    (entries : AtomMap → List (AtomPayload × Std.I32))
+    (seqOf : AtomIter → List (AtomPayload × Std.I32))
+    (hit : HashMapIterSpec entries seqOf) (hmap : IteratorMapSpec) (hnext : MapNextSpec seqOf)
+    (hcl : AtomPayloadCloneSpec) (inner : AtomMap)
+    (hlen : (entries inner).length ≤ Std.Usize.max) :
+    ∃ v, atomsClosure.call_once () inner = ok (ROk v) ∧
+      v.val = (entries inner).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)) := by
+  sorry
+
 end Keystore2Verify.MetricsStore

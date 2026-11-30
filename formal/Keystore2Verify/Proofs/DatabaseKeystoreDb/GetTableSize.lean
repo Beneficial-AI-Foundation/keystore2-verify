@@ -47,6 +47,7 @@ result of `get_table_size` is an error with the root cause of `e`: for example n
 that `dbstat` does not know, or a size that does not fit in an `i32`. Hypotheses: the contract for
 `do_table_size_query` with the observations `walks`, `code` and `first`; the first attempt of the
 query gives `Err e`, and `e` is final (`FinalError`); the call returns `(r, self1)`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:1219-1225 (`with_transaction(..)?` passes the error on) and the doc
 comment database.rs:1576-1578 (only busy and locked errors are retried). -/
 theorem get_table_size_error (self self1 : database.KeystoreDB) (storage_type : Storage.Storage)

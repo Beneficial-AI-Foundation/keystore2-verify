@@ -6,7 +6,10 @@ open Keystore2Verify.Externals
 open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
 open core.ops.function renaming Fn → FnTrait
 
-/-- conditional: when `find_auth_token_entry` returns `o`, `o` is `None` exactly when the predicate
+/-- boundary(Arc::deref): the statement pins the per-boot state `pd` behind the shared `Arc` of the
+database (the model shows no contents of an `Arc`); the token set in it is process-wide state that
+the statement reads through `tokens` (one read, idealisation I3).
+conditional: when `find_auth_token_entry` returns `o`, `o` is `None` exactly when the predicate
 returns `false` on every token of the per-boot state, and `o = Some x` means that `x` is a token on
 which the predicate returns `true` and that no token on which it returns `true` has a later
 `time_received` (tokens with the same time are allowed). Hypotheses: `deref` of the shared state

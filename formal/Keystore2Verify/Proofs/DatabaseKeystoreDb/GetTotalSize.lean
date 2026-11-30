@@ -6,14 +6,16 @@ open Keystore2Verify.Externals
 
 open android_security_metrics.aidl.android.security.metrics
 
-/-- conditional: the constant `Storage::DATABASE` evaluates to `s`. The result, and the returned
-database, are those of `do_table_size_query` for the storage type `s`, the query on
-`page_count`, `page_size` and `freelist_count` of the `persistent` schema, and no parameters.
-Nothing is said about the size values. -/
-theorem get_total_size_query (self : database.KeystoreDB) (s : Storage.Storage)
-    (hdb : Storage.Storage.DATABASE = ok s) :
+/-- conditional: the result, and the returned database, are those of `do_table_size_query` for the
+storage type `DATABASE` (15), the query on `page_count`, `page_size` and `freelist_count` of the
+`persistent` schema, and no parameters. Nothing is said about the size values. Hypothesis: the
+constant `Storage::DATABASE` is 15 (`StorageDatabaseSpec`).
+Intent: the code database.rs:1229-1238 (`get_total_size` asks `do_table_size_query` for
+`MetricsStorage::DATABASE`). -/
+theorem get_total_size_query (self : database.KeystoreDB)
+    (hdb : StorageDatabaseSpec) :
     database.KeystoreDB.get_total_size self =
-      database.KeystoreDB.do_table_size_query self s (toStr
+      database.KeystoreDB.do_table_size_query self 15#i32 (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
@@ -22,23 +24,23 @@ theorem get_total_size_query (self : database.KeystoreDB) (s : Storage.Storage)
   sorry
 
 /-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
-of `get_total_size` is `Ok` of the stats for the storage type `DATABASE` with `size` `a` and
+of `get_total_size` is `Ok` of the stats for the storage type `DATABASE` (15) with `size` `a` and
 `unused_size` `b` (the page count and the free-list count of the `persistent` schema, each times the
-page size). Hypotheses: `Storage::DATABASE` evaluates to `s`; the contract for `do_table_size_query`
-with the observations `walks`, `code` and `first`; the first attempt of the query on `page_count`,
-`page_size` and `freelist_count` gives `Ok (a, b)`; the call returns `(r, self1)`. An attempt that
-ends in a busy or locked error is retried, and a later attempt can read another state: that case
-is not stated (idealisation I4).
+page size). Hypotheses: `Storage::DATABASE` is 15 (`StorageDatabaseSpec`); the contract for
+`do_table_size_query` with the observations `walks`, `code` and `first`; the first attempt of the
+query on `page_count`, `page_size` and `freelist_count` gives `Ok (a, b)`; the call returns
+`(r, self1)`. An attempt that ends in a busy or locked error is retried, and a later attempt can
+read another state: that case is not stated (idealisation I4).
 Intent: the code database.rs:1229-1238 and 1219-1226, and the tests
 `test_query_all_valid_table_sizes` (database/tests.rs:2350) and
 `test_verify_key_table_size_reporting` (database/tests.rs:2424), which read the total size. -/
-theorem get_total_size_stats (self self1 : database.KeystoreDB) (s : Storage.Storage)
+theorem get_total_size_stats (self self1 : database.KeystoreDB)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (first : database.KeystoreDB → Str → Slice Str →
       core.result.Result (Std.I32 × Std.I32) anyhow.Error)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
-    (hdb : Storage.Storage.DATABASE = ok s)
+    (hdb : StorageDatabaseSpec)
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
@@ -47,7 +49,7 @@ theorem get_total_size_stats (self self1 : database.KeystoreDB) (s : Storage.Sto
          "                  persistent.pragma_freelist_count();"))
         (Array.to_slice (Std.Array.empty Str)) = .Ok (a, b))
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
-    r = .Ok { storage_type := s, size := a, unused_size := b } := by
+    r = .Ok { storage_type := 15#i32, size := a, unused_size := b } := by
   sorry
 
 /-- conditional: when the first attempt of the size query fails with an error `e` that is final
@@ -56,6 +58,7 @@ result of `get_total_size` is an error with the root cause of `e`. Hypotheses: `
 evaluates to `s`; the contract for `do_table_size_query` with the observations `walks`, `code` and
 `first`; the first attempt of the query gives `Err e`, and `e` is final (`FinalError`); the call
 returns `(r, self1)`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:1219-1225 (`with_transaction(..)?` passes the error on) and the doc
 comment database.rs:1576-1578 (only busy and locked errors are retried). -/
 theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Storage)

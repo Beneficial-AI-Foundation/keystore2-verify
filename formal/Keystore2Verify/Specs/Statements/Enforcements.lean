@@ -397,19 +397,19 @@ recall auth_info_get_auth_tokens_op_auth_required (root : anyhow.Error → ErrRo
     (hctx : KsStringCtxAssumption root (Option AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (sids : alloc.vec.Vec utils.SecureUserId)
     (ty : AuthType)
-    (ec : KmErrorCode)
-    (h : self.state = OpAuthRequired sids ty) (hec : keyUserNotAuthenticated = ok ec) :
+    (hK : KeyUserNotAuthenticatedSpec)
+    (h : self.state = OpAuthRequired sids ty) :
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
-      root e = ErrRoot.ks (error.Error.Km ec)
+      root e = ErrRoot.ks (error.Error.Km (-26)#i32)
 
 recall auth_info_get_auth_tokens_timestamp_required (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : KsStringCtxAssumption root (Option AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (hat : AuthToken)
-    (ec : KmErrorCode)
-    (h : self.state = TimeStampRequired hat) (hec : keyUserNotAuthenticated = ok ec) :
+    (hK : KeyUserNotAuthenticatedSpec)
+    (h : self.state = TimeStampRequired hat) :
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
-      root e = ErrRoot.ks (error.Error.Km ec)
+      root e = ErrRoot.ks (error.Error.Km (-26)#i32)
 
 recall auth_info_get_auth_tokens_waiting_fails (self : enforcements.AuthInfo)
     (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
@@ -593,21 +593,19 @@ section IsGivenTimePassed
 open std.time
 open core.time
 
-recall is_given_time_passed_inclusive (given_time : Std.I64)
-    (st ep : SystemTime) (d : Duration) (ms : Std.U128)
-    (hnow : SystemTime.now = ok st) (hep : SystemTime.UNIX_EPOCH = ok ep)
-    (hdur : SystemTime.duration_since st ep = ok (.Ok d))
-    (hms : Duration.as_millis d = ok ms) :
+recall is_given_time_passed_inclusive (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
     enforcements.Enforcements.is_given_time_passed given_time true
-      = ok (decide (ms ≥ IScalar.hcast .U128 given_time))
+      = ok (decide (nanos st / 1000000 ≥ ((IScalar.hcast .U128 given_time).val : Int)))
 
-recall is_given_time_passed_exclusive (given_time : Std.I64)
-    (st ep : SystemTime) (d : Duration) (ms : Std.U128)
-    (hnow : SystemTime.now = ok st) (hep : SystemTime.UNIX_EPOCH = ok ep)
-    (hdur : SystemTime.duration_since st ep = ok (.Ok d))
-    (hms : Duration.as_millis d = ok ms) :
+recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
     enforcements.Enforcements.is_given_time_passed given_time false
-      = ok (decide (ms > IScalar.hcast .U128 given_time))
+      = ok (decide (nanos st / 1000000 > ((IScalar.hcast .U128 given_time).val : Int)))
 
 recall is_given_time_passed_before_epoch (given_time : Std.I64) (inclusive : Bool)
     (st ep : SystemTime) (e : SystemTimeError)
@@ -654,13 +652,16 @@ recall register_op_auth_receiver_ok
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (hadd : AddReceiverContract held stored strong)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop)
+    (hadd : AddReceiverContract held stored strong dropsReq)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
     (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
     (hreq : RequestCountsBounded stored (strong self.op_auth_map challenge recv)
-      (held self.op_auth_map.map_and_cleanup_counter).1 recv) :
+      (held self.op_auth_map.map_and_cleanup_counter).1 recv)
+    (hdrop : dropsReq self.op_auth_map challenge recv) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok ()
 
 recall register_op_auth_receiver_poisoned
@@ -668,7 +669,9 @@ recall register_op_auth_receiver_poisoned
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (hadd : AddReceiverContract held stored strong)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop)
+    (hadd : AddReceiverContract held stored strong dropsReq)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
@@ -679,7 +682,9 @@ recall register_op_auth_receiver_lock_fails
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (hadd : AddReceiverContract held stored strong)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop)
+    (hadd : AddReceiverContract held stored strong dropsReq)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (er : Error)
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = fail er) :

@@ -75,6 +75,7 @@ rows it reads (`persistent.keymetadata`) are SQLite state that the model does no
 conditional: if the metadata read returns an error `x`, the result is an `Err e` with the
 same root cause as `x`. In the Rust source no other read is called. Hypotheses: the metadata
 read returns `Err x`; the `context` assumption at the first call.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2776 (`KeyMetaData::load_from_db(key_id, tx).context(..)?`: an error
 of the metadata read is returned with a context). -/
 theorem load_key_components_metadata_error (root : anyhow.Error → ErrRoot)
@@ -110,6 +111,7 @@ are not read. Hypotheses: the contract for `load_blob_components` (`LoadBlobComp
 with the observations `stock`, `sqlOwn`, `rows`, `scanOk`, `decodes` and `intact`, as in the other
 statements of this method; it says which rows give an error); the two reads return as said; the
 `context` assumptions at the first two calls.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2778-2779 (`Self::load_blob_components(..).context(..)?`). -/
 theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
@@ -141,6 +143,7 @@ of the class `sqlOwn` whose database file is intact (`intact`: on a file whose i
 of a row, the query does not see that row); `load_km` and `load_public` of the load bits; the
 metadata read returns `Ok m` and the blob read returns; the `context` assumptions at the first two
 calls.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
 type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
 theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
@@ -175,6 +178,7 @@ of the key decodes (`decodes`): a row that does not decode can be the newest of 
 blob that `rows` does not list. The ids are distinct in keystore2's schema (`id` is the
 `INTEGER PRIMARY KEY`, database.rs:1080-1086); with two newest rows of the same id, SQLite can take
 the one that holds a blob, and the call does not fail.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2239-2251 (`row.get(2).context(..)?` for the selected blobs): a key
 entry is returned only with the blobs that the load bits ask for (doc comment
 database.rs:2339-2343). -/
@@ -213,6 +217,7 @@ query without an error (`scanOk`), its root cause is that of `x`. Hypotheses as 
 `load_key_components_unknown_subcomponent`, except the premises on the rows and the outcome of
 `BlobMetaData::load_from_db` on `id`, and every blob row of the key decodes (`decodes`): a row that
 does not decode can be the newest key blob row (`MAX(id)` of its group) and is not in `rows`.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2262-2268 (`BlobMetaData::load_from_db(blob_id, tx).context(..)?`):
 the key blob is returned only with its metadata. -/
 theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
@@ -250,6 +255,7 @@ conditional: if the metadata and blob reads return `Ok` and the parameter read r
 `x`, the result is an `Err e` with the same root cause as `x`. In the Rust source the uuid is
 not read. Hypotheses: the three reads return as said; the `context` assumptions at the first three
 calls.
+message text not specified (idealisation I6)
 Intent: the code database.rs:2781-2782 (`Self::load_key_parameters(key_id, tx).context(..)?`). -/
 theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
@@ -267,7 +273,10 @@ theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
 
 /-- conditional: if the first three reads return `Ok` and the uuid read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. Hypotheses: the four reads return as said;
-the `context` assumption at each call. -/
+the `context` assumption at each call.
+message text not specified (idealisation I6)
+Intent: the code database.rs:2784-2785 (`Self::get_key_km_uuid(tx, key_id).context(..)?`: an error
+of the uuid read is returned with a context). -/
 theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)

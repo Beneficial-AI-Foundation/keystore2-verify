@@ -159,6 +159,7 @@ an index (0, 14, 16 and every other number), the result is an `Err` whose root c
 message, and the database is returned unchanged. Hypotheses: `watch_millis_with` returns `w`, and
 so does the drop of `w` when the call returns (`WatchDropReturns`); `format` does not panic
 (`AllocFmtFormatSpec`), and the assumption about `anyhow::Error::msg`.
+message text not specified (idealisation I6)
 Intent: database.rs:1307 (any other storage type is an error, "Unsupported storage
 type"). -/
 theorem get_storage_stat_unsupported (root : anyhow.Error → ErrRoot)

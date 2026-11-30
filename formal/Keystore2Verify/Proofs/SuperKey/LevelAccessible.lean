@@ -30,13 +30,18 @@ theorem SuperKeyManager_level_accessible_poisoned
     super_key.SuperKeyManager.level_accessible self L = fail Error.panic := by
   sorry
 
-/-- conditional: if the manager has a cache in the mutex `m`, `m.lock()` returns the guard `g`,
+/-- boundary(MutexGuard::deref): the statement pins the cache `c` that the guard of the lock gives
+(the content of the mutex, one read, idealisation I3).
+conditional: if the manager has a cache in the mutex `m`, `m.lock()` returns the guard `g`,
 and the guard gives the cache `c`, the function never fails and returns `true` exactly when `L`
 is at least the current level of `c` and the queue of `c` is not empty. The queue is read through
 `view`. The statement is about the cache `c` that the guard gives; the translation does not tie
 `c` to the mutex, and does not show that the lock is released. Hypotheses: the assumption about
 `Option::as_ref`, the assumption about `VecDeque::is_empty`, and the outcomes of the lock and of
-the dereference of the guard. -/
+the dereference of the guard.
+Intent: the doc comment boot_level_keys.rs:207 ("Report whether the key for the given level can be
+inferred") with the comment boot_level_keys.rs:209-211 (not below the current level, and not at
+the end of the cache), reached through super_key.rs:368-373. -/
 theorem SuperKeyManager_level_accessible_iff
     (hasref : OptionAsRefSpec (Mutex boot_level_keys.BootLevelKeyCache))
     (view : ZVecQueue → List keystore2_crypto.zvec.ZVec) (hempty : ZVecQueueIsEmptyLaw view)

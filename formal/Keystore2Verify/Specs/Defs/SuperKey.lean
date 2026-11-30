@@ -26,13 +26,17 @@ abbrev MetaEntries : Type := Entries Std.I64 database.BlobMetaEntry
 open std.hash.random.RandomState.Insts renaming CoreHashBuildHasherDefaultHasher → rsHasher
 open core.borrow.Borrow renaming Blanket → borrowSelf
 
-/-- `HashMap::get` on the map of a `BlobMetaData`. -/
+/-- `HashMap::get` on the map of a `BlobMetaData`.
+Domain: every metadata map and tag;
+call sites: all translated uses (not restricted). -/
 abbrev MetaGetSpec (ents : MetaEntries) : Prop :=
   HashMapGetAssumption ents
     (HashMap.get core.cmp.EqI64 I64.Insts.CoreHashHash rsHasher
       (borrowSelf Std.I64) I64.Insts.CoreHashHash core.cmp.EqI64)
 
-/-- `HashMap::insert` on the map of a `BlobMetaData`. -/
+/-- `HashMap::insert` on the map of a `BlobMetaData`.
+Domain: every metadata map, tag and entry;
+call sites: all translated uses (not restricted). -/
 abbrev MetaInsertSpec (ents : MetaEntries) : Prop :=
   HashMapInsertAssumption ents
     (HashMap.insert core.cmp.EqI64 I64.Insts.CoreHashHash rsHasher)
@@ -101,7 +105,9 @@ def OptionClonedArcSpec (strong : SuperKeyArc → Nat) : Prop :=
 /-- The user keys: the entries of the map `user_keys` of the manager state. -/
 abbrev UserKeyEntries : Type := Entries utils.AndroidUserId super_key.UserSuperKeys
 
-/-- `HashMap::get` on `user_keys`. -/
+/-- `HashMap::get` on `user_keys`.
+Domain: every map `user_keys` and user;
+call sites: all translated uses (not restricted). -/
 abbrev UserKeysGetSpec (ents : UserKeyEntries) : Prop :=
   HashMapGetAssumption ents
     (HashMap.get Insts.CoreCmpEq
@@ -118,11 +124,17 @@ super_key.rs:429. -/
 abbrev CredentialAndThenSpec : Prop :=
   ExternalsMore.OptionAndThenAssumption credentialFnOnce (Option.and_then credentialFnOnce)
 
-/-- The assumption for `Default::default` that makes the map `user_keys`. -/
+/-- The assumption for `Default::default` that makes the map `user_keys`.
+Domain: runs in which the hasher seed is available (the premise of
+`ExternalsMore.HashMapDefaultSpec`); call sites: super_key.rs:284 (the derived `Default` of
+`SkmState`). -/
 abbrev UserKeysEmptySpec (ents : UserKeyEntries) : Prop :=
   HashMapDefaultEmptySpec utils.AndroidUserId super_key.UserSuperKeys ents
 
-/-- The assumption for `Default::default` that makes the map `key_index`. -/
+/-- The assumption for `Default::default` that makes the map `key_index`.
+Domain: runs in which the hasher seed is available (the premise of
+`ExternalsMore.HashMapDefaultSpec`); call sites: super_key.rs:284 (the derived `Default` of
+`SkmState`). -/
 abbrev KeyIndexEmptySpec
     (ents : Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global)) : Prop :=
   HashMapDefaultEmptySpec Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global) ents
@@ -133,7 +145,11 @@ open core.result.Result.Insts.AnyhowContext in
 open anyhow.context.ext.StdError renaming Blanket → StdBlanket in
 open keystore2_crypto.error.Error.Insts renaming CoreErrorError → CryptoErrorError in
 /-- A call `r.context("..")` with a `&str` message on a result that holds a `T` and a crypto
-error. The root cause of the new error is the crypto error, and an `Ok` stays `Ok`. -/
+error. The root cause of the new error is the crypto error, and an `Ok` stays `Ok`.
+Domain: every crypto error (no variant of `keystore2_crypto::Error` has a source; the two
+`transparent` variants wrap a `LayoutErr` and a `nix::Error`, which have none), every `&str`
+context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev CryptoStrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.crypto x) root
     (context (T := T) (StdBlanket CryptoErrorError)
@@ -179,8 +195,9 @@ Intent: the doc comment database/utils.rs:218 (a new, empty instance) and `HashM
 The definition is the shape `EmptyCollectionAssumption` at the opaque function: its witness
 (`blob_metadata_new_satisfiable`) instantiates that shape with a model constructor, not this
 closed contract on the opaque `BlobMetaData::new`.
-Domain: the hasher `RandomState`; call sites: super_key.rs:597; raw_device.rs:270 (in
-`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
+Domain: the hasher `RandomState` (Rust also calls it at raw_device.rs:270, in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque, so no translated call);
+call sites: super_key.rs:597. -/
 def BlobMetaDataNewSpec (ents : MetaEntries) : Prop :=
   ExternalsMore.EmptyCollectionAssumption (fun m : database.BlobMetaData => ents m.data = [])
     database.BlobMetaData.new
@@ -288,8 +305,9 @@ Intent: the code super_key.rs:379-389 and 292-299, the doc comment of
 `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: the key stays in memory once the user
 has unlocked), and `lookup_key` (super_key.rs:391-397: a key is found by its database id through the
 key index).
-Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call;
-call sites: super_key.rs:528, 1148 (in `initialize_user`, which the translation keeps opaque). -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call
+(Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps
+opaque, so no translated call); call sites: super_key.rs:528. -/
 def InstallCredentialKeyAssumption {S UK KI C V W K R Err : Type} (view : K → SuperKeyFields K)
     (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
     (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
@@ -326,8 +344,9 @@ The observation `weak` of the call is that of the shape (the largest weak count 
 behind the key during the call); the run in which `Arc::downgrade` overflows the count is not
 stated.
 Intent: super_key.rs:379-389, 292-299, 266-272, 391-397.
-Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call;
-call sites: super_key.rs:528, 1148 (in `initialize_user`, which the translation keeps opaque). -/
+Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call
+(Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps
+opaque, so no translated call); call sites: super_key.rs:528. -/
 def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries)
@@ -350,8 +369,8 @@ Intent: the comment super_key.rs:776-777 (the new key is encrypted with a key de
 password before it is stored) and the code super_key.rs:787-792 (the identifier is the id of the
 stored entry); the caller `get_or_create_super_key` (doc comment super_key.rs:795: the key is
 created when it does not exist).
-Domain: runs that return; call sites: super_key.rs:815, 1145 (in `initialize_user`, which the
-translation keeps opaque). -/
+Domain: runs that return (Rust also calls it at super_key.rs:1145, in `initialize_user`, which
+the translation keeps opaque, so no translated call); call sites: super_key.rs:815. -/
 def CreateSuperKeyAssumption {S D K Err : Type} (view : K → SuperKeyFields K)
     (create : S → D → utils.AndroidUserId → super_key.SuperKeyType → keystore2_crypto.Password →
       Option K → Result (core.result.Result K Err × S × D)) : Prop :=
@@ -363,8 +382,8 @@ def CreateSuperKeyAssumption {S D K Err : Type} (view : K → SuperKeyFields K)
 `ks2-ext-super-key-superkeymanager-create-super-key`), the contract `CreateSuperKeyAssumption` at
 the opaque function.
 Intent: super_key.rs:776-777, 787-792, 795.
-Domain: runs that return; call sites: super_key.rs:815, 1145 (in `initialize_user`, which the
-translation keeps opaque). -/
+Domain: runs that return (Rust also calls it at super_key.rs:1145, in `initialize_user`, which
+the translation keeps opaque, so no translated call); call sites: super_key.rs:815. -/
 def CreateSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc) : Prop :=
   CreateSuperKeyAssumption view super_key.SuperKeyManager.create_super_key
 

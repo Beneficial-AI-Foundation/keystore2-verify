@@ -68,7 +68,10 @@ of the `Err` input, the type `T` of the `Ok` input and the type of the message. 
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(keystore2_error).context(format!(..))` on a result that holds a `T`. The root cause
-of the new error is the keystore2 error. -/
+of the new error is the keystore2 error.
+Domain: every keystore2 error (no variant of `error::Error` has a source, error.rs, so the context
+error's cause chain ends at it), every `String` context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev KsStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
@@ -76,7 +79,10 @@ abbrev KsStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(authorization_error).context(format!(..))` on a result that holds a `T`. The class
 of the root cause is `other`: `ErrRoot` (in `Externals.lean`) has no constructor for
-`authorization::Error`, and none can be added here, so the class stays `other`. -/
+`authorization::Error`, and none can be added here, so the class stays `other`.
+Domain: every `authorization::Error` (no variant has a source, authorization.rs) and every `String`
+context, every `T`;
+call sites: all translated uses (not restricted). -/
 abbrev AuthzStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
@@ -86,7 +92,9 @@ open core.result.Result.Insts.AnyhowContext in
 root cause of the new error is the `authorization::Error` of the input.
 Record `ks2-ext-core-result-result-insts-anyhowcontext-context`. Source: `anyhow` 1.0.102,
 `src/context.rs` (the context wraps the error, whose `source` chain is kept).
-Domain: `authorization::Error` inputs; call sites: enforcements.rs:820-821, 825-830. -/
+Domain: every `authorization::Error` input and `String` context (the translated uses are
+enforcements.rs:822 and 825, in `Enforcements::get_auth_tokens`);
+call sites: all translated uses (not restricted). -/
 abbrev AuthzDetailCtxAssumption (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) :
     Prop :=
   ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.authz detail
@@ -97,13 +105,26 @@ open android_security_authorization.aidl.android.security.authorization.Response
 `android.security.authorization` (record
 `ks2-ext-android-security-authorization-aidl-android-security-authorization-responsecode-responsecode-no-auth-token-found`)
 is 1. Source: keystore2/aidl/android/security/authorization/ResponseCode.aidl:26.
-Domain: the constant; call sites: enforcements.rs:820, 825. -/
+Domain: the constant; call sites: enforcements.rs:821, 825. -/
 def NoAuthTokenFoundSpec : Prop := ExternalsMore.AidlConstAssumption NO_AUTH_TOKEN_FOUND 1#i32
+
+open core.result.Result.Insts.AnyhowContext in
+open ErrorCode.ErrorCode in
+/-- Assumption about an external constant: `ErrorCode::KEY_USER_NOT_AUTHENTICATED` of KeyMint
+(record
+`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-key-user-not-authenticated`)
+is -26. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ErrorCode.aidl
+(fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:140).
+Domain: the constant; call sites: enforcements.rs:94, 354. -/
+def KeyUserNotAuthenticatedSpec : Prop :=
+  ExternalsMore.AidlConstAssumption KEY_USER_NOT_AUTHENTICATED (-26)#i32
 
 open core.result.Result.Insts.AnyhowContext in
 /-- The call `recv.recv().context("..")` on a result that holds a `Result<TimeStampToken, Error>`
 or a `RecvError`. The class of the root cause of the new error is `other`: `ErrRoot` has no
-constructor for `RecvError`. -/
+constructor for `RecvError`.
+Domain: every `RecvError` (a unit struct with no source) and every `&str` context;
+call sites: all translated uses (not restricted). -/
 abbrev RecvStrCtxAssumption (root : anyhow.Error → ErrRoot) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root
     (context (T := TsResult)
@@ -112,19 +133,16 @@ abbrev RecvStrCtxAssumption (root : anyhow.Error → ErrRoot) : Prop :=
 
 /-! ## Assumptions about external functions -/
 
-/-- Assumption about an external function `clone`: it never panics and returns an equal value.
-Idealisation: allocation never fails. -/
-def CloneIdAssumption {T : Type} (clone : T → Result T) : Prop :=
-  ∀ x, clone x = ok x
-
 /-- The clone of a `HardwareAuthToken` never panics and returns an equal token: the shared
-assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`. -/
+assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`.
+Domain: every auth token;
+call sites: all translated uses (not restricted). -/
 abbrev AuthTokenCloneSpec : Prop := ExternalsMore.HardwareAuthTokenCloneSpec
 
 /-- `Option<TimeStampToken>::clone` returns an equal value and does not panic: the shared
 assumption about this external function, `ExternalsMore.OptionCloneSpec`, which also covers
 `Option<Vec<u8>>::clone`.
-Domain: as `ExternalsMore.OptionCloneSpec`; call sites: enforcements.rs:360. -/
+Domain: as `ExternalsMore.OptionCloneSpec`; call sites: enforcements.rs:352. -/
 abbrev OptionTimeStampCloneSpec : Prop := ExternalsMore.OptionCloneSpec
 
 /-! ## Calls that several statements name -/
@@ -211,12 +229,15 @@ def RequestCountsBounded (stored : ChallengeMap → enforcements.TokenReceiver �
 mutex of the map when the call locks it (one read, idealisation I3), the observation `stored` of
 `RequestCountsBounded`, the observation `strong` of the call (`strong m c r w`: the largest number
 of strong references that the request behind `w` has at any time during the call `add m c r`, the
-`peak` of `RequestCountsBounded`) and the function `add`:
+`peak` of `RequestCountsBounded`), the observation `dropsReq` of the call (`dropsReq m c r`: every
+request whose last strong reference the cleanup of the call `add m c r` releases is dropped and
+that drop returns) and the function `add`:
 * when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
 * when the lock fails with `er` (a panic of `Mutex::lock`), the call fails with `er`;
-* when the lock is taken, the counter is not zero and the requests of the new receiver and of the
-  stored ones have at most `isize::MAX` strong references at every time during the call, the call
-  returns `()`.
+* when the lock is taken, the counter is not zero, the requests of the new receiver and of the
+  stored ones have at most `isize::MAX` strong references at every time during the call, and the
+  drops of the requests that the cleanup releases return (`dropsReq m c r`), the call returns
+  `()`.
 In keystore2 the counter is never zero there: it starts at 26 (`CLEANUP_PERIOD + 1`,
 enforcements.rs:164) and is set back to 26 when it reaches zero (enforcements.rs:194-198), so the
 premise only leaves out the `u8` underflow of a zero counter. The cleanup upgrades the weak
@@ -233,7 +254,12 @@ upgraded `Arc` at once (`is_obsolete`, enforcements.rs:212-214); when the operat
 other strong reference of a request drops it in between, this drop is the last one and drops the
 request: for a timestamp request it drops the receiver of its channel, which disconnects the
 channel (enforcements.rs:54-81; `Drop` of `std::sync::mpsc::Receiver`). The translation runs no
-destructor (idealisation I1); the call still returns `()`.
+destructor (idealisation I1). Such a drop need not return: the disconnect of a rendezvous channel
+(`sync_channel(0)`, whose receiver has the same Rust type) unwraps the channel's internal lock and
+panics when that lock is poisoned (std/src/sync/mpmc/zero.rs:283-295), and the call unwinds. So
+the clause for a taken lock is stated only for runs in which these drops return (`dropsReq`); the
+timestamp requests that keystore2 builds use an unbounded `mpsc::channel()`
+(enforcements.rs:256-275).
 dropped write: the new state is not stated: the receiver inserted at the challenge (replacing an
 older one), the counter decremented, and every 26th call the obsolete receivers removed and the
 counter reset are writes through the mutex guard that the translation discards (idealisation I2).
@@ -241,12 +267,15 @@ Intent: the doc comment of the map, enforcements.rs:151-157; the caller
 `register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
 Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
 taken, poisoned or fails, requests with at most `isize::MAX` strong references at every time during
-the call; call sites: enforcements.rs:740. -/
+the call, runs in which the drops of the requests that the cleanup releases return; call sites:
+enforcements.rs:740. -/
 def AddReceiverAssumption
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop)
     (add : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       Result Unit) : Prop :=
   ∀ m c r,
@@ -257,24 +286,28 @@ def AddReceiverAssumption
     (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
       (held m.map_and_cleanup_counter).2 ≠ 0#u8 →
       RequestCountsBounded stored (strong m c r) (held m.map_and_cleanup_counter).1 r →
+      dropsReq m c r →
       add m c r = ok ())
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
 `ks2-ext-enforcements-tokenreceivermap-add-receiver`), the contract `AddReceiverAssumption` at the
 opaque function.
 dropped effect: the drop of the last strong reference of a request in the cleanup, which can
-disconnect the channel of a timestamp request (see `AddReceiverAssumption`; idealisation I1).
+disconnect the channel of a timestamp request (see `AddReceiverAssumption`; idealisation I1). That
+drop can panic, so a taken lock gives `()` only in runs in which it returns (`dropsReq`).
 dropped write: the new map and counter (idealisation I2).
 Intent: enforcements.rs:151-157, 735-741.
 Domain: every map whose counter is not zero, runs on a lock that is taken, poisoned or fails,
-requests with at most `isize::MAX` strong references at every time during the call; call sites:
-enforcements.rs:740. -/
+requests with at most `isize::MAX` strong references at every time during the call, runs in which
+the drops of the requests that the cleanup releases return; call sites: enforcements.rs:740. -/
 def AddReceiverContract
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) : Prop :=
-  AddReceiverAssumption held stored strong enforcements.TokenReceiverMap.add_receiver
+      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
+    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Prop) : Prop :=
+  AddReceiverAssumption held stored strong dropsReq enforcements.TokenReceiverMap.add_receiver
 
 /-- What the first attempt of the transaction of `check_and_update_key_usage_count`
 (database.rs:2306-2335) does, as one observation of the database (idealisation I3; a retry after

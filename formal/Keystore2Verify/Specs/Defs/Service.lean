@@ -16,6 +16,14 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 open android_system_keystore2.aidl.android.system.keystore2
 open Keystore2Verify.Permission (domainApp domainSelinux invalidArgumentError deniedRoot)
 
+/-- Assumption about an external constant: `ResponseCode::INFO_NOT_AVAILABLE` of keystore2 (record
+`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-info-not-available`)
+is 28. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ResponseCode.aidl
+(fvs-harness/aidl/android_system_keystore2/src/lib.rs:319).
+Domain: the constant; call sites: service.rs:328. -/
+def InfoNotAvailableSpec : Prop :=
+  ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.INFO_NOT_AVAILABLE 28#i32
+
 /-! ## The namespace of a listing -/
 
 /-- The descriptor that `get_key_descriptor_for_lookup` starts from (service.rs:275-287), for the

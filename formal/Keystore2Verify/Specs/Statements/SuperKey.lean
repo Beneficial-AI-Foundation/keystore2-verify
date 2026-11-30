@@ -218,6 +218,14 @@ recall SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_none
     super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal self user =
       ok none
 
+open super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts
+  renaming CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey → credentialFnOnce in
+recall SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_closure
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong) (e : super_key.UserSuperKeys)
+    (hstrong : ∀ k, e.credential_encrypted = some k → (strong k : Int) ≤ Std.Isize.max) :
+    credentialFnOnce.call_once () e = ok e.credential_encrypted
+
 end GetCredentialEncryptedKeyByUserIdInternal
 
 section PopulateCacheFromSuperKeyBlob

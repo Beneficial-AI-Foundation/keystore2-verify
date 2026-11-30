@@ -69,8 +69,9 @@ every device. Its value is the field `version` of the device, which the opaque t
 show, so the value is not stated: a statement that needs it observes it. The device type `D` is a
 parameter of the shape only; the closed contract fixes `KeyMintDevice`.
 Intent: the doc comment raw_device.rs:93 and the body `self.version`, a read of a field.
-Domain: every device; call sites: boot_level_keys.rs:100, 106; raw_device.rs:265 (in
-`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
+Domain: every device (Rust also calls it at raw_device.rs:265, in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque, so no translated call);
+call sites: boot_level_keys.rs:100, 106. -/
 def KmVersionAssumption {D : Type} (version : D → Result Std.I32) : Prop :=
   ∀ d, ∃ v, version d = ok v
 
@@ -78,8 +79,9 @@ def KmVersionAssumption {D : Type} (version : D → Result Std.I32) : Prop :=
 `ks2-ext-raw-device-keymintdevice-version`), the contract `KmVersionAssumption` at the opaque
 function. With it the version branch of `get_level_zero_key_km_and_strategy` has no failure case.
 Intent: raw_device.rs:93-96.
-Domain: every device; call sites: boot_level_keys.rs:100, 106; raw_device.rs:265 (in
-`upgrade_keyblob_if_required_with`, which the translation keeps opaque). -/
+Domain: every device (Rust also calls it at raw_device.rs:265, in
+`upgrade_keyblob_if_required_with`, which the translation keeps opaque, so no translated call);
+call sites: boot_level_keys.rs:100, 106. -/
 def KmVersionContract : Prop := KmVersionAssumption raw_device.KeyMintDevice.version
 
 /-- The root class of `Error::Km(ErrorCode::HARDWARE_TYPE_UNAVAILABLE)`; the code is -68 in

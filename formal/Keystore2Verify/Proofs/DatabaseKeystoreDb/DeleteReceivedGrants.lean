@@ -47,6 +47,7 @@ conditional: if the statement returns an error `x`, the result is an `Err e` who
 root cause of the `rusqlite` error `x` (`rootSql x`). Hypotheses as in
 `delete_received_grants_deleted`, except that `execute` returns `Err x`, whose cause chain can be
 walked (`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
+message text not specified (idealisation I6)
 Intent: the caller `unbind_keys_for_user` (database.rs:2652) propagates the error with a context. -/
 theorem delete_received_grants_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)

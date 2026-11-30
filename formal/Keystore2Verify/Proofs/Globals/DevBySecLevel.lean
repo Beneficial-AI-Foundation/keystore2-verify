@@ -63,4 +63,19 @@ theorem DevicesMap_dev_by_sec_level_dangling
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none := by
   sorry
 
+open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
+in
+/-- exact: the closure that `dev_by_sec_level` passes to `Option::and_then` (globals.rs:111)
+captures the map, and on a `uuid` it returns what `dev_by_uuid` returns on the map and `uuid`. The
+device type `T` is universe-polymorphic.
+Intent: the code globals.rs:111 (`.and_then(|uuid| self.dev_by_uuid(uuid))`): the device of a
+security level is the device registered under its uuid (the caller `get_keymint_device`,
+globals.rs:345-352). -/
+theorem DevicesMap_dev_by_sec_level_closure {T : Type _} (inst : binder.FromIBinder T)
+    (self : globals.DevicesMap T) (uuid : database.Uuid) :
+    (bySecLevelFnOnce inst).call_once self uuid =
+      globals.DevicesMap.dev_by_uuid inst self uuid := by
+  sorry
+
 end Keystore2Verify.Globals

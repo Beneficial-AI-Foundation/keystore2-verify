@@ -53,4 +53,21 @@ theorem SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_none
       ok none := by
   sorry
 
+open super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts
+  renaming CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey → credentialFnOnce in
+/-- conditional: the closure that `get_credential_encrypted_key_by_user_id_internal` passes to
+`Option::and_then` (super_key.rs:429), on the super keys `e` of a user, returns
+`e.credential_encrypted`: `Some(k)` as a clone of the same `Arc`, or `None`. Hypotheses: the
+assumptions about `Option::as_ref` and `Option::cloned` at `Arc<SuperKey>`, with the observation
+`strong` of the clone; the strong count of the key stays at most `isize::MAX` during the clone
+(above it `Arc::clone` aborts the process, a run that is not stated, idealisation I5).
+Intent: the code super_key.rs:429 (`|e| e.credential_encrypted.as_ref().cloned()`) and the doc
+comment of `UserSuperKeys::credential_encrypted` (super_key.rs:266-272). -/
+theorem SuperKeyManager_get_credential_encrypted_key_by_user_id_internal_closure
+    (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (hcl : OptionClonedArcSpec strong) (e : super_key.UserSuperKeys)
+    (hstrong : ∀ k, e.credential_encrypted = some k → (strong k : Int) ≤ Std.Isize.max) :
+    credentialFnOnce.call_once () e = ok e.credential_encrypted := by
+  sorry
+
 end Keystore2Verify.SuperKey

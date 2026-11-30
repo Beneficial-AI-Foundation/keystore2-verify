@@ -66,6 +66,13 @@ recall DevicesMap_dev_by_sec_level_dangling
     (hd : ∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) :
     globals.DevicesMap.dev_by_sec_level inst self sec = ok none
 
+open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce
+in
+recall DevicesMap_dev_by_sec_level_closure {T : Type _} (inst : binder.FromIBinder T)
+    (self : globals.DevicesMap T) (uuid : database.Uuid) :
+    (bySecLevelFnOnce inst).call_once self uuid = globals.DevicesMap.dev_by_uuid inst self uuid
+
 end DevBySecLevel
 
 section Devices
@@ -84,6 +91,17 @@ recall DevicesMap_devices {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     ∃ r, globals.DevicesMap.devices inst self = ok r ∧ (∀ x ∈ r.val, proxy x.1) ∧
       (r.val.map fun x => (ident x.1, x.2)).Perm
         ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel))
+
+open globals.DevicesMap.devices.closure.Insts renaming
+  CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel →
+    devicesFnMut
+in
+recall DevicesMap_devices_closure {T : Type _} {β : Type} (inst : binder.FromIBinder T)
+    (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (weak : binder.Strong T → Nat) (hdev : StrongCloneSpec inst proxy ident weak)
+    (dev : binder.Strong T) (hw : KmHwInfo) (hp : proxy dev) (hweak : weak dev ≤ 0xfffff) :
+    ∃ dev', (devicesFnMut inst).call_mut () (dev, hw) = ok ((dev', hw.securityLevel), ()) ∧
+      proxy dev' ∧ ident dev' = ident dev
 
 end Devices
 
@@ -147,11 +165,10 @@ recall get_remotely_provisioned_component_name_undeclared (root : anyhow.Error �
       KmRoot root ec e
 
 recall get_remotely_provisioned_component_name_other_level (root : anyhow.Error → ErrRoot)
-    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (ec : ErrorCode.ErrorCode)
-    (hec : ErrorCode.ErrorCode.HARDWARE_TYPE_UNAVAILABLE = ok ec)
+    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (hK : HardwareTypeUnavailableSpec)
     (sl : SecLevel) (h1 : sl ≠ 1#i32) (h2 : sl ≠ 2#i32) :
     ∃ e, globals.get_remotely_provisioned_component_name sl = ok (.Err e) ∧
-      KmRoot root ec e
+      KmRoot root (-68)#i32 e
 
 recall get_remotely_provisioned_component_name_status_error (root : anyhow.Error → ErrRoot)
     (hown : ExternalsMore.StrToOwnedSpec) (hpush : ExternalsMore.StringPushStrSpec)

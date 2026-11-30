@@ -63,17 +63,16 @@ theorem get_remotely_provisioned_component_name_undeclared (root : anyhow.Error 
   sorry
 
 /-- conditional: if the level is neither 1 nor 2 (it can be 0, 100 or any other number), the
-function returns an error whose root cause is `Error::Km(ec)`, where `ec` is
-`ErrorCode::HARDWARE_TYPE_UNAVAILABLE`. In the Rust source this path returns before `is_declared` is
-called. Hypotheses: the assumption for `format`, the outcome of the constant, and the assumption
-about `Result::context` at the call that adds the context to an `Err`.
+function returns an error whose root cause is `Error::Km(HARDWARE_TYPE_UNAVAILABLE)` (-68). In the
+Rust source this path returns before `is_declared` is called. Hypotheses: the assumption for
+`format`, the assumption that the constant is -68 (`HardwareTypeUnavailableSpec`), and the
+assumption about `Result::context` at the call that adds the context to an `Err`.
 Intent: globals.rs:448-450 (any other level has no component: `HARDWARE_TYPE_UNAVAILABLE`). -/
 theorem get_remotely_provisioned_component_name_other_level (root : anyhow.Error → ErrRoot)
-    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (ec : ErrorCode.ErrorCode)
-    (hec : ErrorCode.ErrorCode.HARDWARE_TYPE_UNAVAILABLE = ok ec)
+    (hctx : KsCtxSpec root String) (hfmt : AllocFmtFormatSpec) (hK : HardwareTypeUnavailableSpec)
     (sl : SecLevel) (h1 : sl ≠ 1#i32) (h2 : sl ≠ 2#i32) :
     ∃ e, globals.get_remotely_provisioned_component_name sl = ok (.Err e) ∧
-      KmRoot root ec e := by
+      KmRoot root (-68)#i32 e := by
   sorry
 
 /-- boundary(binder::is_declared): the statement pins the service name that is looked up and the

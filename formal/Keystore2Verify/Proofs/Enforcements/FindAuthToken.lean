@@ -55,7 +55,10 @@ theorem find_auth_token_tls_panics {F : Type}
     enforcements.Enforcements.find_auth_token hfn p = fail Error.panic := by
   sorry
 
-/-- conditional: when the closure of `find_auth_token` returns `o` on the database cell `c`, `o` is
+/-- boundary(Arc::deref): the statement pins the per-boot state `pd` behind the shared `Arc` of the
+database `kd` (the model shows no contents of an `Arc`); the token set in it is process-wide state
+that the statement reads through `tokens` (one read, idealisation I3).
+conditional: when the closure of `find_auth_token` returns `o` on the database cell `c`, `o` is
 `None` exactly when the predicate is false on every token of the per-boot token set, and
 `Some x` only for a matching token `x` such that no matching token was received later. Hypotheses:
 the outcomes of `RefCell::borrow` on `c` and of `deref` of the borrow (`kd`), of the `Arc` deref of
