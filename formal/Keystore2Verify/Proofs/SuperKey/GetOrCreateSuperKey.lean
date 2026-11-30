@@ -67,6 +67,11 @@ theorem SuperKeyManager_get_or_create_super_key_create
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
+dropped effect: the key `reencrypt_with`, if any, which the method passes to `create_super_key`, is
+dropped when the creation returns its error;
+when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
+`ZVec`, crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong
+reference); the model does not represent the drop (idealisation I1).
 conditional: if `db.load_super_key(key_type, user)` returns `None` (new database `db1`) and
 `create_super_key(self, db1, user, key_type, password, reencrypt_with)` returns an error `e` with
 the manager `self2` and the database `db2`, the function returns an error with the root cause of
@@ -88,6 +93,10 @@ theorem SuperKeyManager_get_or_create_super_key_create_error (root : anyhow.Erro
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
+dropped effect: the key `reencrypt_with`, if any, which the method owns, is dropped unused when the method returns;
+when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
+`ZVec`, crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong
+reference); the model does not represent the drop (idealisation I1).
 conditional: if `db.load_super_key(key_type, user)` returns an error (new database `db1`),
 the function returns an error with the same root cause (the `?` adds no context), the manager
 `self` unchanged and `db1`. In the Rust source this path returns before the extraction.
@@ -105,7 +114,11 @@ theorem SuperKeyManager_get_or_create_super_key_load_error (root : anyhow.Error 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
 dropped effect: the guard `g` of the key id is dropped, which unlocks the key id; the model does not
-represent the drop (idealisation I1).
+represent the drop (idealisation I1). The key `reencrypt_with`, if any, which the method passes to
+the extraction, is dropped when the extraction returns its error; when that is its last strong
+reference, its key bytes are zeroed and unlocked (the destructor of `ZVec`, crypto/zvec.rs:74-89; at
+the call super_key.rs:864-870 the caller keeps another strong reference); the model does not
+represent the drop (I1).
 conditional: if the load returns a key and `extract_super_key_from_key_entry` returns an error
 `e`, the function returns an error with the same root cause (no context), the manager `self`
 unchanged and `db1`; by the contract of the extraction, the root cause is
@@ -135,6 +148,10 @@ theorem SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Err
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the failure of the load.
+dropped effect: the key `reencrypt_with`, if any, which the method owns, is dropped unused while the panic unwinds;
+when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
+`ZVec`, crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong
+reference); the model does not represent the drop (idealisation I1).
 conditional: if `db.load_super_key(key_type, user)` fails with `er` (a panic), the function fails
 with `er`. In the Rust source this path ends before the extraction and the creation. Hypothesis:
 the outcome of the load.
@@ -152,7 +169,11 @@ theorem SuperKeyManager_get_or_create_super_key_load_fails
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
 dropped effect: the guard `g` of the key id is dropped while the panic unwinds, which unlocks the
-key id; the model does not represent the drop (idealisation I1).
+key id; the model does not represent the drop (idealisation I1). The key `reencrypt_with`, if any,
+which the method passes to the extraction, is dropped while the panic unwinds; when that is its
+last strong reference, its key bytes are zeroed and unlocked (the destructor of `ZVec`,
+crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong reference);
+the model does not represent the drop (I1).
 conditional: if the load returns a key and `extract_super_key_from_key_entry` fails with `er` (a
 panic), the function fails with `er`. Hypotheses: the outcomes of the two calls; `dropsGuard g`
 (the drop of the guard returns, so the panic is not turned into an abort).
@@ -173,6 +194,11 @@ theorem SuperKeyManager_get_or_create_super_key_extract_fails
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
+dropped effect: the key `reencrypt_with`, if any, which the method passes to `create_super_key`, is
+dropped while the panic unwinds;
+when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
+`ZVec`, crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong
+reference); the model does not represent the drop (idealisation I1).
 conditional: if the load returns `None` (new database `db1`) and `create_super_key` fails with `er`
 (a panic), the function fails with `er`. Hypotheses: the outcomes of the two calls.
 Intent: the code super_key.rs:815 (the creation is the last call, and the method does not catch a

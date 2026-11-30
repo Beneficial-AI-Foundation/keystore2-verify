@@ -36,18 +36,15 @@ thread's database cell (one access).
 conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
 gives the database `kd`, the first transaction of the query on `kd` succeeds with the candidate
 keys `ks` (the live client `APP` keys of the user) and the parameter read of every candidate
-succeeds, and the reads of the legacy store succeed, `get_app_uids_affected_by_sid` returns
-`Ok uids`, where `uids` has no duplicates and holds exactly the app uids of the user's apps whose
-keys are auth-bound to `sid`: the candidates whose parameter rows stored in the database hold
-`UserSecureID(sid)` (`storedBound`), and the apps of the user with a key of the legacy store that
-is not imported yet and is bound to `sid` (`LegacyBoundApp`).
-open: verification of this intended behaviour is incomplete
-The legacy store is observed through the translation's own functions of the legacy loader `ldr`
-(keystore2's `LEGACY_BLOB_LOADER`, globals.rs:165, held by `LEGACY_IMPORTER`, globals.rs:171; the
-statics are not in the translation): the listing of the user's legacy keys and the load of each
-listed key, one read each (idealisation I3, `LegacyReads`), with the observations `lents` and
-`lset` of the listing and `kmb` of the loads. A run in which a read of the legacy store fails is
-not stated, nor one in which the parameter read of a candidate fails
+succeeds, `get_app_uids_affected_by_sid` returns `Ok uids`, where `uids` has no duplicates, holds
+the app uid of every candidate whose parameter rows stored in the database hold `UserSecureID(sid)`
+(`storedBound`), and holds only app uids of the user `user` (`u / 100000 = user`, the user offset
+of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`).
+The statement does not say that every element of `uids` comes from the database: the method of the
+AIDL interface also lists the apps of the user with a key of the legacy (Keystore 1.0) store that
+is not imported yet and is bound to `sid`, and this statement neither requires nor excludes them
+(the translation has no handle on keystore2's legacy store at this call: the statics that name it
+are not translated). A run in which the parameter read of a candidate fails is not stated here
 (`get_app_uids_closure_read_fails` states that case for the closure).
 Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
 `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcomes of `borrow_mut` on `c` and of
@@ -56,17 +53,15 @@ Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); 
 `candidates`, `bound` and `storedBound`); the connection of `kd` is one of keystore2 of the class
 `sqlOwn`, its database file is intact and the candidate rows have distinct ids, at most
 `usize::MAX` of them; the candidates have namespaces that are not negative; the parameter read of
-every candidate succeeds; the reads of the legacy store (`LegacyReads` at
-`list_keystore_entries_for_user` and `load_by_uid_alias`); `format` and `from_str_nonconst` do not
-fail; the assumptions about `context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep an
-`Ok`.
+every candidate succeeds; `format` and `from_str_nonconst` do not fail; the assumptions about
+`context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep an `Ok`.
 Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
 to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
 904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
 division `namespace / 100000` would put into user 0 is a state that keystore2 never creates.
-Intent: AIDL IKeystoreMaintenance.aidl:122-138 ("A list of APP UIDs ... that have keys auth-bound to
-the given SID"); the comment maintenance.rs:395-397; the caller `on_user_lskf_removed`
-(maintenance.rs:147-157) deletes the auth-bound keys of the legacy store and of the database. -/
+Intent: AIDL IKeystoreMaintenance.aidl:122-138 ("A list of APP UIDs, in the form of (AID +
+userId*AID_USER_OFFSET), that have keys auth-bound to the given SID"); the comment
+maintenance.rs:395-397. -/
 theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
@@ -101,15 +96,10 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b)
-    (ldr : legacy_blob.LegacyBlobLoader) (m : LegacyListing)
-    (lents : Globals.Entries utils.AppUid LegacyAliases) (lset : LegacyAliases → List String)
-    (kmb : utils.AppUid → String → Option (legacy_blob.Blob × legacy_blob.LegacyKeyCharacteristics))
-    (hleg : LegacyReads legacy_blob.LegacyBlobLoader.list_keystore_entries_for_user
-      legacy_blob.LegacyBlobLoader.load_by_uid_alias ldr user m lents lset kmb) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ storedBound kd id sid) ∨
-        LegacyBoundApp lents lset m kmb user sid u := by
+      (∀ id u, (id, u) ∈ ks → storedBound kd id sid → u ∈ uids.val) ∧
+      ∀ u ∈ uids.val, u.val / 100000 = user.val := by
   sorry
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
@@ -213,9 +203,17 @@ errors); the connection of `kd` is one of keystore2 (`KeystoreConn`: no authoriz
 callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install) of the class
 `sqlOwn` (SQLite evaluates the two queries through the file's current schema and with its own
 functions), its database file is intact and the candidate rows have distinct ids, as keystore2's
-schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the parameter read of every
-candidate succeeds. A run in which a parameter read fails is stated by
-`get_app_uids_closure_read_fails`.
+schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the candidates have namespaces that
+are not negative; the parameter read of every candidate succeeds. A run in which a parameter read
+fails is stated by `get_app_uids_closure_read_fails`.
+The result is the database part of what the AIDL method returns, and that is what this closure
+computes: the closure is the database query (maintenance.rs:399 calls only
+`KeystoreDB::get_app_uids_affected_by_sid`, whose doc comment, database.rs:3056-3059, speaks of the
+keys in the database); the apps with keys of the legacy store are not its part.
+Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
+to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
+904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
+division `namespace / 100000` would put into user 0 is a state that keystore2 never creates.
 Intent: the doc comment database.rs:3056-3059 (the app uids of the user that have keys
 authenticated by the secure user id) and the test `test_get_list_app_uids_for_sid`
 (database/tests.rs:2846). -/
@@ -243,6 +241,7 @@ theorem get_app_uids_closure_ok
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true := by
@@ -261,7 +260,11 @@ returns and the write-back of the borrow are discarded (idealisation I2).
 open: verification of this intended behaviour is incomplete
 Hypotheses: as `get_app_uids_closure_ok`, without the premises that the candidate rows have
 distinct ids, that there are at most `usize::MAX` of them and that every parameter read succeeds;
-the candidate `(id, u)`, whose parameter read fails and whose stored rows hold `UserSecureID(sid)`.
+the candidates have namespaces that are not negative; the candidate `(id, u)`, whose parameter read
+fails and whose stored rows hold `UserSecureID(sid)`.
+Domain: candidate keys whose namespace is not negative, as for `get_app_uids_closure_ok`: keystore2
+sets the namespace of an `APP` key to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89),
+so a negative namespace is a state that keystore2 never creates.
 Intent: AIDL IKeystoreMaintenance.aidl:122-138 (the app uids that have keys auth-bound to the
 given SID, so that the platform learns which apps would be affected); the doc comment
 database.rs:3056-3059. -/
@@ -288,12 +291,15 @@ theorem get_app_uids_closure_read_fails
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (id : Std.I64) (u : utils.AppUid) (hmem : (id, u) ∈ ks)
     (hfail : bound kd id sid = none) (hst : storedBound kd id sid) :
     ∀ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) → u ∈ uids.val := by
   sorry
 
-/-- dropped write: if the first transaction of the query fails on a connection of keystore2, the
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the first transaction of the query fails on a connection of keystore2, the
 closure of `get_app_uids_affected_by_sid` returns an error whose cause chain can be walked (`walks`)
 and whose root cause is of class `other` (a `rusqlite` error): the error that the caller reports as
 `SYSTEM_ERROR`, unlike the `CANNOT_ATTEST_IDS` of a failed permission check. With

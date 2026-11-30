@@ -120,9 +120,13 @@ theorem date_time_now_ok (nanos : SystemTime → Int)
     ∃ v, dateTimeNow = ok (.Ok v) ∧ v.val = nanos t / 1000000 := by
   sorry
 
-/-- conditional: `DateTime::now`, when `SystemTime::now` returned `t` at or after the Unix epoch
+/-- boundary(SystemTime::now): the statement pins the outcome `t` of the clock read (one read,
+idealisation I3).
+conditional: `DateTime::now`, when `SystemTime::now` returned `t` at or after the Unix epoch
 with a millisecond count that does not fit in an `i64`, returns the error `TypeConversion`.
-Hypotheses: as for `date_time_now_ok`. -/
+Hypotheses: as for `date_time_now_ok`.
+Intent: doc comment database.rs:416-417 (`now` may fail during the conversion to the internal `i64`
+representation) and the derived conversion database.rs:407-408 (`#[from] TryFromIntError`). -/
 theorem date_time_now_overflow (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
@@ -156,10 +160,14 @@ theorem date_time_try_into_before_epoch (nanos : SystemTime → Int)
       dateTimeTryInto d = ok (.Err (.SystemTimeError e)) := by
   sorry
 
-/-- conditional: `TryInto<SystemTime> for DateTime` of a negative time, when `SystemTime::now`
+/-- boundary(SystemTime::now): the statement pins the outcome `t` of the clock read (one read,
+idealisation I3).
+conditional: `TryInto<SystemTime> for DateTime` of a negative time, when `SystemTime::now`
 returned `t` at or after the Unix epoch, returns the error `TypeConversion`. Hypotheses:
 `SystemTime::now` returned `t`, `UnixEpochSpec`, `DurationSinceSpec`,
-`U64TryFromI64Spec`. -/
+`U64TryFromI64Spec`.
+Intent: database.rs:458 (`Duration::from_millis(self.0.try_into()?)`: a negative time does not
+convert to a `u64`) and the derived conversion database.rs:407-408 (`#[from] TryFromIntError`). -/
 theorem date_time_try_into_negative (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (hu : U64TryFromI64Spec)
@@ -168,7 +176,9 @@ theorem date_time_try_into_negative (nanos : SystemTime → Int)
     ∃ e, dateTimeTryInto d = ok (.Err (.TypeConversion e)) := by
   sorry
 
-/-- conditional: `TryInto<SystemTime> for DateTime`, when the stored time `d` is not negative,
+/-- boundary(SystemTime::now): the statement pins the outcome `t` of the clock read (one read,
+idealisation I3).
+conditional: `TryInto<SystemTime> for DateTime`, when the stored time `d` is not negative,
 the clock `t` is at or after the Unix epoch and `d` is earlier than `t` (the branch `now_epoch >
 then_epoch`), returns the time `now - (now_epoch - then_epoch)`, that is the time of `d` itself,
 `d` milliseconds after the epoch. Hypotheses: `SystemTime::now` returned `t`; the assumptions
@@ -192,7 +202,9 @@ theorem date_time_try_into_earlier
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000 := by
   sorry
 
-/-- conditional: as `date_time_try_into_earlier`, but the stored time `d` is not earlier than the
+/-- boundary(SystemTime::now): the statement pins the outcome `t` of the clock read (one read,
+idealisation I3).
+conditional: as `date_time_try_into_earlier`, but the stored time `d` is not earlier than the
 clock (`then_epoch >= now_epoch`, including equality, which takes this branch). The result is
 `now + (then_epoch - now_epoch)`, that is the time of `d` itself. Hypotheses: as for
 `date_time_try_into_earlier`, with `DurationCheckedSubSpec`, `OptionAndThenSpec` for the second

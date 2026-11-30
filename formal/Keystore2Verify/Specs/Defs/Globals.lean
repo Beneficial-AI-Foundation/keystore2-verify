@@ -179,7 +179,8 @@ def OptionAsRefSpec (T : Type) : Prop :=
   OptionAsRefAssumption (Option.as_ref (T := T))
 
 /-- Assumption about an external function, over the `default` of an option: the call never panics
-and returns `None`. Source: `core/src/option.rs`, `Default for Option`.
+and returns `None`. Source: `core/src/option.rs`, `Default for Option`. This is the one definition
+of the shape: `Database.OptionDefaultAssumption` and `Utils.OptionDefaultAssumption` abbreviate it.
 Domain: every `T`;
 call sites: all translated uses (not restricted). -/
 def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=

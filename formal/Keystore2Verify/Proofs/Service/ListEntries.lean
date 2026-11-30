@@ -305,14 +305,17 @@ thread's database cell (one access).
 dropped write: if the closure of `list_entries` returns `Ok v` on the database cell `c` for the
 namespace `(d, ns)`, `v` is an intended page of the entries of that namespace
 (`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order, not empty while
-one remains, within the size limit unless it has one descriptor. The database `kd` behind the
+one remains, within the size limit unless it has one descriptor, and all of them, in order, when at
+most 10,000 remain and their descriptors fit the size limit. The database `kd` behind the
 borrow of `c` is the one listed; the database that the listing returns and the write-back of the
 borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c` and of
 `deref_mut` of the borrow (`kd`); the contract for `list_key_entries` (`ListKeyEntriesContract`,
 with the observation `entries`); the outcome of the closure.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comments utils.rs:555-561, 631-632; the test
-`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249). -/
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249);
+the test `keystore2_list_entries_success` (keystore2/tests/list_entries.rs:29-43, 83-99: one call of
+`listEntries`, which has no cursor, lists every key that the test created). -/
 theorem list_entries_closure_page
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (hlist : ListKeyEntriesContract entries)
@@ -365,7 +368,8 @@ thread's database cell (one access).
 dropped write: if the closure of `list_entries_batched` returns `Ok v` on the database cell `c`
 for the namespace `(d, ns)`, from the cursor `cursor`, `v` is an intended page of the entries of
 that namespace (`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order,
-not empty while one remains, within the size limit unless it has one descriptor. The database `kd`
+not empty while one remains, within the size limit unless it has one descriptor, and all of them, in
+order, when at most 10,000 remain and their descriptors fit the size limit. The database `kd`
 behind the borrow of `c` is the one listed; the database that the listing returns and the write-back
 of the borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c` and
 of `deref_mut` of the borrow (`kd`); the contract for `list_key_entries` (`ListKeyEntriesContract`,
@@ -374,7 +378,11 @@ open: verification of this intended behaviour is incomplete
 Intent: the doc comments utils.rs:555-561, 631-632; the test
 `keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249),
 which pages from the last alias of each page until every key is listed; the client model of the test
-`test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page. -/
+`test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page; the tests
+`keystore2_list_entries_batched_with_multi_procs_success` (keystore2/tests/list_entries.rs:338-339,
+371-386: one call gives all 3, 5 and 8 keys) and
+`keystore2_list_entries_batched_validate_count_and_order_success`
+(keystore2/tests/list_entries.rs:494-618: one call gives all 10 keys, in order). -/
 theorem list_entries_batched_closure_page
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (hlist : ListKeyEntriesContract entries)

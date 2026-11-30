@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Globals
 
 /-!
 # Definitions for the statements about `utils`
@@ -31,10 +32,11 @@ open core.iter.adapters.flatten.FlatMap.Insts.CoreIterTraitsIteratorIterator ren
 
 /-! ## Option -/
 
-/-- Assumption about an external function: `default` returns `None` and does not panic.
+/-- Assumption about an external function: `default` returns `None` and does not panic. The shape
+is `Globals.OptionDefaultAssumption`; this name is an abbreviation of it.
 Domain: every payload type; call sites: all translated uses (not restricted). -/
-def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
-  default = ok none
+abbrev OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
+  Globals.OptionDefaultAssumption default
 
 /-- Closed instance of `OptionDefaultAssumption` for `Option::<i32>::default()`. Record id
 `ks2-ext-core-option-option-insts-coredefaultdefault-default`. Source: `core/src/option.rs`,

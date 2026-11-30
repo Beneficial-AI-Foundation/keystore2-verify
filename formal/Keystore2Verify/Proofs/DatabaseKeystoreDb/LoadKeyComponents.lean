@@ -130,6 +130,26 @@ theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
       root e = root x := by
   sorry
 
+/-- boundary(KeystoreDB::load_blob_components): the statement pins the failure of the blob read;
+the rows it reads are SQLite state that the model does not represent.
+conditional: if the metadata read returns `Ok m` and the blob read fails with `err` (a panic: for
+example the seeding of the `RandomState` of the map that `BlobMetaData::load_from_db` builds,
+database.rs:249, called at 2262-2264, which reads the OS on its first use in a thread and panics
+when that read fails; the seeding is not idealised, I5), the result fails with `err`: the panic is
+passed on, and the parameters and the uuid are not read. Hypotheses: the two reads return as said;
+the `context` assumption at the first call (it keeps an `Ok`).
+Intent: the code database.rs:2778-2779 (`load_key_components` does not catch a panic of
+`load_blob_components`). -/
+theorem load_key_components_blob_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
+  sorry
+
 /-- conditional: if the metadata read returns `Ok m`, the blob read returns, and a blob row of the
 key has a subcomponent type other than `KEY_BLOB`, `CERT` and `CERT_CHAIN`, the result is an error
 and no key entry is returned. When SQLite gives the rows of the blob query without an error
@@ -271,6 +291,26 @@ theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
       root e = root x := by
   sorry
 
+/-- boundary(KeystoreDB::load_key_parameters): the statement pins the failure of the parameter
+read; the rows it reads are SQLite state that the model does not represent.
+conditional: if the metadata and blob reads return `Ok` and the parameter read fails with `err` (a
+panic in the read), the result fails with `err`: the panic is passed on, and the uuid is not read.
+Hypotheses: the three reads return as said; the `context` assumptions at the first two calls (they
+keep an `Ok`).
+Intent: the code database.rs:2781-2782 (`load_key_components` does not catch a panic of
+`load_key_parameters`). -/
+theorem load_key_components_parameters_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (blobs : BlobComponents) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
+    (hp : database.KeystoreDB.load_key_parameters key_id tx = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
+  sorry
+
 /-- conditional: if the first three reads return `Ok` and the uuid read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. Hypotheses: the four reads return as said;
 the `context` assumption at each call.
@@ -292,4 +332,24 @@ theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (h4 : AnyhowStrCtxLaw root database.Uuid) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
+  sorry
+
+/-- conditional: if the first three reads return `Ok` and the uuid read fails with `err` (a panic
+in the read), the result fails with `err`: the panic is passed on. Hypotheses: the four reads
+return as said; the `context` assumptions at the first three calls (they keep an `Ok`).
+Intent: the code database.rs:2784-2785 (`load_key_components` does not catch a panic of
+`get_key_km_uuid`). -/
+theorem load_key_components_uuid_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (blobs : BlobComponents)
+    (ps : alloc.vec.Vec key_parameter.KeyParameter) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
+    (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
+    (hu : database.KeystoreDB.get_key_km_uuid tx key_id = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents)
+    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter)) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry

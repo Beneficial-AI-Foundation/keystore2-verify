@@ -193,6 +193,34 @@ theorem load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 :
         check_permission = ok (.Err e'', self1) ∧ root e'' = root e := by
   sorry
 
+/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
+dropped effect: the watch point is disarmed when it drops while the panic unwinds, and a key id
+lock that the failing call took is released when its guard drops (database.rs:629-636); the model
+represents neither (idealisations I1, I2).
+conditional: if `load_key_entry_internal` fails with `err` (a panic: for example on a poisoned
+mutex of the key id lock set, database.rs:599, 613, 631), `load_key_entry` fails with `err`: the
+panic is passed on, without a wait or a retry. Hypotheses: `watch` returns `w`, and the drop of its
+watch point returns (`WatchDropReturns drops w`: a drop that panics while the panic unwinds aborts
+the process); the call fails with `err`.
+Intent: the code database.rs:2355-2357 (`load_key_entry` does not catch a panic of
+`load_key_entry_internal`); the caller `lookup_from_desc` (raw_device.rs:156-157) passes such a
+panic on. -/
+theorem load_key_entry_internal_fails {T0 : Type}
+    (inst : FnTrait T0
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
+    (caller_uid : utils.AppUid) (check_permission : T0)
+    (w : Option watchdog_rs.WatchPoint) (err : Error)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
+      caller_uid check_permission = fail err) :
+    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
+      check_permission = fail err := by
+  sorry
+
 /-! ### One pass of the retry loop
 
 These three theorems state one step of `load_key_entry_loop` from any database `self`. Chained, they
@@ -299,4 +327,24 @@ theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid := by
+  sorry
+
+/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
+dropped effect: a key id lock that the failing call took is released when its guard drops
+(database.rs:629-636); the model has no lock set (idealisations I1, I2).
+conditional: one pass of the loop: if `load_key_entry_internal` from `self` fails with `err` (a
+panic), the loop fails with `err`. Hypothesis: the call fails with `err`.
+Intent: the code database.rs:2355-2357 (the loop does not catch a panic of
+`load_key_entry_internal`). -/
+theorem load_key_entry_loop_internal_fails {T0 : Type}
+    (inst : FnTrait T0
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
+    (caller_uid : utils.AppUid) (check_permission : T0) (err : Error)
+    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
+      caller_uid check_permission = fail err) :
+    database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits
+      caller_uid = fail err := by
   sorry

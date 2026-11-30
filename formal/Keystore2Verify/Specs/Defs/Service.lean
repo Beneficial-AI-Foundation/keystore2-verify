@@ -165,19 +165,31 @@ def pageBytes (v : List KeyDescriptor.KeyDescriptor) : Nat :=
 /-- `RESPONSE_SIZE_LIMIT` (utils.rs:629), the estimated size above which a reply is cut. -/
 def responseSizeLimit : Nat := 358400
 
+/-- The row limit of `KeystoreDB::list_past_alias` (`LIMIT 10000`, database.rs:2825; doc comment
+database.rs:2805-2806: about what fits in a Binder message): the database part of a listing has at
+most this many aliases. -/
+def pastAliasRowLimit : Nat := 10000
+
 /-- The page `v` is an intended reply of a listing of the namespace `(d, ns)` from the cursor on:
 it is a prefix of `pageAliases entries cursor` (so it is sorted, has no duplicate, holds only
 entries after the cursor, and skips none of them up to its last alias); it is not empty while an
 entry after the cursor remains, so that a client that pages until it gets an empty page sees every
-entry; and it fits the size limit unless it has a single descriptor. How a single alias too long
-for the limit is reported (an error, a page of that one descriptor, or a limit on alias length
-when keys are created) is left open: a page of one descriptor is allowed here, and an error is
-not a page. -/
+entry; it fits the size limit unless it has a single descriptor; and it holds every entry after the
+cursor, in order, when they fit: when at most `pastAliasRowLimit` entries remain after the cursor
+(so the database part of them, which `list_past_alias` reads with its row limit, is not cut) and
+the estimated size of their descriptors is within the limit, the page is all of them. With more
+remaining entries the page may stop earlier, as a prefix. How a single alias too long for the
+limit is reported (an error, a page of that one descriptor, or a limit on alias length when keys
+are created) is left open: a page of one descriptor is allowed here, and an error is not a page;
+the completeness does not apply there, since those entries do not fit. -/
 def IntendedPage (entries : List String) (d : Domain.Domain) (ns : Std.I64)
     (cursor : Option Str) (v : List KeyDescriptor.KeyDescriptor) : Prop :=
   ∃ n, v = ((pageAliases entries cursor).take n).map (descOf d ns) ∧
     (pageAliases entries cursor ≠ [] → v ≠ []) ∧
-    (v.length ≤ 1 ∨ pageBytes v ≤ responseSizeLimit)
+    (v.length ≤ 1 ∨ pageBytes v ≤ responseSizeLimit) ∧
+    ((pageAliases entries cursor).length ≤ pastAliasRowLimit →
+      pageBytes ((pageAliases entries cursor).map (descOf d ns)) ≤ responseSizeLimit →
+      v = (pageAliases entries cursor).map (descOf d ns))
 
 /-- Unproved assumption about keystore2 code: `utils::list_key_entries` (utils.rs:631-662), over
 the observation `entries` and the function `f`: when the call returns `Ok v` for the namespace
@@ -187,7 +199,9 @@ open: verification of this intended behaviour is incomplete
 Intent: the doc comments utils.rs:555-561 and 631-632; the test
 `keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249),
 which pages from the last alias of each page until every key is listed; the client model of the
-test `test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page.
+test `test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page; the
+tests that list every entry in one call when the entries fit (keystore2/tests/list_entries.rs:29-43,
+83-99, 338-339, 371-386, 494-618).
 Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
 def ListKeyEntriesAssumption
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
@@ -200,7 +214,8 @@ def ListKeyEntriesAssumption
 /-- Unproved assumption about keystore2 code: `utils::list_key_entries` (record
 `ks2-ext-utils-list-key-entries`), the contract `ListKeyEntriesAssumption` at the opaque function.
 open: verification of this intended behaviour is incomplete
-Intent: utils.rs:555-561, 631-632; keystore2/tests/list_entries.rs:249; database/tests.rs:3093.
+Intent: utils.rs:555-561, 631-632; keystore2/tests/list_entries.rs:249, 29-43, 83-99, 338-339,
+371-386, 494-618; database/tests.rs:3093.
 Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
 def ListKeyEntriesContract
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=

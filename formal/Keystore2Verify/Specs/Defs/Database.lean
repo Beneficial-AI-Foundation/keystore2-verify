@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Globals
 
 /-!
 # Definitions for the statements about the types of `database.rs`
@@ -179,10 +180,11 @@ Domain: every pair of 16-byte arrays; call sites: all translated uses (not restr
 def ArrayU8Cmp16Spec : Prop :=
   ArrayU8Cmp16Assumption (arrayCmp core.cmp.OrdU8)
 
-/-- Assumption about the `default` of `Option`: it never panics and returns `None`.
+/-- Assumption about the `default` of `Option`: it never panics and returns `None`. The shape is
+`Globals.OptionDefaultAssumption`; this name is an abbreviation of it.
 Domain: every payload type; call sites: all translated uses (not restricted). -/
-def OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
-  default = ok none
+abbrev OptionDefaultAssumption {T : Type} (default : Result (Option T)) : Prop :=
+  Globals.OptionDefaultAssumption default
 
 /-- Assumption about `Option::default` (record
 `ks2-ext-core-option-option-insts-coredefaultdefault-default`) for the type `T`. `T` is free:

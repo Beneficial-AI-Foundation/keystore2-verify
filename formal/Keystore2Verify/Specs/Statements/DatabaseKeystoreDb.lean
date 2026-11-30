@@ -187,9 +187,10 @@ recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Stor
     (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
     (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
     (hfit : n.val * sz.val ≤ Std.Usize.max) :
-    ∃ stats : StorageStats.StorageStats,
-      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
-      stats.storage_type = st ∧ stats.unused_size.val ≤ stats.size.val
+    ∀ (stats : StorageStats.StorageStats) (db' : database.KeystoreDB),
+      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, db') →
+      db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
+      Std.I32.max - (sz.val : Int) < stats.size.val
 
 recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
@@ -888,6 +889,21 @@ recall load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 : 
     ∃ e'', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e'', self1) ∧ root e'' = root e
 
+recall load_key_entry_internal_fails {T0 : Type}
+    (inst : FnTrait T0
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
+    (caller_uid : utils.AppUid) (check_permission : T0)
+    (w : Option watchdog_rs.WatchPoint) (err : Error)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
+      caller_uid check_permission = fail err) :
+    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
+      check_permission = fail err
+
 recall load_key_entry_loop_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
@@ -948,6 +964,18 @@ recall load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : T
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid
+
+recall load_key_entry_loop_internal_fails {T0 : Type}
+    (inst : FnTrait T0
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
+    (caller_uid : utils.AppUid) (check_permission : T0) (err : Error)
+    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
+      caller_uid check_permission = fail err) :
+    database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits
+      caller_uid = fail err
 
 end LoadKeyEntry
 
@@ -1249,6 +1277,15 @@ recall load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
 
+recall load_key_components_blob_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
+
 recall load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
@@ -1332,6 +1369,17 @@ recall load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
 
+recall load_key_components_parameters_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (blobs : BlobComponents) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
+    (hp : database.KeystoreDB.load_key_parameters key_id tx = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
+
 recall load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
@@ -1347,6 +1395,20 @@ recall load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (h4 : AnyhowStrCtxLaw root database.Uuid) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
+
+recall load_key_components_uuid_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (blobs : BlobComponents)
+    (ps : alloc.vec.Vec key_parameter.KeyParameter) (err : Error)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
+    (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
+    (hu : database.KeystoreDB.get_key_km_uuid tx key_id = fail err)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents)
+    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter)) :
+    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
 
 end LoadKeyComponents
 

@@ -269,6 +269,31 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_extract_error
     ∃ e', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry
         pw = ok (.Err e', self) ∧ root e' = root e
 
+recall SuperKeyManager_populate_cache_from_super_key_blob_extract_fails
+    (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
+    (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
+    (pw : keystore2_crypto.Password) (er : Error)
+    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
+      fail er) :
+    super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry pw =
+      fail er
+
+recall SuperKeyManager_populate_cache_from_super_key_blob_install_fails
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc) (strong : SuperKeyArc → Nat)
+    (harc : ArcCloneSpec strong)
+    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+    (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
+    (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
+    (pw : keystore2_crypto.Password) (k : SuperKeyArc) (er : Error)
+    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
+      ok (.Ok k))
+    (hstrong : (strong k : Int) ≤ Std.Isize.max)
+    (hins : super_key.SuperKeyManager.install_credential_encrypted_key_for_user self user k =
+      fail er) :
+    super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry pw =
+      fail er
+
 end PopulateCacheFromSuperKeyBlob
 
 section EncryptWithPassword

@@ -1721,16 +1721,20 @@ theorem check_and_update_key_usage_count_satisfiable
   · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
     exact h.1.symm
 
-/-- For every observation of the connection, its class, the database file, the candidates and the
-parameter reads (a read can fail), with the stored rows that the successful reads report (a key
-whose read fails is not bound in the model's rows), a model of `get_app_uids_affected_by_sid` that
-keeps the candidates whose parameter read found the secure user id, without duplicates, satisfies
-the contract (with `()` as error, of class `other`, whose walk returns). -/
+/-- For every observation of the connection, its class, the database file, the candidates (rows of
+the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query
+selects them) and the parameter reads (a read can fail), with the stored rows that the successful
+reads report (a key whose read fails is not bound in the model's rows), a model of
+`get_app_uids_affected_by_sid` that keeps the candidates whose parameter read found the secure user
+id, without duplicates, satisfies the contract (with `()` as error, of class `other`, whose walk
+returns). -/
 theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
     (sqlOwn : database.KeystoreDB → Prop) (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
-    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) :
+    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
+    (hc : ∀ db user ks, candidates db user = some ks →
+      ∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) :
     ∃ (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop), ∃ f,
       Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
         (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f := by
@@ -1748,7 +1752,8 @@ theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection �
         ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
       else ok (.Err (), db), ?_⟩
   intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ _ => ⟨fun id u b _ hb => by simp [hb], fun _ hl _ => ?_⟩⟩
+  refine ⟨fun hn => ?_, fun ks hk _ _ _ =>
+    ⟨hc _ _ _ hk, fun id u b _ hb => by simp [hb], fun _ hl _ => ?_⟩⟩
   · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
     exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
   · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
@@ -1787,25 +1792,45 @@ theorem get_key_descriptor_for_lookup_satisfiable (uid : Std.U32)
     · simp only [id] at hd ⊢
       simp [hb, hg, hd, hl]
 
-/-- For every observation of the entries, a model of `list_key_entries` that returns the first
-alias after the cursor (or nothing when none is left) satisfies the contract: a page of one
-descriptor is an intended page. -/
+/-- For every observation of the entries, a model of `list_key_entries` that returns every alias
+after the cursor when their descriptors fit the size limit and at most `usize::MAX` of them remain,
+and otherwise the first one (or nothing when none is left), satisfies the contract: a page of all
+the remaining entries within the limit, and a page of one descriptor, are intended pages. -/
 theorem list_key_entries_satisfiable
     (entries : database.KeystoreDB →
       android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
       List String) :
     ∃ f, Service.ListKeyEntriesAssumption entries f := by
+  classical
   refine ⟨fun db d ns cursor =>
-    ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
-      (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
+    let all := (Service.pageAliases (entries db d ns) cursor).map (Service.descOf d ns)
+    if h : Service.pageBytes all ≤ Service.responseSizeLimit ∧ all.length ≤ Std.Usize.max then
+      ok (.Ok (alloc.vec.Vec.from all h.2), db)
+    else
+      ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
+        (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
     ?_⟩
   intro db d ns cursor v db' h
-  simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-  obtain ⟨rfl, -⟩ := h
-  rw [alloc.vec.Vec.from_val]
-  refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp)⟩
-  obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
-  simp [hl]
+  simp only at h
+  split at h
+  · rename_i hfit
+    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    rw [alloc.vec.Vec.from_val]
+    refine ⟨(Service.pageAliases (entries db d ns) cursor).length, by rw [List.take_length],
+      fun hne => by simpa using hne, Or.inr hfit.1, fun _ _ => rfl⟩
+  · rename_i hfit
+    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    rw [alloc.vec.Vec.from_val]
+    refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp), fun hn hb => ?_⟩
+    · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
+      simp [hl]
+    · exfalso
+      apply hfit
+      refine ⟨hb, ?_⟩
+      simp only [List.length_map]
+      exact hn.trans (by unfold Service.pastAliasRowLimit; scalar_tac)
 
 /-- For every observation of the entries, a model of `count_key_entries` that returns the number
 of distinct aliases (0 above `i32::MAX`) satisfies the contract. -/
@@ -2160,33 +2185,6 @@ theorem crypto_context_satisfiable (T C : Type) :
     WitnessB2.context_laws_satisfiable T keystore2_crypto.error.Error C Unit
       (fun x => ErrRoot.crypto x) (fun _ => ())
   exact ⟨Err, root, ctx, h⟩
-
-open Maintenance in
-/-- The reads of the legacy store and a legacy key bound to `sid` can hold together, with live
-states: in a model whose listing for user 0 has the app `10001` with one alias and whose load of
-that key gives characteristics that hold `UserSecureID(sid)`, the reads succeed and the app is
-bound to `sid`. -/
-theorem legacy_reads_satisfiable (sid : utils.SecureUserId) :
-    ∃ (L M A B SK E R : Type) (list : L → utils.AndroidUserId → Result (core.result.Result M E))
-      (load : L → utils.AppUid → Str → Option SK →
-        Result (core.result.Result (Option (B × legacy_blob.LegacyKeyCharacteristics) × R) E))
-      (ldr : L) (user : utils.AndroidUserId) (m : M) (lents : M → List (utils.AppUid × A))
-      (lset : A → List String)
-      (kmb : utils.AppUid → String → Option (B × legacy_blob.LegacyKeyCharacteristics))
-      (u : utils.AppUid),
-      LegacyReads list load ldr user m lents lset kmb ∧
-        LegacyBoundApp lents lset m kmb user sid u := by
-  let kp : key_parameter.KeyParameter := { value := .UserSecureID sid, security_level := 1#i32 }
-  let kc : legacy_blob.LegacyKeyCharacteristics :=
-    .Cache (alloc.vec.Vec.from [kp] (by simp; scalar_tac))
-  let app : utils.AppUid := (10001#i64 : Std.I64)
-  let usr : utils.AndroidUserId := (0#i32 : Std.I32)
-  refine ⟨Unit, List (utils.AppUid × List String), List String, Unit, Unit, Unit, Unit,
-    fun _ _ => ok (.Ok [(app, ["a"])]), fun _ _ _ _ => ok (.Ok (some ((), kc), ())),
-    (), usr, [(app, ["a"])], id, id, fun _ _ => some ((), kc), app,
-    ⟨rfl, fun _ _ _ _ _ _ _ => ⟨(), rfl⟩⟩, ?_, ["a"], "a", (), kc, by simp, by simp, rfl, kp, ?_, rfl⟩
-  · simp [app, usr]
-  · simp [kc, LegacyBlob.lkcList, alloc.vec.Vec.from_val]
 
 end Keystore2Verify.WitnessB7fix
 

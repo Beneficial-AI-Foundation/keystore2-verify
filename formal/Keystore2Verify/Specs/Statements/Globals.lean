@@ -112,7 +112,10 @@ open database.Uuid.Insts
 recall DevicesMap_insert {T : Type _} (inst : binder.FromIBinder T)
     (entsD : Entries database.Uuid (Device T)) (entsS : Entries SecLevel database.Uuid)
     (hD : DevicesInsertSpec entsD) (hS : SecLevelInsertSpec entsS)
-    (self : globals.DevicesMap T) (sec : SecLevel) (dev : binder.Strong T) (hw : KmHwInfo) :
+    (self : globals.DevicesMap T) (sec : SecLevel) (dev : binder.Strong T) (hw : KmHwInfo)
+    (drops : Device T → Prop)
+    (hdrop : ∀ uuid old, CoreConvertFromSecurityLevel.from sec = ok uuid →
+      (uuid, old) ∈ entsD self.devices_by_uuid → drops old) :
     ∃ uuid m m', CoreConvertFromSecurityLevel.from sec = ok uuid ∧
       globals.DevicesMap.insert inst self sec dev hw =
         ok { devices_by_uuid := m, uuid_by_sec_level := m' } ∧

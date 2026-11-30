@@ -2,14 +2,12 @@ import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Globals
-import Keystore2Verify.Specs.Defs.LegacyBlob
 
 /-!
 # Definitions for the statements about `maintenance.rs`
 
-The contract for `KeystoreDB::get_app_uids_affected_by_sid`, which the translation keeps opaque,
-and the observations of the legacy key store that the statement of the service entry uses. Nothing
-here is an axiom.
+The contract for `KeystoreDB::get_app_uids_affected_by_sid`, which the translation keeps opaque.
+Nothing here is an axiom.
 -/
 
 namespace Keystore2Verify.Maintenance
@@ -72,8 +70,11 @@ contexts, whose own source, if any, is an SQLite error code (`rusqlite::ffi::Err
 parameters bind as integers and cannot fail, and the `rusqlite` errors that wrap an error of
 another type come from SQL functions or hooks, which keystore2 does not register (`stock`).
 Otherwise, when the connection is one of keystore2 of the class `sqlOwn` and the database file is
-intact, a successful parameter read of a candidate agrees with the stored rows (`storedBound`);
-and when moreover the candidate rows have distinct ids, there are at most `usize::MAX` of them and
+intact, every candidate row has a namespace whose quotient by 100000 is `user`, in SQLite's integer
+division, which rounds toward zero (`Int.tdiv`; the `WHERE` clause `cast ((namespace/100000) as
+int) = ?` bound to `user`, database.rs:3070-3080, which SQLite evaluates with its own arithmetic on
+such a connection); a successful parameter read of a candidate agrees with the stored rows
+(`storedBound`); and when moreover the candidate rows have distinct ids, there are at most `usize::MAX` of them and
 the parameter read of every candidate succeeds, `r` is `Ok uids`, where `uids` has no duplicates and
 holds exactly the app uids of the candidate keys whose parameter read found `sid`. The result of a
 run in which the parameter read of a candidate fails is not stated by this contract. The order of
@@ -85,16 +86,16 @@ id that it draws again while the constraint rejects it (`insert_with_retry`, dat
 a table of another schema that `init_tables` keeps (`CREATE TABLE IF NOT EXISTS`) can repeat an id,
 and the contract is not stated for it.
 This contract states the database method as its doc comment describes it (database.rs:3056-3059):
-it reads only the database. The result that the AIDL method intends
-(IKeystoreMaintenance.aidl:122-138) is stated on the service entry and on its closure
-(`get_app_uids_affected_by_sid_ok`, `get_app_uids_closure_ok`).
+it reads only the database. The statements of the service entry and of its closure
+(`get_app_uids_affected_by_sid_ok`, `get_app_uids_closure_ok`) state the database part of the
+result that the AIDL method intends (IKeystoreMaintenance.aidl:122-138).
 Intent: the doc comment database.rs:3056-3059; the test `test_get_list_app_uids_for_sid`
 (database/tests.rs:2846).
 Domain: runs that return; for the class and the walk of the error of a failed first transaction,
-connections of keystore2; for the agreement of a successful parameter read with the stored rows,
-connections of keystore2 of the class `sqlOwn` and intact database files; for the result of a
-success, moreover candidate rows with distinct ids, at most `usize::MAX` of them, whose parameter
-reads succeed; call sites: maintenance.rs:399. -/
+connections of keystore2; for the user of the candidate rows and the agreement of a successful
+parameter read with the stored rows, connections of keystore2 of the class `sqlOwn` and intact
+database files; for the result of a success, moreover candidate rows with distinct ids, at most
+`usize::MAX` of them, whose parameter reads succeed; call sites: maintenance.rs:399. -/
 def GetAppUidsAffectedBySidAssumption {Err : Type}
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
@@ -111,6 +112,7 @@ def GetAppUidsAffectedBySidAssumption {Err : Type}
       (DatabaseKeystoreDb.KeystoreConn stock db.conn → walks e ∧ root e = ErrRoot.other)) ∧
     ∀ ks, candidates db user = some ks → DatabaseKeystoreDb.KeystoreConn stock db.conn →
       sqlOwn db → intact db →
+      (∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) ∧
       (∀ id u b, (id, u) ∈ ks → bound db id sid = some b → (b = true ↔ storedBound db id sid)) ∧
       ((ks.map Prod.fst).Nodup → ks.length ≤ Std.Usize.max →
         (∀ p ∈ ks, ∃ b, bound db p.1 sid = some b) →
@@ -122,10 +124,10 @@ def GetAppUidsAffectedBySidAssumption {Err : Type}
 `GetAppUidsAffectedBySidAssumption` at the opaque function, for `anyhow::Error`.
 Intent: database.rs:3056-3059; database/tests.rs:2846.
 Domain: runs that return; for the class and the walk of the error of a failed first transaction,
-connections of keystore2; for the agreement of a successful parameter read with the stored rows,
-connections of keystore2 of the class `sqlOwn` and intact database files; for the result of a
-success, moreover candidate rows with distinct ids, at most `usize::MAX` of them, whose parameter
-reads succeed; call sites: maintenance.rs:399. -/
+connections of keystore2; for the user of the candidate rows and the agreement of a successful
+parameter read with the stored rows, connections of keystore2 of the class `sqlOwn` and intact
+database files; for the result of a success, moreover candidate rows with distinct ids, at most
+`usize::MAX` of them, whose parameter reads succeed; call sites: maintenance.rs:399. -/
 def GetAppUidsAffectedBySidContract
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
@@ -137,65 +139,5 @@ def GetAppUidsAffectedBySidContract
   GetAppUidsAffectedBySidAssumption (Err := anyhow.Error) stock sqlOwn intact walks root candidates
     bound storedBound
     database.KeystoreDB.get_app_uids_affected_by_sid
-
-/-! ## The legacy key store
-
-The statement of the service entry `get_app_uids_affected_by_sid` observes the keys of the user
-that are still in the legacy (Keystore 1.0) store, through the translation's own functions of the
-legacy loader, read once each (idealisation I3). keystore2's loader is the static
-`LEGACY_BLOB_LOADER` (globals.rs:165), which the legacy importer `LEGACY_IMPORTER` holds
-(globals.rs:171); the statics are not in the translation, so the loader is a parameter `ldr` of
-the statement. -/
-
-/-- The aliases of the legacy keys of one app, as the listing of the legacy store gives them. -/
-abbrev LegacyAliases : Type :=
-  std.collections.hash.set.HashSet String std.hash.random.RandomState alloc.alloc.Global
-
-/-- The listing of the legacy keys of a user that `list_keystore_entries_for_user` returns: a map
-from an app uid to the aliases of its legacy keys. -/
-abbrev LegacyListing : Type := Globals.HMap utils.AppUid LegacyAliases
-
-/-- The key characteristics `kc` of a legacy key hold `UserSecureID(sid)`: one of the key
-parameters that the characteristics file gives (`LegacyBlob.lkcList`, the hardware and the
-software lists) has the value `UserSecureID(sid)`, the parameter that binds a key to an
-authenticator. -/
-def LegacyCharsBound (kc : legacy_blob.LegacyKeyCharacteristics) (sid : utils.SecureUserId) :
-    Prop :=
-  ∃ kp ∈ LegacyBlob.lkcList kc, kp.value = .UserSecureID sid
-
-/-- The reads of the legacy store for the user `user`, on the loader `ldr`, one read each
-(idealisation I3), over the observations `lents` of the entries of the listing and `lset` of the
-aliases of an entry, and the observation `kmb` of the key blob part of a load:
-* the listing `list ldr user` (`list_keystore_entries_for_user`, legacy_blob.rs:1037-1058)
-  returns `Ok m`, the map from an app uid to the aliases of its legacy keys;
-* for each listed app `u` and alias `a`, the load `load ldr u a None` (`load_by_uid_alias`,
-  legacy_blob.rs:1239-1306, with no super key, as the legacy importer loads a key to classify it,
-  legacy_importer.rs:780-783) returns `Ok`, with the key blob and its characteristics `kmb u a`
-  (`None` when the key has no key blob file).
-Only runs in which these reads succeed are described: a run in which the listing or a load fails
-is not stated. The loader, map, alias set, blob, super key, error and rest types are parameters of
-the shape only; the statement fixes keystore2's types and functions. -/
-def LegacyReads {L M A B SK E R : Type}
-    (list : L → utils.AndroidUserId → Result (core.result.Result M E))
-    (load : L → utils.AppUid → Str → Option SK →
-      Result (core.result.Result (Option (B × legacy_blob.LegacyKeyCharacteristics) × R) E))
-    (ldr : L) (user : utils.AndroidUserId) (m : M) (lents : M → List (utils.AppUid × A))
-    (lset : A → List String)
-    (kmb : utils.AppUid → String → Option (B × legacy_blob.LegacyKeyCharacteristics)) : Prop :=
-  list ldr user = ok (.Ok m) ∧
-  ∀ u s a, (u, s) ∈ lents m → a ∈ lset s → ∀ sa : Str, sa.val = ExternalsMore.utf8Bytes a →
-    ∃ rest, load ldr u sa none = ok (.Ok (kmb u a, rest))
-
-/-- The app `u` has a key in the legacy store, not imported into the database yet, that is bound
-to `sid`, as the reads of `LegacyReads` give the store: `u` is an app of the user `user`
-(`u / 100000 = user`, the user offset of Android uids), the listing `m` has a key of `u` with an
-alias `a`, and the characteristics that the load of that key gives hold `UserSecureID(sid)`
-(`LegacyCharsBound`). A key that the legacy importer has imported is no longer in the legacy
-store. -/
-def LegacyBoundApp {M A B : Type} (lents : M → List (utils.AppUid × A)) (lset : A → List String)
-    (m : M) (kmb : utils.AppUid → String → Option (B × legacy_blob.LegacyKeyCharacteristics))
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId) (u : utils.AppUid) : Prop :=
-  u.val / 100000 = user.val ∧ ∃ s a b kc, (u, s) ∈ lents m ∧ a ∈ lset s ∧
-    kmb u a = some (b, kc) ∧ LegacyCharsBound kc sid
 
 end Keystore2Verify.Maintenance

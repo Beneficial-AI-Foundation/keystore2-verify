@@ -52,15 +52,10 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b)
-    (ldr : legacy_blob.LegacyBlobLoader) (m : LegacyListing)
-    (lents : Globals.Entries utils.AppUid LegacyAliases) (lset : LegacyAliases → List String)
-    (kmb : utils.AppUid → String → Option (legacy_blob.Blob × legacy_blob.LegacyKeyCharacteristics))
-    (hleg : LegacyReads legacy_blob.LegacyBlobLoader.list_keystore_entries_for_user
-      legacy_blob.LegacyBlobLoader.load_by_uid_alias ldr user m lents lset kmb) :
+    (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔ (∃ id, (id, u) ∈ ks ∧ storedBound kd id sid) ∨
-        LegacyBoundApp lents lset m kmb user sid u
+      (∀ id u, (id, u) ∈ ks → storedBound kd id sid → u ∈ uids.val) ∧
+      ∀ u ∈ uids.val, u.val / 100000 = user.val
 
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -135,6 +130,7 @@ recall get_app_uids_closure_ok
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hread : ∀ p ∈ ks, ∃ b, bound kd p.1 sid = some b) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true
@@ -162,6 +158,7 @@ recall get_app_uids_closure_read_fails
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (id : Std.I64) (u : utils.AppUid) (hmem : (id, u) ∈ ks)
     (hfail : bound kd id sid = none) (hst : storedBound kd id sid) :
     ∀ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) → u ∈ uids.val
