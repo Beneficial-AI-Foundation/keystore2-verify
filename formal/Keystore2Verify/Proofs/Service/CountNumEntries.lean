@@ -86,6 +86,19 @@ theorem count_num_entries_lookup_err (self : service.KeystoreService) (domain : 
     ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = rc := by
   sorry
 
+/-- conditional: if `get_key_descriptor_for_lookup` fails with `er` for `(domain, ns)` (a panic: the
+`GetInfo` check of a `SELINUX` namespace panics when the lazy initialiser of the SELinux key backend
+cannot open the key context handle, permission.rs:45-48, keystore2/selinux/src/lib.rs:174-182),
+`count_num_entries` fails with `er`. In the Rust source the database is not touched on this path.
+Hypothesis: the outcome of the lookup.
+Intent: the lookup runs first (service.rs:317:
+`self.get_key_descriptor_for_lookup(domain, namespace)?`), and the method does not catch a panic. -/
+theorem count_num_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    count_num_entries self domain ns = fail er := by
+  sorry
+
 /-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
 panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
 up, globals.rs:68-91), `count_num_entries` panics. Hypotheses: the contract for

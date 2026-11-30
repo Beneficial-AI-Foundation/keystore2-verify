@@ -714,7 +714,7 @@ theorem query_row_laws_satisfiable :
         ∃ get, RowGetAssumption cell colName fsk rootSql cr get) ∧
       (∀ (C F Rw T : Type) (P : Type u)
         (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
-        (dom : C → Str → P → Prop) (found : C → Str → P → QueryRowOutcome Rw Er),
+        (dom : C → Str → P → Prop) (found : C → Str → P → Option (QueryRowOutcome Rw Er)),
         ∃ query_row, QueryRowAssumption inst dom found noRows query_row) ∧
       (∀ T : Type, ∃ optional, OptionalAssumption (T := T) noRows optional) := by
   refine ⟨Bool, true, fun _ => .other, rfl, ?_, ?_, ?_⟩
@@ -731,9 +731,10 @@ theorem query_row_laws_satisfiable :
       fun fe hfe _ => ⟨false, by simp [hv, hfe], fun _ => rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
   · intro C F Rw T P inst dom found
     refine ⟨fun c sql p f => match found c sql p with
-      | .row r => inst.call_once f r
-      | .failed x => ok (.Err x)
-      | .noRow => ok (.Err true), fun c sql p f _ =>
+      | some (.row r) => inst.call_once f r
+      | some (.failed x) => ok (.Err x)
+      | some .noRow => ok (.Err true)
+      | none => fail .panic, fun c sql p f _ =>
         ⟨fun r h => by simp [h], fun _ x h => by simp [h], fun _ h => by simp [h]⟩⟩
   · intro T
     refine ⟨fun r => match r with
@@ -792,10 +793,11 @@ theorem transaction_laws_satisfiable (T F : Type)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop) (dropsVal : T → Prop)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop)
     (stock : rusqlite.Connection → Prop) (root : anyhow.Error → ErrRoot) :
     (∃ isLocked, IsLockedErrorAssumption walks code isLocked) ∧
-    ∃ wt, WithTransactionAssumption inst walks code begin commit drops dropsVal stock root wt := by
+    ∃ wt, WithTransactionAssumption inst walks code begin commit drops dropsTx stock root wt := by
   refine ⟨⟨fun e => ok (code e).isBusyOrLocked, fun _ _ => rfl⟩, ?_⟩
   refine ⟨fun self b f => match begin self b with
     | .Err e => ok (.Err e, self)
@@ -806,16 +808,24 @@ theorem transaction_laws_satisfiable (T F : Type)
       | .Ok (_, v) => match commit inst f tx with
         | .Err e => ok (.Err e, self)
         | .Ok () => ok (.Ok v, self), ?_⟩
-  intro self b f _ _
+  intro self b f _
   have hco : ∀ r : core.result.Result T anyhow.Error, ContextOutcome root r r :=
     fun r => ⟨fun x h => h, fun e h => ⟨e, h, rfl⟩⟩
-  refine ⟨fun r0 h => ?_, fun tx err hb _ hc => by simp [hb, hc]⟩
+  refine ⟨fun r0 h r self1 hwt => ?_, fun tx err hb _ _ hc => by simp [hb, hc]⟩
   rcases h with ⟨e, hb, _, rfl⟩ |
-    ⟨tx, hb, _, ⟨e, hc, _, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
-  · exact ⟨_, self, by simp [hb], hco _⟩
-  · exact ⟨_, self, by simp [hb, hc], hco _⟩
-  · exact ⟨_, self, by simp [hb, hc, hcm], hco _⟩
-  · exact ⟨_, self, by simp [hb, hc, hcm], hco _⟩
+    ⟨tx, hb, _, ⟨e, hc, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
+  · simp only [hb, Result.ok.injEq, Prod.mk.injEq] at hwt
+    obtain ⟨rfl, -⟩ := hwt
+    exact hco _
+  · simp only [hb, hc, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+    obtain ⟨rfl, -⟩ := hwt
+    exact hco _
+  · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+    obtain ⟨rfl, -⟩ := hwt
+    exact hco _
+  · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+    obtain ⟨rfl, -⟩ := hwt
+    exact hco _
 
 theorem find_auth_token_entry_satisfiable (P : Type)
     (inst : core.ops.function.Fn P database.AuthTokenEntry Bool)
@@ -1093,10 +1103,11 @@ private theorem keyPart_present {rs : List BlobEntryRow} {pub : Bool} {id : Std.
     exact ⟨t, b', by simp [keyPart, hr]⟩
 
 theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
+    (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
     (intact : rusqlite.transaction.Transaction → Prop) (root : anyhow.Error → ErrRoot) :
-    ∃ lbc, LoadBlobComponentsAssumption stock rows scanOk decodes intact root lbc := by
+    ∃ lbc, LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes intact root lbc := by
   classical
   refine ⟨fun key_id lb tx => do
     let km ← database.KeyEntryLoadBits.load_km lb
@@ -1119,7 +1130,7 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
           ok (.Err (Classical.choose he))
         else fail .panic
       | _, _, _ => fail .panic, ?_⟩
-  intro key_id lb tx km pub r _ _ hkm hpub h
+  intro key_id lb tx km pub r _ _ _ hkm hpub h
   simp only [hkm, hpub, bind_ok] at h
   by_cases hk : ∀ r ∈ rows tx key_id, KnownSubcomponent r.2.1
   swap
@@ -1664,23 +1675,21 @@ theorem local_key_with_satisfiable (T F R : Type) (inst : core.ops.function.FnOn
     fun lk f => ⟨fun h => by simp [h], fun c h => by simp [h]⟩⟩
 
 /-- For every observation of the map and counter, of the stored receivers and of the largest
-strong counts of their requests during a call, an `add_receiver` that panics on a poisoned lock and
-returns `()` otherwise satisfies the contract. -/
+strong counts of their requests during a call, an `add_receiver` that panics on a poisoned lock,
+fails as the lock fails, and returns `()` otherwise satisfies the contract. -/
 theorem add_receiver_satisfiable
     (held : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
       Enforcements.ChallengeMap × Std.U8)
     (stored : Enforcements.ChallengeMap → enforcements.TokenReceiver → Prop)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat) :
-    ∃ add, Enforcements.AddReceiverAssumption held stored strong add := by
-  classical
-  refine ⟨fun m _ _ =>
-    if ∃ pe, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Err pe) then
-      fail .panic else ok (),
-    fun m c r => ⟨fun pe h => ite_eq_left ⟨pe, h⟩, fun g h _ _ => ite_eq_right ?_⟩⟩
-  rintro ⟨pe, hpe⟩
-  rw [h] at hpe
-  simp at hpe
+    ∃ add, Enforcements.AddReceiverAssumption held stored strong add :=
+  ⟨fun m _ _ => do
+    let g ← std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter
+    match g with
+    | .Ok _ => ok ()
+    | .Err _ => fail .panic,
+    fun m c r => ⟨fun pe h => by simp [h], fun er h => by simp [h], fun g h _ _ => by simp [h]⟩⟩
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 open ErrorCode.ErrorCode in
@@ -1705,17 +1714,18 @@ theorem check_and_update_key_usage_count_satisfiable
   · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
     exact h.1.symm
 
-/-- For every observation of the connection, the database file, the candidates and the parameter
-reads, a model of `get_app_uids_affected_by_sid` that keeps the candidates whose parameter read
-found the secure user id, without duplicates, satisfies the contract (with `()` as error). -/
+/-- For every observation of the connection, its class, the database file, the candidates and the
+parameter reads, a model of `get_app_uids_affected_by_sid` that keeps the candidates whose parameter
+read found the secure user id, without duplicates, satisfies the contract (with `()` as error, of
+class `other`, whose walk returns). -/
 theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
-    (intact : database.KeystoreDB → Prop)
+    (sqlOwn : database.KeystoreDB → Prop) (intact : database.KeystoreDB → Prop)
     (candidates : database.KeystoreDB → utils.AndroidUserId →
       Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) :
     ∃ f,
-      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock intact candidates bound
-        f := by
+      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
+        (fun _ => True) (fun _ => ErrRoot.other) candidates bound f := by
   classical
   let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
       List utils.AppUid := fun db sid ks =>
@@ -1729,9 +1739,9 @@ theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection �
         ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
       else ok (.Err (), db), ?_⟩
   intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ _ hl => ?_⟩
+  refine ⟨fun hn => ?_, fun ks hk _ _ _ _ hl => ?_⟩
   · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
-    exact ⟨(), hf.1.symm⟩
+    exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
   · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
     refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
     · rw [alloc.vec.Vec.from_val]

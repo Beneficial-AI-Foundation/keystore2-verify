@@ -64,6 +64,11 @@ recall list_entries_lookup_err (self : service.KeystoreService) (domain : Domain
     (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = rc
 
+recall list_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    list_entries self domain ns = fail er
+
 recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
     (uid : Std.U32)
@@ -147,6 +152,11 @@ recall list_entries_batched_lookup_err (self : service.KeystoreService) (domain 
     (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
       root e' = rc
+
+recall list_entries_batched_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    list_entries_batched self domain ns start_past_alias = fail er
 
 recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64) (start_past_alias : Option Str)
@@ -306,6 +316,11 @@ recall count_num_entries_lookup_err (self : service.KeystoreService) (domain : D
     (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
     (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = rc
+
+recall count_num_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    count_num_entries self domain ns = fail er
 
 recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)

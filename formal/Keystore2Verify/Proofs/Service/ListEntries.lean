@@ -97,6 +97,19 @@ theorem list_entries_lookup_err (self : service.KeystoreService) (domain : Domai
     ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = rc := by
   sorry
 
+/-- conditional: if `get_key_descriptor_for_lookup` fails with `er` for `(domain, ns)` (a panic: the
+`GetInfo` check of a `SELINUX` namespace panics when the lazy initialiser of the SELinux key backend
+cannot open the key context handle, permission.rs:45-48, keystore2/selinux/src/lib.rs:174-182),
+`list_entries` fails with `er`. In the Rust source the database is not touched on this path.
+Hypothesis: the outcome of the lookup.
+Intent: the lookup runs first (service.rs:311:
+`self.get_key_descriptor_for_lookup(domain, namespace)?`), and the method does not catch a panic. -/
+theorem list_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    list_entries self domain ns = fail er := by
+  sorry
+
 /-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
 panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
 up, globals.rs:68-91), `list_entries` panics. Hypotheses: the contract for
@@ -221,6 +234,19 @@ theorem list_entries_batched_lookup_err (self : service.KeystoreService) (domain
     (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
       root e' = rc := by
+  sorry
+
+/-- conditional: if `get_key_descriptor_for_lookup` fails with `er` for `(domain, ns)` (a panic: the
+`GetInfo` check of a `SELINUX` namespace panics when the lazy initialiser of the SELinux key backend
+cannot open the key context handle, permission.rs:45-48, keystore2/selinux/src/lib.rs:174-182),
+`list_entries_batched` fails with `er`. In the Rust source the database is not touched on this path.
+Hypothesis: the outcome of the lookup.
+Intent: the lookup runs first (service.rs:342:
+`self.get_key_descriptor_for_lookup(domain, namespace)?`), and the method does not catch a panic. -/
+theorem list_entries_batched_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str) (er : Error)
+    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
+    list_entries_batched self domain ns start_past_alias = fail er := by
   sorry
 
 /-- conditional: if the lookup accepts and gives `k` and the access to the thread's database

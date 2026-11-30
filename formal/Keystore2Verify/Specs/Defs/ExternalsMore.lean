@@ -50,9 +50,12 @@ free in that type: the translation erases references, so a closure that borrows 
 type of a closure that owns it, and an owned value of a generic type can run any destructor.
 The constructors are Lean types, and distinct Rust types with the same Lean representation share
 them: `AppUid` and `KeyIdGuard` are both `i64` in the translation, so a closure that captures
-`&uid` and one that owns a key id guard have the same type. Where that matters, an assumption takes
-a premise on the value that its drop returns (`drops f`, as for the closure of
-`read_generic_blob_decrypt_with`) in place of `DropSafe`. -/
+`&uid` and one that owns a key id guard have the same type. So no constructor is a type that is
+also the translated type of a value whose destructor runs code (`KeyIdGuard`, the one such type
+that the translation defines, database.rs:629). Where such a type is passed, an assumption takes a
+premise on the value that its drop returns (`drops f`, as for the closure of
+`read_generic_blob_decrypt_with`), or states the case at the closure instance
+(`Globals.DevBySecLevelAndThenSpec`, `DatabaseKeystoreDb.WithTransactionContract`). -/
 
 /-- The KeyMint device interface type, `dyn IKeyMintDevice`: the one type `T` of a `DevicesMap<T>`
 in keystore2 (`KEY_MINT_DEVICES`, globals.rs:154). -/
@@ -94,27 +97,6 @@ inductive DropSafe : Type → Prop where
   | keystoreAtoms :
       DropSafe
         (alloc.vec.Vec android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom)
-  /-- The transaction closure of `set_deleted_blob` (database.rs:1690-1699), which
-  `with_transaction` drops unused when the transaction cannot start: it captures `blob` and
-  `blob_metadata`, two shared references, which are `Copy`. -/
-  | setDeletedBlobClosure : DropSafe database.KeystoreDB.set_deleted_blob.closure
-  /-- The transaction closure of `store_new_key` (database.rs:1952-2005): it captures shared
-  references only (to the domain, namespace, key type, uuid, blob and certificate information,
-  parameters, metadata and alias), which are `Copy`. -/
-  | storeNewKeyClosure : DropSafe database.KeystoreDB.store_new_key.closure
-  /-- The transaction closure of `store_new_certificate` (database.rs:2031-2054): it captures shared
-  references only (to the domain, namespace, key type, uuid, certificate and alias). -/
-  | storeNewCertificateClosure : DropSafe database.KeystoreDB.store_new_certificate.closure
-  /-- The transaction closure of `load_key_descriptor` (database.rs:3036-3052): it captures
-  `&key_id`, a shared reference. -/
-  | loadKeyDescriptorClosure : DropSafe database.KeystoreDB.load_key_descriptor.closure
-  /-- The transaction closure of `unbind_key` (database.rs:2508-2520) at a permission callback
-  that captures nothing (type `Unit`), the callbacks that keystore2 passes (service.rs:355, and
-  the tests database/tests.rs:529, 600, 657, 710, 823): it captures shared references to the
-  descriptor, the key type, the caller uid and the callback. The type is also that of an owned
-  tuple of these values; a `KeyDescriptor` has no `Drop` impl, and dropping it frees memory
-  only. -/
-  | unbindKeyClosure : DropSafe (database.KeystoreDB.unbind_key.closure Unit)
   /-- `PathBuf`: the closures that `with_retry_interrupted` takes in `remove_legacy_keystore_entry`
   (legacy_blob.rs:839), `is_empty_user` (994), `list_user` (1015), `remove_user_dir_if_empty`
   (1233) and `remove_super_key` (1349, 1352) capture one `&PathBuf`, a shared reference, which is

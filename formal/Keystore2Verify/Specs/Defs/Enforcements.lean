@@ -213,6 +213,7 @@ mutex of the map when the call locks it (one read, idealisation I3), the observa
 of strong references that the request behind `w` has at any time during the call `add m c r`, the
 `peak` of `RequestCountsBounded`) and the function `add`:
 * when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
+* when the lock fails with `er` (a panic of `Mutex::lock`), the call fails with `er`;
 * when the lock is taken, the counter is not zero and the requests of the new receiver and of the
   stored ones have at most `isize::MAX` strong references at every time during the call, the call
   returns `()`.
@@ -227,14 +228,20 @@ treats as it treats allocation failure (idealisation I5); keystore2 leaks no clo
 Inserting into the map, removing the obsolete receivers and shrinking the map can allocate
 (idealisation I5); dropping a replaced or obsolete receiver frees a weak reference and a vector and
 runs no code that can panic.
-The new state is not stated: the receiver inserted at the challenge (replacing an older one), the
-counter decremented, and every 26th call the obsolete receivers removed and the counter reset are
-writes through the mutex guard that the translation discards (idealisation I2).
+dropped effect: the cleanup upgrades the weak reference of each stored receiver and drops the
+upgraded `Arc` at once (`is_obsolete`, enforcements.rs:212-214); when the operation that held the
+other strong reference of a request drops it in between, this drop is the last one and drops the
+request: for a timestamp request it drops the receiver of its channel, which disconnects the
+channel (enforcements.rs:54-81; `Drop` of `std::sync::mpsc::Receiver`). The translation runs no
+destructor (idealisation I1); the call still returns `()`.
+dropped write: the new state is not stated: the receiver inserted at the challenge (replacing an
+older one), the counter decremented, and every 26th call the obsolete receivers removed and the
+counter reset are writes through the mutex guard that the translation discards (idealisation I2).
 Intent: the doc comment of the map, enforcements.rs:151-157; the caller
 `register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
 Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
-taken or poisoned, requests with at most `isize::MAX` strong references at every time during the
-call; call sites: enforcements.rs:740. -/
+taken, poisoned or fails, requests with at most `isize::MAX` strong references at every time during
+the call; call sites: enforcements.rs:740. -/
 def AddReceiverAssumption
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
     (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
@@ -245,6 +252,8 @@ def AddReceiverAssumption
   ∀ m c r,
     (∀ pe, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Err pe) →
       add m c r = fail .panic) ∧
+    (∀ er, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = fail er →
+      add m c r = fail er) ∧
     (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
       (held m.map_and_cleanup_counter).2 ≠ 0#u8 →
       RequestCountsBounded stored (strong m c r) (held m.map_and_cleanup_counter).1 r →
@@ -253,9 +262,12 @@ def AddReceiverAssumption
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
 `ks2-ext-enforcements-tokenreceivermap-add-receiver`), the contract `AddReceiverAssumption` at the
 opaque function.
+dropped effect: the drop of the last strong reference of a request in the cleanup, which can
+disconnect the channel of a timestamp request (see `AddReceiverAssumption`; idealisation I1).
+dropped write: the new map and counter (idealisation I2).
 Intent: enforcements.rs:151-157, 735-741.
-Domain: every map whose counter is not zero, runs on a lock that is taken or poisoned, requests
-with at most `isize::MAX` strong references at every time during the call; call sites:
+Domain: every map whose counter is not zero, runs on a lock that is taken, poisoned or fails,
+requests with at most `isize::MAX` strong references at every time during the call; call sites:
 enforcements.rs:740. -/
 def AddReceiverContract
     (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)

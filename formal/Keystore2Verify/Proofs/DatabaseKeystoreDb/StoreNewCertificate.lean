@@ -285,18 +285,22 @@ theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrR
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
-/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
-first attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`),
-the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
-is not stated. The transaction is run in the immediate mode `TX_store_new_certificate` on the tuple
-of the domain, the namespace, the key type, the uuid, the certificate and the alias. Hypotheses:
-`watch` returns, and so does the drop of its watch point when the method returns
-(`WatchDropReturns drops w`); the contract for `with_transaction`, and the connection of `self` is
-one of keystore2 (`KeystoreConn stock`); the first attempt with that closure and the observations
-`begin`, `commit` (after the closure), `drops` (the drop of the watch point returns) and
-`dropsGuard` (the drop of the guard that a failed commit discards returns, and when the closure
-fails the drop of every guard returns: it locks the mutex of the key id lock, database.rs:629-635);
-`format` and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`.
+/-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
+later step or the commit fails, database.rs:629-636) and the rollback of the transaction when it is
+dropped; the model does not represent these drops (idealisations I1, I2).
+conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the first
+attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`) and the
+method returns `r1`, `r1` is `r0` with context messages added to an error (`ContextOutcome`). The
+database returned is not stated. The transaction is run in the immediate mode
+`TX_store_new_certificate` on the tuple of the domain, the namespace, the key type, the uuid, the
+certificate and the alias. Hypotheses: `watch` returns, and so does the drop of its watch point when
+the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
+connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that closure
+and the observations `begin`, `commit` (after the closure) and `drops` (the drop of the watch point
+returns); the method returns `r1` (the contract for `with_transaction` is stated on its returning
+path: a run in which the drop of a guard panics on a poisoned key id mutex, database.rs:629-636,
+does not return); `format` and `from_str_nonconst` do not panic; the `context` assumption for
+`anyhow::Error`.
 Intent: doc comment database.rs:2009-2011 and the test
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
 theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
@@ -304,34 +308,40 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
-    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
     (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit drops dropsGuard newCertFn
+    (hfirst : TxFirstAttempt walks code begin commit drops newCertFn
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root database.KeyIdGuard) :
-    ∃ r1 self1, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
-        ok (r1, self1) ∧ ContextOutcome root r0 r1 := by
+    (hctx : AnyCtxLaw root database.KeyIdGuard)
+    (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
+    (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
+      ok (r1, self1)) :
+    ContextOutcome root r0 r1 := by
   sorry
 
-/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
+/-- dropped effect: key-id lock release (a `KeyIdGuard` that the closure took is dropped while the
+panic unwinds, database.rs:629-636) and the rollback of the transaction when it is dropped; the
+model does not represent these drops (idealisations I1, I2).
+conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
 transaction `TX_store_new_certificate` starts with `tx`, the watch point of `with_transaction` and
 its drop return, and the transaction closure fails with `err` on `tx` (a panic, for example of
 `KeyMetaData::new`, see `store_new_certificate_closure_metadata_new_fails`), the call fails with
 `err`: the panic is passed on. Hypotheses: `watch` returns, and the drop of its watch point, which
 runs while the panic unwinds, returns (`WatchDropReturns drops w`); the contract for
 `with_transaction`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); the
-start of the transaction (`begin`), its watch point (`TxWatchReturns`) and the failure of the
-closure.
+start of the transaction (`begin`), its watch point (`TxWatchReturns`), the drop of the transaction
+while the panic unwinds (`dropsTx tx`: it rolls back, and a run in which it blocks forever does not
+fail) and the failure of the closure.
 Intent: the code database.rs:2031-2055 (neither `with_transaction` nor `store_new_certificate`
 catches a panic of the closure). -/
 theorem store_new_certificate_transaction_fails (root : anyhow.Error → ErrRoot)
@@ -339,11 +349,11 @@ theorem store_new_certificate_transaction_fails (root : anyhow.Error → ErrRoot
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
-    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint) (tx : rusqlite.transaction.Transaction) (err : Error)
-    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
     (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
@@ -352,6 +362,7 @@ theorem store_new_certificate_transaction_fails (root : anyhow.Error → ErrRoot
       (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) = .Ok tx)
     (htw : TxWatchReturns drops
       (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")))
+    (hdtx : dropsTx tx)
     (hfail : newCertFn.call (key.domain, key.nspace, key_type, km_uuid, cert, a) tx = fail err) :
     database.KeystoreDB.store_new_certificate self key key_type cert km_uuid = fail err := by
   sorry

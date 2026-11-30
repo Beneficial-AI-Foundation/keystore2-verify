@@ -13,8 +13,8 @@ open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
 /-! `load_key_descriptor` runs a deferred transaction whose closure asks `query_row` for the domain,
 the namespace and the alias of the key entry `key_id`, turns "no row" into `None` with `optional`,
 adds a context to an error and asks for no garbage collection. The statements observe what SQLite
-gives for the query through `foundS` (one read) and the columns of the row through `cell` and
-`vref`. -/
+gives for the query through `foundS` (one read; `some` of the outcome, as the work of `query_row`
+outside the row reader returns) and the columns of the row through `cell` and `vref`. -/
 
 /-- conditional: the row reader of `load_key_descriptor`, on a row whose column 0 holds an integer
 `i` in the range of `i32`, column 1 an integer `n`, and column 2 either `NULL` (`a = none`) or the
@@ -56,15 +56,15 @@ theorem load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → Er
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
-    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (k : KeyDesc)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .row row)
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hrow : descriptorRow.call_once () row = ok (.Ok k))
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
@@ -81,14 +81,14 @@ theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → E
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
-    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .noRow)
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
     descriptorFn.call key_id tx = ok (.Ok (false, none)) := by
@@ -104,15 +104,15 @@ theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → Er
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
-    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
     (x : rusqlite.error.Error)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .failed x)
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x))
     (hx : x ≠ noRows) (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
@@ -132,32 +132,34 @@ theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error �
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
-    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (x : rusqlite.error.Error)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .row row)
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hrow : descriptorRow.call_once () row = ok (.Err x))
     (hx : x ≠ noRows) (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
   sorry
 
-/-- conditional: `load_key_descriptor` runs its closure in a deferred transaction. When the first
-attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`), the
-result is `r0` with context messages added to an error (`ContextOutcome`). The database returned is
-not stated. Hypotheses: `watch` returns, and so does the drop of its watch point when the method
-returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the connection of
-`self` is one of keystore2 (`KeystoreConn stock`); the first attempt with the closure on `key_id`,
-the deferred behaviour and the observations `begin`, `commit` (after the closure) and `drops` (no
-watch point is armed for the deferred behaviour; the `Option<KeyDescriptor>` that a failed commit
-discards needs no premise); `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the
-statements about the closure, `r0` is `Ok (some k)`, `Ok none`, or an error.
+/-- dropped effect: the rollback of the transaction when it is dropped after a closure error or a
+failed commit; the model does not represent the drop (idealisation I1).
+conditional: `load_key_descriptor` runs its closure in a deferred transaction. When the first
+attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`) and the
+method returns `r1`, `r1` is `r0` with context messages added to an error (`ContextOutcome`). The
+database returned is not stated. Hypotheses: `watch` returns, and so does the drop of its watch
+point when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and
+the connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with the
+closure on `key_id`, the deferred behaviour and the observations `begin`, `commit` (after the
+closure) and `drops` (no watch point is armed for the deferred behaviour); the method returns `r1`
+(the contract for `with_transaction` is stated on its returning path); `format` and
+`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
+about the closure, `r0` is `Ok (some k)`, `Ok none`, or an error.
 Intent: doc comment database.rs:3032 and the test `test_load_key_descriptor`
 (database/tests.rs:2830-2843). -/
 theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
@@ -165,17 +167,18 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
-    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key_id : Std.I64)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
     (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
-    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) descriptorFn key_id
+    (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
       self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (Option KeyDesc)) :
-    ∃ r1 self1, database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1) ∧
-      ContextOutcome root r0 r1 := by
+    (hctx : AnyCtxLaw root (Option KeyDesc))
+    (r1 : core.result.Result (Option KeyDesc) anyhow.Error) (self1 : database.KeystoreDB)
+    (hret : database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1)) :
+    ContextOutcome root r0 r1 := by
   sorry

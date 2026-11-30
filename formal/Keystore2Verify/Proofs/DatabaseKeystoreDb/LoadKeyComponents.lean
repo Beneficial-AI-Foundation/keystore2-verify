@@ -25,15 +25,15 @@ the newest row of each subcomponent type, the key blob only when `km` is set, th
 the chain only when `pub` is set, and the flag of a KeyMint blob row whether it was loaded or not (a
 row whose blob is not loaded can hold `NULL`). Hypotheses: the contract for `load_blob_components`
 with the observations `rows`, `scanOk`, `decodes` and `intact`, the database file is intact
-(`intact`: its indexes agree with its tables), and every blob row of the key decodes
-(`decodes`: its id is an integer and its subcomponent type an integer in the range of `u32`; a row
-of a table that keystore2 did not create can fail this, and a blob read can then return `Ok` from a
-row that `rows` does not list); `tx` is a transaction on a connection of
-keystore2 (`OnKeystoreConn stock`: the connection of a `KeystoreDB` that `KeystoreDB::new` returned,
-with no callback registered on it or in the process other than keystore2's error log, so `MAX` is
-SQLite's own);
-`load_km` and `load_public` of the load bits; the reads return `m`, `(has, kbi, cert, chain)`, `ps`
-and `u`; the `context` assumption at each call.
+(`intact`: its indexes agree with its tables), and every blob row of the key decodes (`decodes`: its
+id is an integer and its subcomponent type an integer in the range of `u32`; a row of a table that
+keystore2 did not create can fail this, and a blob read can then return `Ok` from a row that `rows`
+does not list); `tx` is a transaction on a connection of keystore2 (`OnKeystoreConn stock`: the
+connection of a `KeystoreDB` that `KeystoreDB::new` returned, with no callback registered on it or
+in the process other than keystore2's error log) of the class `sqlOwn` (on it SQLite evaluates the
+blob query with its own `MAX`, comparison and grouping, through the file's current schema, and
+nothing registered replaces them); `load_km` and `load_public` of the load bits; the reads return
+`m`, `(has, kbi, cert, chain)`, `ps` and `u`; the `context` assumption at each call.
 Intent: the code database.rs:2771-2797 (`pure_cert: !has_km_blob`), the query and loop of
 `load_blob_components` (database.rs:2221-2267), and the tests
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598: a `PUBLIC` load of a
@@ -46,12 +46,13 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
     (kbi : Option ((alloc.vec.Vec Std.U8) × database.BlobMetaData))
     (cert chain : Option (alloc.vec.Vec Std.U8))
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
-    (stock : rusqlite.Connection → Prop)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
-    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hown : sqlOwn tx) (hint : intact tx)
+    (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -125,25 +126,26 @@ key has a subcomponent type other than `KEY_BLOB`, `CERT` and `CERT_CHAIN`, the 
 and no key entry is returned. When SQLite gives the rows of the blob query without an error
 (`scanOk`), every blob row of the key decodes (`decodes`: its id is an integer and its subcomponent
 type reads as a `u32`) and the blobs that the load bits select are present (`LoadedBlobsPresent`),
-its root cause is the keystore2 error `SYSTEM_ERROR`; a row that does not decode makes the call
-fail on its own read, and SQLite does not fix the order of the rows, so then only the error is
-stated. Hypotheses: the contract for `load_blob_components` with the observations `rows`, `scanOk`,
+its root cause is the keystore2 error `SYSTEM_ERROR`; a row that does not decode makes the call fail
+on its own read, and SQLite does not fix the order of the rows, so then only the error is stated.
+Hypotheses: the contract for `load_blob_components` with the observations `rows`, `scanOk`,
 `decodes` and `intact`; `tx` is a transaction on a connection of keystore2 (`OnKeystoreConn stock`)
-whose database file is intact (`intact`: on a file whose index lacks the entry of a row, the query
-does not see that row); `load_km` and `load_public` of the load bits; the metadata read returns
-`Ok m` and the blob read returns; the `context` assumptions at the first two calls.
+of the class `sqlOwn` whose database file is intact (`intact`: on a file whose index lacks the entry
+of a row, the query does not see that row); `load_km` and `load_public` of the load bits; the
+metadata read returns `Ok m` and the blob read returns; the `context` assumptions at the first two
+calls.
 Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
 type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
 theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
-    (stock : rusqlite.Connection → Prop)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
-    (htx : OnKeystoreConn stock tx) (hint : intact tx)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hown : sqlOwn tx) (hint : intact tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -173,12 +175,13 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
-    (stock : rusqlite.Connection → Prop)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
-    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hown : sqlOwn tx) (hint : intact tx)
+    (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -209,13 +212,14 @@ theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
-    (stock : rusqlite.Connection → Prop)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
     (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
     (intact : rusqlite.transaction.Transaction → Prop)
-    (hlbc : LoadBlobComponentsContract stock rows scanOk decodes intact root)
-    (htx : OnKeystoreConn stock tx) (hint : intact tx) (hdec : decodes tx key_id)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes intact root)
+    (htx : OnKeystoreConn stock tx) (hown : sqlOwn tx) (hint : intact tx)
+    (hdec : decodes tx key_id)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok true)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
