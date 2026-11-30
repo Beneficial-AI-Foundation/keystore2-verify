@@ -607,11 +607,23 @@ recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     enforcements.Enforcements.is_given_time_passed given_time false
       = ok (decide (nanos st / 1000000 > given_time.val))
 
-recall is_given_time_passed_before_epoch (given_time : Std.I64) (inclusive : Bool)
-    (st ep : SystemTime) (e : SystemTimeError)
-    (hnow : SystemTime.now = ok st) (hep : SystemTime.UNIX_EPOCH = ok ep)
-    (hdur : SystemTime.duration_since st ep = ok (.Err e)) :
+recall is_given_time_passed_before_epoch (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos)
+    (given_time : Std.I64) (inclusive : Bool) (st : SystemTime) (hnow : SystemTime.now = ok st)
+    (hneg : nanos st < 0)
+    (hlate : if inclusive then nanos st / 1000000 < given_time.val
+      else nanos st / 1000000 ≤ given_time.val) :
     enforcements.Enforcements.is_given_time_passed given_time inclusive = ok false
+
+recall is_given_time_passed_before_epoch_earlier (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos)
+    (given_time : Std.I64) (inclusive : Bool) (st : SystemTime) (hnow : SystemTime.now = ok st)
+    (hneg : nanos st < 0)
+    (hearly : if inclusive then given_time.val ≤ nanos st / 1000000
+      else given_time.val < nanos st / 1000000) :
+    enforcements.Enforcements.is_given_time_passed given_time inclusive = ok true
 
 end IsGivenTimePassed
 

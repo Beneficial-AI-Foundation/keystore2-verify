@@ -49,13 +49,43 @@ theorem is_given_time_passed_exclusive (nanos : SystemTime → Int)
       = ok (decide (nanos st / 1000000 > given_time.val)) := by
   sorry
 
-/-- conditional: if the clock is before the epoch, `is_given_time_passed` returns `false`, for both
-values of the flag. In the Rust source this path returns before `as_millis` is called. Hypotheses:
-the outcomes of `SystemTime::now` (it returns `st`), of `SystemTime::UNIX_EPOCH` (it returns `ep`)
-and of `duration_since` on them (it returns `Err e`). -/
-theorem is_given_time_passed_before_epoch (given_time : Std.I64) (inclusive : Bool)
-    (st ep : SystemTime) (e : SystemTimeError)
-    (hnow : SystemTime.now = ok st) (hep : SystemTime.UNIX_EPOCH = ok ep)
-    (hdur : SystemTime.duration_since st ep = ok (.Err e)) :
+/-- boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
+I3).
+conditional: if the clock reads a time before the epoch and the given time is later than the time
+now (or equal to it when the flag is clear), `is_given_time_passed` returns `false`: the given time
+has not passed. The time now is the clock reading in milliseconds, rounded down
+(`nanos st / 1000000`, a negative number). In the Rust source this path returns before `as_millis`
+is called. Hypotheses: the clock returns `st`, with `nanos st < 0`; the assumptions about
+`SystemTime::UNIX_EPOCH` and `duration_since` (`Database.UnixEpochSpec`,
+`Database.DurationSinceSpec`) for the views `nanos` and `dnanos`.
+Intent: the doc comment enforcements.rs:664-665 (whether the time now since the epoch is greater
+than, or equal to when the flag is set, the given time in milliseconds). -/
+theorem is_given_time_passed_before_epoch (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos)
+    (given_time : Std.I64) (inclusive : Bool) (st : SystemTime) (hnow : SystemTime.now = ok st)
+    (hneg : nanos st < 0)
+    (hlate : if inclusive then nanos st / 1000000 < given_time.val
+      else nanos st / 1000000 ≤ given_time.val) :
     enforcements.Enforcements.is_given_time_passed given_time inclusive = ok false := by
+  sorry
+
+/-- boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
+I3).
+conditional: if the clock reads a time before the epoch and the given time is earlier than the
+time now (or equal to it when the flag is set), `is_given_time_passed` returns `true`: the given
+time, a date before 1970, has passed. The time now is the clock reading in milliseconds, rounded
+down (`nanos st / 1000000`, a negative number). Hypotheses: those of
+`is_given_time_passed_before_epoch`.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comment enforcements.rs:664-665 (whether the time now since the epoch is greater
+than, or equal to when the flag is set, the given time in milliseconds). -/
+theorem is_given_time_passed_before_epoch_earlier (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos)
+    (given_time : Std.I64) (inclusive : Bool) (st : SystemTime) (hnow : SystemTime.now = ok st)
+    (hneg : nanos st < 0)
+    (hearly : if inclusive then given_time.val ≤ nanos st / 1000000
+      else given_time.val < nanos st / 1000000) :
+    enforcements.Enforcements.is_given_time_passed given_time inclusive = ok true := by
   sorry

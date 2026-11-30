@@ -7,7 +7,8 @@ open legacy_blob.LegacyBlobLoader
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel
 
-/-- The optional super key that `read_characteristics_file` passes to `decrypt_if_required`. -/
+/-- The optional super key that `read_characteristics_file` passes to `decrypt_if_required`. Both
+borrow it (`&Option<Arc<dyn AesGcm>>`, legacy_blob.rs:633, 696), so neither drops the `Arc`. -/
 abbrev SuperKey : Type := Option (alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn)))
 
 /-! In each theorem `owning_user` returns `user` for `uid`, the prefix and the alias hold the texts
