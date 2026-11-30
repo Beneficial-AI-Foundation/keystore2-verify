@@ -44,20 +44,23 @@ theorem descriptor_row_read (cell : ExternalsMore.RowCells) (colName : Externals
 
 /-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
 `key_id` gives a first row on which the row reader returns `Ok k`, returns `Ok (false, some k)`: the
-descriptor, and no garbage collection. Hypotheses: `TxDerefSpec conn`; `QueryRowSpec`;
-`OptionalSpec`; for the query `SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;`
-with the parameter `key_id` on `conn tx`, SQLite gives the row `row`; the reader returns `Ok k` on it;
-the `context` assumption for a `rusqlite` error.
+descriptor, and no garbage collection. Hypotheses: `TxDerefSpec conn`; `QueryRowSpec`, and
+`conn tx` is a connection of keystore2 (`KeystoreConn stock`); `OptionalSpec`; for the query
+`SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;` with the parameter `key_id`
+on `conn tx`, SQLite gives the row `row`; the reader returns `Ok k` on it; the `context` assumption
+for a `rusqlite` error.
 Intent: doc comment database.rs:3032 ("Load descriptor of a key by key id") and the test
 `test_load_key_descriptor` (database/tests.rs:2830-2843). -/
 theorem load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (k : KeyDesc)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -77,9 +80,11 @@ theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → E
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -98,10 +103,12 @@ theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → Er
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (x : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -124,10 +131,12 @@ theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error �
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (x : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -141,9 +150,12 @@ theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error �
 /-- conditional: `load_key_descriptor` runs its closure in a deferred transaction. When the first
 attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`), the
 result is `r0` with context messages added to an error (`ContextOutcome`). The database returned is
-not stated. Hypotheses: `watch` returns; the contract for `with_transaction`; the first attempt with
-the closure on `key_id`, the deferred behaviour and the observations `begin`, `commit` (after the
-closure) and `drops` (no watch point is armed for the deferred behaviour); `format` and
+not stated. Hypotheses: `watch` returns, and so does the drop of its watch point when the method
+returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the connection of
+`self` is one of keystore2 (`KeystoreConn stock`); the first attempt with the closure on `key_id`,
+the deferred behaviour and the observations `begin`, `commit` (after the closure) and `drops` (no
+watch point is armed for the deferred behaviour; the `Option<KeyDescriptor>` that a failed commit
+discards needs no premise); `format` and
 `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the
 statements about the closure, `r0` is `Ok (some k)`, `Ok none`, or an error.
 Intent: doc comment database.rs:3032 and the test `test_load_key_descriptor`
@@ -153,13 +165,15 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key_id : Std.I64)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id self
-      database.TransactionBehavior.Deferred r0)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) descriptorFn key_id
+      self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root (Option KeyDesc)) :
     ∃ r1 self1, database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1) ∧

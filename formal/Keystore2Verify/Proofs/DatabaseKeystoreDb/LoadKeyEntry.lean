@@ -29,7 +29,8 @@ that same `Ok x` and `self1`, with no context added; and, by the contract for
 have the key id of `acc`, and the entry is what `load_key_components` returned for that key id and
 `load_bits` in a transaction on the connection of `self` (with `load_key_components_ok`, the load
 bits decide the blobs). In the Rust source this branch returns without calling `sleep`.
-Hypotheses: `watch` returns; the callback is one that keystore2 passes (`PermCheckCallback`); the
+Hypotheses: `watch` returns, and so does the drop of its watch point when the method returns
+(`WatchDropReturns drops w`); the callback is one that keystore2 passes (`PermCheckCallback`); the
 contract for `load_key_entry_internal` with the observation `access`; the call returns
 `(Ok x, self1)`.
 Intent: doc comment database.rs:2339-2343 (the callback verifies the access tuple read by
@@ -50,6 +51,7 @@ theorem load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (x : database.KeyIdGuard × database.KeyEntry)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Ok x, self1)) :
     database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
@@ -69,7 +71,8 @@ busy or locked error, the result is an `Err e'` with the same root cause as `e`,
 (`LoadEntryErrorFrom`), the root cause of `e` is that of an error of one of its steps (resolving the
 access tuple, the permission callback, resolving the key again by its id, `load_key_components`), or
 of class `other` (a transaction that could not start, roll back or commit). In the Rust source this
-path returns at once, without waiting or retrying. Hypotheses: `watch` returns; the callback is one
+path returns at once, without waiting or retrying. Hypotheses: `watch` returns, and so does the
+drop of its watch point when the method returns (`WatchDropReturns drops w`); the callback is one
 that keystore2 passes (`PermCheckCallback`); the contract for `load_key_entry_internal` with the
 observation `access`; the call returns `(Err e, self1)`; the contract for `is_locked_error`, and `e`
 is a final error for it (`FinalError`); `format` and `from_str_nonconst` do not panic; the `context`
@@ -91,6 +94,7 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
@@ -108,7 +112,8 @@ conditional: if `load_key_entry_internal` returns an SQLite busy or locked error
 waits for the retry interval and goes on from the database `self1` that the failing call returned
 (not from `self`): its result is the result of the loop continued from `self1`. In the Rust source
 the watchdog is created once, before the loop, so the loop is continued and the public method is not
-started again. Hypotheses: `watch` returns; the call returns `(Err e, self1)`; the contract for
+started again. Hypotheses: `watch` returns, and so does the drop of its watch point when the
+method returns (`WatchDropReturns drops w`); the call returns `(Err e, self1)`; the contract for
 `is_locked_error`, the cause chain of `e` can be walked and its root cause is a busy or locked
 error; the retry interval `DB_BUSY_RETRY_INTERVAL` evaluates to `d`; `sleep d` returns.
 Intent: the code database.rs:2363-2366 (`sleep(DB_BUSY_RETRY_INTERVAL)`, then `continue`) and the
@@ -124,6 +129,7 @@ theorem load_key_entry_locked_retry {T0 : Type}
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hw : walks e)
@@ -142,7 +148,8 @@ dropped effect: for a `KEY_ID` descriptor, the key id lock that the call took fi
 its guard drops (database.rs:629-636); the model has no lock set (idealisations I1, I2).
 conditional: if the access tuple of the descriptor resolves to `acc` and the permission callback
 returns an error `e` on its descriptor and access vector, `load_key_entry` returns an error with the
-root cause of `e`: no key is returned. Hypotheses: `watch` returns; the callback is one that
+root cause of `e`: no key is returned. Hypotheses: `watch` returns, and so does the drop of its
+watch point when the method returns (`WatchDropReturns drops w`); the callback is one that
 keystore2 passes (`PermCheckCallback`); the contract for `load_key_entry_internal` with the
 observation `access`; `load_key_entry_internal` returns an error
 `e'` (the contract gives its root cause) whose root cause is not an SQLite busy or locked error
@@ -165,6 +172,7 @@ theorem load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 :
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo) (e e' : anyhow.Error)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e', self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e')

@@ -19,7 +19,8 @@ translated, and their SQLite effects are not modelled. -/
 
 /-- conditional: a descriptor without an alias is rejected. The result is an `Err` whose root cause
 is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned unchanged. In the
-Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns;
+Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns,
+and so does the drop of its watch point when the method returns (`WatchDropReturns drops w`);
 `format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
 Intent: the context message database.rs:2028 ("Need alias and domain must be APP or SELINUX.") of
 the check database.rs:2021-2030, and the doc comment database.rs:2009-2011 (the new entry is bound to
@@ -29,6 +30,7 @@ theorem store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -45,6 +47,7 @@ theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -62,6 +65,7 @@ theorem store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (b : alloc.vec.Vec Std.U8) (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = some b)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -130,6 +134,10 @@ conditional: if the key entry is created with the guard `g`, and storing the cer
 `CERT_CHAIN` returns an error `e`, the transaction closure of `store_new_certificate` returns an
 error with the root cause of `e`, and no later step runs. Hypotheses: the outcomes of the steps up
 to that one; the `context` assumptions.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2034-2042 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -139,6 +147,7 @@ theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → Er
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
     (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Err e))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
@@ -148,11 +157,44 @@ theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → Er
 
 /-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each step up to the failing one.
+conditional: if the key entry is created with the guard `g`, the certificate `cert` is stored as
+`CERT_CHAIN`, and `KeyMetaData::new` fails with `err` (it builds a `HashMap` with a `RandomState`,
+which reads its seed from the OS on its first use in a thread and panics when that read fails; the
+seeding is not idealised, I5), the transaction closure of `store_new_certificate` fails with `err`:
+the panic is passed on, and no later step runs. Hypotheses: the outcomes of the steps up to that
+one; the `context` assumptions.
+The guard `g` is dropped while the panic unwinds; its drop locks the mutex of the key id lock and
+panics when that lock is poisoned (database.rs:629-636), which aborts the process. The translation
+does not represent the drop (idealisation I1): the premise `dropsGuard g` says that the drop
+returns, and the run in which it panics is not stated.
+Intent: the code database.rs:2044 (`KeyMetaData::new()` has no error path, and the closure does not
+catch a panic). -/
+theorem store_new_certificate_closure_metadata_new_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (err : Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = fail err)
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    newCertFn.call (d, ns, kt, u, cert, a) tx = fail err := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+arguments and the outcome of each step up to the failing one.
 conditional: if the key entry is created with the guard `g`, the certificate is stored and the empty
 metadata `m0` is made, and reading the clock (`DateTime::now`, which fails before the epoch or when
 the milliseconds overflow `i64`) returns an error `x`, the transaction closure of
 `store_new_certificate` returns an error with the root cause of `x`, and no later step runs.
 Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2044-2046 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -164,6 +206,7 @@ theorem store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot
     (g : database.KeyIdGuard) (m0 : database.KeyMetaData)
     (x : database.DateTimeError)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Err x))
@@ -179,6 +222,10 @@ conditional: if the key entry is created with the guard `g`, the certificate is 
 `m1` holds the creation date `t` read from the clock, and storing `m1` returns an error `e`, the
 transaction closure of `store_new_certificate` returns an error with the root cause of `e`, and no
 later step runs. Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2047-2049 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -190,6 +237,7 @@ theorem store_new_certificate_closure_metadata_error (root : anyhow.Error → Er
     (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
     (t : database.DateTime) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
@@ -207,6 +255,10 @@ conditional: if the key entry is created with the guard `g`, the certificate and
 stored, and binding the alias (the bytes `sa` of `a`) to the new entry returns an error `e`, the
 transaction closure of `store_new_certificate` returns an error with the root cause of `e`, and no
 later step runs. Hypotheses: the outcomes of the steps up to that one; the `context` assumptions.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2051-2052 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
@@ -218,6 +270,7 @@ theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrR
     (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
     (t : database.DateTime) (sa : Str) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
@@ -237,9 +290,12 @@ first attempt of `with_transaction` returns and is final with the result `r0` (`
 the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
 is not stated. The transaction is run in the immediate mode `TX_store_new_certificate` on the tuple
 of the domain, the namespace, the key type, the uuid, the certificate and the alias. Hypotheses:
-`watch` returns; the contract for `with_transaction`; the first attempt with that closure and the
-observations `begin`, `commit` (after the closure) and `drops` (the drop of the watch point
-returns); `format` and `from_str_nonconst` do not panic; the `context`
+`watch` returns, and so does the drop of its watch point when the method returns
+(`WatchDropReturns drops w`); the contract for `with_transaction`, and the connection of `self` is
+one of keystore2 (`KeystoreConn stock`); the first attempt with that closure and the observations
+`begin`, `commit` (after the closure), `drops` (the drop of the watch point returns) and
+`dropsGuard` (the drop of the guard that a failed commit discards returns: it locks the mutex of
+the key id lock, database.rs:629-635); `format` and `from_str_nonconst` do not panic; the `context`
 assumption for `anyhow::Error`.
 Intent: doc comment database.rs:2009-2011 and the test
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
@@ -248,15 +304,17 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit drops newCertFn
+    (hfirst : TxFirstAttempt walks code begin commit drops dropsGuard newCertFn
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)

@@ -19,7 +19,8 @@ with `b` true exactly when `n` is not zero. Hypotheses: `TxDerefSpec conn` (`der
 transaction gives its connection `conn tx`); `AID_USER_OFFSET` is 100000 (`AidUserOffsetSpec`);
 `to_owned`, `to_string`, `push_str` and `deref` build and view the text; `format` of the context
 message does not panic; `execute` on `conn tx`, with the text `sv` and the parameter `user`,
-returns `Ok n`; the `context` assumption for a `rusqlite` error.
+returns `Ok n`; the `context` assumption for a `rusqlite` error (with the observation
+`walksSql`).
 Intent: the caller `unbind_keys_for_user` (database.rs:2652) removes the grants that the apps of
 the user received, and the test `test_unbind_keys_for_user_removes_received_grants`
 (database/tests.rs:2132) checks that they are gone. -/
@@ -34,7 +35,8 @@ theorem delete_received_grants_deleted (rootSql : rusqlite.error.Error → ErrRo
     (hexec : rusqlite.Connection.execute
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Ok n))
-    (hctx : RusqliteCtxLaw rootSql root Std.Usize) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
     ∃ b, database.KeystoreDB.delete_received_grants tx user = ok (.Ok b) ∧
       (b = true ↔ n.val ≠ 0) := by
   sorry
@@ -43,7 +45,8 @@ theorem delete_received_grants_deleted (rootSql : rusqlite.error.Error → ErrRo
 outcome of the call, as in `delete_received_grants_deleted`.
 conditional: if the statement returns an error `x`, the result is an `Err e` whose root cause is the
 root cause of the `rusqlite` error `x` (`rootSql x`). Hypotheses as in
-`delete_received_grants_deleted`, except that `execute` returns `Err x`.
+`delete_received_grants_deleted`, except that `execute` returns `Err x`, whose cause chain can be
+walked (`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
 Intent: the caller `unbind_keys_for_user` (database.rs:2652) propagates the error with a context. -/
 theorem delete_received_grants_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
@@ -57,7 +60,8 @@ theorem delete_received_grants_error (rootSql : rusqlite.error.Error → ErrRoot
     (hexec : rusqlite.Connection.execute
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Err x))
-    (hctx : RusqliteCtxLaw rootSql root Std.Usize) :
+    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
+    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
     ∃ e, database.KeystoreDB.delete_received_grants tx user = ok (.Err e) ∧
       root e = rootSql x := by
   sorry

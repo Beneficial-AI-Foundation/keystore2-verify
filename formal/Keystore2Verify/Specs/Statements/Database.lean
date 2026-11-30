@@ -69,7 +69,8 @@ recall key_meta_entry_db_tag :
 
 recall key_meta_entry_new_from_sql_creation_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -82,11 +83,13 @@ recall key_meta_entry_new_from_sql_creation_date
       keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate i))) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      (∀ x, sqlFieldGet dateTimeFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, keyMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_expiration_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.DateTime) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -99,11 +102,13 @@ recall key_meta_entry_new_from_sql_attestation_expiration_date
       keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate i))) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ i, sqlColumn cell vref data = some (.integer i)) →
+      (∀ x, sqlFieldGet dateTimeFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, keyMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_maced_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -117,11 +122,13 @@ recall key_meta_entry_new_from_sql_attestation_maced_public_key
         v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, keyMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_attestation_raw_pub_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -134,11 +141,13 @@ recall key_meta_entry_new_from_sql_attestation_raw_pub_key
       ∃ v, keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, keyMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_sec1_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -151,6 +160,7 @@ recall key_meta_entry_new_from_sql_sec1_public_key
       ∃ v, keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, keyMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall key_meta_entry_new_from_sql_unknown_tag
@@ -271,7 +281,8 @@ recall blob_meta_entry_db_tag :
 
 recall blob_meta_entry_new_from_sql_encrypted_by
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -287,11 +298,13 @@ recall blob_meta_entry_new_from_sql_encrypted_by
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ (sqlColumn cell vref data = some .null ∨
         ∃ i, sqlColumn cell vref data = some (.integer i))) →
+      (∀ x, sqlFieldGet encryptedByFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_salt
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -304,11 +317,13 @@ recall blob_meta_entry_new_from_sql_salt
       ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_iv
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -321,11 +336,13 @@ recall blob_meta_entry_new_from_sql_iv
       ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_aead_tag
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -338,11 +355,13 @@ recall blob_meta_entry_new_from_sql_aead_tag
       ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_km_uuid
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.Uuid) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -355,11 +374,13 @@ recall blob_meta_entry_new_from_sql_km_uuid
       ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ bs.length = 16) →
+      (∀ x, sqlFieldGet uuidFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce5)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -372,11 +393,13 @@ recall blob_meta_entry_new_from_sql_public_key
       ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_max_boot_level
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := Std.I32) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root
       fnOnce6)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -391,6 +414,7 @@ recall blob_meta_entry_new_from_sql_max_boot_level
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ i : Std.I64, sqlColumn cell vref data = some (.integer i) ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) →
+      (∀ x, sqlFieldGet i32FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other)
 
 recall blob_meta_entry_new_from_sql_unknown_tag

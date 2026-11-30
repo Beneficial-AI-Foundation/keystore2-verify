@@ -46,7 +46,9 @@ theorem blob_meta_entry_db_tag :
 `NULL` column gives `Ok (EncryptedBy(Password))` and an integer column `i` gives
 `Ok (EncryptedBy(KeyId(i)))`. A column of any other kind, or an index that is not a column of the
 row, gives an error whose root cause is the `rusqlite` error of the read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -58,7 +60,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. Doc comment database.rs:367-371 (`Password` is stored as `NULL`). -/
 theorem blob_meta_entry_new_from_sql_encrypted_by
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root
       fnOnce0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -74,6 +77,7 @@ theorem blob_meta_entry_new_from_sql_encrypted_by
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ (sqlColumn cell vref data = some .null ∨
         ∃ i, sqlColumn cell vref data = some (.integer i))) →
+      (∀ x, sqlFieldGet encryptedByFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -81,7 +85,9 @@ theorem blob_meta_entry_new_from_sql_encrypted_by
 gives `Ok (Salt(v))` with `v` holding the bytes of the blob. A column of any other kind, or an index
 that is not a column of the row, gives an error whose root cause is the `rusqlite` error of the
 read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -92,7 +98,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. -/
 theorem blob_meta_entry_new_from_sql_salt
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce1)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -105,6 +112,7 @@ theorem blob_meta_entry_new_from_sql_salt
       ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -112,7 +120,9 @@ theorem blob_meta_entry_new_from_sql_salt
 gives `Ok (Iv(v))` with `v` holding the bytes of the blob. A column of any other kind, or an index
 that is not a column of the row, gives an error whose root cause is the `rusqlite` error of the
 read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -123,7 +133,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. -/
 theorem blob_meta_entry_new_from_sql_iv
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce2)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -136,6 +147,7 @@ theorem blob_meta_entry_new_from_sql_iv
       ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -143,7 +155,9 @@ theorem blob_meta_entry_new_from_sql_iv
 column gives `Ok (AeadTag(v))` with `v` holding the bytes of the blob. A column of any other kind,
 or an index that is not a column of the row, gives an error whose root cause is the `rusqlite` error
 of the read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -154,7 +168,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. -/
 theorem blob_meta_entry_new_from_sql_aead_tag
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce3)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -167,6 +182,7 @@ theorem blob_meta_entry_new_from_sql_aead_tag
       ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -174,7 +190,9 @@ theorem blob_meta_entry_new_from_sql_aead_tag
 column of 16 bytes gives `Ok (KmUuid(u))` with `u` holding those bytes. A blob of another length, a
 column of any other kind, or an index that is not a column of the row, gives an error whose root
 cause is the `rusqlite` error of the read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -185,7 +203,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. -/
 theorem blob_meta_entry_new_from_sql_km_uuid
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := database.Uuid) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root
       fnOnce4)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -198,6 +217,7 @@ theorem blob_meta_entry_new_from_sql_km_uuid
       ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ bs.length = 16) →
+      (∀ x, sqlFieldGet uuidFromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -205,7 +225,9 @@ theorem blob_meta_entry_new_from_sql_km_uuid
 column gives `Ok (PublicKey(v))` with `v` holding the bytes of the blob. A column of any other kind,
 or an index that is not a column of the row, gives an error whose root cause is the `rusqlite` error
 of the read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -216,7 +238,8 @@ the field); the tests `test_set_blob` (database/tests.rs:468) and
 unchanged. -/
 theorem blob_meta_entry_new_from_sql_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       fnOnce5)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -229,6 +252,7 @@ theorem blob_meta_entry_new_from_sql_public_key
       ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ bs, sqlColumn cell vref data = some (.blob bs)) →
+      (∀ x, sqlFieldGet vecU8FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 
@@ -236,7 +260,9 @@ theorem blob_meta_entry_new_from_sql_public_key
 integer column `i` in the range of `i32` gives `Ok (MaxBootLevel(i))`. An integer out of that range,
 a column of any other kind, or an index that is not a column of the row, gives an error whose root
 cause is the `rusqlite` error of the read, of class `other`.
-Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context`, `AllocFmtFormatSpec` and
+Hypotheses: `RusqliteWithContextAssumption` at this call of `with_context` (for the error case, the
+cause chain of the error of the read can be walked, `walksSql`, as the errors that `Row::get`
+returns at this type have no source), `AllocFmtFormatSpec` and
 `CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both),
 `RowGetSpec` (the error case for a column whose name, seen through `colName`, is valid
 UTF-8, as keystore2's column `data` is)
@@ -245,7 +271,8 @@ Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry o
 the field) and database.rs:231-233 (the boot level is an `i32`). -/
 theorem blob_meta_entry_new_from_sql_max_boot_level
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (hctx : RusqliteWithContextAssumption (T := Std.I32) rootSql root
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root
       fnOnce6)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
@@ -260,6 +287,7 @@ theorem blob_meta_entry_new_from_sql_max_boot_level
     (ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (¬ ∃ i : Std.I64, sqlColumn cell vref data = some (.integer i) ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) →
+      (∀ x, sqlFieldGet i32FromSql data = ok (.Err x) → walksSql x) →
       ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) := by
   sorry
 

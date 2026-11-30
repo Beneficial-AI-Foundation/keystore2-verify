@@ -23,7 +23,9 @@ says that there is no key blob. By the contract for `load_blob_components`, the 
 the newest row of each subcomponent type, the key blob only when `km` is set, the certificate and
 the chain only when `pub` is set, and the flag of a KeyMint blob row whether it was loaded or not (a
 row whose blob is not loaded can hold `NULL`). Hypotheses: the contract for `load_blob_components`
-with the observation `rows`; `tx` is a transaction on a connection of keystore2 (`OnKeystoreConn`);
+with the observations `rows` and `scanOk`; `tx` is a transaction on a connection of keystore2
+(`OnKeystoreConn stock`: the connection of a `KeystoreDB` that `KeystoreDB::new` returned, with no
+callback registered on it or in the process, so `MAX` is SQLite's own);
 `load_km` and `load_public` of the load bits; the reads return `m`, `(has, kbi, cert, chain)`, `ps`
 and `u`; the `context` assumption at each call.
 Intent: the code database.rs:2771-2797 (`pure_cert: !has_km_blob`), the query and loop of
@@ -38,8 +40,10 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
     (kbi : Option ((alloc.vec.Vec Std.U8) × database.BlobMetaData))
     (cert chain : Option (alloc.vec.Vec Std.U8))
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
-    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract rows) (htx : OnKeystoreConn tx)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -84,6 +88,98 @@ theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (h2 : AnyhowStrCtxLaw root BlobComponents) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
+  sorry
+
+/-- conditional: if the metadata read returns `Ok m`, the blob read returns, and a blob row of the
+key has a subcomponent type other than `KEY_BLOB`, `CERT` and `CERT_CHAIN`, the result is an error
+and no key entry is returned. When SQLite gives the rows of the blob query without an error
+(`scanOk`) and the blobs that the load bits select are present (`LoadedBlobsPresent`), its root
+cause is the keystore2 error `SYSTEM_ERROR`. Hypotheses: the contract for `load_blob_components`
+with the observations `rows` and `scanOk`; `tx` is a transaction on a connection of keystore2
+(`OnKeystoreConn stock`); `load_km` and `load_public` of the load bits; the metadata read returns
+`Ok m` and the blob read returns; the `context` assumptions at the first two calls.
+Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
+type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
+theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hunk : ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
+        root e = ErrRoot.ks Keystore2Verify.Permission.sysError) := by
+  sorry
+
+/-- conditional: if the metadata read returns `Ok m`, the blob read returns, every blob row of the
+key has a known subcomponent type, and the newest row of a type whose blob the load bits select
+holds no blob (`NULL`, or a value of another SQL type), the result is an error and no key entry is
+returned. When SQLite gives the rows of the blob query without an error (`scanOk`), its root cause
+is the `rusqlite` error of reading that cell as a blob, of class `other`. Hypotheses as in
+`load_key_components_unknown_subcomponent`, except the premises on the rows.
+Intent: the code database.rs:2239-2251 (`row.get(2).context(..)?` for the selected blobs): a key
+entry is returned only with the blobs that the load bits ask for (doc comment
+database.rs:2339-2343). -/
+theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
+    (hmiss : ¬ LoadedBlobsPresent (rows tx key_id) km pub)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → root e = ErrRoot.other) := by
+  sorry
+
+/-- conditional: if the metadata read returns `Ok m`, the blob read returns, every blob row of the
+key has a known subcomponent type, the blobs that the load bits select are present, `load_km` is
+set, and reading the blob metadata of the newest key blob row `id` returns an error `x`, the result
+is an error and no key entry is returned. When SQLite gives the rows of the blob query without an
+error (`scanOk`), its root cause is that of `x`. Hypotheses as in
+`load_key_components_unknown_subcomponent`, except the premises on the rows and the outcome of
+`BlobMetaData::load_from_db` on `id`.
+Intent: the code database.rs:2262-2268 (`BlobMetaData::load_from_db(blob_id, tx).context(..)?`):
+the key blob is returned only with its metadata. -/
+theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
+    (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok true)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
+    (hpresent : LoadedBlobsPresent (rows tx key_id) true pub)
+    (hnewest : NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+      (id, database.SubComponentType.KEY_BLOB, some b))
+    (hmd : database.BlobMetaData.load_from_db id tx = ok (.Err x))
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → root e = root x) := by
   sorry
 
 /-- conditional: if the metadata and blob reads return `Ok` and the parameter read returns an error

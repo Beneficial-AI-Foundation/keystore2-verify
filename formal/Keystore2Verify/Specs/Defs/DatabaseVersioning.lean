@@ -16,14 +16,18 @@ open core.result.Result.Insts.AnyhowContext
 open anyhow.context.ext.StdError
 open rusqlite.error.Error.Insts renaming CoreErrorError → rusqliteErrorError
 
-/-- The shared assumption about an external function, `ResultContextLaw`, for the call
-`Result::context` on the result of `Connection::execute`: an `Ok n` stays `Ok n`, and an
-`Err x` of `rusqlite::Error` becomes an error whose root class is `rootSql x`. The classifier
-`rootSql` is a parameter: a `rusqlite::Error` can wrap another error (for example a boxed
-conversion failure), so its class is not fixed. The message type is `&str`. -/
-abbrev RusqliteCtxLaw (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw rootSql root
+/-- The shared assumption about an external function, `ExternalsMore.WalkedContextAssumption`,
+for the call `Result::context` on the result of `Connection::execute`: an `Ok n` stays `Ok n`, and
+an `Err x` of `rusqlite::Error` whose cause chain can be walked (`walksSql x`: the walk ends in
+finitely many normally returning steps and gives the same causes on every walk) becomes an error
+whose root class is `rootSql x`. The classifier `rootSql` is a parameter: a `rusqlite::Error` can
+wrap another error (for example a boxed conversion failure), so its class is not fixed; a wrapped
+error whose `source` never ends or answers differently between walks is outside the domain
+(idealisation I3). The message type is `&str`.
+Domain: `rusqlite` errors whose cause chain can be walked; call sites: database/versioning.rs:68. -/
+abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) : Prop :=
+  ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := Std.Usize) (Blanket rusqliteErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 

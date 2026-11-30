@@ -215,13 +215,16 @@ recall set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::set_deleted_blob") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit drops deletedBlobFn (blob, blob_metadata)
-      self (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) deletedBlobFn
+      (blob, blob_metadata) self
+      (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root Unit) :
     ∃ r1 self1, database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1) ∧
@@ -243,6 +246,7 @@ recall store_new_key_no_alias (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -256,6 +260,7 @@ recall store_new_key_bad_domain (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -269,6 +274,7 @@ recall store_new_key_has_blob (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (b : alloc.vec.Vec Std.U8) (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = some b)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -323,6 +329,7 @@ recall store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (sb : Slice Std.U8) (smd : database.BlobMetaData) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsb : bi.superseded_blob = some (sb, smd))
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
       (some smd) = ok (.Err e))
@@ -338,6 +345,7 @@ recall store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -356,6 +364,7 @@ recall store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -377,6 +386,7 @@ recall store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -400,6 +410,7 @@ recall store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -424,6 +435,7 @@ recall store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -450,6 +462,7 @@ recall store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str)
     (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -476,17 +489,19 @@ recall store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit drops newKeyFn
+    (hfirst : TxFirstAttempt walks code begin commit drops dropsGuard newKeyFn
       (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -508,6 +523,7 @@ recall store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -519,6 +535,7 @@ recall store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -530,6 +547,7 @@ recall store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (b : alloc.vec.Vec Std.U8) (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = some b)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -573,11 +591,26 @@ recall store_new_certificate_closure_set_blob_error (root : anyhow.Error → Err
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
     (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Err e))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
     (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e
+
+recall store_new_certificate_closure_metadata_new_fails (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (err : Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = fail err)
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    newCertFn.call (d, ns, kt, u, cert, a) tx = fail err
 
 recall store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot)
     (rootDt : database.DateTimeError → ErrRoot)
@@ -587,6 +620,7 @@ recall store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot)
     (g : database.KeyIdGuard) (m0 : database.KeyMetaData)
     (x : database.DateTimeError)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Err x))
@@ -603,6 +637,7 @@ recall store_new_certificate_closure_metadata_error (root : anyhow.Error → Err
     (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
     (t : database.DateTime) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
@@ -621,6 +656,7 @@ recall store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrRo
     (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData)
     (t : database.DateTime) (sa : Str) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
@@ -639,15 +675,17 @@ recall store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit drops newCertFn
+    (hfirst : TxFirstAttempt walks code begin commit drops dropsGuard newCertFn
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -675,6 +713,7 @@ recall load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (x : database.KeyIdGuard × database.KeyEntry)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Ok x, self1)) :
     database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
@@ -694,6 +733,7 @@ recall load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
@@ -715,6 +755,7 @@ recall load_key_entry_locked_retry {T0 : Type}
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hw : walks e)
@@ -739,6 +780,7 @@ recall load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 : 
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo) (e e' : anyhow.Error)
     (hcb : PermCheckCallback inst) (hint_c : LoadKeyEntryInternalContract access root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e', self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e')
@@ -823,7 +865,8 @@ recall delete_received_grants_deleted (rootSql : rusqlite.error.Error → ErrRoo
     (hexec : rusqlite.Connection.execute
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Ok n))
-    (hctx : RusqliteCtxLaw rootSql root Std.Usize) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
     ∃ b, database.KeystoreDB.delete_received_grants tx user = ok (.Ok b) ∧
       (b = true ↔ n.val ≠ 0)
 
@@ -839,7 +882,8 @@ recall delete_received_grants_error (rootSql : rusqlite.error.Error → ErrRoot)
     (hexec : rusqlite.Connection.execute
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Err x))
-    (hctx : RusqliteCtxLaw rootSql root Std.Usize) :
+    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
+    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
     ∃ e, database.KeystoreDB.delete_received_grants tx user = ok (.Err e) ∧
       root e = rootSql x
 
@@ -905,6 +949,7 @@ recall unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (inst : FnTrait Unit
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
@@ -912,11 +957,12 @@ recall unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit drops (unbindFn inst)
-      (key, key_type, caller_uid, check_permission)
-      self (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) (unbindFn inst)
+      (key, key_type, caller_uid, check_permission) self
+      (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root Unit) :
     ∃ r1 self1, database.KeystoreDB.unbind_key inst self key key_type caller_uid
@@ -955,33 +1001,39 @@ recall get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (v : rusqlite.types.value_ref.ValueRef) (bs : List Std.U8)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .row row)
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw rootSql root database.Uuid) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
     ∃ u, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧ u.val = bs
 
 recall get_key_km_uuid_no_row (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .noRow)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw rootSql root database.Uuid) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) (hwn : walksSql noRows) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other
 
@@ -989,14 +1041,17 @@ recall get_key_km_uuid_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (x : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .failed x)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw rootSql root database.Uuid) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) (hwx : walksSql x) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = rootSql x
 
@@ -1004,13 +1059,15 @@ recall get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
@@ -1019,7 +1076,9 @@ recall get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
       ((¬ ∃ bs, vref v = .blob bs) → ExternalsMore.Utf8Ok (colName row 0#usize)))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw rootSql root database.Uuid) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid)
+    (hwx : ∀ x, kmUuidRow.call_once () row = ok (.Err x) → walksSql x) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other
 
@@ -1035,8 +1094,10 @@ recall load_key_components_ok (root : anyhow.Error → ErrRoot)
     (kbi : Option ((alloc.vec.Vec Std.U8) × database.BlobMetaData))
     (cert chain : Option (alloc.vec.Vec Std.U8))
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
-    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow) (km pub : Bool)
-    (hlbc : LoadBlobComponentsContract rows) (htx : OnKeystoreConn tx)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
     (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
     (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
@@ -1072,6 +1133,67 @@ recall load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (h2 : AnyhowStrCtxLaw root BlobComponents) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
+
+recall load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hunk : ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
+        root e = ErrRoot.ks Keystore2Verify.Permission.sysError)
+
+recall load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (km pub : Bool)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok km)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
+    (hmiss : ¬ LoadedBlobsPresent (rows tx key_id) km pub)
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → root e = ErrRoot.other)
+
+recall load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
+    (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
+    (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
+    (hlbc : LoadBlobComponentsContract stock rows scanOk root) (htx : OnKeystoreConn stock tx)
+    (hkm : database.KeyEntryLoadBits.load_km load_bits = ok true)
+    (hpub : database.KeyEntryLoadBits.load_public load_bits = ok pub)
+    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
+    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
+    (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
+    (hpresent : LoadedBlobsPresent (rows tx key_id) true pub)
+    (hnewest : NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+      (id, database.SubComponentType.KEY_BLOB, some b))
+    (hmd : database.BlobMetaData.load_from_db id tx = ok (.Err x))
+    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
+    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
+      (scanOk tx key_id → root e = root x)
 
 recall load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
@@ -1198,10 +1320,12 @@ recall load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → Err
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (k : KeyDesc)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -1215,9 +1339,11 @@ recall load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → Er
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -1230,10 +1356,12 @@ recall load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → Err
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (x : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -1246,10 +1374,12 @@ recall load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error →
     (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (row : rusqlite.row.Row) (x : rusqlite.error.Error)
-    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hderef : ExternalsMore.TxDerefSpec conn)
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
     (hfound : foundS (conn tx)
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
@@ -1264,13 +1394,15 @@ recall load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key_id : Std.I64)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id self
-      database.TransactionBehavior.Deferred r0)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) descriptorFn key_id
+      self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root (Option KeyDesc)) :
     ∃ r1 self1, database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1) ∧
@@ -1293,7 +1425,8 @@ recall pragma_value (rootSql : rusqlite.error.Error → ErrRoot)
     (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
     (hquery : rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow inst) self.conn sv () () = ok (.Ok v))
-    (hctx : RusqliteCtxLaw rootSql root T) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
     database.KeystoreDB.pragma inst self nm = ok (.Ok v, self)
 
 recall pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
@@ -1306,7 +1439,8 @@ recall pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
     (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
     (hquery : rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow inst) self.conn sv () () = ok (.Err x))
-    (hctx : RusqliteCtxLaw rootSql root T) :
+    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
+    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
     ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧
       root e = rootSql x
 

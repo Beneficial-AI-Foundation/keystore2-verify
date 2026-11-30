@@ -19,7 +19,7 @@ conditional: if the query on the connection of `self` returns `Ok v`, the result
 database is returned unchanged. Hypotheses: `to_owned` and `push_str` build the text
 (`StrToOwnedSpec`, `StringPushStrSpec`) and `deref` views it (`StringDerefSpec`); `format` of the
 context message does not panic; `query_row` with the query `sv` returns `Ok v`; the `context`
-assumption for a `rusqlite` error.
+assumption for a `rusqlite` error (with the observation `walksSql`).
 Intent: the callers in maintenance.rs:483-495 print the value of the PRAGMA with the requested
 name (`auto_vacuum`, `journal_mode`, ...), so the query must name it; doc comment database.rs:3125
 ("Retrieve a database PRAGMA config value"). -/
@@ -33,7 +33,8 @@ theorem pragma_value (rootSql : rusqlite.error.Error → ErrRoot)
     (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
     (hquery : rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow inst) self.conn sv () () = ok (.Ok v))
-    (hctx : RusqliteCtxLaw rootSql root T) :
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
     database.KeystoreDB.pragma inst self nm = ok (.Ok v, self) := by
   sorry
 
@@ -42,7 +43,8 @@ parameters, the row reader and the outcome of the call, as in `pragma_value`.
 conditional: if the query returns an error `x` (for example, the PRAGMA has no value, or the column
 cannot be read as a `T`), the result is an `Err e` whose root cause is the root cause of the
 `rusqlite` error `x` (`rootSql x`), and the database is returned unchanged. Hypotheses as in
-`pragma_value`, except that `query_row` returns `Err x`.
+`pragma_value`, except that `query_row` returns `Err x`, whose cause chain can be walked
+(`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
 Intent: the callers in maintenance.rs:483-495 print "unknown value" when the read fails;
 database.rs:3129 adds the context "failed to read pragma". -/
 theorem pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
@@ -55,7 +57,8 @@ theorem pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
     (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
     (hquery : rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow inst) self.conn sv () () = ok (.Err x))
-    (hctx : RusqliteCtxLaw rootSql root T) :
+    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
+    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
     ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧
       root e = rootSql x := by
   sorry

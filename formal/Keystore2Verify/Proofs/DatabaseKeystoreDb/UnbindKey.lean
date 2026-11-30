@@ -103,9 +103,12 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) {T0 : 
 `r0` (`TxFirstAttempt`), the result is `r0` with context messages added to an error
 (`ContextOutcome`). The database returned is not stated. The transaction is run in the immediate
 mode `TX_unbind_key` on the tuple of the key descriptor, the key type, the caller uid and the
-callback `check_permission`. Hypotheses: `watch` returns; the contract for `with_transaction`; the
-first attempt with that closure and the observations `begin`, `commit` (after the closure) and
-`drops` (the drop of the watch point returns); `format` and `from_str_nonconst` do not panic; the
+callback `check_permission`. Hypotheses: `watch` returns, and so does the drop of its watch point
+when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
+connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that
+closure and the observations `begin`, `commit` (after the closure) and `drops` (the drop of the
+watch point returns; the `()` that a failed commit discards needs no premise); `format` and
+`from_str_nonconst` do not panic; the
 `context` assumption for `anyhow::Error`. With the statements about the closure, `r0` is `Ok ()`
 only when the callback accepted the resolved access tuple. The callback captures nothing (type
 `Unit`), as those that keystore2 passes (service.rs:355): the contract for `with_transaction` covers
@@ -116,6 +119,7 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (inst : FnTrait Unit
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
@@ -123,11 +127,12 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result Unit anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key") = ok w)
-    (hfirst : TxFirstAttempt walks code begin commit drops (unbindFn inst)
-      (key, key_type, caller_uid, check_permission)
-      self (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (fun _ => True) (unbindFn inst)
+      (key, key_type, caller_uid, check_permission) self
+      (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root Unit) :
     ∃ r1 self1, database.KeystoreDB.unbind_key inst self key key_type caller_uid

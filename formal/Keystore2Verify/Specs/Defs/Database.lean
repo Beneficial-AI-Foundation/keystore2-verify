@@ -307,21 +307,29 @@ end HashMap
 
 /-! ### Error context -/
 
-/-- Assumption about the `with_context` of a `Result`. It keeps an `Ok` value. For an `Err x`,
-it calls the closure to build the context. If the closure call returns, then `with_context` never
-panics and returns an error `e` whose root cause is that of `x`: its class is `rootE x`. If the
+/-- Assumption about the `with_context` of a `Result`, over the observation `walksE` of the input
+error. It keeps an `Ok` value. For an `Err x`, it calls the closure to build the context. If the
+closure call returns and the cause chain of `x` can be walked (`walksE x`: the walk with `source`
+ends in finitely many normally returning steps and gives the same causes on every walk), then
+`with_context` never panics and returns an error `e` whose root cause is that of `x`: its class is
+`rootE x`. An error whose `source` never ends or answers differently between walks (a boxed cause
+inside a `rusqlite::Error` can do both) has no root cause that one value names: it is outside the
+domain, and in the model an external call is a function of its arguments (idealisation I3). If the
 closure call fails, `with_context` fails with the same error. The `Ok` case drops the closure
 without calling it, so it is stated only for a closure type in `ExternalsMore.DropSafe`.
 Idealisation: allocation never fails.
 Source: `anyhow` 1.0.102, `src/context.rs`, `impl Context for Result`, `with_context`.
-Domain: the `Ok` case at closure types in `DropSafe`; call sites: database/utils.rs:188 (the
-expansion of `impl_metadata!` for `KeyMetaEntry`, database.rs:139-162, and `BlobMetaEntry`,
-database.rs:210-238; its closures capture nothing). -/
-def WithContextAssumption {T E F C Err : Type} (rootE : E → ErrRoot) (root : Err → ErrRoot)
+Domain: the `Ok` case at closure types in `DropSafe`, the `Err` case for errors whose cause chain
+can be walked; call sites: database/utils.rs:188 (the expansion of `impl_metadata!` for
+`KeyMetaEntry`, database.rs:139-162, and `BlobMetaEntry`, database.rs:210-238; its closures
+capture nothing). -/
+def WithContextAssumption {T E F C Err : Type} (walksE : E → Prop) (rootE : E → ErrRoot)
+    (root : Err → ErrRoot)
     (ctx : core.result.Result T E → F → Result (core.result.Result T Err))
     (callOnce : F → Result C) : Prop :=
   (ExternalsMore.DropSafe F → ∀ v f, ctx (.Ok v) f = ok (.Ok v)) ∧
-  (∀ x f c, callOnce f = ok c → ∃ e, ctx (.Err x) f = ok (.Err e) ∧ root e = rootE x) ∧
+  (∀ x f c, walksE x → callOnce f = ok c →
+    ∃ e, ctx (.Err x) f = ok (.Err e) ∧ root e = rootE x) ∧
   (∀ x f err, callOnce f = fail err → ctx (.Err x) f = fail err)
 
 /-! ### Slice iterators -/
@@ -526,10 +534,15 @@ noncomputable abbrev rusqliteWithContext {T F : Type}
 `ks2-ext-core-result-result-insts-anyhowcontext-with-context`) at `rusqliteWithContext`: it is
 `WithContextAssumption` at that call. The root cause of the new error is the root cause of the
 `rusqlite` error: `rootSql` classifies the root cause of a `rusqlite` error (an observation, since
-a `rusqlite` error can wrap another error). -/
-def RusqliteWithContextAssumption {T F : Type} (rootSql : rusqlite.error.Error → ErrRoot)
+a `rusqlite` error can wrap another error), and the `Err` case is stated for the errors whose cause
+chain can be walked (`walksSql`), the finite walk that gives the same causes every time.
+Domain: `rusqlite` errors whose cause chain can be walked, the closures of `new_from_sql`;
+call sites: database/utils.rs:188 (the expansion of `impl_metadata!`, database.rs:139-162,
+210-238). -/
+def RusqliteWithContextAssumption {T F : Type} (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (inst : FnOnce F Unit String) : Prop :=
-  WithContextAssumption (T := T) rootSql root
+  WithContextAssumption (T := T) walksSql rootSql root
     (rusqliteWithContext inst) (fun f => inst.call_once f ())
 
 /-- Assumption about the `new` of `anyhow::kind::Adhoc`: `new` of a `String` message never

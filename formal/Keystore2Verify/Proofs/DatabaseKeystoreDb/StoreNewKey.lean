@@ -22,7 +22,8 @@ translated, and their SQLite effects are not modelled. -/
 
 /-- conditional: a descriptor without an alias is rejected. The result is an `Err` whose root cause
 is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned unchanged. In the
-Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns;
+Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns,
+and so does the drop of its watch point when the method returns (`WatchDropReturns drops w`);
 `format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
 Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX.") of
 the check database.rs:1942-1951, and the doc comment database.rs:1925-1926 (the new key is bound to
@@ -34,6 +35,7 @@ theorem store_new_key_no_alias (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -52,6 +54,7 @@ theorem store_new_key_bad_domain (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxLaw root database.KeyIdGuard) :
@@ -71,6 +74,7 @@ theorem store_new_key_has_blob (root : anyhow.Error → ErrRoot)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (b : alloc.vec.Vec Std.U8) (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = some b)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
@@ -151,6 +155,10 @@ conditional: if the key entry is created with the guard `g`, and storing the sup
 (with its metadata `smd`) as `KEY_BLOB` returns an error `e`, the transaction closure of
 `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
 outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:1962-1970 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
@@ -161,6 +169,7 @@ theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (sb : Slice Std.U8) (smd : database.BlobMetaData) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsb : bi.superseded_blob = some (sb, smd))
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
       (some smd) = ok (.Err e))
@@ -176,6 +185,10 @@ conditional: if the key entry is created with the guard `g`, the superseded blob
 and storing the key blob with its metadata as `KEY_BLOB` returns an error `e`, the transaction
 closure of `store_new_key` returns an error with the root cause of `e`, and no later step runs.
 Hypotheses: the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:1976-1983 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
@@ -185,6 +198,7 @@ theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -202,6 +216,10 @@ conditional: if the key entry is created with the guard `g`, the superseded blob
 key blob are stored, and storing the certificate `c` as `CERT` returns an error `e`, the transaction
 closure of `store_new_key` returns an error with the root cause of `e`, and no later step runs.
 Hypotheses: the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:1984-1987 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
@@ -212,6 +230,7 @@ theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -232,6 +251,10 @@ conditional: if the key entry is created with the guard `g`, the blobs and the c
 are stored, and storing the chain `c` as `CERT_CHAIN` returns an error `e`, the transaction closure
 of `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses:
 the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:1988-1997 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
@@ -242,6 +265,7 @@ theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
     (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -266,6 +290,10 @@ conditional: if the key entry is created with the guard `g`, the blobs, the cert
 chain (if any) are stored, and storing the parameters returns an error `e`, the transaction closure
 of `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses:
 the outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:1998-1999 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
@@ -275,6 +303,7 @@ theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -300,6 +329,10 @@ conditional: if the key entry is created with the guard `g`, the blobs and the p
 stored, and storing the metadata `md` returns an error `e`, the transaction closure of
 `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
 outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2000 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
@@ -309,6 +342,7 @@ theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -335,6 +369,10 @@ conditional: if the key entry is created with the guard `g`, every write is done
 alias (the bytes `sa` of `a`) to the new key returns an error `e`, the transaction closure of
 `store_new_key` returns an error with the root cause of `e`, and no later step runs. Hypotheses: the
 outcomes of the calls up to that one; the `context` assumptions for `anyhow::Error`.
+The closure returns its error after the key entry was created, so the guard `g` is dropped on
+this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
+(database.rs:629-636), which the translation does not represent (idealisation I1): the premise
+`dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2001-2003 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
@@ -345,6 +383,7 @@ theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
     (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str)
     (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
         (some smd) = ok (.Ok ()))
@@ -372,9 +411,13 @@ first attempt of `with_transaction` returns and is final with the result `r0` (`
 the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
 is not stated. The transaction is run in the immediate mode `TX_store_new_key` on the tuple of the
 domain, the namespace, the key type, the uuid, the blob and certificate information, the parameters,
-the metadata and the alias. Hypotheses: `watch` returns; the contract for `with_transaction`; the
-first attempt with that closure and the observations `begin`, `commit` (after the closure) and
-`drops` (the drop of the watch point returns); `format` and `from_str_nonconst` do not panic; the
+the metadata and the alias. Hypotheses: `watch` returns, and so does the drop of its watch point
+when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
+connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that
+closure and the observations `begin`, `commit` (after the closure), `drops` (the drop of the watch
+point returns) and `dropsGuard` (the drop of the guard that a failed commit discards returns: it
+locks the mutex of the key id lock, database.rs:629-635); `format` and `from_str_nonconst` do not
+panic; the
 `context` assumption for `anyhow::Error`. With the statements about the closure, `r0` is `Ok g` for
 the guard `g` of the new key exactly when every step ran and the transaction was committed.
 Intent: doc comment database.rs:1924-1928 and the test
@@ -385,17 +428,19 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
     (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
-    (hwt : WithTransactionContract walks code begin commit drops root)
+    (hwt : WithTransactionContract walks code begin commit drops dropsGuard stock root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hfirst : TxFirstAttempt walks code begin commit drops newKeyFn
+    (hfirst : TxFirstAttempt walks code begin commit drops dropsGuard newKeyFn
       (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)

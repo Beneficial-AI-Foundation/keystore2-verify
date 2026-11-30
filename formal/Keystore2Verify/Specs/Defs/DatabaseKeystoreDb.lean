@@ -47,11 +47,17 @@ abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 /-- A call `r.context(s)` with a `String` message, on a result that holds a `rusqlite::Error` and
-a `T`. `rootSql` classifies the root cause of a `rusqlite` error. The root cause of the new error is
-the root cause of the `rusqlite` error, whatever error it wraps. -/
-abbrev RusqliteCtxLaw (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (T : Type) : Prop :=
-  ResultContextLaw rootSql root
+a `T`: `ExternalsMore.WalkedContextAssumption` at the extracted `context`. `rootSql` classifies the
+root cause of a `rusqlite` error, and `walksSql` says that its cause chain can be walked (the walk
+ends in finitely many normally returning steps and gives the same causes on every walk). The root
+cause of the new error is the root cause of the `rusqlite` error, whatever error it wraps; an error
+whose `source` never ends or answers differently between walks is outside the domain (idealisation
+I3).
+Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:2491
+(`delete_received_grants`), 2530 (`get_key_km_uuid`), 3129 (`pragma`). -/
+abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+  ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := T) (StdBlanket RusqliteErrorError) StringDisplay)
 
 /-- What a `.context(..)` call does to a result `r` of type `Result<T, anyhow::Error>`: an `Ok`
@@ -119,34 +125,17 @@ def storageAuthToken : Int := 11
 
 /-! ## `context` with a `&str` message -/
 
-/-- The shape of an assumption about a `context` call with a `&str` message (type `Str` in the
-translation, a borrowed string whose drop runs no code) on a result that holds a standard error,
-over the observation `walksE`, the classifier `rootE` of the root cause of that error and `root` of
-the new error: an `Ok v` stays `Ok v`, and an `Err x` whose cause chain can be walked (`walksE x`)
-becomes an `Err e` whose root cause has the class `rootE x`. The call never panics.
-`walksE x` says that walking the cause chain of `x` with `source`, from `x` to its last cause,
-returns normally in finitely many steps and gives the same causes on every walk. A `source` can
-return its own error (the walk never ends) or answer differently from one call to the next; such an
-error has no root cause that one value names, and it is outside the domain. In the model an external
-call is a function of its arguments (idealisation I3), so a `source` that answers differently for
-the same error is not represented. Idealisation: allocation never fails.
-Domain: errors whose cause chain can be walked; call sites: database.rs:3050 (through
-`RusqliteStrCtxLaw`). -/
-def WalkedStrContextAssumption {T E Err : Type} (walksE : E → Prop) (rootE : E → ErrRoot)
-    (root : Err → ErrRoot)
-    (context : core.result.Result T E → Str → Result (core.result.Result T Err)) : Prop :=
-  (∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
-  (∀ x c, walksE x → ∃ e, context (.Err x) c = ok (.Err e) ∧ root e = rootE x)
-
-/-- A call `r.context("..")` with a `&str` message, on a result that holds a `rusqlite` error and a
-`T`: `WalkedStrContextAssumption` at the extracted `context`. `rootSql` classifies the root cause
-of a `rusqlite` error, and `walksSql` says that its cause chain can be walked. The root cause of the
-new error is the root cause of the `rusqlite` error.
+/-- A call `r.context("..")` with a `&str` message (type `Str` in the translation, a borrowed string
+whose drop runs no code), on a result that holds a `rusqlite` error and a `T`:
+`ExternalsMore.WalkedContextAssumption` at the extracted `context`. `rootSql` classifies the root
+cause of a `rusqlite` error, and `walksSql` says that its cause chain can be walked (the walk ends
+in finitely many normally returning steps and gives the same causes on every walk). The root cause
+of the new error is the root cause of the `rusqlite` error.
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:3050 (the
 transaction closure of `load_key_descriptor`, at `T = Option<KeyDescriptor>`). -/
 def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  WalkedStrContextAssumption walksSql rootSql root
+  ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := T) (StdBlanket RusqliteErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
@@ -174,6 +163,35 @@ def deleteGrantsSql : String :=
 `05`): `PRAGMA persistent.{name}`, for the name `nm`. -/
 def pragmaSql (nm : String) : String := "PRAGMA persistent." ++ nm
 
+/-! ## The connections of keystore2 -/
+
+/-- The connection `c` is one that keystore2 opened and set up, and no callback changes how SQLite
+runs on it: `c` is the connection of a `KeystoreDB` that `KeystoreDB::new` returned
+(database.rs:941-954: `make_connection` opens it in memory, attaches the database file and sets two
+PRAGMAs, database.rs:1183-1210, and `init_tables` creates the tables), and `stock c` holds.
+`stock c` observes that no callback is registered on `c`, or for every connection of the process,
+other than what `KeystoreDB::new` installs: no SQL function or collation (so `MAX` and the other
+built-in functions are SQLite's own), no virtual table module, no auto-extension, no authorizer, no
+commit, rollback or update hook, no progress handler or trace callback, and no busy handler other
+than the one that `Connection::open_in_memory` sets (SQLite's own busy timeout of 5000 ms, rusqlite
+0.32.1 `src/inner_connection.rs:119`, which sleeps and retries and calls no Rust code).
+The premise leaves out the runs in which such a callback changes what a query computes (an
+auto-extension that redefines `max` on each new connection), waits forever (an authorizer that
+blocks on `ROLLBACK`), or calls back into the connection while `rusqlite` holds it borrowed (a busy
+handler that runs `query_row`, which panics). keystore2's process satisfies it: no keystore2 code
+registers any of these callbacks, and its `rusqlite` dependency (keystore2/Cargo.toml:58) is built
+without the `functions` and `hooks` features. What is registered is ambient state of SQLite that
+the model does not represent, so `stock` is an observation, as `walks` is. -/
+def KeystoreConn (stock : rusqlite.Connection → Prop) (c : rusqlite.Connection) : Prop :=
+  stock c ∧ ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = c
+
+/-- The transaction `tx` is on a connection of keystore2 (`KeystoreConn stock`): the connection that
+the extracted `deref` gives for `tx`. -/
+def OnKeystoreConn (stock : rusqlite.Connection → Prop) (tx : rusqlite.transaction.Transaction) :
+    Prop :=
+  ∃ c, rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx = ok c ∧
+    KeystoreConn stock c
+
 /-! ## `query_row` and `optional`
 
 The translation keeps `Connection::query_row` opaque. A statement observes what SQLite gives for a
@@ -198,20 +216,24 @@ abbrev RowOutcome : Type := QueryRowOutcome rusqlite.row.Row rusqlite.error.Erro
 abbrev SqlParams : Type 1 := Slice (Dyn (fun (_dyn : Type) => rusqlite.types.to_sql.ToSql _dyn))
 
 /-- The shape of an assumption about `query_row`, over the row reader instance `inst`, the
-observation `found` of what SQLite gives for a connection, a query text and its parameters, and the
-error `noRows` (`QueryReturnedNoRows`):
+predicate `dom` of the connections, query texts and parameters in its domain, the observation
+`found` of what SQLite gives for a connection, a query text and its parameters, and the error
+`noRows` (`QueryReturnedNoRows`). For `c`, `sql` and `p` in `dom`:
 * for a first row `r`, the call runs the reader once on `r` and returns what it returns: its value,
   its error, or its failure;
 * for an error `x` the call returns `Err x`, and for no row it returns `Err noRows`. The reader is
   not called and is dropped, so these two cases are stated only for a reader type in `DropSafe`.
+`found` names one of the three outcomes, so the query must give one: a query that runs forever, or
+a callback that panics before the reader runs, is outside the domain that `dom` fixes.
 Idealisation: allocation never fails; an external read is a function of its arguments.
-Domain: every connection, query and parameters, the two cases without a row at reader types in
-`DropSafe`; call sites: database.rs:2525-2529, 3037-3048, 3128 (through `QueryRowSpec`). -/
+Domain: the connections, queries and parameters in `dom`, the two cases without a row at reader
+types in `DropSafe`; call sites: database.rs:2525-2529, 3037-3048, 3128 (through `QueryRowSpec`). -/
 def QueryRowAssumption {C F Rw T Er : Type} {P : Type _}
     (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
+    (dom : C → Str → P → Prop)
     (found : C → Str → P → QueryRowOutcome Rw Er) (noRows : Er)
     (query_row : C → Str → P → F → Result (core.result.Result T Er)) : Prop :=
-  ∀ c sql p f,
+  ∀ c sql p f, dom c sql p →
     (∀ r, found c sql p = .row r → query_row c sql p f = inst.call_once f r) ∧
     (ExternalsMore.DropSafe F → ∀ x, found c sql p = .failed x →
       query_row c sql p f = ok (.Err x)) ∧
@@ -230,40 +252,73 @@ of `i64`, which binds an SQLite integer and cannot fail (rusqlite 0.32.1, `src/t
 noncomputable def i64Params (k : Std.I64) : SqlParams :=
   Array.to_slice (Array.make 1#usize [ Dyn.mk _ I64.Insts.RusqliteTypesTo_sqlToSql k ])
 
+/-- The query text of `get_key_km_uuid` (database.rs:2526). -/
+def kmUuidSql : Str := toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?"
+
+/-- The query text of the transaction closure of `load_key_descriptor` (database.rs:3038). -/
+def descriptorSql : Str :=
+  toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;"
+
+/-- The names of the PRAGMAs that keystore2 reads with `pragma` at `i32` (maintenance.rs:498,
+500-503). -/
+def pragmaI32Names : List String :=
+  ["auto_vacuum", "journal_size_limit", "synchronous", "schema_version", "user_version"]
+
+/-- The names of the PRAGMAs that keystore2 reads with `pragma` at `String` (maintenance.rs:499). -/
+def pragmaStringNames : List String := ["journal_mode"]
+
 /-- Assumption about an external function: `rusqlite::Connection::query_row` (record
 `ks2-ext-rusqlite-connection-query-row`) at the four row readers that keystore2 passes to it, with
-the observations `foundS` (queries with a slice of parameters) and `foundU` (queries with no
-parameters) and the error `noRows`. The conjuncts are `QueryRowAssumption` at the extracted symbol
-and the reader of `get_key_km_uuid` (a `Uuid` from column 0), of `load_key_descriptor` (a
-`KeyDescriptor` from columns 0 to 2) and of `pragma` at `i32` and at `String` (column 0), the two
-types that the callers of `pragma` read (maintenance.rs:486, 492). The first two are stated only for
-the parameters that keystore2 passes there, `params![key_id]` with one `i64` (`i64Params`): a
-parameter of another type, whose `to_sql` can fail or panic while the query binds it, is outside
-the domain. The error `noRows` has no source,
-so it is its own root cause, of class `other` for `rootSql`. Source: rusqlite 0.32.1,
-`src/lib.rs:696-704` (`prepare`, `check_no_tail`, then `Statement::query_row`),
-`src/statement.rs:373-380` (`query`, then `get_expected_row().and_then(f)`: the reader runs once, on
-the first row, and its result is returned), `src/row.rs:101-106` (`QueryReturnedNoRows` when the
-query gives no row), and `src/error.rs`, `Error::source` (`None` for `QueryReturnedNoRows`).
+the observations `stock` (see `KeystoreConn`), `foundS` (queries with a slice of parameters) and
+`foundU` (queries with no parameters) and the error `noRows`. The conjuncts are
+`QueryRowAssumption` at the extracted symbol and the reader of `get_key_km_uuid` (a `Uuid` from
+column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and of `pragma` at
+`i32` and at `String` (column 0), the two types that the callers of `pragma` read
+(maintenance.rs:486, 492). Each is stated only for what keystore2 passes at its call site:
+* a connection of keystore2 (`KeystoreConn stock`): a callback registered on the connection or in
+  the process can change what the query computes, wait, or call back into the connection while
+  `rusqlite` holds it borrowed (a busy handler that runs `query_row` makes it panic before the
+  reader runs); keystore2 registers none;
+* the literal query text of the call site (`kmUuidSql`, `descriptorSql`), or for `pragma` the text
+  `PRAGMA persistent.{name}` for a name that its callers pass at that type (`pragmaI32Names`,
+  `pragmaStringNames`): these queries read one row of a table by its key, or the value of a PRAGMA,
+  and end; a query of another text can run forever (a recursive query that never gives a row), and
+  then the call gives none of the three outcomes;
+* for the first two, the parameters `params![key_id]` with one `i64` (`i64Params`): a parameter of
+  another type, whose `to_sql` can fail or panic while the query binds it, is outside the domain.
+The error `noRows` has no source, so it is its own root cause, of class `other` for `rootSql`.
+Source: rusqlite 0.32.1, `src/lib.rs:696-704` (`prepare`, `check_no_tail`, then
+`Statement::query_row`), `src/statement.rs:373-380` (`query`, then
+`get_expected_row().and_then(f)`: the reader runs once, on the first row, and its result is
+returned), `src/row.rs:101-106` (`QueryReturnedNoRows` when the query gives no row), and
+`src/error.rs`, `Error::source` (`None` for `QueryReturnedNoRows`).
 Idealisation: allocation never fails; an external read is a function of its arguments.
-Domain: those four readers, each a closure that captures nothing, the first two with one `i64`
-parameter; call sites: database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048 (`load_key_descriptor`),
-3128 (`pragma`). -/
-def QueryRowSpec (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
+Domain: those four readers, each a closure that captures nothing, on a connection of keystore2,
+with the query text of the call site, the first two with one `i64` parameter; call sites:
+database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048 (`load_key_descriptor`), 3128 (`pragma`). -/
+def QueryRowSpec (stock : rusqlite.Connection → Prop)
+    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
     (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
     (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
   rootSql noRows = ErrRoot.other ∧
-  QueryRowAssumption kmUuidRow (fun c sql k => foundS c sql (i64Params k)) noRows
+  QueryRowAssumption kmUuidRow (fun c sql (_ : Std.I64) => KeystoreConn stock c ∧ sql = kmUuidSql)
+    (fun c sql k => foundS c sql (i64Params k)) noRows
     (fun c sql k => rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
       kmUuidRow c sql (i64Params k)) ∧
-  QueryRowAssumption descriptorRow (fun c sql k => foundS c sql (i64Params k)) noRows
+  QueryRowAssumption descriptorRow
+    (fun c sql (_ : Std.I64) => KeystoreConn stock c ∧ sql = descriptorSql)
+    (fun c sql k => foundS c sql (i64Params k)) noRows
     (fun c sql k => rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
       descriptorRow c sql (i64Params k)) ∧
   QueryRowAssumption (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)
+    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
+      ∃ nm ∈ pragmaI32Names, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
     (fun c sql (_ : Unit) => foundU c sql) noRows
     (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
   QueryRowAssumption (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
+    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
+      ∃ nm ∈ pragmaStringNames, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
     (fun c sql (_ : Unit) => foundU c sql) noRows
     (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
       (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
@@ -362,18 +417,27 @@ def txName : database.TransactionBehavior → Option Str
   | .Deferred => none
   | .Immediate s => some s
 
+/-- The drop of the watch point `w` that a call of `watch` returned returns: if `w` is a watch
+point `wp`, `drops wp` holds. `drops wp` observes that dropping `wp` returns: the drop disarms the
+watch point, which locks the state of the watchdog and panics when that lock is poisoned
+(keystore2/watchdog/src/lib.rs:42-45, 325-331). The translation has no function for this drop
+(idealisation I1), and the watch helpers are opaque and may panic (I8): a statement states the
+returning path, as a caller of a watch helper takes its result as a hypothesis. A method of
+`KeystoreDB` that arms a watch point drops it when it returns (`let _wp = wd::watch(..)`), so its
+statements on returning paths take this premise; `with_transaction` drops the watch point that it
+arms around the closure when the closure has returned (database.rs:1590-1592). -/
+def WatchDropReturns (drops : watchdog_rs.WatchPoint → Prop) (w : Option watchdog_rs.WatchPoint) :
+    Prop :=
+  ∀ wp, w = some wp → drops wp
+
 /-- The watch point that `with_transaction` arms before it calls the closure (database.rs:1590,
-`name.map(wd::watch)`) returns, and so does its drop: for a named behaviour, `watch` on the name
-returns `w`, and if `w` is a watch point `wp`, `drops wp` holds. `drops wp` observes that dropping
-`wp` after the closure returned (the end of the closure at database.rs:1592) returns: the drop
-disarms the watch point, which locks the state of the watchdog and panics when that lock is
-poisoned (keystore2/watchdog/src/lib.rs:42-45, 325-331). The translation has no function for this
-drop (idealisation I1), and the watch helpers are opaque and may panic (I8): the premise states the
-returning path, as a caller of a watch helper takes its result as a hypothesis. -/
+`name.map(wd::watch)`) returns, and so does its drop after the closure returned (the end of the
+closure at database.rs:1592): for a named behaviour, `watch` on the name returns `w`, and
+`WatchDropReturns drops w` holds. -/
 def TxWatchReturns (drops : watchdog_rs.WatchPoint → Prop) (b : database.TransactionBehavior) :
     Prop :=
   ∀ n, txName b = some n → ∃ w, watchdog_helper.watchdog.watch n = ok w ∧
-    ∀ wp, w = some wp → drops wp
+    WatchDropReturns drops w
 
 /-- An observation of the commit at the end of an attempt of `with_transaction`
 (database.rs:1593-1595): `commit inst f tx` is the outcome of `tx.commit()` with its context, after
@@ -397,19 +461,23 @@ def GcNotifyReturns (self : database.KeystoreDB) (g : Bool) : Prop :=
 /-- The first attempt of `with_transaction` returns and is final, and `r0` is its result before
 `with_transaction` adds its last context. The observations are `begin` (the outcome of starting
 the transaction with `transaction_with_behavior`, with its context), `commit` (the outcome of
-`commit` after the closure, with its context) and `drops` (the drop of the watch point returns);
-`f` is the closure, with the instance `inst`. The cases:
+`commit` after the closure, with its context), `drops` (the drop of the watch point returns) and
+`dropsVal` (the drop of a value of the closure that the call discards returns); `f` is the closure,
+with the instance `inst`. The cases:
 * starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not called;
 * it starts the transaction `tx`, the watch point and its drop return, and the closure, called once
   on `tx`, returns a final error `e`: `r0 = Err e` (the transaction is dropped and rolled back);
-* the closure returns `Ok (g, v)` and the commit fails with a final error `e`: `r0 = Err e`;
+* the closure returns `Ok (g, v)`, the commit fails with a final error `e`, and the drop of `v`,
+  which the `?` after the commit discards (database.rs:1594), returns (`dropsVal v`): `r0 = Err e`;
 * the closure returns `Ok (g, v)`, the commit succeeds and the notification of the garbage
-  collector returns: `r0 = Ok v`. -/
+  collector returns: `r0 = Ok v`.
+The translation runs no destructor (idealisation I1): the drop of `v` is a premise, as the drop of
+the watch point is. -/
 def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop) (dropsVal : T → Prop)
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error)) (f : F)
     (self : database.KeystoreDB) (b : database.TransactionBehavior)
@@ -418,13 +486,14 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
   (∃ tx, begin self b = .Ok tx ∧ TxWatchReturns drops b ∧
     ((∃ e, inst.call f tx = ok (.Err e) ∧ FinalError walks code e ∧ r0 = .Err e) ∨
      (∃ g v, inst.call f tx = ok (.Ok (g, v)) ∧
-       ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
+       ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ dropsVal v ∧ r0 = .Err e) ∨
         (commit inst f tx = .Ok () ∧ GcNotifyReturns self g ∧ r0 = .Ok v)))))
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::with_transaction` (database.rs:1576-1617),
 the invocation contract over the closure instance `inst`, the observations `walks`, `code`, `begin`,
-`commit` and `drops`, the root classifier `root` and the function `wt`. For a closure type in
-`DropSafe`:
+`commit`, `drops`, `dropsVal` and `stock`, the root classifier `root` and the function `wt`. For a
+closure type in `DropSafe` and a database whose connection is one of keystore2
+(`KeystoreConn stock`):
 * when the first attempt returns and is final with the result `r0` (`TxFirstAttempt`), the call
   returns `r0` with a context added to an error (`ContextOutcome`): the closure ran at most once,
   only after the transaction started, an error of the closure or of the commit is returned, and the
@@ -433,30 +502,35 @@ the invocation contract over the closure instance `inst`, the observations `walk
   the call fails in the same way.
 The commit is observed after the closure (`commit inst f tx`): what the closure wrote decides
 whether it succeeds. The drop of the watch point between the closure and the commit is a premise
-(`TxWatchReturns`): when it panics, nothing is stated. An attempt that ends in a busy or locked
-error starts another attempt, which can run the closure again on a new transaction; nothing is
-stated about it, as SQLite is not modelled. The database returned is not stated. Not modelled: the
-committed or rolled back SQLite state and the effect of the notification of the garbage
-collector.
+(`TxWatchReturns`), and so is the drop of the value of the closure that a failed commit discards
+(`dropsVal`, in `TxFirstAttempt`): when one of them panics, nothing is stated. The connection is
+one that keystore2 opened, with no callback registered on it or in the process (`stock`): a
+callback could make the rollback of the dropped transaction after a closure error wait forever (an
+authorizer that blocks on `ROLLBACK`), or make the commit or the start run code of its own; no
+keystore2 code registers one. An attempt that ends in a busy or locked error starts another
+attempt, which can run the closure again on a new transaction; nothing is stated about it, as
+SQLite is not modelled. The database returned is not stated. Not modelled: the committed or rolled
+back SQLite state and the effect of the notification of the garbage collector.
 Intent: the doc comment database.rs:1576-1578 ("The transaction is committed only if f returns Ok
 and retried if DatabaseBusy or DatabaseLocked is encountered") and the callers' tests
 (`test_insert_and_load_full_keyentry_domain_app`, database/tests.rs:508;
 `test_insert_and_load_certificate_entry_domain_app`, database/tests.rs:565).
-Domain: closure types in `DropSafe`, first attempts that are final, runs in which the watch point
-and its drop return; call sites: database.rs:1690, 1952, 2031, 2508, 3036 (through
-`WithTransactionContract`). -/
+Domain: closure types in `DropSafe`, databases on a connection of keystore2, first attempts that
+are final, runs in which the watch point, its drop and the drop of a discarded value return;
+call sites: database.rs:1690, 1952, 2031, 2508, 3036 (through `WithTransactionContract`). -/
 def WithTransactionAssumption {T F : Type}
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error))
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
-    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop) (dropsVal : T → Prop)
+    (stock : rusqlite.Connection → Prop)
     (root : anyhow.Error → ErrRoot)
     (wt : database.KeystoreDB → database.TransactionBehavior → F →
       Result ((core.result.Result T anyhow.Error) × database.KeystoreDB)) : Prop :=
-  ∀ self b f, ExternalsMore.DropSafe F →
-    (∀ r0, TxFirstAttempt walks code begin commit drops inst f self b r0 →
+  ∀ self b f, ExternalsMore.DropSafe F → KeystoreConn stock self.conn →
+    (∀ r0, TxFirstAttempt walks code begin commit drops dropsVal inst f self b r0 →
       ∃ r self1, wt self b f = ok (r, self1) ∧ ContextOutcome root r0 r) ∧
     (∀ tx err, begin self b = .Ok tx → TxWatchReturns drops b → inst.call f tx = fail err →
       wt self b f = fail err)
@@ -481,29 +555,38 @@ the one callback type at which its closure is in `DropSafe`. Rust: a `loop` that
 transaction, arms the watch point, calls `f(&tx)`, commits, and on an error asks `is_locked_error`,
 then sleeps and retries or returns the error with a context; on success it notifies the collector
 when the flag is `true` and returns the value.
+The value that a failed commit discards is `()` for `set_deleted_blob` and `unbind_key` and an
+`Option<KeyDescriptor>` for `load_key_descriptor`, whose drops run no code that can panic (an
+`Option<KeyDescriptor>` frees memory only), so their premise is `True`; for `store_new_key` and
+`store_new_certificate` it is a `KeyIdGuard`, whose drop locks the mutex of the key id lock and
+panics when that mutex is poisoned (database.rs:629-635): the premise is `dropsGuard` of it. The key
+id lock that `create_key_entry_internal` takes inside these two closures (database.rs:1641) is not
+represented (idealisations I1, I2).
 Intent: database.rs:1576-1578 and the tests of the callers (database/tests.rs:508, 565).
-Domain: those five closures (`unbind_key` with a callback that captures nothing), first attempts
-that are final, runs in which the watch point and its drop return; call sites: database.rs:1690
-(`set_deleted_blob`), 1952 (`store_new_key`), 2031 (`store_new_certificate`), 2508 (`unbind_key`),
-3036 (`load_key_descriptor`). -/
+Domain: those five closures (`unbind_key` with a callback that captures nothing), databases on a
+connection of keystore2, first attempts that are final, runs in which the watch point, its drop and
+the drop of a discarded guard return; call sites: database.rs:1690 (`set_deleted_blob`), 1952
+(`store_new_key`), 2031 (`store_new_certificate`), 2508 (`unbind_key`), 3036
+(`load_key_descriptor`). -/
 def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsGuard : database.KeyIdGuard → Prop) (stock : rusqlite.Connection → Prop)
     (root : anyhow.Error → ErrRoot) : Prop :=
-  WithTransactionAssumption deletedBlobFn walks code begin commit drops root
+  WithTransactionAssumption deletedBlobFn walks code begin commit drops (fun _ => True) stock root
     (database.KeystoreDB.with_transaction deletedBlobFn) ∧
-  WithTransactionAssumption newKeyFn walks code begin commit drops root
+  WithTransactionAssumption newKeyFn walks code begin commit drops dropsGuard stock root
     (database.KeystoreDB.with_transaction newKeyFn) ∧
-  WithTransactionAssumption newCertFn walks code begin commit drops root
+  WithTransactionAssumption newCertFn walks code begin commit drops dropsGuard stock root
     (database.KeystoreDB.with_transaction newCertFn) ∧
-  WithTransactionAssumption descriptorFn walks code begin commit drops root
+  WithTransactionAssumption descriptorFn walks code begin commit drops (fun _ => True) stock root
     (database.KeystoreDB.with_transaction descriptorFn) ∧
   ∀ (inst : core.ops.function.Fn Unit
       (Keystore2Verify.Permission.KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error)),
-    WithTransactionAssumption (unbindFn inst) walks code begin commit drops root
-      (database.KeystoreDB.with_transaction (unbindFn inst))
+    WithTransactionAssumption (unbindFn inst) walks code begin commit drops (fun _ => True) stock
+      root (database.KeystoreDB.with_transaction (unbindFn inst))
 
 /-! ## Loading a key entry -/
 
@@ -604,7 +687,9 @@ Security-relevant: this is the permission check before a key is loaded. Not repr
 lock (idealisations I1, I2): its acquisition (database.rs:2387, 2415, 2421), its release when the
 guard drops, and the path that waits for it (database.rs:2415-2443: roll back, wait, start a new
 transaction, resolve the key again by its id); the clauses above hold on both paths. Nothing is said
-about runs that do not return (waiting for the key id lock, a panic of the callback).
+about runs that do not return (waiting for the key id lock, a panic of the callback, or a panic of
+`KeyIdLockDb::get`, `try_get` or `Drop for KeyIdGuard` on a poisoned mutex, database.rs:598-619,
+629-636).
 Intent: the doc comment database.rs:2339-2343 (the callback verifies the access tuple read by
 `load_access_tuple`; the load bits select the blobs loaded), the comments database.rs:2399-2400
 ("It is vital that we return here if the permission is denied") and 2403-2416, the tests
@@ -663,16 +748,6 @@ is not read. -/
 abbrev BlobEntryRow : Type :=
   Std.I64 × database.SubComponentType × Option (alloc.vec.Vec Std.U8)
 
-/-- The transaction `tx` is on the connection of a `KeystoreDB` that `KeystoreDB::new` returned
-(database.rs:941-954): the connection that `make_connection` opened, with the tables that
-`init_tables` creates. keystore2 defines no SQL function on it (it never calls
-`create_scalar_function`, and its `rusqlite` has no `functions` feature, keystore2/Cargo.toml:58),
-so an aggregate such as `MAX` is SQLite's own. -/
-def OnKeystoreConn (tx : rusqlite.transaction.Transaction) : Prop :=
-  ∃ c dir gc db,
-    rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx = ok c ∧
-    database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = c
-
 /-- `r` is the newest row of the subcomponent type `t` in `rows`: it is a row of that type, and no
 row of that type has a larger id. -/
 def NewestOf (rows : List BlobEntryRow) (t : database.SubComponentType) (r : BlobEntryRow) :
@@ -706,41 +781,96 @@ def BlobComponentsOf (rows : List BlobEntryRow) (tx : rusqlite.transaction.Trans
     NewestOf rows database.SubComponentType.CERT_CHAIN
       (id, database.SubComponentType.CERT_CHAIN, some c))
 
+/-- The subcomponent type `t` is one that `load_blob_components` knows: `KEY_BLOB`, `CERT` or
+`CERT_CHAIN` (database.rs:2238-2253). -/
+def KnownSubcomponent (t : database.SubComponentType) : Prop :=
+  t = database.SubComponentType.KEY_BLOB ∨ t = database.SubComponentType.CERT ∨
+    t = database.SubComponentType.CERT_CHAIN
+
+/-- The blobs that `load_blob_components` reads, for the load bits `km` and `pub`, are present: the
+newest row of each type whose blob is loaded (`KEY_BLOB` when `km` is set; `CERT` and `CERT_CHAIN`
+when `pub` is set) holds a blob, not `NULL` or a value of another SQL type. -/
+def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
+  ∀ r, NewestOf rows r.2.1 r →
+    (r.2.1 = database.SubComponentType.KEY_BLOB ∧ km = true) ∨
+      ((r.2.1 = database.SubComponentType.CERT ∨ r.2.1 = database.SubComponentType.CERT_CHAIN) ∧
+        pub = true) →
+    r.2.2.isSome
+
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components`
-(database.rs:2216-2271), over the observation `rows` of the rows of `persistent.blobentry` whose
-`keyentryid` is the key id, as the transaction sees them, and the function `lbc`. When the call
-returns `Ok res` for load bits whose `load_km` and `load_public` are `km` and `pub`, `res` is what
-`BlobComponentsOf` says: per subcomponent type the newest row (the query groups by type and takes
-`MAX(id)`), filtered by the load bits, and the flag of a KeyMint blob row. A row whose blob is not
-loaded can hold `NULL` (with the load bits `NONE` a key blob row sets the flag and is not read).
-Nothing is said about the errors. Stated only for a transaction on a connection of keystore2
-(`OnKeystoreConn`): with SQLite's own `MAX`, the other columns of a group come from its row with the
-largest id; a connection on which `max` is redefined could return another id.
+(database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `rows` and `scanOk`,
+the root classifier `root` and the function `lbc`. `rows tx key_id` lists the rows of
+`persistent.blobentry` whose `keyentryid` is the key id, as the transaction sees them; their
+subcomponent type is read as a `u32`, so a table whose column `subcomponent_type` holds a value
+that is not one has no such list and is outside the domain. `scanOk tx key_id` observes that SQLite
+prepares and runs the query for the key id and gives each of its rows without an SQLite error (busy,
+locked, I/O, corruption). For load bits whose `load_km` and `load_public` are `km` and `pub`, when
+the call returns:
+* if it returns `Ok res`, `res` is what `BlobComponentsOf` says: per subcomponent type the newest
+  row (the query groups by type and takes `MAX(id)`), filtered by the load bits, and the flag of a
+  KeyMint blob row. A row whose blob is not loaded can hold `NULL` (with the load bits `NONE` a key
+  blob row sets the flag and is not read);
+* if a row has a type that is not known (`KnownSubcomponent`), the result is an error; when SQLite
+  gives the rows without an error and the blobs that are loaded are present
+  (`LoadedBlobsPresent`), its root cause is the keystore2 error `SYSTEM_ERROR` (`KsError::sys()`,
+  database.rs:2256);
+* if every row has a known type and a blob that is loaded is missing, the result is an error; when
+  SQLite gives the rows without an error, its root cause is the `rusqlite` error of reading that
+  cell as a blob (`InvalidColumnType`, which has no source), of class `other`;
+* if every row has a known type, the blobs that are loaded are present, `km` is set and reading the
+  metadata of the newest key blob row returns an error `x` (`BlobMetaData::load_from_db`,
+  database.rs:2262-2266), the result is an error; when SQLite gives the rows without an error, its
+  root cause is that of `x`.
+SQLite gives the rows of a `GROUP BY` in an order that the query does not fix, so with two failing
+rows the first one decides the root cause, and an SQLite error decides it when there is one: these
+cases state the root cause only when one failure is possible. Stated only for a transaction on a
+connection of keystore2 (`OnKeystoreConn stock`): with SQLite's own `MAX`, the other columns of a
+group come from its row with the largest id; a connection on which `max` is redefined (by an
+auto-extension, for example) could return another id, and none is registered in keystore2's process.
 Intent: the query database.rs:2221-2228 and the code database.rs:2234-2267 (`has_km_blob` is set
-before the load bits are looked at), the test `test_insert_and_load_certificate_entry_domain_app`
-(database/tests.rs:565-598: a `PUBLIC` load of a certificate entry is a pure certificate with the
-chain and no certificate) and the test `test_insert_and_load_full_keyentry_domain_app`
-(database/tests.rs:508).
+before the load bits are looked at; an unknown type is `Err(KsError::sys())`, database.rs:2256;
+`?` passes the errors of the reads and of `load_from_db` on), the test
+`test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598: a `PUBLIC` load of
+a certificate entry is a pure certificate with the chain and no certificate) and the test
+`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508).
 Domain: every key id and load bits, transactions on a connection of keystore2 (`OnKeystoreConn`),
-results that are `Ok`; call sites: database.rs:2779 (through `LoadBlobComponentsContract`). -/
-def LoadBlobComponentsAssumption
+tables whose subcomponent types read as `u32`, runs that return; call sites: database.rs:2779
+(through `LoadBlobComponentsContract`). -/
+def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (root : anyhow.Error → ErrRoot)
     (lbc : Std.I64 → database.KeyEntryLoadBits → rusqlite.transaction.Transaction →
       Result (core.result.Result BlobComponents anyhow.Error)) : Prop :=
-  ∀ key_id lb tx km pub res, OnKeystoreConn tx →
+  ∀ key_id lb tx km pub r, OnKeystoreConn stock tx →
     database.KeyEntryLoadBits.load_km lb = ok km →
     database.KeyEntryLoadBits.load_public lb = ok pub →
-    lbc key_id lb tx = ok (.Ok res) → BlobComponentsOf (rows tx key_id) tx km pub res
+    lbc key_id lb tx = ok r →
+    (∀ res, r = .Ok res → BlobComponentsOf (rows tx key_id) tx km pub res) ∧
+    ((∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1) →
+      ∃ e, r = .Err e ∧ (scanOk tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
+        root e = ErrRoot.ks Keystore2Verify.Permission.sysError)) ∧
+    ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+      ¬ LoadedBlobsPresent (rows tx key_id) km pub →
+      ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other)) ∧
+    ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+      LoadedBlobsPresent (rows tx key_id) km pub → km = true →
+      ∀ id b x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+          (id, database.SubComponentType.KEY_BLOB, some b) →
+        database.BlobMetaData.load_from_db id tx = ok (.Err x) →
+        ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = root x))
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components` (record
 `ks2-ext-database-keystoredb-load-blob-components`), the contract `LoadBlobComponentsAssumption` at
 the opaque function.
 Intent: database.rs:2221-2228, 2234-2267; database/tests.rs:508, 565-598.
-Domain: transactions on a connection of keystore2, results that are `Ok`; call sites:
-database.rs:2779 (`load_key_components`). -/
-def LoadBlobComponentsContract
-    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow) : Prop :=
-  LoadBlobComponentsAssumption rows database.KeystoreDB.load_blob_components
+Domain: transactions on a connection of keystore2, tables whose subcomponent types read as `u32`,
+runs that return; call sites: database.rs:2779 (`load_key_components`). -/
+def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (root : anyhow.Error → ErrRoot) : Prop :=
+  LoadBlobComponentsAssumption stock rows scanOk root database.KeystoreDB.load_blob_components
 
 /-! ## Storage sizes -/
 
