@@ -1,47 +1,140 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.Service
 
 namespace Keystore2Verify.Service
 open Aeneas Aeneas.Std Result keystore2
-open std.thread.local.LocalKey renaming «with» → localLocalKeywith
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open android_system_keystore2.aidl.android.system.keystore2
 open service.KeystoreService
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
 
-/-- conditional: if the lookup of the key descriptor for `(domain, namespace)` returns the
-descriptor `k`, `count_num_entries` returns what the closure on the thread-local database returns
-for `(k.domain, k.nspace)` (the domain and namespace of the resolved descriptor): the number of
-entries. Hypotheses: the outcomes of `get_key_descriptor_for_lookup` (an item of
-keystore2 that the extraction could not translate), of `DB`, and of `LocalKey::with`. -/
+/-! `count_num_entries` resolves the namespace as the listings do and runs a closure on the
+thread-local database (see `ListEntries.lean`). The closure statement gives the count from the
+contract for `count_key_entries`, which states the intended count. -/
+
+/-- conditional: if the lookup for `(domain, ns)` accepts and gives the descriptor `k`
+(`LookupResolves`), the thread's database is the cell `c`, and the closure returns `Ok v` on `c` for
+the domain and namespace of `k` (not the requested ones), `count_num_entries` returns `Ok v`.
+Hypotheses: the contract for `get_key_descriptor_for_lookup` (`GetKeyDescriptorForLookupContract`)
+with the calling uid, the outcomes of the two permission checks, the observation `walks` and the
+class `root`; the outcome of `DB` (it returns `lk`); the assumption about `LocalKey::with`
+(`DbWithSpec`) with `cell lk = some c`; the outcome of the closure.
+Intent: the doc comment utils.rs:664; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249). -/
 theorem count_num_entries_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk) (v : Std.I32)
-    (hwith : localLocalKeywith countClosure lk (k.domain, k.nspace) = ok (.Ok v)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (v : Std.I32)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = ok (.Ok v)) :
     count_num_entries self domain ns = ok (.Ok v) := by
   sorry
 
-/-- conditional: if the lookup and the call that the function forwards to have the outcomes
-below and the final result is an error `e`, the function returns an error with the same root
-cause (nothing is added). Hypotheses: the outcomes of `get_key_descriptor_for_lookup` (an item of
-keystore2 that the extraction could not translate), of `DB`, and of `LocalKey::with`. -/
-theorem count_num_entries_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+/-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
+closure returns an error `e` on `c`, `count_num_entries` returns an error with the same root cause
+(nothing is added). Hypotheses: those of `count_num_entries_ok`, with the outcome of the closure
+being `Err e`.
+Intent: service.rs:313, 319, 343 (the result of `DB.with` is returned as it is). -/
+theorem count_num_entries_downstream_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk) (e : anyhow.Error)
-    (hwith : localLocalKeywith countClosure lk (k.domain, k.nspace) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = ok (.Err e)) :
     ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = root e := by
   sorry
 
-/-- conditional: if the lookup of the key descriptor returns an error `e`, `count_num_entries`
-returns an error with the same root cause (no context is added). In the Rust source the database
-is not touched on this path. Hypothesis: the outcome of `get_key_descriptor_for_lookup`. -/
-theorem count_num_entries_lookup_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain) (ns : Std.I64) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
-    ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = root e := by
+/-- conditional: if the lookup for `(domain, ns)` rejects the call with the root cause `rc`
+(`LookupRejects`: a domain other than `APP` and `SELINUX` gives `INVALID_ARGUMENT`; a failed
+`GetInfo` check that is not a SELinux denial, or a failed `List` check after a denial, gives its
+root cause), `count_num_entries` returns an error with the root cause `rc`. In the Rust source the
+database is not touched on this path; the statement needs no hypothesis about it. Hypothesis: the
+contract for `get_key_descriptor_for_lookup` with its observations.
+Intent: the tests `keystore2_get_number_of_entries_fails_perm_denied` and
+`keystore2_get_number_of_entries_fails_invalid_arg` (keystore2/tests/list_entries.rs:671, 692);
+service.rs:275-307. -/
+theorem count_num_entries_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
+    ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = rc := by
+  sorry
+
+/-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
+panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
+up, globals.rs:68-91), `count_num_entries` panics. Hypotheses: the contract for
+`get_key_descriptor_for_lookup` with `LookupResolves`, the outcome of `DB`, and the assumption
+about `LocalKey::with` (`DbWithSpec`).
+Intent: the initialiser of `DB` panics on these failures (globals.rs:69, 77, 85), and
+`LocalKey::with` passes the panic on. -/
+theorem count_num_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    count_num_entries self domain ns = fail Error.panic := by
+  sorry
+
+/-- dropped write: if the closure of `count_num_entries` returns `Ok n` on the database cell `c` for
+the namespace `(d, ns)`, and the namespace has at most `i32::MAX` distinct aliases, `n` is the
+number of distinct aliases of its entries: the number of entries that the listing enumerates. The
+database `kd` behind the borrow of `c` is the one read; the database that the count returns and the
+write-back of the borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut`
+on `c` and of `deref_mut` of the borrow (`kd`); the contract for `count_key_entries`
+(`CountKeyEntriesContract`, with the observation `entries`); the outcome of the closure.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comment utils.rs:664; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:264-268,
+291-295), which compares the count with the number of keys that the listing enumerates. -/
+theorem count_num_entries_closure_count
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hcount : CountKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (n : Std.I32)
+    (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
+    (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
+    n.val = (entries kd d ns).dedup.length := by
   sorry

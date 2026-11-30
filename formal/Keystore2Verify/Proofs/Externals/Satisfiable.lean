@@ -10,6 +10,8 @@ import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Specs.Defs.KmCompat
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Specs.Defs.Maintenance
+import Keystore2Verify.Specs.Defs.Service
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -1629,3 +1631,168 @@ theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
       (read_generic_blob_decrypt_with_satisfiable pview file walks F inst), h3, h4, h5⟩
 
 end Keystore2Verify.WitnessB5
+
+namespace Keystore2Verify.WitnessB6
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the assumptions and contracts of `enforcements.rs`, `maintenance.rs` and `service.rs`
+
+Where an assumption or a contract is stated at an extracted symbol, the statement is about the
+shape it instantiates, with the observations that the statements bind left free.
+-/
+
+/-- `Option::clone` that returns its argument satisfies the shape of the assumption at every
+element type. -/
+theorem option_clone_satisfiable (T : Type) : ∃ clone, OptionCloneAssumption (T := T) clone :=
+  ⟨fun x => ok x, fun _ => rfl⟩
+
+/-- For every closure instance and every observation `cell` of the value of a thread-local key, a
+`with` that panics when `cell` gives `none` and calls the closure on the value otherwise satisfies
+the shape of the assumption about `LocalKey::with`. The conjuncts of `DbWithSpec` are about
+distinct functions, so this model covers them together with one `cell`. -/
+theorem local_key_with_satisfiable (T F R : Type) (inst : core.ops.function.FnOnce F T R)
+    (cell : std.thread.local.LocalKey T → Option T) :
+    ∃ with_, LocalKeyWithAssumption inst cell with_ :=
+  ⟨fun lk f => match cell lk with
+    | none => fail .panic
+    | some c => inst.call_once f c,
+    fun lk f => ⟨fun h => by simp [h], fun c h => by simp [h]⟩⟩
+
+/-- For every observation of the map and counter, an `add_receiver` that panics on a poisoned lock
+and returns `()` otherwise satisfies the contract. -/
+theorem add_receiver_satisfiable
+    (held : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
+      Enforcements.ChallengeMap × Std.U8) :
+    ∃ add, Enforcements.AddReceiverAssumption held add := by
+  classical
+  refine ⟨fun m _ _ =>
+    if ∃ pe, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Err pe) then
+      fail .panic else ok (),
+    fun m c r => ⟨fun pe h => ite_eq_left ⟨pe, h⟩, fun g h _ => ite_eq_right ?_⟩⟩
+  rintro ⟨pe, hpe⟩
+  rw [h] at hpe
+  simp at hpe
+
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
+open ErrorCode.ErrorCode in
+/-- For every observation `run` of the first transaction attempt, a model of
+`check_and_update_key_usage_count` that gives `INVALID_KEY_BLOB` for a missing or exhausted limit
+and `Ok` otherwise satisfies the contract (errors are their root classes; every error can be
+walked). -/
+theorem check_and_update_key_usage_count_satisfiable
+    (run : database.KeystoreDB → Std.I64 → Enforcements.UsageCountRun) :
+    ∃ (walks : ErrRoot → Prop) (root : ErrRoot → ErrRoot)
+      (f : database.KeystoreDB → Std.I64 →
+        Result ((core.result.Result Unit ErrRoot) × database.KeystoreDB)),
+      Enforcements.CheckAndUpdateKeyUsageCountAssumption run walks root f := by
+  refine ⟨fun _ => True, id, fun db k => match run db k with
+    | .noLimit => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
+    | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
+    | _ => ok (.Ok (), db), ?_⟩
+  intro db k r db' h
+  refine ⟨fun hr => ?_, fun hr => ?_⟩
+  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+      exact ⟨_, h.1.symm, trivial, rfl⟩
+  · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
+    exact h.1.symm
+
+/-- For every pair of observations, a model of `get_app_uids_affected_by_sid` that keeps the
+candidates whose parameter read found the secure user id, without duplicates, satisfies the
+contract (with `()` as error). -/
+theorem get_app_uids_affected_by_sid_satisfiable
+    (candidates : database.KeystoreDB → utils.AndroidUserId →
+      Option (List (Std.I64 × utils.AppUid)))
+    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool) :
+    ∃ f, Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) candidates bound f := by
+  classical
+  let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
+      List utils.AppUid := fun db sid ks =>
+    ((ks.filter (fun p => decide (bound db p.1 sid = some true))).map Prod.snd).dedup
+  have hlen : ∀ db sid ks, (sel db sid ks).length ≤ ks.length := fun db sid ks =>
+    (List.dedup_sublist _).length_le.trans
+      ((List.length_map _).le.trans (List.length_filter_le _ _))
+  refine ⟨fun db user sid => match candidates db user with
+    | none => ok (.Err (), db)
+    | some ks => if h : ks.length ≤ Std.Usize.max then
+        ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
+      else ok (.Err (), db), ?_⟩
+  intro db user sid r db' hf
+  refine ⟨fun hn => ?_, fun ks hk hl => ?_⟩
+  · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
+    exact ⟨(), hf.1.symm⟩
+  · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
+    refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
+    · rw [alloc.vec.Vec.from_val]
+      exact List.nodup_dedup _
+    · rw [alloc.vec.Vec.from_val]
+      simp [sel, List.mem_dedup]
+
+/-- For every calling uid, every outcome of the two permission checks and every observation of
+walkable errors, the model of `get_key_descriptor_for_lookup` that follows service.rs:275-307
+satisfies the contract (errors are their root classes). -/
+theorem get_key_descriptor_for_lookup_satisfiable (uid : Std.U32)
+    (getInfo : Permission.KeyDesc → core.result.Result Unit ErrRoot)
+    (listPerm : core.result.Result Unit ErrRoot) (walks : ErrRoot → Prop) :
+    ∃ lookup,
+      Service.GetKeyDescriptorForLookupAssumption uid getInfo listPerm walks id lookup := by
+  classical
+  refine ⟨fun _ domain ns => match Service.lookupBase uid domain ns with
+    | none => ok (.Err (.ks Permission.invalidArgumentError))
+    | some k0 => match getInfo k0 with
+      | .Ok () => ok (.Ok k0)
+      | .Err e => if e = Permission.deniedRoot then
+          (match listPerm with
+            | .Ok () => ok (.Ok (Service.withNamespace k0 ns))
+            | .Err e2 => ok (.Err e2))
+        else ok (.Err e), fun self domain ns => ⟨?_, ?_⟩⟩
+  · rintro k ⟨k0, hb, ⟨hg, rfl⟩ | ⟨e, hg, _, hd, hl, rfl⟩⟩
+    · simp [hb, hg]
+    · simp only [id] at hd
+      simp [hb, hg, hd, hl]
+  · rintro c (⟨hb, rfl⟩ | ⟨k0, e, hb, hg, _, ⟨hd, rfl⟩ | ⟨hd, e2, hl, _, rfl⟩⟩)
+    · simp [hb]
+    · simp only [id] at hd ⊢
+      simp [hb, hg, hd]
+    · simp only [id] at hd ⊢
+      simp [hb, hg, hd, hl]
+
+/-- For every observation of the entries, a model of `list_key_entries` that returns the first
+alias after the cursor (or nothing when none is left) satisfies the contract: a page of one
+descriptor is an intended page. -/
+theorem list_key_entries_satisfiable
+    (entries : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      List String) :
+    ∃ f, Service.ListKeyEntriesAssumption entries f := by
+  refine ⟨fun db d ns cursor =>
+    ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
+      (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
+    ?_⟩
+  intro db d ns cursor v db' h
+  simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+  obtain ⟨rfl, -⟩ := h
+  rw [alloc.vec.Vec.from_val]
+  refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp)⟩
+  obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
+  simp [hl]
+
+/-- For every observation of the entries, a model of `count_key_entries` that returns the number
+of distinct aliases (0 above `i32::MAX`) satisfies the contract. -/
+theorem count_key_entries_satisfiable
+    (entries : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      List String) :
+    ∃ f, Service.CountKeyEntriesAssumption entries f := by
+  classical
+  refine ⟨fun db d ns =>
+    if h : ((entries db d ns).dedup.length : Int) ≤ Std.I32.max then
+      ok (.Ok (Std.I32.ofIntCore ((entries db d ns).dedup.length : Int)
+        (by constructor <;> scalar_tac)), db)
+    else ok (.Ok 0#i32, db), ?_⟩
+  intro db d ns n db' hf hle
+  simp only [hle, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq,
+    core.result.Result.Ok.injEq] at hf
+  rw [← hf.1, Std.I32.ofInt_val_eq]
+
+end Keystore2Verify.WitnessB6

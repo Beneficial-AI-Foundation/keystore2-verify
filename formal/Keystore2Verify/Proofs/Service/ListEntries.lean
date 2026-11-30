@@ -1,11 +1,12 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.Service
 
 namespace Keystore2Verify.Service
 open Aeneas Aeneas.Std Result keystore2
-open std.thread.local.LocalKey renaming «with» → localLocalKeywith
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open android_system_keystore2.aidl.android.system.keystore2
 open service.KeystoreService
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.list_entries.closure.Insts
   renaming
     CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError → listClosure
@@ -13,86 +14,267 @@ open service.KeystoreService.list_entries_batched.closure.Insts
   renaming
     CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError → batchClosure
 
-/-- conditional: if the lookup of the key descriptor for `(domain, namespace)` returns the
-descriptor `k`, `list_entries` returns what the closure on the thread-local database returns for
-`(k.domain, k.nspace)` (the domain and namespace of the resolved descriptor, not the original
-ones): the list of key descriptors. The closure lists the entries from the start
-(no start alias). The database that it returns is dropped. Hypotheses: the outcomes of
-`get_key_descriptor_for_lookup` (an item of keystore2 that the extraction could not translate),
-of `DB`, and of `LocalKey::with`. -/
+/-! `list_entries` and `list_entries_batched` resolve the namespace with
+`get_key_descriptor_for_lookup` and then run a closure on the thread-local database through
+`LocalKey::with`. The wrapper statements take the contract for the lookup
+(`GetKeyDescriptorForLookupContract`), the assumption about `with` (`DbWithSpec`, with the
+observation `cell` of the thread's database cell) and the outcome of the closure on that cell. The
+closure statements (`list_entries_closure_*`, `list_entries_batched_closure_*`) give that outcome
+from the contract for `list_key_entries`, which states the intended page. The closures discard the
+database that the listing returns and the write-back of their `RefCell` borrow (a dropped write,
+idealisation I2). -/
+
+/-- conditional: if the lookup for `(domain, ns)` accepts and gives the descriptor `k`
+(`LookupResolves`), the thread's database is the cell `c`, and the closure returns `Ok v` on `c` for
+the domain and namespace of `k` (not the requested ones), `list_entries` returns `Ok v`. Hypotheses:
+the contract for `get_key_descriptor_for_lookup` (`GetKeyDescriptorForLookupContract`) with the
+calling uid, the outcomes of the two permission checks, the observation `walks` and the class
+`root`; the outcome of `DB` (it returns `lk`); the assumption about `LocalKey::with` (`DbWithSpec`)
+with `cell lk = some c`; the outcome of the closure.
+Intent: the doc comment utils.rs:631-632; the test `keystore2_list_entries_success`
+(keystore2/tests/list_entries.rs:53). -/
 theorem list_entries_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (v : (alloc.vec.Vec KeyDescriptor.KeyDescriptor))
-    (hwith : localLocalKeywith listClosure lk (k.domain, k.nspace) = ok (.Ok v)) :
+    (hcl : listClosure.call_once (k.domain, k.nspace) c = ok (.Ok v)) :
     list_entries self domain ns = ok (.Ok v) := by
   sorry
 
-/-- conditional: if the lookup and the call that the function forwards to have the outcomes
-below and the final result is an error `e`, the function returns an error with the same root
-cause (nothing is added). Hypotheses: the outcomes of
-`get_key_descriptor_for_lookup` (an item of keystore2 that the extraction could not translate),
-of `DB`, and of `LocalKey::with`. -/
-theorem list_entries_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+/-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
+closure returns an error `e` on `c`, `list_entries` returns an error with the same root cause
+(nothing is added). Hypotheses: those of `list_entries_ok`, with the outcome of the closure being
+`Err e`.
+Intent: service.rs:313, 319, 343 (the result of `DB.with` is returned as it is). -/
+theorem list_entries_downstream_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
-    (e : anyhow.Error)
-    (hwith : localLocalKeywith listClosure lk (k.domain, k.nspace) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : listClosure.call_once (k.domain, k.nspace) c = ok (.Err e)) :
     ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = root e := by
   sorry
 
-/-- conditional: if the lookup of the key descriptor returns an error `e`, `list_entries` returns
-an error with the same root cause (no context is added). In the Rust source the database is not
-touched on this path. Hypothesis: the outcome of `get_key_descriptor_for_lookup`. -/
-theorem list_entries_lookup_err (root : anyhow.Error → ErrRoot) (self : service.KeystoreService)
-    (domain : Domain.Domain) (ns : Std.I64) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
-    ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = root e := by
+/-- conditional: if the lookup for `(domain, ns)` rejects the call with the root cause `rc`
+(`LookupRejects`: a domain other than `APP` and `SELINUX` gives `INVALID_ARGUMENT`; a failed
+`GetInfo` check that is not a SELinux denial, or a failed `List` check after a denial, gives its
+root cause), `list_entries` returns an error with the root cause `rc`. In the Rust source the
+database is not touched on this path; the statement needs no hypothesis about it. Hypothesis: the
+contract for `get_key_descriptor_for_lookup` with its observations.
+Intent: the tests `keystore2_list_entries_fails_perm_denied` and
+`keystore2_list_entries_fails_invalid_arg` (keystore2/tests/list_entries.rs:151, 172);
+service.rs:275-307. -/
+theorem list_entries_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
+    ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = rc := by
   sorry
 
-/-- conditional: as `list_entries_ok`, but the closure lists the entries that come after the alias
-`start_past_alias`, if there is one. Hypotheses: the outcomes of `get_key_descriptor_for_lookup`,
-of `DB`, and of `LocalKey::with`. -/
+/-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
+panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
+up, globals.rs:68-91), `list_entries` panics. Hypotheses: the contract for
+`get_key_descriptor_for_lookup` with `LookupResolves`, the outcome of `DB`, and the assumption
+about `LocalKey::with` (`DbWithSpec`).
+Intent: the initialiser of `DB` panics on these failures (globals.rs:69, 77, 85), and
+`LocalKey::with` passes the panic on. -/
+theorem list_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    list_entries self domain ns = fail Error.panic := by
+  sorry
+
+/-- conditional: if the lookup for `(domain, ns)` accepts and gives the descriptor `k`
+(`LookupResolves`), the thread's database is the cell `c`, and the closure returns `Ok v` on `c` for
+the domain and namespace of `k` (not the requested ones), `list_entries_batched` returns `Ok v`.
+Hypotheses: the contract for `get_key_descriptor_for_lookup` (`GetKeyDescriptorForLookupContract`)
+with the calling uid, the outcomes of the two permission checks, the observation `walks` and the
+class `root`; the outcome of `DB` (it returns `lk`); the assumption about `LocalKey::with`
+(`DbWithSpec`) with `cell lk = some c`; the outcome of the closure.
+Intent: the test `keystore2_list_entries_batched_with_long_aliases_success`
+(keystore2/tests/list_entries.rs:249). -/
 theorem list_entries_batched_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (v : (alloc.vec.Vec KeyDescriptor.KeyDescriptor))
-    (hwith : localLocalKeywith batchClosure lk
-      (k.domain, k.nspace, start_past_alias) = ok (.Ok v)) :
+    (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = ok (.Ok v)) :
     list_entries_batched self domain ns start_past_alias = ok (.Ok v) := by
   sorry
 
-/-- conditional: if the lookup and the call that the function forwards to have the outcomes
-below and the final result is an error `e`, the function returns an error with the same root
-cause (nothing is added). Hypotheses: the outcomes of `get_key_descriptor_for_lookup`,
-of `DB`, and of `LocalKey::with`. -/
-theorem list_entries_batched_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+/-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
+closure returns an error `e` on `c`, `list_entries_batched` returns an error with the same root
+cause (nothing is added). Hypotheses: those of `list_entries_batched_ok`, with the outcome of the
+closure being `Err e`.
+Intent: service.rs:313, 319, 343 (the result of `DB.with` is returned as it is). -/
+theorem list_entries_batched_downstream_err (self : service.KeystoreService)
+    (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
-    (e : anyhow.Error)
-    (hwith : localLocalKeywith batchClosure lk
-      (k.domain, k.nspace, start_past_alias) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = ok (.Err e)) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
       root e' = root e := by
   sorry
 
-/-- conditional: if the lookup of the key descriptor returns an error `e`, `list_entries_batched`
-returns an error with the same root cause (no context is added). Hypothesis: the outcome of
-`get_key_descriptor_for_lookup`. -/
-theorem list_entries_batched_lookup_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain) (ns : Std.I64)
-    (start_past_alias : Option Str) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
+/-- conditional: if the lookup for `(domain, ns)` rejects the call with the root cause `rc`
+(`LookupRejects`: a domain other than `APP` and `SELINUX` gives `INVALID_ARGUMENT`; a failed
+`GetInfo` check that is not a SELinux denial, or a failed `List` check after a denial, gives its
+root cause), `list_entries_batched` returns an error with the root cause `rc`. In the Rust source
+the database is not touched on this path; the statement needs no hypothesis about it. Hypothesis:
+the contract for `get_key_descriptor_for_lookup` with its observations.
+Intent: the tests `keystore2_list_entries_batched_fails_perm_denied` and
+`keystore2_list_entries_batched_fails_invalid_arg` (keystore2/tests/list_entries.rs:632, 655);
+service.rs:275-307. -/
+theorem list_entries_batched_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
-      root e' = root e := by
+      root e' = rc := by
+  sorry
+
+/-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
+panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
+up, globals.rs:68-91), `list_entries_batched` panics. Hypotheses: the contract for
+`get_key_descriptor_for_lookup` with `LookupResolves`, the outcome of `DB`, and the assumption
+about `LocalKey::with` (`DbWithSpec`).
+Intent: the initialiser of `DB` panics on these failures (globals.rs:69, 77, 85), and
+`LocalKey::with` passes the panic on. -/
+theorem list_entries_batched_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    list_entries_batched self domain ns start_past_alias = fail Error.panic := by
+  sorry
+
+/-- dropped write: if the closure of `list_entries` returns `Ok v` on the database cell `c` for the
+namespace `(d, ns)`, `v` is an intended page of the entries of that namespace
+(`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order, not empty while
+one remains, within the size limit unless it has one descriptor. The database `kd` behind the
+borrow of `c` is the one listed; the database that the listing returns and the write-back of the
+borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c` and of
+`deref_mut` of the borrow (`kd`); the contract for `list_key_entries` (`ListKeyEntriesContract`,
+with the observation `entries`); the outcome of the closure.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comments utils.rs:555-561, 631-632; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249). -/
+theorem list_entries_closure_page
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
+    (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
+    IntendedPage (entries kd d ns) d ns none v.val := by
+  sorry
+
+/-- dropped write: if the closure of `list_entries_batched` returns `Ok v` on the database cell `c`
+for the namespace `(d, ns)`, from the cursor `cursor`, `v` is an intended page of the entries of
+that namespace (`IntendedPage`): a prefix of the distinct aliases after the cursor in byte order,
+not empty while one remains, within the size limit unless it has one descriptor. The database `kd`
+behind the borrow of `c` is the one listed; the database that the listing returns and the write-back
+of the borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c` and
+of `deref_mut` of the borrow (`kd`); the contract for `list_key_entries` (`ListKeyEntriesContract`,
+with the observation `entries`); the outcome of the closure.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comments utils.rs:555-561, 631-632; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249),
+which pages from the last alias of each page until every key is listed; the client model of the test
+`test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page. -/
+theorem list_entries_batched_closure_page
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64) (cursor : Option Str)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
+    (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
+    IntendedPage (entries kd d ns) d ns cursor v.val := by
   sorry

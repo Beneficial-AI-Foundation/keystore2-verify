@@ -1,0 +1,222 @@
+import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Permission
+
+/-!
+# Definitions for the statements about `service.rs`
+
+The contracts for three keystore2 functions that the translation keeps opaque:
+`KeystoreService::get_key_descriptor_for_lookup`, which decides which namespace a listing reads,
+and `utils::list_key_entries` and `utils::count_key_entries`, which list and count the entries of
+that namespace. Nothing here is an axiom.
+-/
+
+namespace Keystore2Verify.Service
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.Permission (domainApp domainSelinux invalidArgumentError deniedRoot)
+
+/-! ## The namespace of a listing -/
+
+/-- The descriptor that `get_key_descriptor_for_lookup` starts from (service.rs:275-287), for the
+calling uid `uid`: for `Domain::APP` the namespace of the caller (its uid, `as u64 as i64`), for
+`Domain::SELINUX` the requested namespace, and none for any other domain (the call is rejected).
+The alias and the blob are `None`. -/
+def lookupBase (uid : Std.U32) (domain : Domain.Domain) (ns : Std.I64) :
+    Option KeyDescriptor.KeyDescriptor :=
+  if domain = domainApp then
+    some { domain := domain, nspace := UScalar.hcast .I64 uid, «alias» := none, blob := none }
+  else if domain = domainSelinux then
+    some { domain := domain, nspace := ns, «alias» := none, blob := none }
+  else none
+
+/-- The descriptor after the fallback to the `List` permission: the requested namespace replaces
+the one of `k` unless it is -1 (service.rs:300-302). -/
+def withNamespace (k : KeyDescriptor.KeyDescriptor) (ns : Std.I64) : KeyDescriptor.KeyDescriptor :=
+  if ns = (-1)#i64 then k else { k with nspace := ns }
+
+/-- The lookup for `(domain, ns)` accepts and gives `k`, for the calling uid `uid`, the outcome
+`getInfo k0` of the `GetInfo` key permission check on the start descriptor `k0`, the outcome
+`listPerm` of the `List` keystore permission check, the observation `walks` of the errors whose
+cause chain can be walked and the classifier `root`: `k0` exists, and either the `GetInfo` check
+passes and `k = k0`, or it fails with a SELinux denial as root cause, the `List` check passes and
+`k` is `k0` with the requested namespace (unless it is -1). -/
+def LookupResolves {Err : Type} (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit Err)
+    (listPerm : core.result.Result Unit Err) (walks : Err → Prop) (root : Err → ErrRoot)
+    (domain : Domain.Domain) (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor) : Prop :=
+  ∃ k0, lookupBase uid domain ns = some k0 ∧
+    (getInfo k0 = .Ok () ∧ k = k0 ∨
+      ∃ e, getInfo k0 = .Err e ∧ walks e ∧ root e = deniedRoot ∧ listPerm = .Ok () ∧
+        k = withNamespace k0 ns)
+
+/-- The lookup for `(domain, ns)` rejects the call with an error whose root cause is `c`, with
+the observations of `LookupResolves`: the domain is neither `APP` nor `SELINUX` and `c` is
+`INVALID_ARGUMENT`; or the `GetInfo` check fails with an error that is not a SELinux denial and
+`c` is its root cause; or it fails with a SELinux denial, the `List` check fails, and `c` is the
+root cause of that failure. -/
+def LookupRejects {Err : Type} (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit Err)
+    (listPerm : core.result.Result Unit Err) (walks : Err → Prop) (root : Err → ErrRoot)
+    (domain : Domain.Domain) (ns : Std.I64) (c : ErrRoot) : Prop :=
+  (lookupBase uid domain ns = none ∧ c = ErrRoot.ks invalidArgumentError) ∨
+  ∃ k0 e, lookupBase uid domain ns = some k0 ∧ getInfo k0 = .Err e ∧ walks e ∧
+    ((root e ≠ deniedRoot ∧ c = root e) ∨
+      (root e = deniedRoot ∧ ∃ e2, listPerm = .Err e2 ∧ walks e2 ∧ c = root e2))
+
+/-- Unproved assumption about keystore2 code: `KeystoreService::get_key_descriptor_for_lookup`
+(service.rs:270-308), over the calling uid `uid` (`ThreadState::get_calling_uid`), the outcomes
+`getInfo k0` of `check_key_permission(KeyPerm::GetInfo, &k0, &None)` and `listPerm` of
+`check_keystore_permission(KeystorePerm::List)` in this call (one read each, idealisation I3), the
+observation `walks`, the classifier `root` and the function `lookup`. The call never panics:
+* when the lookup accepts (`LookupResolves`), it returns `Ok k`: the domain of `k` is the requested
+  one; for `APP` the namespace is the caller's uid unless the caller may list other namespaces
+  (`List`) and asked for one other than -1; for `SELINUX` it is the requested namespace;
+* when it rejects (`LookupRejects`), it returns an error with the root cause `c`: `INVALID_ARGUMENT`
+  for a domain other than `APP` and `SELINUX`, the root cause of a failed `GetInfo` check that is
+  not a SELinux denial, or that of a failed `List` check after a denial.
+A permission error whose cause chain cannot be walked is outside the contract.
+Security-relevant: it decides which namespace the listing calls read.
+Intent: the comment service.rs:289-293; the tests `keystore2_list_entries_fails_perm_denied`,
+`keystore2_list_entries_fails_invalid_arg`, `keystore2_list_entries_batched_fails_perm_denied`,
+`keystore2_get_number_of_entries_fails_invalid_arg` and `keystore2_list_entries_success`
+(keystore2/tests/list_entries.rs:151, 172, 632, 692, 53, the last at 129-139 for the caller's
+uid as namespace).
+Domain: permission errors whose cause chain can be walked; call sites: service.rs:311, 317, 342. -/
+def GetKeyDescriptorForLookupAssumption {Err : Type} (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit Err)
+    (listPerm : core.result.Result Unit Err) (walks : Err → Prop) (root : Err → ErrRoot)
+    (lookup : service.KeystoreService → Domain.Domain → Std.I64 →
+      Result (core.result.Result KeyDescriptor.KeyDescriptor Err)) : Prop :=
+  ∀ self domain ns,
+    (∀ k, LookupResolves uid getInfo listPerm walks root domain ns k →
+      lookup self domain ns = ok (.Ok k)) ∧
+    (∀ c, LookupRejects uid getInfo listPerm walks root domain ns c →
+      ∃ e, lookup self domain ns = ok (.Err e) ∧ root e = c)
+
+/-- Unproved assumption about keystore2 code: `KeystoreService::get_key_descriptor_for_lookup`
+(record `ks2-ext-service-keystoreservice-get-key-descriptor-for-lookup`), the contract
+`GetKeyDescriptorForLookupAssumption` at the opaque function, for `anyhow::Error`.
+Security-relevant.
+Intent: service.rs:289-293; keystore2/tests/list_entries.rs:53, 151, 172, 632, 692.
+Domain: permission errors whose cause chain can be walked; call sites: service.rs:311, 317, 342. -/
+def GetKeyDescriptorForLookupContract (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) : Prop :=
+  GetKeyDescriptorForLookupAssumption uid getInfo listPerm walks root
+    service.KeystoreService.get_key_descriptor_for_lookup
+
+/-! ## The entries of a namespace
+
+The observation `entries db d ns` is the list of the aliases that the listing enumerates for the
+namespace `(d, ns)` when the call reads it (one read, idealisation I3): the aliases of the legacy
+keystore entries of the namespace (`LegacyImporter::list_uid`, legacy_importer.rs:205-225) and the
+aliases of the live client keys of the namespace in the database (`KeystoreDB::list_past_alias`
+without a cursor and without its row limit, database.rs:2807-2860). An alias can occur in both. -/
+
+/-- The bytes of an alias as numbers: aliases are compared byte by byte, as Rust compares `str`
+values and SQLite compares text (database.rs:2824-2826). -/
+def aliasKey (a : String) : List Nat := (ExternalsMore.utf8Bytes a).map (·.val)
+
+/-- The alias `a` comes after the cursor: there is no cursor, or the bytes of `a` are greater than
+those of the cursor (utils.rs:569-576; database.rs:2826). -/
+def afterCursor (cursor : Option Str) (a : String) : Bool :=
+  match cursor with
+  | none => true
+  | some t => decide (t.val.map (·.val) < aliasKey a)
+
+/-- The aliases of `entries` that come after the cursor, without duplicates, in the order of their
+bytes: what a listing from the cursor on enumerates (doc comment utils.rs:555-561). -/
+def pageAliases (entries : List String) (cursor : Option Str) : List String :=
+  ((entries.filter (afterCursor cursor)).dedup).mergeSort
+    (fun a b => decide (aliasKey a ≤ aliasKey b))
+
+/-- The descriptor of the alias `a` in the namespace `(d, ns)`, as the legacy and the database
+listings build it (legacy_importer.rs:216-222; database.rs:2849-2854). -/
+def descOf (d : Domain.Domain) (ns : Std.I64) (a : String) : KeyDescriptor.KeyDescriptor :=
+  { domain := d, nspace := ns, «alias» := some a, blob := none }
+
+/-- The size of a page in a Binder reply as keystore2 estimates it (utils.rs:601-610): 12 bytes
+per descriptor for the domain and the namespace, and 4 bytes plus the length of each alias and
+blob. -/
+def pageBytes (v : List KeyDescriptor.KeyDescriptor) : Nat :=
+  (v.map fun k =>
+    12 + (match k.alias with | some a => 4 + (ExternalsMore.utf8Bytes a).length | none => 0) +
+      (match k.blob with | some b => 4 + b.val.length | none => 0)).sum
+
+/-- `RESPONSE_SIZE_LIMIT` (utils.rs:629), the estimated size above which a reply is cut. -/
+def responseSizeLimit : Nat := 358400
+
+/-- The page `v` is an intended reply of a listing of the namespace `(d, ns)` from the cursor on:
+it is a prefix of `pageAliases entries cursor` (so it is sorted, has no duplicate, holds only
+entries after the cursor, and skips none of them up to its last alias); it is not empty while an
+entry after the cursor remains, so that a client that pages until it gets an empty page sees every
+entry; and it fits the size limit unless it has a single descriptor. How a single alias too long
+for the limit is reported (an error, a page of that one descriptor, or a limit on alias length
+when keys are created) is left open: a page of one descriptor is allowed here, and an error is
+not a page. -/
+def IntendedPage (entries : List String) (d : Domain.Domain) (ns : Std.I64)
+    (cursor : Option Str) (v : List KeyDescriptor.KeyDescriptor) : Prop :=
+  ∃ n, v = ((pageAliases entries cursor).take n).map (descOf d ns) ∧
+    (pageAliases entries cursor ≠ [] → v ≠ []) ∧
+    (v.length ≤ 1 ∨ pageBytes v ≤ responseSizeLimit)
+
+/-- Unproved assumption about keystore2 code: `utils::list_key_entries` (utils.rs:631-662), over
+the observation `entries` and the function `f`: when the call returns `Ok v` for the namespace
+`(d, ns)` and the cursor `cursor`, `v` is an intended page (`IntendedPage`) of the entries of
+that namespace. Errors and panics are not stated.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comments utils.rs:555-561 and 631-632; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249),
+which pages from the last alias of each page until every key is listed; the client model of the
+test `test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page.
+Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
+def ListKeyEntriesAssumption
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (f : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Result ((core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) ×
+        database.KeystoreDB)) : Prop :=
+  ∀ db d ns cursor v db', f db d ns cursor = ok (.Ok v, db') →
+    IntendedPage (entries db d ns) d ns cursor v.val
+
+/-- Unproved assumption about keystore2 code: `utils::list_key_entries` (record
+`ks2-ext-utils-list-key-entries`), the contract `ListKeyEntriesAssumption` at the opaque function.
+open: verification of this intended behaviour is incomplete
+Intent: utils.rs:555-561, 631-632; keystore2/tests/list_entries.rs:249; database/tests.rs:3093.
+Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
+def ListKeyEntriesContract
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=
+  ListKeyEntriesAssumption entries utils.list_key_entries
+
+/-- Unproved assumption about keystore2 code: `utils::count_key_entries` (utils.rs:664-673), over
+the observation `entries` and the function `f`: when the call returns `Ok n` for the namespace
+`(d, ns)` and that namespace has at most `i32::MAX` distinct aliases, `n` is the number of
+distinct aliases of `entries`, the number of entries that the listing enumerates. Errors and
+panics are not stated.
+open: verification of this intended behaviour is incomplete
+Intent: the doc comment utils.rs:664; the test
+`keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:264-268,
+291-295), which compares the count with the number of keys that the listing enumerates.
+Domain: namespaces with at most `i32::MAX` distinct aliases, runs that return `Ok`; call sites:
+service.rs:319. -/
+def CountKeyEntriesAssumption
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (f : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Result ((core.result.Result Std.I32 anyhow.Error) × database.KeystoreDB)) : Prop :=
+  ∀ db d ns n db', f db d ns = ok (.Ok n, db') →
+    ((entries db d ns).dedup.length : Int) ≤ Std.I32.max →
+    n.val = (entries db d ns).dedup.length
+
+/-- Unproved assumption about keystore2 code: `utils::count_key_entries` (record
+`ks2-ext-utils-count-key-entries`), the contract `CountKeyEntriesAssumption` at the opaque
+function.
+open: verification of this intended behaviour is incomplete
+Intent: utils.rs:664; keystore2/tests/list_entries.rs:264-268, 291-295.
+Domain: namespaces with at most `i32::MAX` distinct aliases, runs that return `Ok`; call sites:
+service.rs:319. -/
+def CountKeyEntriesContract
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=
+  CountKeyEntriesAssumption entries utils.count_key_entries
+
+end Keystore2Verify.Service

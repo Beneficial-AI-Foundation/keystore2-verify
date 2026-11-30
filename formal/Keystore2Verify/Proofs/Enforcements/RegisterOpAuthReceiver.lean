@@ -2,13 +2,38 @@ import Keystore2Verify.Specs.Defs.Enforcements
 
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
+open std.sync.poison
+open std.sync.poison.mutex
 
-/-- conditional: if `TokenReceiverMap::add_receiver` returns `()` for the map `self.op_auth_map`,
-the challenge and the receiver, `register_op_auth_receiver` returns `()`. A panic inside
-`add_receiver` is not stated. What `add_receiver` does to the map lies in an item that the
-translation leaves opaque (blocked by extraction). Hypothesis: the outcome `r` of `add_receiver`. -/
-theorem register_op_auth_receiver_forwards (self : enforcements.Enforcements)
-    (challenge : utils.Challenge) (recv : enforcements.TokenReceiver) (r : Unit)
-    (hadd : enforcements.TokenReceiverMap.add_receiver self.op_auth_map challenge recv = ok r) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok r := by
+/-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is taken and its cleanup
+counter is not zero, `register_op_auth_receiver` returns `()`. The receiver inserted at the
+challenge, the counter decremented and the cleanup of obsolete receivers are writes through the
+mutex guard that the model does not represent (idealisation I2): no statement claims them.
+Hypotheses: the contract for `TokenReceiverMap::add_receiver` (`AddReceiverContract`, with the
+observation `held` of the map and the counter); the outcome of the lock (a guard `g`); the counter
+is not zero (in keystore2 it never is, see `AddReceiverAssumption`).
+Intent: the doc comment of `register_op_auth_receiver`, enforcements.rs:735-738; the doc comment
+of the map, enforcements.rs:151-157. -/
+theorem register_op_auth_receiver_ok
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hadd : AddReceiverContract held)
+    (self : enforcements.Enforcements) (challenge : utils.Challenge)
+    (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
+    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
+    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () := by
+  sorry
+
+/-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is poisoned,
+`register_op_auth_receiver` panics (`unwrap`, enforcements.rs:190) and no receiver is registered.
+Hypotheses: the contract for `TokenReceiverMap::add_receiver` and the outcome of the lock (a poison
+error).
+Intent: enforcements.rs:190 (`lock().unwrap()`). -/
+theorem register_op_auth_receiver_poisoned
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hadd : AddReceiverContract held)
+    (self : enforcements.Enforcements) (challenge : utils.Challenge)
+    (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
+    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic := by
   sorry

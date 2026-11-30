@@ -6,10 +6,10 @@ namespace Keystore2Verify.Service
 
 section ListEntries
 open Aeneas Aeneas.Std Result keystore2
-open std.thread.local.LocalKey renaming «with» → localLocalKeywith
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open android_system_keystore2.aidl.android.system.keystore2
 open service.KeystoreService
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.list_entries.closure.Insts
   renaming
     CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError → listClosure
@@ -18,90 +18,255 @@ open service.KeystoreService.list_entries_batched.closure.Insts
     CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError → batchClosure
 
 recall list_entries_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (v : (alloc.vec.Vec KeyDescriptor.KeyDescriptor))
-    (hwith : localLocalKeywith listClosure lk (k.domain, k.nspace) = ok (.Ok v)) :
+    (hcl : listClosure.call_once (k.domain, k.nspace) c = ok (.Ok v)) :
     list_entries self domain ns = ok (.Ok v)
 
-recall list_entries_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+recall list_entries_downstream_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
-    (e : anyhow.Error)
-    (hwith : localLocalKeywith listClosure lk (k.domain, k.nspace) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : listClosure.call_once (k.domain, k.nspace) c = ok (.Err e)) :
     ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = root e
 
-recall list_entries_lookup_err (root : anyhow.Error → ErrRoot) (self : service.KeystoreService)
-    (domain : Domain.Domain) (ns : Std.I64) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
-    ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = root e
+recall list_entries_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
+    ∃ e', list_entries self domain ns = ok (.Err e') ∧ root e' = rc
+
+recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    list_entries self domain ns = fail Error.panic
 
 recall list_entries_batched_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (v : (alloc.vec.Vec KeyDescriptor.KeyDescriptor))
-    (hwith : localLocalKeywith batchClosure lk
-      (k.domain, k.nspace, start_past_alias) = ok (.Ok v)) :
+    (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = ok (.Ok v)) :
     list_entries_batched self domain ns start_past_alias = ok (.Ok v)
 
-recall list_entries_batched_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+recall list_entries_batched_downstream_err (self : service.KeystoreService)
+    (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk)
-    (e : anyhow.Error)
-    (hwith : localLocalKeywith batchClosure lk
-      (k.domain, k.nspace, start_past_alias) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = ok (.Err e)) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
       root e' = root e
 
-recall list_entries_batched_lookup_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain) (ns : Std.I64)
-    (start_past_alias : Option Str) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
+recall list_entries_batched_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
     ∃ e', list_entries_batched self domain ns start_past_alias = ok (.Err e') ∧
-      root e' = root e
+      root e' = rc
+
+recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64) (start_past_alias : Option Str)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    list_entries_batched self domain ns start_past_alias = fail Error.panic
+
+recall list_entries_closure_page
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
+    (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
+    IntendedPage (entries kd d ns) d ns none v.val
+
+recall list_entries_batched_closure_page
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64) (cursor : Option Str)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
+    (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
+    IntendedPage (entries kd d ns) d ns cursor v.val
 
 end ListEntries
 
 section CountNumEntries
 open Aeneas Aeneas.Std Result keystore2
-open std.thread.local.LocalKey renaming «with» → localLocalKeywith
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open android_system_keystore2.aidl.android.system.keystore2
 open service.KeystoreService
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
 
 recall count_num_entries_ok (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk) (v : Std.I32)
-    (hwith : localLocalKeywith countClosure lk (k.domain, k.nspace) = ok (.Ok v)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (v : Std.I32)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = ok (.Ok v)) :
     count_num_entries self domain ns = ok (.Ok v)
 
-recall count_num_entries_downstream_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (k : KeyDescriptor.KeyDescriptor)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Ok k))
+recall count_num_entries_downstream_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (hdb : globals.DB = ok lk) (e : anyhow.Error)
-    (hwith : localLocalKeywith countClosure lk (k.domain, k.nspace) = ok (.Err e)) :
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (e : anyhow.Error)
+    (hcl : countClosure.call_once (k.domain, k.nspace) c = ok (.Err e)) :
     ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = root e
 
-recall count_num_entries_lookup_err (root : anyhow.Error → ErrRoot)
-    (self : service.KeystoreService) (domain : Domain.Domain) (ns : Std.I64) (e : anyhow.Error)
-    (hlook : get_key_descriptor_for_lookup self domain ns = ok (.Err e)) :
-    ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = root e
+recall count_num_entries_lookup_err (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (rc : ErrRoot) (hrej : LookupRejects uid getInfo listPerm walks root domain ns rc) :
+    ∃ e', count_num_entries self domain ns = ok (.Err e') ∧ root e' = rc
+
+recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
+    (ns : Std.I64)
+    (uid : Std.U32)
+    (getInfo : KeyDescriptor.KeyDescriptor → core.result.Result Unit anyhow.Error)
+    (listPerm : core.result.Result Unit anyhow.Error) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
+    (k : KeyDescriptor.KeyDescriptor)
+    (hres : LookupResolves uid getInfo listPerm walks root domain ns k)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    count_num_entries self domain ns = fail Error.panic
+
+recall count_num_entries_closure_count
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hcount : CountKeyEntriesContract entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (n : Std.I32)
+    (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
+    (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
+    n.val = (entries kd d ns).dedup.length
 
 end CountNumEntries
 
@@ -126,29 +291,23 @@ recall get_supplementary_attestation_info_poisoned (self : service.KeystoreServi
     getSupp self (-1879047468)#i32 = fail Error.panic
 
 recall get_supplementary_attestation_info_some (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8))
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
-    (o : Option (alloc.vec.Vec Std.U8))
-    (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok o)
     (v : alloc.vec.Vec Std.U8)
-    (hclone : core.option.Option.Insts.CoreCloneClone.clone
-      (core.clone.CloneallocvecVec core.clone.CloneU8) o = ok (some v))
+    (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok (some v))
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (rc : ResponseCode.ResponseCode)
     (hrc : ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc) :
     getSupp self (-1879047468)#i32 = ok (.Ok v)
 
 recall get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8))
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
-    (o : Option (alloc.vec.Vec Std.U8))
-    (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok o)
-    (hclone : core.option.Option.Insts.CoreCloneClone.clone
-      (core.clone.CloneallocvecVec core.clone.CloneU8) o = ok none)
+    (hderef : RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok none)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (rc : ResponseCode.ResponseCode)
     (hrc : ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc) :

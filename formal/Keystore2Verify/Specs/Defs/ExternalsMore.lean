@@ -964,4 +964,142 @@ def PairEqSpec : Prop :=
     PairEqAssumption core.cmp.PartialEqUsize core.cmp.PartialEqUsize
       (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
 
+/-! ## Clones of optional values -/
+
+/-- The shape of an assumption about `Option::clone` at an element type whose clone copies the
+value: the call never panics and returns an equal option. Idealisation: allocation never fails.
+Domain: the closed instance; call sites: enforcements.rs:360; service.rs:326 (through
+`OptionCloneSpec`). -/
+def OptionCloneAssumption {T : Type} (clone : Option T → Result (Option T)) : Prop :=
+  ∀ x, clone x = ok x
+
+open android_hardware_security_secureclock.aidl.android.hardware.security.secureclock in
+open TimeStampToken.TimeStampToken.Insts renaming CoreCloneClone → timeStampCloneInst in
+/-- Assumption about an external function: `Option::clone` (record
+`ks2-ext-core-option-option-insts-corecloneclone-clone`) at the two element types that keystore2
+clones: `TimeStampToken` (the cached timestamp token of `AuthInfo::get_auth_tokens`,
+enforcements.rs:360) and `Vec<u8>` (the module information of
+`get_supplementary_attestation_info`, service.rs:326). Each conjunct is `OptionCloneAssumption`
+at the extracted symbol. Source: `core/src/option.rs`, `Clone for Option` (`Some(x)` gives
+`Some(x.clone())`); the AIDL stand-in derives `Clone` for `TimeStampToken`, a plain data struct,
+and `Vec<u8>::clone` copies the bytes. Idealisation: allocation never fails.
+Domain: those two element types; call sites: enforcements.rs:360; service.rs:326. -/
+def OptionCloneSpec : Prop :=
+  OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone timeStampCloneInst) ∧
+  OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone
+    (core.clone.CloneallocvecVec core.clone.CloneU8))
+
+/-! ## Thread-local values
+
+`LocalKey::with` gives the closure a reference to the value of a thread-local key on the calling
+thread; the first access on a thread runs the initialiser of the key. The translation erases the
+reference, so the closure gets the value itself. The observation `cell` says what one access sees:
+`some c`, the value `c` of the key on the calling thread (made by the initialiser on the first
+access), or `none` when the access panics (the initialiser panics, or the value was already
+destroyed while the thread exits). One access is observed per statement (idealisation I3). -/
+
+/-- The shape of an assumption about `LocalKey::with`, over the closure instance `inst`, the
+observation `cell` and the function `with_`: when the access panics, the call panics and does not
+call the closure; otherwise it calls the closure once on the value of the key and returns what the
+closure returns, a panic of the closure included.
+Domain: the closed instance; call sites: enforcements.rs:324, 661; maintenance.rs:399;
+service.rs:313, 319, 343 (through `DbWithSpec`). -/
+def LocalKeyWithAssumption {T F R : Type} (inst : core.ops.function.FnOnce F T R)
+    (cell : std.thread.local.LocalKey T → Option T)
+    (with_ : std.thread.local.LocalKey T → F → Result R) : Prop :=
+  ∀ lk f, (cell lk = none → with_ lk f = fail .panic) ∧
+    ∀ c, cell lk = some c → with_ lk f = inst.call_once f c
+
+open enforcements.AuthInfo.after_finish.closure.Insts in
+open enforcements.Enforcements.find_auth_token.closure.Insts in
+open enforcements.Enforcements.get_auth_tokens.closure.Insts in
+open enforcements.Enforcements.get_auth_tokens.closure_1.Insts in
+open enforcements.Enforcements.get_last_auth_time.closure.Insts in
+open maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts in
+open service.KeystoreService.list_entries.closure.Insts in
+open service.KeystoreService.list_entries_batched.closure.Insts in
+open service.KeystoreService.count_num_entries.closure.Insts in
+/-- Assumption about an external function: `LocalKey::with` (record
+`ks2-ext-std-thread-local-localkey-with`) on the thread-local database key `DB` (globals.rs:93-99),
+for each closure that keystore2 passes to it in the translated code: the closure of
+`AuthInfo::after_finish` (enforcements.rs:324-328), that of `Enforcements::find_auth_token`
+(enforcements.rs:661) with each of the three predicates that keystore2 passes to it
+(enforcements.rs:799-801, 809-816, 846), and those of `get_app_uids_affected_by_sid`
+(maintenance.rs:399), `list_entries` (service.rs:313), `count_num_entries` (service.rs:319) and
+`list_entries_batched` (service.rs:343). Each conjunct is `LocalKeyWithAssumption` at the extracted
+symbol, with the same observation `cell` of the key. These closures capture integers, copies of
+AIDL values and shared references; dropping one (on the panic of the access) runs no code that can
+panic.
+Source: `std/src/thread/local.rs`, `LocalKey::with` (`try_with(f).expect(..)`: a panic when the
+value cannot be accessed) and the lazy initialisation of `thread_local!`. The initialiser of `DB`,
+`RefCell::new(create_thread_local_db())`, panics when the database cannot be opened and when the
+first clean-up of the database fails (globals.rs:68-91).
+Domain: the key `DB` and these closures; call sites: enforcements.rs:324, 661; maintenance.rs:399;
+service.rs:313, 319, 343. -/
+def DbWithSpec (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+    Option (core.cell.RefCell database.KeystoreDB)) : Prop :=
+  LocalKeyWithAssumption CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError cell
+      (std.thread.local.LocalKey.with
+        CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError) ∧
+    LocalKeyWithAssumption
+      (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+        CoreOpsFunctionFnTupleShared3AuthTokenEntryBool) cell
+      (std.thread.local.LocalKey.with
+        (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+          CoreOpsFunctionFnTupleShared3AuthTokenEntryBool)) ∧
+    LocalKeyWithAssumption
+      (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+        CoreOpsFunctionFnTupleShared4AuthTokenEntryBool) cell
+      (std.thread.local.LocalKey.with
+        (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+          CoreOpsFunctionFnTupleShared4AuthTokenEntryBool)) ∧
+    LocalKeyWithAssumption
+      (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+        CoreOpsFunctionFnTupleShared2AuthTokenEntryBool) cell
+      (std.thread.local.LocalKey.with
+        (CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry
+          CoreOpsFunctionFnTupleShared2AuthTokenEntryBool)) ∧
+    LocalKeyWithAssumption
+      CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError cell
+      (std.thread.local.LocalKey.with
+        CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError) ∧
+    LocalKeyWithAssumption
+      CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError cell
+      (std.thread.local.LocalKey.with
+        CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError) ∧
+    LocalKeyWithAssumption
+      CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError cell
+      (std.thread.local.LocalKey.with
+        CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError) ∧
+    LocalKeyWithAssumption
+      CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error cell
+      (std.thread.local.LocalKey.with
+        CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error)
+
+/-! ## `context` on an `anyhow::Error` whose cause chain can be walked -/
+
+open core.result.Result.Insts.AnyhowContext in
+/-- A call `r.context(s)` with a `String` message on a result that holds an `anyhow::Error` and a
+`T`: `WalkedContextAssumption` at the extracted `context`, with the class `root` for both errors.
+The new error has the root cause of the old one when the cause chain of the old one can be walked
+(`walks`).
+Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
+enforcements.rs:329; maintenance.rs:398, 400. -/
+abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (T : Type) : Prop :=
+  WalkedContextAssumption walks root root
+    (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay)
+
+open core.result.Result.Insts.AnyhowContext in
+/-- A call `r.context("..")` with a `&str` message on a result that holds an `anyhow::Error` and a
+`T`: as `AnyWalkedCtxLaw`, with a `&str` message.
+Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context; call sites:
+enforcements.rs:327, 342. -/
+abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (T : Type) : Prop :=
+  WalkedContextAssumption walks root root
+    (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
+      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
+
 end Keystore2Verify.ExternalsMore

@@ -121,11 +121,11 @@ def CloneIdAssumption {T : Type} (clone : T → Result T) : Prop :=
 assumption about this external function, `ExternalsMore.HardwareAuthTokenCloneSpec`. -/
 abbrev AuthTokenCloneSpec : Prop := ExternalsMore.HardwareAuthTokenCloneSpec
 
-/-- Assumption about an external function (register record
-`ks2-ext-core-option-option-insts-corecloneclone-clone`).
-`Option<TimeStampToken>::clone` returns an equal value and does not panic. The element type is a
-plain data struct whose derived `Clone` copies each field. -/
-def OptionTimeStampCloneSpec : Prop := CloneIdAssumption (optionClone timeStampCloneInst)
+/-- `Option<TimeStampToken>::clone` returns an equal value and does not panic: the shared
+assumption about this external function, `ExternalsMore.OptionCloneSpec`, which also covers
+`Option<Vec<u8>>::clone`.
+Domain: as `ExternalsMore.OptionCloneSpec`; call sites: enforcements.rs:360. -/
+abbrev OptionTimeStampCloneSpec : Prop := ExternalsMore.OptionCloneSpec
 
 /-! ## Calls that several statements name -/
 
@@ -187,5 +187,100 @@ def DomainDependent : key_parameter.KeyParameterValue → Prop
   | .UnlockedDeviceRequired => True
   | .UserSecureID _ => True
   | _ => False
+
+/-! ## Contracts for keystore2 functions that the translation keeps opaque -/
+
+/-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver`
+(enforcements.rs:189-200), over the observation `held` of the map and the cleanup counter in the
+mutex of the map when the call locks it (one read, idealisation I3) and the function `add`:
+* when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
+* when the lock is taken and the counter is not zero, the call returns `()`.
+In keystore2 the counter is never zero there: it starts at 26 (`CLEANUP_PERIOD + 1`,
+enforcements.rs:164) and is set back to 26 when it reaches zero (enforcements.rs:194-198), so the
+premise only leaves out the `u8` underflow of a zero counter. Inserting into the map, removing the
+obsolete receivers and shrinking the map can allocate (idealisation I5); dropping a replaced or
+obsolete receiver frees a weak reference and a vector and runs no code that can panic.
+The new state is not stated: the receiver inserted at the challenge (replacing an older one), the
+counter decremented, and every 25th call the obsolete receivers removed and the counter reset are
+writes through the mutex guard that the translation discards (idealisation I2).
+Intent: the doc comment of the map, enforcements.rs:151-157; the caller
+`register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
+Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
+taken or poisoned; call sites: enforcements.rs:740. -/
+def AddReceiverAssumption
+    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (add : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      Result Unit) : Prop :=
+  ∀ m c r,
+    (∀ pe, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Err pe) →
+      add m c r = fail .panic) ∧
+    (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
+      (held m.map_and_cleanup_counter).2 ≠ 0#u8 → add m c r = ok ())
+
+/-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
+`ks2-ext-enforcements-tokenreceivermap-add-receiver`), the contract `AddReceiverAssumption` at the
+opaque function.
+Intent: enforcements.rs:151-157, 735-741.
+Domain: every map whose counter is not zero, runs on a lock that is taken or poisoned; call sites:
+enforcements.rs:740. -/
+def AddReceiverContract
+    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8) :
+    Prop :=
+  AddReceiverAssumption held enforcements.TokenReceiverMap.add_receiver
+
+/-- What the first attempt of the transaction of `check_and_update_key_usage_count`
+(database.rs:2306-2335) does, as one observation of the database (idealisation I3; a retry after
+a busy or locked database sees the same, idealisation I4). -/
+inductive UsageCountRun where
+  /-- The transaction began and the read of the `USAGE_COUNT_LIMIT` parameter of the key found no
+  row (database.rs:2307-2318). -/
+  | noLimit
+  /-- The read found the limit 0, and the decrementing `UPDATE` ran without an error
+  (database.rs:2320-2332). -/
+  | exhausted
+  /-- The read found a limit other than 0, and the `UPDATE`, on the last use (limit 1) the removal
+  of the key rows (`remove_key_rows`), and the commit ran without an error (database.rs:2320-2333,
+  1594). -/
+  | used
+  /-- Any other run (an SQLite error, for example). -/
+  | other
+
+open ErrorCode.ErrorCode in
+/-- Unproved assumption about keystore2 code: `KeystoreDB::check_and_update_key_usage_count`
+(database.rs:2299-2337), over the observation `run` of its first transaction attempt, the
+observation `walks` of the errors whose cause chain can be walked, the classifier `root` and the
+function `f`. When the call returns `r`:
+* if the key has no usage limit row, or its limit is 0 and the decrement ran, `r` is an error with
+  the root cause `Km(INVALID_KEY_BLOB)` and a cause chain that can be walked (the key is exhausted;
+  the transaction is rolled back);
+* if the limit is not 0 and the decrement, the removal on the last use and the commit ran, `r` is
+  `Ok(())`.
+Nothing else is stated. The decrement of the limit, the removal of the key rows on the last use
+and the notification of the garbage collector are SQLite effects that the model does not
+represent (a boundary of the statements that use this contract).
+Intent: the doc comment database.rs:2299-2302; the tests
+`test_check_and_update_key_usage_count_with_limited_use_key` and
+`test_check_and_update_key_usage_count_with_exhausted_limited_use_key` (database/tests.rs:736,
+759).
+Domain: runs that return whose first attempt is final; call sites: enforcements.rs:326. -/
+def CheckAndUpdateKeyUsageCountAssumption {Err : Type}
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun) (walks : Err → Prop)
+    (root : Err → ErrRoot)
+    (f : database.KeystoreDB → Std.I64 →
+      Result ((core.result.Result Unit Err) × database.KeystoreDB)) : Prop :=
+  ∀ db key_id r db', f db key_id = ok (r, db') →
+    ((run db key_id = .noLimit ∨ run db key_id = .exhausted) →
+      ∃ e, r = .Err e ∧ walks e ∧ root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)) ∧
+    (run db key_id = .used → r = .Ok ())
+
+/-- Unproved assumption about keystore2 code: `KeystoreDB::check_and_update_key_usage_count`
+(record `ks2-ext-database-keystoredb-check-and-update-key-usage-count`), the contract
+`CheckAndUpdateKeyUsageCountAssumption` at the opaque function, for `anyhow::Error`.
+Intent: database.rs:2299-2302; database/tests.rs:736, 759.
+Domain: runs that return whose first attempt is final; call sites: enforcements.rs:326. -/
+def CheckAndUpdateKeyUsageCountContract (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
+  CheckAndUpdateKeyUsageCountAssumption run walks root
+    database.KeystoreDB.check_and_update_key_usage_count
 
 end Keystore2Verify.Enforcements

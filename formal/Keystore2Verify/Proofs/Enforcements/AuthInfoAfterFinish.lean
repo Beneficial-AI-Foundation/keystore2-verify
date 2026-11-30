@@ -3,9 +3,19 @@ import Keystore2Verify.Specs.Defs.Enforcements
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
 open std.thread.local
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open enforcements.AuthInfo.after_finish.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError → afterFinishOnce
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
+
+/-! When the key has a usage limit, `after_finish` runs a closure on the thread-local database
+through `LocalKey::with`. The wrapper statements take the assumption about `with` (`DbWithSpec`,
+with the observation `cell` of the thread's database cell) and the outcome of the closure on that
+cell; the closure statements (`after_finish_closure_*`) give that outcome from the contract for
+`check_and_update_key_usage_count`. The closure discards the database that the update returns and
+the write-back of its `RefCell` borrow (a dropped write, idealisation I2): the decrement of the
+limit and the removal of the key on its last use are SQLite effects that no statement claims. -/
 
 /-- exact: if the key has no usage limit, `after_finish` returns `Ok ()`. In the Rust source this
 path does not touch the database. -/
@@ -14,34 +24,153 @@ theorem auth_info_after_finish_unlimited (self : enforcements.AuthInfo)
     enforcements.AuthInfo.after_finish self = ok (.Ok ()) := by
   sorry
 
-/-- conditional: if the key has the usage limit `some key_id`, and `LocalKey::with` returns `Ok` for
-the closure that updates the use counter, `after_finish` returns `Ok ()`. The statement does not say
-that `with` runs the closure, so the closure body (`borrow_mut`, `check_and_update_key_usage_count`
-and its `context`) is reached by no statement: `LocalKey::with` is an external function with no
-assumption. Hypotheses: the outcomes of `globals::DB` (it returns `lk`) and of `LocalKey::with` on
-`lk` and `key_id` (it returns `Ok`); the shared assumptions about `from_str_nonconst` and `format`;
-and the `context` assumption at the outer call, which keeps an `Ok`. -/
-theorem auth_info_after_finish_updated (root : anyhow.Error → ErrRoot)
+/-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
+`c`, and the closure that updates the use counter returns `Ok` on `c`, `after_finish` returns
+`Ok ()`. Hypotheses: the outcome of `globals::DB` (it returns `lk`); the assumption about
+`LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcome of the closure on `key_id` and
+`c` (stated by `after_finish_closure_used`); the shared assumptions about `from_str_nonconst` and
+`format`; and the `context` assumption at the outer call, which keeps an `Ok`.
+Intent: the doc comment enforcements.rs:316-319 (the hook updates the use counter of a limited use
+key after a successful finish). -/
+theorem auth_info_after_finish_updated (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (self : enforcements.AuthInfo) (key_id : Std.I64)
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
     (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hwith : LocalKey.with afterFinishOnce lk key_id = ok (.Ok ())) :
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = ok (.Ok ())) :
     enforcements.AuthInfo.after_finish self = ok (.Ok ()) := by
   sorry
 
-/-- conditional: if the key has the usage limit `some key_id`, and `LocalKey::with` returns the
-error `e` for that closure, `after_finish` returns an error with the same root cause as `e`.
-Hypotheses: those of `auth_info_after_finish_updated`, with the outcome of `LocalKey::with` being
-`Err e`. -/
-theorem auth_info_after_finish_err (root : anyhow.Error → ErrRoot)
+/-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
+`c`, and the closure returns the error `e` on `c`, whose cause chain can be walked,
+`after_finish` returns an error with the same root cause as `e` (for an exhausted key,
+`Km(INVALID_KEY_BLOB)`, by `after_finish_closure_exhausted`). Hypotheses: those of
+`auth_info_after_finish_updated`, with the outcome of the closure being `Err e` and `walks e`.
+Intent: the doc comment enforcements.rs:316-319; the test
+`test_check_and_update_key_usage_count_with_exhausted_limited_use_key` (database/tests.rs:759),
+where the update of an exhausted key fails with `INVALID_KEY_BLOB`. -/
+theorem auth_info_after_finish_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (self : enforcements.AuthInfo) (key_id : Std.I64)
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
-    (e : anyhow.Error)
+    (c : core.cell.RefCell database.KeystoreDB) (e : anyhow.Error)
     (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hwith : LocalKey.with afterFinishOnce lk key_id = ok (.Err e)) :
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = ok (.Err e)) (hwe : walks e) :
     ∃ e', enforcements.AuthInfo.after_finish self = ok (.Err e') ∧ root e' = root e := by
+  sorry
+
+/-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
+`c`, and the closure fails with `er` on `c` (a panic, for example on a cell that is already
+borrowed, `after_finish_closure_borrow_panics`), `after_finish` fails with `er`. Hypotheses: the
+outcome of `globals::DB`, the assumption about `LocalKey::with` with `cell lk = some c`, and the
+failure of the closure.
+Intent: the closure is called through `LocalKey::with` (enforcements.rs:324-328), which passes a
+panic of its closure on. -/
+theorem auth_info_after_finish_closure_fails
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (self : enforcements.AuthInfo) (key_id : Std.I64)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB) (er : Error)
+    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = fail er) :
+    enforcements.AuthInfo.after_finish self = fail er := by
+  sorry
+
+/-- conditional: if the key has the usage limit `some key_id` and the access to the thread's
+database panics (`cell lk = none`: its initialiser panics because the database cannot be opened or
+cleaned up, globals.rs:68-91), `after_finish` panics, before the closure runs. Hypotheses: the
+outcome of `globals::DB` and the assumption about `LocalKey::with` (`DbWithSpec`).
+Intent: the initialiser of `DB` panics on these failures (globals.rs:69, 77, 85), and
+`LocalKey::with` passes the panic on. -/
+theorem auth_info_after_finish_tls_panics
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (self : enforcements.AuthInfo) (key_id : Std.I64)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
+    (hcell : cell lk = none) :
+    enforcements.AuthInfo.after_finish self = fail Error.panic := by
+  sorry
+
+/-- dropped write: the closure of `after_finish` panics when the database cell `c` is already
+borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, enforcements.rs:325); this happens
+only if the closure runs inside another borrow of the same cell on this thread. The write-back of
+the borrow is discarded by the translation (idealisation I2). Hypothesis: the outcome of
+`borrow_mut` on `c`.
+Intent: `RefCell::borrow_mut` panics on a cell that is already borrowed (core/src/cell.rs). -/
+theorem after_finish_closure_borrow_panics (key_id : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    afterFinishOnce.call_once key_id c = fail Error.panic := by
+  sorry
+
+/-- dropped write: if the key `key_id` has no usage limit row, or its limit is 0 and the decrement
+ran, the closure of `after_finish` returns an error whose root cause is `Km(INVALID_KEY_BLOB)`.
+The database `kd` behind the borrow of `c` is the one updated; the database that the call returns
+and the write-back of the borrow are discarded (idealisation I2), and the SQLite effects of the
+update are a boundary of this statement. Hypotheses: the outcomes of `borrow_mut` on `c` and of
+`deref_mut` of the borrow (`kd`); that `check_and_update_key_usage_count kd key_id` returns; the
+contract for that function (`CheckAndUpdateKeyUsageCountContract`) with the observation `run`; and
+the `context` assumption at the `&str` message, for errors whose cause chain can be walked.
+Intent: the test `test_check_and_update_key_usage_count_with_exhausted_limited_use_key`
+(database/tests.rs:759); the doc comment database.rs:2299-2302. -/
+theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (hrun : run kd key_id = .noLimit ∨ run kd key_id = .exhausted) :
+    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧
+      root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB) := by
+  sorry
+
+/-- dropped write: if the key `key_id` has a usage limit other than 0 and the decrement (with, on
+the last use, the removal of the key rows) and the commit ran, the closure of `after_finish`
+returns `Ok ()`. The database that the call returns and the write-back of the borrow are discarded
+(idealisation I2); the decrement and the removal are SQLite effects that no statement claims.
+Hypotheses: as `after_finish_closure_exhausted`, with `run kd key_id = .used`.
+Intent: the test `test_check_and_update_key_usage_count_with_limited_use_key`
+(database/tests.rs:736); the doc comment database.rs:2299-2302. -/
+theorem after_finish_closure_used (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (hrun : run kd key_id = .used) :
+    afterFinishOnce.call_once key_id c = ok (.Ok ()) := by
   sorry

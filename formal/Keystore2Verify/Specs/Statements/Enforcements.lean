@@ -213,43 +213,132 @@ recall timestamp_token_request_hung_up (challenge : utils.Challenge)
     (hsend : Sender.send sender r = ok (.Err e)) :
     enforcements.timestamp_token_request challenge sender = ok ()
 
+recall timestamp_token_request_clock_panics (challenge : utils.Challenge)
+    (sender : Sender (TsResult))
+    (hget : enforcements.get_timestamp_token challenge = fail Error.panic) :
+    enforcements.timestamp_token_request challenge sender = fail Error.panic
+
 end TimestampTokenRequest
 
 section AuthInfoBeforeUpdate
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open enforcements.DeferredAuthState
 
 recall auth_info_before_update (self : enforcements.AuthInfo) :
     enforcements.AuthInfo.before_update self = enforcements.AuthInfo.get_auth_tokens self
+
+recall auth_info_before_update_waiting_fails (self : enforcements.AuthInfo)
+    (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
+    (h : self.state = Waiting req)
+    (hderef : arcDeref alloc.alloc.Global req = ok ar)
+    (hget : enforcements.AuthRequest.get_auth_tokens ar = fail er) :
+    enforcements.AuthInfo.before_update self = fail er
 
 end AuthInfoBeforeUpdate
 
 section AuthInfoAfterFinish
 open std.thread.local
-open Keystore2Verify.Externals
+open Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open enforcements.AuthInfo.after_finish.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError → afterFinishOnce
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
 
 recall auth_info_after_finish_unlimited (self : enforcements.AuthInfo)
     (h : self.key_usage_limited = none) :
     enforcements.AuthInfo.after_finish self = ok (.Ok ())
 
-recall auth_info_after_finish_updated (root : anyhow.Error → ErrRoot)
+recall auth_info_after_finish_updated (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (self : enforcements.AuthInfo) (key_id : Std.I64)
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
     (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hwith : LocalKey.with afterFinishOnce lk key_id = ok (.Ok ())) :
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = ok (.Ok ())) :
     enforcements.AuthInfo.after_finish self = ok (.Ok ())
 
-recall auth_info_after_finish_err (root : anyhow.Error → ErrRoot)
+recall auth_info_after_finish_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (self : enforcements.AuthInfo) (key_id : Std.I64)
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
-    (e : anyhow.Error)
+    (c : core.cell.RefCell database.KeystoreDB) (e : anyhow.Error)
     (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hwith : LocalKey.with afterFinishOnce lk key_id = ok (.Err e)) :
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = ok (.Err e)) (hwe : walks e) :
     ∃ e', enforcements.AuthInfo.after_finish self = ok (.Err e') ∧ root e' = root e
+
+recall auth_info_after_finish_closure_fails
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (self : enforcements.AuthInfo) (key_id : Std.I64)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB) (er : Error)
+    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
+    (hcell : cell lk = some c)
+    (hcl : afterFinishOnce.call_once key_id c = fail er) :
+    enforcements.AuthInfo.after_finish self = fail er
+
+recall auth_info_after_finish_tls_panics
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (self : enforcements.AuthInfo) (key_id : Std.I64)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
+    (hcell : cell lk = none) :
+    enforcements.AuthInfo.after_finish self = fail Error.panic
+
+recall after_finish_closure_borrow_panics (key_id : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
+    afterFinishOnce.call_once key_id c = fail Error.panic
+
+recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (hrun : run kd key_id = .noLimit ∨ run kd key_id = .exhausted) :
+    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧
+      root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)
+
+recall after_finish_closure_used (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (hrun : run kd key_id = .used) :
+    afterFinishOnce.call_once key_id c = ok (.Ok ())
 
 end AuthInfoAfterFinish
 
@@ -309,6 +398,13 @@ recall auth_info_get_auth_tokens_timestamp_required (root : anyhow.Error → Err
     (h : self.state = TimeStampRequired hat) (hec : keyUserNotAuthenticated = ok ec) :
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
       root e = ErrRoot.ks (error.Error.Km ec)
+
+recall auth_info_get_auth_tokens_waiting_fails (self : enforcements.AuthInfo)
+    (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
+    (h : self.state = Waiting req)
+    (hderef : arcDeref alloc.alloc.Global req = ok ar)
+    (hget : enforcements.AuthRequest.get_auth_tokens ar = fail er) :
+    enforcements.AuthInfo.get_auth_tokens self = fail er
 
 end AuthInfoGetAuthTokens
 
@@ -393,16 +489,91 @@ end InstallConfirmationTokenReceiver
 section FindAuthToken
 open core.ops.function
 open std.thread.local
+open Keystore2Verify.ExternalsMore Keystore2Verify.DatabaseKeystoreDb
 open enforcements.Enforcements.find_auth_token.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry → findOnce
+open core.cell.Ref.Insts.CoreOpsDerefDeref renaming deref → refDeref
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open enforcements.Enforcements.get_auth_tokens.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared3AuthTokenEntryBool → byChallenge
+open enforcements.Enforcements.get_auth_tokens.closure_1.Insts renaming
+  CoreOpsFunctionFnTupleShared4AuthTokenEntryBool → byAge
+open enforcements.Enforcements.get_last_auth_time.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2AuthTokenEntryBool → lastAuthPredicate
 
 recall find_auth_token_with {F : Type}
-    (hfn : Fn F database.AuthTokenEntry Bool) (p : F)
+    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
-    (r : Option database.AuthTokenEntry)
-    (hdb : globals.DB = ok lk)
-    (hwith : LocalKey.with (findOnce hfn) lk p = ok r) :
-    enforcements.Enforcements.find_auth_token hfn p = ok r
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hdb : globals.DB = ok lk) (hcell : cell lk = some c) :
+    enforcements.Enforcements.find_auth_token hfn p = (findOnce hfn).call_once p c
+
+recall find_auth_token_tls_panics {F : Type}
+    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
+    enforcements.Enforcements.find_auth_token hfn p = fail Error.panic
+
+recall find_auth_token_closure_search {F : Type}
+    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
+    (c : core.cell.RefCell database.KeystoreDB) (r : core.cell.Ref database.KeystoreDB)
+    (kd : database.KeystoreDB) (pd : database.perboot.PerbootDB)
+    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
+    (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
+    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
+    (hfind : FindAuthTokenEntryContract tokens)
+    (o : Option database.AuthTokenEntry) (hres : (findOnce hfn).call_once p c = ok o) :
+    (o = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
+    ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
+      ∀ y ∈ tokens pd, hfn.call p y = ok true →
+        y.time_received.val ≤ x.time_received.val
+
+recall find_auth_token_closure_poisoned {F : Type}
+    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
+    (c : core.cell.RefCell database.KeystoreDB) (r : core.cell.Ref database.KeystoreDB)
+    (kd : database.KeystoreDB) (pd : database.perboot.PerbootDB)
+    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
+    (perr : std.sync.poison.PoisonError (std.sync.poison.rwlock.RwLockReadGuard
+      (std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap
+        std.hash.random.RandomState alloc.alloc.Global)))
+    (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
+    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
+    (hfind : FindAuthTokenEntryContract tokens)
+    (hrd : std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)) :
+    (findOnce hfn).call_once p c = fail Error.panic
+
+recall find_auth_token_closure_borrow_panics {F : Type}
+    (hfn : Fn F database.AuthTokenEntry Bool) (p : F)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow c = fail Error.panic) :
+    (findOnce hfn).call_once p c = fail Error.panic
+
+recall get_auth_tokens_by_challenge_predicate (ch : utils.Challenge)
+    (v : alloc.vec.Vec utils.SecureUserId) (t : AuthType) (x : database.AuthTokenEntry) :
+    byChallenge.call (ch, v, t) x =
+      if ch = x.auth_token.challenge then
+        database.AuthTokenEntry.satisfies x (alloc.vec.Vec.deref v) t
+      else ok false
+
+recall get_auth_tokens_by_age_predicate (now : database.BootTime) (max_age : Std.I64)
+    (v : alloc.vec.Vec utils.SecureUserId) (t : AuthType) (x : database.AuthTokenEntry) :
+    byAge.call (now, max_age, v, t) x =
+      match I64.checked_sub now x.time_received with
+      | some age =>
+        if age < max_age then database.AuthTokenEntry.satisfies x (alloc.vec.Vec.deref v) t
+        else ok false
+      | none => ok false
+
+recall get_last_auth_time_predicate (sid : utils.SecureUserId) (t : AuthType)
+    (x : database.AuthTokenEntry) :
+    lastAuthPredicate.call (sid, t) x =
+      database.AuthTokenEntry.satisfies x (Array.to_slice (Array.make 1#usize [sid])) t
 
 end FindAuthToken
 
@@ -463,11 +634,25 @@ recall set_device_locked_unlocked (self : enforcements.Enforcements) (user : uti
 end SetDeviceLocked
 
 section RegisterOpAuthReceiver
+open std.sync.poison
+open std.sync.poison.mutex
 
-recall register_op_auth_receiver_forwards (self : enforcements.Enforcements)
-    (challenge : utils.Challenge) (recv : enforcements.TokenReceiver) (r : Unit)
-    (hadd : enforcements.TokenReceiverMap.add_receiver self.op_auth_map challenge recv = ok r) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok r
+recall register_op_auth_receiver_ok
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hadd : AddReceiverContract held)
+    (self : enforcements.Enforcements) (challenge : utils.Challenge)
+    (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
+    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
+    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok ()
+
+recall register_op_auth_receiver_poisoned
+    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hadd : AddReceiverContract held)
+    (self : enforcements.Enforcements) (challenge : utils.Challenge)
+    (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
+    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic
 
 end RegisterOpAuthReceiver
 
@@ -608,6 +793,49 @@ recall enforcements_get_auth_tokens_by_age_clock_err (root : anyhow.Error → Er
     ∃ e', enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e') ∧
       root e' = ErrRoot.ks te
 
+recall enforcements_get_auth_tokens_by_challenge_clock_panics
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (e : database.AuthTokenEntry)
+    (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = ok (some e))
+    (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic
+
+recall enforcements_get_auth_tokens_by_age_clock_panics
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (now : database.BootTime) (e : database.AuthTokenEntry)
+    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = ok none)
+    (hnow : database.BootTime.now = ok now)
+    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
+      = ok (some e))
+    (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic
+
+recall enforcements_get_auth_tokens_search_fails
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
+    (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = fail er) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
+
+recall enforcements_get_auth_tokens_age_search_fails
+    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (now : database.BootTime) (er : Error)
+    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
+    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
+      = ok none)
+    (hnow : database.BootTime.now = ok now)
+    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
+      = fail er) :
+    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
+
 end EnforcementsGetAuthTokens
 
 section GetLastAuthTime
@@ -627,6 +855,12 @@ recall get_last_auth_time_some (self : enforcements.Enforcements) (sid : utils.S
       = ok (some e)) :
     enforcements.Enforcements.get_last_auth_time self sid auth_type
       = ok (some e.time_received)
+
+recall get_last_auth_time_search_fails (self : enforcements.Enforcements)
+    (sid : utils.SecureUserId) (auth_type : AuthType) (er : Error)
+    (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type)
+      = fail er) :
+    enforcements.Enforcements.get_last_auth_time self sid auth_type = fail er
 
 end GetLastAuthTime
 
