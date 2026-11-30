@@ -415,10 +415,10 @@ the metadata and the alias. Hypotheses: `watch` returns, and so does the drop of
 when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
 connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that
 closure and the observations `begin`, `commit` (after the closure), `drops` (the drop of the watch
-point returns) and `dropsGuard` (the drop of the guard that a failed commit discards returns: it
-locks the mutex of the key id lock, database.rs:629-635); `format` and `from_str_nonconst` do not
-panic; the
-`context` assumption for `anyhow::Error`. With the statements about the closure, `r0` is `Ok g` for
+point returns) and `dropsGuard` (the drop of the guard that a failed commit discards returns, and
+when the closure fails the drop of every guard returns: it locks the mutex of the key id lock,
+database.rs:629-635); `format` and `from_str_nonconst` do not panic; the `context` assumption for
+`anyhow::Error`. With the statements about the closure, `r0` is `Ok g` for
 the guard `g` of the new key exactly when every step ran and the transaction was committed.
 Intent: doc comment database.rs:1924-1928 and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508), which loads the stored key

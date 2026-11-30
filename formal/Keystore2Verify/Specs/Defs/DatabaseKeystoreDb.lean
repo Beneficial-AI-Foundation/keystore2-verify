@@ -482,14 +482,20 @@ the transaction with `transaction_with_behavior`, with its context), `commit` (t
 `dropsVal` (the drop of a value of the closure that the call discards returns); `f` is the closure,
 with the instance `inst`. The cases:
 * starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not called;
-* it starts the transaction `tx`, the watch point and its drop return, and the closure, called once
-  on `tx`, returns a final error `e`: `r0 = Err e` (the transaction is dropped and rolled back);
+* it starts the transaction `tx`, the watch point and its drop return, the closure, called once
+  on `tx`, returns a final error `e`, and the drop of every value of the type `T` of its value
+  returns (`∀ v, dropsVal v`): `r0 = Err e` (the transaction is dropped and rolled back). A closure
+  whose value is a `KeyIdGuard` (`store_new_key`, `store_new_certificate`) can fail after it took
+  the guard, and then drops it before it returns (database.rs:1641-1658, 1952-2005, 2031-2054); that
+  drop locks the mutex of the key id lock and panics when the mutex is poisoned
+  (database.rs:629-636). The Lean closure does not drop the guard, so the premise asks that no
+  guard's drop panics in the run (the key id lock is not poisoned);
 * the closure returns `Ok (g, v)`, the commit fails with a final error `e`, and the drop of `v`,
   which the `?` after the commit discards (database.rs:1594), returns (`dropsVal v`): `r0 = Err e`;
 * the closure returns `Ok (g, v)`, the commit succeeds and the notification of the garbage
   collector returns: `r0 = Ok v`.
-The translation runs no destructor (idealisation I1): the drop of `v` is a premise, as the drop of
-the watch point is. -/
+The translation runs no destructor (idealisation I1): the drop of `v`, and on a closure error the
+drop of a value that the closure discarded, are premises, as the drop of the watch point is. -/
 def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
@@ -501,7 +507,8 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
     (r0 : core.result.Result T anyhow.Error) : Prop :=
   (∃ e, begin self b = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
   (∃ tx, begin self b = .Ok tx ∧ TxWatchReturns drops b ∧
-    ((∃ e, inst.call f tx = ok (.Err e) ∧ FinalError walks code e ∧ r0 = .Err e) ∨
+    ((∃ e, inst.call f tx = ok (.Err e) ∧ FinalError walks code e ∧ (∀ v, dropsVal v) ∧
+        r0 = .Err e) ∨
      (∃ g v, inst.call f tx = ok (.Ok (g, v)) ∧
        ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ dropsVal v ∧ r0 = .Err e) ∨
         (commit inst f tx = .Ok () ∧ GcNotifyReturns self g ∧ r0 = .Ok v)))))
@@ -519,8 +526,9 @@ closure type in `DropSafe` and a database whose connection is one of keystore2
   the call fails in the same way.
 The commit is observed after the closure (`commit inst f tx`): what the closure wrote decides
 whether it succeeds. The drop of the watch point between the closure and the commit is a premise
-(`TxWatchReturns`), and so is the drop of the value of the closure that a failed commit discards
-(`dropsVal`, in `TxFirstAttempt`): when one of them panics, nothing is stated. The connection is
+(`TxWatchReturns`), and so is the drop of the value of the closure that a failed commit discards,
+and on a closure error the drop of a value of that type that the closure discarded (`dropsVal`, in
+`TxFirstAttempt`): when one of them panics, nothing is stated. The connection is
 one that keystore2 opened, with no callback registered on it or in the process other than its
 error log (`stock`): a callback could make the rollback of the dropped transaction after a closure
 error wait forever (an authorizer that blocks on `ROLLBACK`), or make the commit or the start run
@@ -536,8 +544,9 @@ and retried if DatabaseBusy or DatabaseLocked is encountered") and the callers' 
 (`test_insert_and_load_full_keyentry_domain_app`, database/tests.rs:508;
 `test_insert_and_load_certificate_entry_domain_app`, database/tests.rs:565).
 Domain: closure types in `DropSafe`, databases on a connection of keystore2, first attempts that
-are final, runs in which the watch point, its drop and the drop of a discarded value return;
-call sites: database.rs:1690, 1952, 2031, 2508, 3036 (through `WithTransactionContract`). -/
+are final, runs in which the watch point, its drop and the drop of a discarded value return (on a
+closure error, of every value of the type of the closure's value); call sites: database.rs:1690,
+1952, 2031, 2508, 3036 (through `WithTransactionContract`). -/
 def WithTransactionAssumption {T F : Type}
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error))
@@ -579,15 +588,18 @@ The value that a failed commit discards is `()` for `set_deleted_blob` and `unbi
 `Option<KeyDescriptor>` for `load_key_descriptor`, whose drops run no code that can panic (an
 `Option<KeyDescriptor>` frees memory only), so their premise is `True`; for `store_new_key` and
 `store_new_certificate` it is a `KeyIdGuard`, whose drop locks the mutex of the key id lock and
-panics when that mutex is poisoned (database.rs:629-635): the premise is `dropsGuard` of it. The key
-id lock that `create_key_entry_internal` takes inside these two closures (database.rs:1641) is not
-represented (idealisations I1, I2). A call in which the rollback or the commit blocks forever (on a
+panics when that mutex is poisoned (database.rs:629-635): the premise is `dropsGuard` of it. These
+two closures take a guard (`create_key_entry_internal`, database.rs:1641) and drop it when a later
+step fails, so on a closure error the premise is `dropsGuard g` for every guard `g` (the key id
+lock is not poisoned in the run). The key id lock itself is not represented (idealisations I1,
+I2). A call in which the rollback or the commit blocks forever (on a
 file-system lock request that is never answered) does not return: nothing is stated about it
 (idealisation I7).
 Intent: database.rs:1576-1578 and the tests of the callers (database/tests.rs:508, 565).
 Domain: those five closures (`unbind_key` with a callback that captures nothing), databases on a
 connection of keystore2, first attempts that are final, runs in which the watch point, its drop and
-the drop of a discarded guard return; call sites: database.rs:1690 (`set_deleted_blob`), 1952
+the drop of a discarded guard return (on a closure error of `store_new_key` or
+`store_new_certificate`, of every guard); call sites: database.rs:1690 (`set_deleted_blob`), 1952
 (`store_new_key`), 2031 (`store_new_certificate`), 2508 (`unbind_key`), 3036
 (`load_key_descriptor`). -/
 def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
@@ -832,17 +844,20 @@ looked at; such a row has no `BlobEntryRow`, and `rows` then lists the rows of t
 `scanOk tx key_id` observes that SQLite prepares and runs the query for the key id and gives each
 of its rows without an SQLite error (busy, locked, I/O, corruption). For load bits whose `load_km`
 and `load_public` are `km` and `pub`, when the call returns:
-* if it returns `Ok res`, `res` is what `BlobComponentsOf` says: per subcomponent type the newest
-  row (the query groups by type and takes `MAX(id)`), filtered by the load bits, and the flag of a
-  KeyMint blob row. A row whose blob is not loaded can hold `NULL` (with the load bits `NONE` a key
-  blob row sets the flag and is not read);
+* if it returns `Ok res` and every row of the key decodes, `res` is what `BlobComponentsOf` says:
+  per subcomponent type the newest row (the query groups by type and takes `MAX(id)`), filtered by
+  the load bits, and the flag of a KeyMint blob row. A row whose blob is not loaded can hold `NULL`
+  (with the load bits `NONE` a key blob row sets the flag and is not read). A row that does not
+  decode can still be returned without an error, as the call reads the id and the blob of a row
+  only when the load bits select it (an id of type text sorts above every integer, so it is the
+  `MAX(id)` of its type): then `rows` misses that row, and nothing is stated about `res`;
 * if a row has a type that is not known (`KnownSubcomponent`), the result is an error; when SQLite
   gives the rows without an error, every row of the key decodes, and the blobs that are loaded are
   present (`LoadedBlobsPresent`), its root cause is the keystore2 error `SYSTEM_ERROR`
   (`KsError::sys()`, database.rs:2256);
-* if the rows have distinct ids, every row has a known type and a blob that is loaded is missing,
-  the result is an error; when SQLite gives the rows without an error and every row of the key
-  decodes, its root cause is the `rusqlite` error of reading that cell as a blob
+* if every row of the key decodes, the rows have distinct ids, every row has a known type and a
+  blob that is loaded is missing, the result is an error; when SQLite gives the rows without an
+  error, its root cause is the `rusqlite` error of reading that cell as a blob
   (`InvalidColumnType`, which has no source), of class `other`;
 * if every row has a known type, the blobs that are loaded are present, `km` is set and reading the
   metadata of the newest key blob row returns an error `x` (`BlobMetaData::load_from_db`,
@@ -851,7 +866,9 @@ and `load_public` are `km` and `pub`, when the call returns:
 SQLite gives the rows of a `GROUP BY` in an order that the query does not fix, so with two failing
 rows the first one decides the root cause, and an SQLite error decides it when there is one: these
 cases state the root cause only when one failure is possible. A row that does not decode is such a
-failure, and then only the error is stated.
+failure, and then only the error is stated; where a row of the key does not decode, the contract
+states no more than that an unknown type, or an error of the metadata of the newest key blob row,
+gives an error.
 Distinct ids: the newest row of a type is the one with the largest id, and two rows with that id
 both satisfy `NewestOf`; SQLite then takes the blob of one of them, so a `NULL` blob in the other
 need not make the call fail. keystore2's schema makes `id` the `INTEGER PRIMARY KEY` of the table
@@ -871,8 +888,9 @@ before the load bits are looked at; an unknown type is `Err(KsError::sys())`, da
 a certificate entry is a pure certificate with the chain and no certificate) and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508).
 Domain: every key id and load bits, transactions on a connection of keystore2 (`OnKeystoreConn`),
-the missing-blob case for rows with distinct ids, the root causes for tables whose rows of the key
-decode, runs that return; call sites: database.rs:2779 (through `LoadBlobComponentsContract`). -/
+the missing-blob case for rows with distinct ids, the result of a success, the missing-blob case and
+the root causes for tables whose rows of the key decode, runs that return; call sites:
+database.rs:2779 (through `LoadBlobComponentsContract`). -/
 def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
@@ -883,15 +901,15 @@ def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
     database.KeyEntryLoadBits.load_km lb = ok km →
     database.KeyEntryLoadBits.load_public lb = ok pub →
     lbc key_id lb tx = ok r →
-    (∀ res, r = .Ok res → BlobComponentsOf (rows tx key_id) tx km pub res) ∧
+    (decodes tx key_id → ∀ res, r = .Ok res → BlobComponentsOf (rows tx key_id) tx km pub res) ∧
     ((∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1) →
       ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id →
         LoadedBlobsPresent (rows tx key_id) km pub →
         root e = ErrRoot.ks Keystore2Verify.Permission.sysError)) ∧
-    (((rows tx key_id).map Prod.fst).Nodup →
+    (decodes tx key_id → ((rows tx key_id).map Prod.fst).Nodup →
       (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       ¬ LoadedBlobsPresent (rows tx key_id) km pub →
-      ∃ e, r = .Err e ∧ (scanOk tx key_id → decodes tx key_id → root e = ErrRoot.other)) ∧
+      ∃ e, r = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other)) ∧
     ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
       LoadedBlobsPresent (rows tx key_id) km pub → km = true →
       ∀ id b x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
@@ -904,8 +922,8 @@ def LoadBlobComponentsAssumption (stock : rusqlite.Connection → Prop)
 the opaque function.
 Intent: database.rs:2221-2228, 2234-2267; database/tests.rs:508, 565-598.
 Domain: transactions on a connection of keystore2, the missing-blob case for rows with distinct
-ids, the root causes for tables whose rows of the key decode, runs that return; call sites:
-database.rs:2779 (`load_key_components`). -/
+ids, the result of a success, the missing-blob case and the root causes for tables whose rows of the
+key decode, runs that return; call sites: database.rs:2779 (`load_key_components`). -/
 def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)

@@ -294,9 +294,9 @@ of the domain, the namespace, the key type, the uuid, the certificate and the al
 (`WatchDropReturns drops w`); the contract for `with_transaction`, and the connection of `self` is
 one of keystore2 (`KeystoreConn stock`); the first attempt with that closure and the observations
 `begin`, `commit` (after the closure), `drops` (the drop of the watch point returns) and
-`dropsGuard` (the drop of the guard that a failed commit discards returns: it locks the mutex of
-the key id lock, database.rs:629-635); `format` and `from_str_nonconst` do not panic; the `context`
-assumption for `anyhow::Error`.
+`dropsGuard` (the drop of the guard that a failed commit discards returns, and when the closure
+fails the drop of every guard returns: it locks the mutex of the key id lock, database.rs:629-635);
+`format` and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`.
 Intent: doc comment database.rs:2009-2011 and the test
 `test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
 theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)

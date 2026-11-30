@@ -357,10 +357,11 @@ def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err 
   (DropSafe C → ∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
   (∀ x c, ∃ e, context (.Err x) c = ok (.Err e) ∧ obs e = obsE x)
 
-/-- The shape of an assumption about a `context` call on a `Result` that holds a standard error,
-over the observation `walksE`, the classifier `rootE` of the root cause of that error and `root` of
-the new error: an `Ok v` stays `Ok v`, and an `Err x` whose cause chain can be walked (`walksE x`)
-becomes an `Err e` whose root cause has the class `rootE x`. The call never panics.
+/-- The shape of an assumption about a `context` call on a `Result` that holds an error, over the
+observation `walksE`, the observation `rootE` of the root cause of that error and `root` of the new
+error (the class `ErrRoot`, or the finer `ErrDetail`): an `Ok v` stays `Ok v`, and an `Err x` whose
+cause chain can be walked (`walksE x`) becomes an `Err e` whose root cause is observed as
+`rootE x`. The call never panics.
 `walksE x` says that walking the cause chain of `x` with `source`, from `x` to its last cause,
 returns normally in finitely many steps and gives the same causes on every walk. A `source` can
 return its own error (the walk never ends) or answer differently from one call to the next (a boxed
@@ -375,9 +376,10 @@ Idealisation: allocation never fails.
 Domain: errors whose cause chain can be walked, at the closed instances; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
-`DatabaseVersioning.RusqliteCtxLaw`). -/
-def WalkedContextAssumption {T E Err C : Type} (walksE : E → Prop) (rootE : E → ErrRoot)
-    (root : Err → ErrRoot)
+`DatabaseVersioning.RusqliteCtxLaw`); legacy_blob.rs:706-707 (through
+`LegacyBlob.AnyDetailCtxLaw`). -/
+def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
+    (root : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
   (∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
   (∀ x c, walksE x → ∃ e, context (.Err x) c = ok (.Err e) ∧ root e = rootE x)
