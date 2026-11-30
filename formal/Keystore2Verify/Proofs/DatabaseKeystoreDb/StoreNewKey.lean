@@ -14,13 +14,19 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
 transaction starts. The Rust source tests the three conditions in one `match`, so no result
 depends on their order. The theorems
 about the three kinds of rejected descriptor assume the `context` assumption for a keystore2 error.
-The transaction closure is not translated into a statement of its own: `with_transaction` is not
-translated, so no theorem here can say which steps of the closure run. -/
+An accepted descriptor goes to an immediate transaction `TX_store_new_key`. Its closure creates the
+key entry, stores the superseded blob (if any), the key blob, the certificate and the chain (if any),
+the parameters and the metadata, and binds the alias to the new key; it asks for garbage collection
+when the alias displaced a key or a superseded blob was stored. The helpers it calls are not
+translated, and their SQLite effects are not modelled. -/
 
 /-- conditional: a descriptor without an alias is rejected. The result is an `Err` whose root cause
 is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned unchanged. In the
 Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns;
-`format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error. -/
+`format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
+Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX.") of
+the check database.rs:1942-1951, and the doc comment database.rs:1925-1926 (the new key is bound to
+the given alias). -/
 theorem store_new_key_no_alias (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
@@ -37,7 +43,8 @@ theorem store_new_key_no_alias (root : anyhow.Error → ErrRoot)
 
 /-- conditional: a descriptor with an alias and a domain that is neither `APP` (0) nor `SELINUX`
 (2) is rejected, with the same result as in `store_new_key_no_alias`. The blob of the descriptor
-does not matter. Hypotheses as in `store_new_key_no_alias`. -/
+does not matter. Hypotheses as in `store_new_key_no_alias`.
+Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX."). -/
 theorem store_new_key_bad_domain (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
@@ -54,7 +61,9 @@ theorem store_new_key_bad_domain (root : anyhow.Error → ErrRoot)
 
 /-- conditional: a descriptor with an alias and the domain `APP` (0) or `SELINUX` (2), but with a
 blob, is rejected, with the same result as in `store_new_key_no_alias`. Hypotheses as in
-`store_new_key_no_alias`. -/
+`store_new_key_no_alias`.
+Intent: the check database.rs:1942-1951, whose accepted patterns require `blob: None` (a new key
+is addressed by its alias, not by a blob). -/
 theorem store_new_key_has_blob (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
@@ -70,30 +79,105 @@ theorem store_new_key_has_blob (root : anyhow.Error → ErrRoot)
         km_uuid = ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
   sorry
 
-/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). The
-result is the outcome of the transaction, with a context message added to an error. The database is
-the one that `with_transaction` returns. If the transaction returns `Ok x` the result is the
-same `Ok x`. If it returns `Err e` the result is an `Err e'` with the same root cause as `e`.
-The transaction is run in the immediate mode `TX_store_new_key` on the tuple of the domain, the
-namespace, the key type, the uuid, the blob and certificate information, the parameters, the
-metadata and the alias. Hypotheses: `watch` returns; `with_transaction` returns `(r, self1)`;
-`format` and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. -/
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+KeyMetaData::store_in_db, rebind_alias): the statement pins the arguments and the outcome of each
+helper call of the closure. The rows they write are SQLite state that the model does not represent.
+conditional: the transaction closure of `store_new_key`, on the domain `d`, the namespace `ns`, the
+key type `kt`, the uuid `u`, the blob information `bi`, the certificate information `ci`, the
+parameters, the metadata `md` and the alias `a`, returns `Ok (b || superseded, g)` when every helper
+call returns `Ok`: `g` is the guard of the new key entry, `b` is what `rebind_alias` returned (a key
+was displaced), and `superseded` says that `bi` has a superseded blob. The helpers are called with
+the new key id `g`: the superseded blob (if any) and then the key blob, with their metadata, as
+`KEY_BLOB`; the certificate as `CERT` and the chain as `CERT_CHAIN` (if any); the parameters; the
+metadata; and `rebind_alias` with the alias, the domain, the namespace and the key type.
+Hypotheses: the outcomes of the helper calls; `deref` of the alias gives `sa` (`StringDerefSpec`);
+the `context` assumption for `anyhow::Error` at the three result types.
+Intent: doc comment database.rs:1924-1928 (the function creates a new key entry, populates the blob,
+key parameter and metadata fields, rebinds the alias, and returns a hint for the garbage collector),
+the comment database.rs:1957-1961 (the superseded blob is stored first so that the collector deletes
+it), and the test `test_many_rebind_same_alias` (database/tests.rs:3150), which sees one live key
+per alias. -/
+theorem store_new_key_closure_ok (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+        (some smd) = ok (.Ok ()))
+    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
+    (hcert : ∀ c, ci.cert = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hchain : ∀ c, ci.cert_chain = some c →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
+    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
+    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      ok (.Ok (b || bi.superseded_blob.isSome, g)) := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome
+of the call. conditional: if creating the key entry returns an error `e`, the transaction closure
+of `store_new_key` returns an error with the root cause of `e`, and no other helper is called.
+Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
+`anyhow::Error`.
+Intent: the code database.rs:1953-1954 (`.context(..)?` returns at once), so that
+`with_transaction` rolls the transaction back. -/
+theorem store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard) :
+    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
+      root e' = root e := by
+  sorry
+
+/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
+first attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`),
+the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
+is not stated. The transaction is run in the immediate mode `TX_store_new_key` on the tuple of the
+domain, the namespace, the key type, the uuid, the blob and certificate information, the parameters,
+the metadata and the alias. Hypotheses: `watch` returns; the contract for `with_transaction`; the
+first attempt with that closure and the observations `begin` and `commit`; `format` and
+`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
+about the closure, `r0` is `Ok g` for the guard `g` of the new key exactly when every step ran and
+the transaction was committed.
+Intent: doc comment database.rs:1924-1928 and the test `test_insert_and_load_full_keyentry_domain_app`
+(database/tests.rs:508), which loads the stored key back. -/
 theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
-    (self self1 : database.KeystoreDB) (key : KeyDesc)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
     (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
-    (r : core.result.Result database.KeyIdGuard anyhow.Error)
+    (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hwt : database.KeystoreDB.with_transaction newKeyFn self
-      (database.TransactionBehavior.Immediate (toStr "TX_store_new_key"))
-      (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) =
-        ok (r, self1))
+    (hfirst : TxFirstAttempt walks code begin commit
+      (newKeyFn.call
+        (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a))
+      self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root database.KeyIdGuard) :
-    ∃ r1, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
-        km_uuid = ok (r1, self1) ∧ ContextOutcome root r r1 := by
+    ∃ r1 self1, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info
+        metadata km_uuid = ok (r1, self1) ∧ ContextOutcome root r0 r1 := by
   sorry

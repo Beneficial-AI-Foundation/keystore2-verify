@@ -6,24 +6,59 @@ open Keystore2Verify.Externals
 open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
   CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
 
-/-- conditional: the result is the outcome of the transaction, with the context message added to an
-error. The database is the one that `with_transaction` returns. If the transaction returns `Ok x`
-the result is the same `Ok x`. If it returns `Err e` the result is an `Err e'` with the same root
-cause as `e`. Hypotheses: `watch` returns; `with_transaction`, run in the immediate mode
-`TX_set_deleted_blob` on the pair (`blob`, `blob_metadata`), returns `(r, self1)`; `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. In the Rust source
-the transaction closure stores the blob under the key id `-1`; no statement here can say that, as
-`with_transaction` is not translated. -/
+/-! `set_deleted_blob` runs an immediate transaction `TX_set_deleted_blob` whose closure stores the
+blob and its metadata as a key blob of the key id `-1` (`UNASSIGNED_KEY_ID`) with
+`set_blob_internal`, and asks for garbage collection. -/
+
+/-- boundary(KeystoreDB::set_blob_internal): the statement pins the arguments of the call (the
+transaction, the key id `UNASSIGNED_KEY_ID` (-1), the subcomponent `KEY_BLOB`, the blob and its
+metadata) and its outcome. The stored row is SQLite state that the model does not represent.
+conditional: if `set_blob_internal` returns `Ok ()`, the transaction closure returns `Ok (true, ())`:
+the garbage collector is asked to run.
+Intent: doc comment database.rs:1683-1686 (the blob is inserted so that the garbage collector deletes
+it later) and the code database.rs:1690-1699 (`.need_gc()`). -/
+theorem set_deleted_blob_closure_ok (tx : rusqlite.transaction.Transaction)
+    (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
+    (hset : database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
+      database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) = ok (.Ok ())) :
+    deletedBlobFn.call (blob, blob_metadata) tx = ok (.Ok (true, ())) := by
+  sorry
+
+/-- boundary(KeystoreDB::set_blob_internal): the statement pins the arguments and the outcome of the
+call, as in `set_deleted_blob_closure_ok`.
+conditional: if `set_blob_internal` returns an error `e`, the transaction closure returns the same
+error.
+Intent: the code database.rs:1690-1699 (`need_gc` keeps an error unchanged), so that
+`with_transaction` rolls the transaction back. -/
+theorem set_deleted_blob_closure_error (tx : rusqlite.transaction.Transaction)
+    (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData) (e : anyhow.Error)
+    (hset : database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
+      database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) = ok (.Err e)) :
+    deletedBlobFn.call (blob, blob_metadata) tx = ok (.Err e) := by
+  sorry
+
+/-- conditional: when the first attempt of `with_transaction` returns and is final with the result
+`r0` (`TxFirstAttempt`), the result is `r0` with context messages added to an error
+(`ContextOutcome`). The database returned is not stated. Hypotheses: `watch` returns; the contract
+for `with_transaction`; the first attempt with the closure on (`blob`, `blob_metadata`), the
+immediate behaviour `TX_set_deleted_blob` and the observations `begin` and `commit`; `format` and
+`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
+about the closure, `r0` is `Ok ()` exactly when the blob was stored and committed.
+Intent: doc comment database.rs:1683-1686. -/
 theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
-    (self self1 : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (self : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
     (w : Option watchdog_rs.WatchPoint)
-    (r : core.result.Result Unit anyhow.Error)
+    (r0 : core.result.Result Unit anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::set_deleted_blob") = ok w)
-    (hwt : database.KeystoreDB.with_transaction deletedBlobFn self
-      (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob"))
-      (blob, blob_metadata) = ok (r, self1))
+    (hfirst : TxFirstAttempt walks code begin commit (deletedBlobFn.call (blob, blob_metadata))
+      self (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root Unit) :
-    ∃ r1, database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1) ∧
-      ContextOutcome root r r1 := by
+    ∃ r1 self1, database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1) ∧
+      ContextOutcome root r0 r1 := by
   sorry

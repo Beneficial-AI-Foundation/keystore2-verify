@@ -4,27 +4,134 @@ namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open Keystore2Verify.Permission (KeyDesc)
+open I64.Insts renaming RusqliteTypesTo_sqlToSql → i64ToSql
 open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
   CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
+open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError → descriptorRow
 
-/-- conditional: the result is the outcome of the transaction, with the context message added to
-an error. The database is the one that `with_transaction` returns. If the transaction returns
-`Ok x` (some descriptor, or none for a key id with no row) the result is the same `Ok x`. If it
-returns `Err e` the result is an `Err e'` with the same root cause as `e`. The transaction is
-run in the deferred mode on the key id. In the Rust source the closure reads the domain, the
-namespace and the alias, and the blob of the descriptor is always none; no statement here can say
-that, as `with_transaction` is not translated. Hypotheses: `watch` returns; `with_transaction`
-returns `(r, self1)`; `format` and `from_str_nonconst` do not panic; the `context` assumption for
-`anyhow::Error`. -/
+/-! `load_key_descriptor` runs a deferred transaction whose closure asks `query_row` for the domain,
+the namespace and the alias of the key entry `key_id`, turns "no row" into `None` with `optional`,
+adds a context to an error and asks for no garbage collection. The statements observe what SQLite
+gives for the query through `foundS` (one read) and the columns of the row through `cell` and
+`vref`. -/
+
+/-- conditional: the row reader of `load_key_descriptor`, on a row whose column 0 holds an integer
+`i` in the range of `i32`, column 1 an integer `n`, and column 2 either `NULL` (`a = none`) or the
+UTF-8 text of `s` (`a = some s`), returns `Ok k` with the domain `i`, the namespace `n`, the alias
+`a` and no blob. Hypotheses: `RowGetSpec`; the assumptions about `FromSql` of `i32`, `i64` and
+`Option<String>`; the three columns of `row` as said.
+Intent: the code database.rs:3040-3047 and the (disabled) test `test_load_key_descriptor`
+(database/tests.rs:2830-2843), which expects the domain, namespace and alias of the stored key. -/
+theorem descriptor_row_read (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (rootSql : rusqlite.error.Error → ErrRoot)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (row : rusqlite.row.Row) (v0 v1 v2 : rusqlite.types.value_ref.ValueRef)
+    (i n : Std.I64) (a : Option String)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
+    (hos : ExternalsMore.OptionStringFromSqlSpec vref fsk)
+    (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
+    (hr : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)
+    (hc1 : cell row 1#usize = some v1) (hv1 : vref v1 = .integer n)
+    (hc2 : cell row 2#usize = some v2)
+    (hv2 : (vref v2 = .null ∧ a = none) ∨
+      ∃ s, vref v2 = .text (ExternalsMore.utf8Bytes s) ∧ a = some s) :
+    ∃ k : KeyDesc, descriptorRow.call_once () row = ok (.Ok k) ∧
+      k.domain.val = i.val ∧ k.nspace = n ∧ k.alias = a ∧ k.blob = none := by
+  sorry
+
+/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+`key_id` gives a first row on which the row reader returns `Ok k`, returns `Ok (false, some k)`: the
+descriptor, and no garbage collection. Hypotheses: `TxDerefSpec conn`; `QueryRowSpec`;
+`OptionalSpec`; for the query `SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;`
+with the parameter `key_id` on `conn tx`, SQLite gives the row `row`; the reader returns `Ok k` on it;
+the `context` assumption for a `rusqlite` error.
+Intent: doc comment database.rs:3032 ("Load descriptor of a key by key id") and the test
+`test_load_key_descriptor` (database/tests.rs:2830-2843). -/
+theorem load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
+    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (row : rusqlite.row.Row) (k : KeyDesc)
+    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hopt : OptionalSpec noRows)
+    (hfound : foundS (conn tx)
+      (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .row row)
+    (hrow : descriptorRow.call_once () row = ok (.Ok k))
+    (hctx : RusqliteStrCtxLaw rootSql root (Option KeyDesc)) :
+    descriptorFn.call key_id tx = ok (.Ok (false, some k)) := by
+  sorry
+
+/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+`key_id` gives no row, returns `Ok (false, none)`: no descriptor, and no garbage collection.
+Hypotheses as in `load_key_descriptor_closure_found`, except that SQLite gives no row.
+Intent: the test `test_load_key_descriptor` (database/tests.rs:2841: `None` for an id with no key)
+and `optional` (database.rs:3049). -/
+theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
+    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hopt : OptionalSpec noRows)
+    (hfound : foundS (conn tx)
+      (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .noRow)
+    (hctx : RusqliteStrCtxLaw rootSql root (Option KeyDesc)) :
+    descriptorFn.call key_id tx = ok (.Ok (false, none)) := by
+  sorry
+
+/-- conditional: the transaction closure of `load_key_descriptor`, when SQLite gives an error `x`
+other than `QueryReturnedNoRows` for the query, returns an `Err e` whose root cause is the root cause
+of `x` (`rootSql x`). Hypotheses as in `load_key_descriptor_closure_found`, except that SQLite gives
+the error `x`, which is not `noRows`.
+Intent: database.rs:3049-3050 (`optional` keeps every other error, and the context is added). -/
+theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction) (key_id : Std.I64)
+    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
+    (foundS : rusqlite.Connection → Str → SqlParams → RowOutcome)
+    (foundU : rusqlite.Connection → Str → RowOutcome) (noRows : rusqlite.error.Error)
+    (x : rusqlite.error.Error)
+    (hderef : ExternalsMore.TxDerefSpec conn) (hq : QueryRowSpec foundS foundU noRows rootSql)
+    (hopt : OptionalSpec noRows)
+    (hfound : foundS (conn tx)
+      (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
+      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = .failed x)
+    (hx : x ≠ noRows)
+    (hctx : RusqliteStrCtxLaw rootSql root (Option KeyDesc)) :
+    ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
+  sorry
+
+/-- conditional: `load_key_descriptor` runs its closure in a deferred transaction. When the first
+attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`), the
+result is `r0` with context messages added to an error (`ContextOutcome`). The database returned is
+not stated. Hypotheses: `watch` returns; the contract for `with_transaction`; the first attempt with
+the closure on `key_id`, the deferred behaviour and the observations `begin` and `commit`; `format`
+and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the
+statements about the closure, `r0` is `Ok (some k)`, `Ok none`, or an error.
+Intent: doc comment database.rs:3032 and the test `test_load_key_descriptor`
+(database/tests.rs:2830-2843). -/
 theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
-    (self self1 : database.KeystoreDB) (key_id : Std.I64)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (self : database.KeystoreDB) (key_id : Std.I64)
     (w : Option watchdog_rs.WatchPoint)
-    (r : core.result.Result (Option KeyDesc) anyhow.Error)
+    (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
-    (hwt : database.KeystoreDB.with_transaction descriptorFn self
-      database.TransactionBehavior.Deferred key_id = ok (r, self1))
+    (hfirst : TxFirstAttempt walks code begin commit (descriptorFn.call key_id) self
+      database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root (Option KeyDesc)) :
-    ∃ r1, database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1) ∧
-      ContextOutcome root r r1 := by
+    ∃ r1 self1, database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1) ∧
+      ContextOutcome root r0 r1 := by
   sorry

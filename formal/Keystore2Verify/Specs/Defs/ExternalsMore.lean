@@ -55,8 +55,10 @@ inductive DropSafe : Type → Prop where
   runs no code. The closures of this kind that keystore2 passes are those of `OperationDb::get`
   (operation.rs:596), `get_atoms` (metrics_store.rs:169), `read_legacy_keystore_entry`
   (legacy_blob.rs:823), `get_credential_encrypted_key_by_user_id_internal` (super_key.rs:429),
-  `is_asymmetric_key` (remote_provisioning.rs:76) and the `with_context` closures of
-  `new_from_sql` (database/utils.rs:188, which format string literals only). -/
+  `is_asymmetric_key` (remote_provisioning.rs:76), the `with_context` closures of
+  `new_from_sql` (database/utils.rs:188, which format string literals only), and the row readers
+  that `query_row` takes in `get_key_km_uuid` (database.rs:2528), `load_key_descriptor`
+  (database.rs:3040-3047) and `pragma` (database.rs:3128). -/
   | captureless : DropSafe Unit
   /-- `SystemTime`: the two closures of `DateTime::try_into` (database.rs:463, 469) capture `now`,
   a `SystemTime`, which is `Copy` and has no destructor. -/
@@ -82,6 +84,24 @@ inductive DropSafe : Type → Prop where
   | keystoreAtoms :
       DropSafe
         (alloc.vec.Vec android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom)
+  /-- The transaction closure of `set_deleted_blob` (database.rs:1690-1699), which
+  `with_transaction` drops unused when the transaction cannot start: it captures `blob` and
+  `blob_metadata`, two shared references, which are `Copy`. -/
+  | setDeletedBlobClosure : DropSafe database.KeystoreDB.set_deleted_blob.closure
+  /-- The transaction closure of `store_new_key` (database.rs:1952-2005): it captures shared
+  references only (to the domain, namespace, key type, uuid, blob and certificate information,
+  parameters, metadata and alias), which are `Copy`. -/
+  | storeNewKeyClosure : DropSafe database.KeystoreDB.store_new_key.closure
+  /-- The transaction closure of `store_new_certificate` (database.rs:2031-2054): it captures shared
+  references only (to the domain, namespace, key type, uuid, certificate and alias). -/
+  | storeNewCertificateClosure : DropSafe database.KeystoreDB.store_new_certificate.closure
+  /-- The transaction closure of `load_key_descriptor` (database.rs:3036-3052): it captures
+  `&key_id`, a shared reference. -/
+  | loadKeyDescriptorClosure : DropSafe database.KeystoreDB.load_key_descriptor.closure
+  /-- The transaction closure of `unbind_key` (database.rs:2508-2520), for every type `T0` of the
+  permission callback: it captures shared references to the descriptor, the key type, the caller
+  uid and the callback, so dropping it never runs the callback's destructor. -/
+  | unbindKeyClosure (T0 : Type) : DropSafe (database.KeystoreDB.unbind_key.closure T0)
 
 /-- Assumption about an external function, over the function `and_then` and the closure instance
 `inst`: on `None` the call returns `None` and drops the closure, which is stated only for a closure
@@ -321,9 +341,19 @@ The translation declares the constants of the AIDL enums as `Result` values. The
 code defines each one as a fixed number; the assumption below gives that number. -/
 
 /-- Assumption about an external constant `c`: it is defined, and its value is `v`.
-Domain: the AIDL constants of its closed instances; call sites: apc.rs:57, 62, 67, 72;
-enforcements.rs:820, 825. -/
+Domain: the constants of its closed instances; call sites: apc.rs:57, 62, 67, 72;
+enforcements.rs:820, 825; database.rs:2488 (through `AidUserOffsetSpec`). -/
 def AidlConstAssumption {α : Type} (c : Result α) (v : α) : Prop := c = ok v
+
+/-- Assumption about an external constant: `rustutils::android::users::AID_USER_OFFSET` (record
+`ks2-ext-rustutils-android-users-aid-user-offset`) is 100000, the number of uids of one Android
+user. It is `AidlConstAssumption` at the extracted symbol. Source: the stand-in
+fvs-harness/util/rustutils/src/lib.rs:85 (`pub const AID_USER_OFFSET: u32 = 100000`), the value of
+`AID_USER_OFFSET` in Android's `cutils/multiuser.h`.
+Domain: the one constant; call sites: database.rs:2488 (through `utils::AID_USER_OFFSET`,
+utils.rs:549). -/
+def AidUserOffsetSpec : Prop :=
+  AidlConstAssumption rustutils.android.users.AID_USER_OFFSET 100000#u32
 
 open android_security_apc.aidl.android.security.apc.ResponseCode.ResponseCode in
 /-- Assumption about four external constants of the APC `ResponseCode` (records
@@ -640,8 +670,9 @@ def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V
       (∀ f, cr v = fail f → get row i = fail f)
 
 /-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
-`ks2-ext-rusqlite-row-row-get`), at the five `FromSql` types that the statements read: `i32`,
-`Vec<u8>`, and keystore2's `DateTime`, `EncryptedBy` and `Uuid`. Each conjunct is
+`ks2-ext-rusqlite-row-row-get`), at the seven `FromSql` types that the statements read: `i32`,
+`Vec<u8>`, keystore2's `DateTime`, `EncryptedBy` and `Uuid`, `i64` and `Option<String>`. Each
+conjunct is
 `RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
 0.32.1, `src/row.rs`, `Row::get` and `RowIndex for usize` (`InvalidColumnIndex` when the index is
 not below the column count; `InvalidColumnType` with `column_name_unwrap`, which panics on a name
@@ -651,12 +682,12 @@ and `src/error.rs`, `Error::source` (`None` for
 last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2 classifies a
 `rusqlite::Error` root cause as `other`. The columns that keystore2 reads this way have ASCII
 names from its own queries (`data` at database.rs:166-170, 242-245, read through `SqlField::new(1,
-row)`; `km_uuid` at database.rs:2525-2528; `domain` at database.rs:3038-3042), so the premise
-`Utf8Ok` holds at its call sites.
-Domain: `rusqlite` rows and `usize` indexes, at those five types, and for the `invalidType` case
-the columns whose name is valid UTF-8; call sites: database/utils.rs:57-66 (`SqlField::get`, at all
-five, from the two `new_from_sql`, database/utils.rs:182-192); database.rs:2528 (`Uuid`), 3042
-(`i32`). -/
+row)`; `km_uuid` at database.rs:2525-2528; `domain`, `namespace` and `alias` at
+database.rs:3038-3045), so the premise `Utf8Ok` holds at its call sites.
+Domain: `rusqlite` rows and `usize` indexes, at those seven types, and for the `invalidType` case
+the columns whose name is valid UTF-8; call sites: database/utils.rs:57-66 (`SqlField::get`, at the
+first five, from the two `new_from_sql`, database/utils.rs:182-192); database.rs:2528 (`Uuid`),
+3042 (`i32`), 3043 (`i64`), 3044 (`Option<String>`). -/
 def RowGetSpec (cell : RowCells) (colName : ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
@@ -679,7 +710,17 @@ def RowGetSpec (cell : RowCells) (colName : ColNames)
     RowGetAssumption cell colName fsk rootSql
       database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
-        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql)
+        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell colName fsk rootSql
+      I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        I64.Insts.RusqliteTypesFrom_sqlFromSql) ∧
+    RowGetAssumption cell colName fsk rootSql
+      (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql
+          alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
 
 /-- Assumption about an external function, over `column_result` of `i32`: an integer column `i`
 in the range of `i32` gives `Ok i`; an integer column out of that range gives `OutOfRange(i)`; any
@@ -730,6 +771,55 @@ def VecU8FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
   VecU8FromSqlAssumption vref fsk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
 
+/-- Assumption about an external function, over `column_result` of `i64`: an integer column `i`
+gives `Ok i`; any other column gives `InvalidType`. It never panics.
+Domain: every observation; call sites: database.rs:3043 (through `I64FromSqlSpec`). -/
+def I64FromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+    (cr : V → Result (core.result.Result Std.I64 FE)) : Prop :=
+  ∀ v, (∀ i, vref v = .integer i → cr v = ok (.Ok i)) ∧
+    ((¬ ∃ i, vref v = .integer i) → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Assumption about an external function: `FromSql::column_result` of `i64` (record
+`ks2-ext-i64-insts-rusqlitetypesfrom-sqlfromsql-column-result`). It is `I64FromSqlAssumption` at
+the extracted symbol. Source: rusqlite 0.32.1, `src/types/from_sql.rs:136-141` (`value.as_i64()`),
+and `src/types/value_ref.rs:41-46`, `as_i64` (`InvalidType` for a column that is not an integer).
+Domain: SQLite column values; call sites: database.rs:3043 (the namespace column of
+`load_key_descriptor`). -/
+def I64FromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
+  I64FromSqlAssumption vref fsk I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+
+/-- Assumption about an external function, over `column_result` of `Option<String>`: a `NULL`
+column gives `Ok None`; a text column whose bytes are the UTF-8 encoding of `s` gives `Ok (Some
+s)`; a text column that is not valid UTF-8 gives an error of the kind `other` (the `Utf8Error` in
+`FromSqlError::Other`); any other column gives `InvalidType`. It never panics.
+Idealisation: allocation never fails (the text is copied into a `String`).
+Domain: every observation; call sites: database.rs:3044 (through `OptionStringFromSqlSpec`). -/
+def OptionStringFromSqlAssumption {V FE : Type} (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+    (cr : V → Result (core.result.Result (Option String) FE)) : Prop :=
+  ∀ v,
+    (vref v = .null → cr v = ok (.Ok none)) ∧
+    (∀ s, vref v = .text (utf8Bytes s) → cr v = ok (.Ok (some s))) ∧
+    (∀ bs, vref v = .text bs → ¬ Utf8Ok bs → ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .other) ∧
+    ((vref v ≠ .null ∧ ¬ ∃ bs, vref v = .text bs) →
+      ∃ fe, cr v = ok (.Err fe) ∧ fsk fe = .invalidType)
+
+/-- Assumption about an external function: `FromSql::column_result` of `Option<T>` (record
+`ks2-ext-core-option-option-insts-rusqlitetypesfrom-sqlfromsql-column-result`) at `T = String`, the
+one instance keystore2 reads. It is `OptionStringFromSqlAssumption` at the extracted symbol.
+Source: rusqlite 0.32.1, `src/types/from_sql.rs:238-246` (`Null` gives `Ok(None)`, otherwise
+`T::column_result(value).map(Some)`), `src/types/from_sql.rs:172-177` (`String` is
+`value.as_str().map(ToString::to_string)`), and `src/types/value_ref.rs:85-92`, `as_str`
+(`std::str::from_utf8`, whose error is boxed in `FromSqlError::Other`; `InvalidType` for a column
+that is not text).
+Domain: SQLite column values; call sites: database.rs:3044 (the alias column of
+`load_key_descriptor`). -/
+def OptionStringFromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind) : Prop :=
+  OptionStringFromSqlAssumption vref fsk
+    (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
+
 /-! ## Guards, transactions and sets
 
 The translation keeps the guards of `Mutex` and `RwLock`, a `rusqlite` transaction and `HashSet`
@@ -745,7 +835,8 @@ through `conn`, and the elements of a set through `elems`, each stored element o
 /-- The shape of an assumption about a `deref`, with the observation `view` of its target: the call
 never panics and returns `view g`.
 Domain: the closed instances; call sites: database/perboot.rs:101 (through
-`DatabasePerboot.TokenSetReadDerefSpec`); database/versioning.rs:67 (through `TxDerefSpec`). -/
+`DatabasePerboot.TokenSetReadDerefSpec`); database/versioning.rs:67, database.rs:2487, 2525, 3037
+(through `TxDerefSpec`). -/
 def DerefAssumption {G T : Type} (view : G → T) (deref : G → Result T) : Prop :=
   ∀ g, deref g = ok (view g)
 
@@ -765,7 +856,9 @@ def DerefMutAssumption {G T : Type} (view : G → T) (deref_mut : G → Result (
 `ks2-ext-rusqlite-transaction-transaction-insts-coreopsderefderefconnection-deref`), with the
 observation `conn` of the connection of a transaction. It is `DerefAssumption` at the extracted
 symbol. Source: rusqlite 0.32.1, `src/transaction.rs`, `Deref for Transaction` (`self.conn`).
-Domain: every transaction; call sites: database/versioning.rs:67 (`update_version`). -/
+Domain: every transaction; call sites: database/versioning.rs:67 (`update_version`);
+database.rs:2487 (`delete_received_grants`), 2525 (`get_key_km_uuid`), 3037 (the transaction
+closure of `load_key_descriptor`). -/
 def TxDerefSpec (conn : rusqlite.transaction.Transaction → rusqlite.Connection) : Prop :=
   DerefAssumption conn rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref
 

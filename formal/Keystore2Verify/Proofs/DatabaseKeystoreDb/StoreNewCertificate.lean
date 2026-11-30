@@ -11,14 +11,19 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
 
 /-! The check of the descriptor is the one of `store_new_key`: an alias, the domain `APP` (0) or
 `SELINUX` (2), and no blob. Every other descriptor returns the same error before the transaction
-starts. As in that function, no theorem can say which steps of the transaction closure run (among
-them the creation date, which is read from the clock), because `with_transaction` is not
-translated. -/
+starts. An accepted descriptor goes to an immediate transaction `TX_store_new_certificate`. Its
+closure creates the key entry, stores the certificate as the certificate chain (`CERT_CHAIN`),
+stores metadata with the creation date read from the clock, and binds the alias to the new entry;
+it asks for garbage collection when the alias displaced a key. The helpers it calls are not
+translated, and their SQLite effects are not modelled. -/
 
 /-- conditional: a descriptor without an alias is rejected. The result is an `Err` whose root cause
 is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned unchanged. In the
 Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns;
-`format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error. -/
+`format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
+Intent: the context message database.rs:2028 ("Need alias and domain must be APP or SELINUX.") of
+the check database.rs:2021-2030, and the doc comment database.rs:2009-2011 (the new entry is bound to
+the given alias). -/
 theorem store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid)
@@ -33,7 +38,8 @@ theorem store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
 
 /-- conditional: a descriptor with an alias and a domain that is neither `APP` (0) nor `SELINUX`
 (2) is rejected, with the same result as in `store_new_certificate_no_alias`. Hypotheses as
-there. -/
+there.
+Intent: the context message database.rs:2028 ("Need alias and domain must be APP or SELINUX."). -/
 theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
@@ -48,7 +54,9 @@ theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
 
 /-- conditional: a descriptor with an alias and the domain `APP` (0) or `SELINUX` (2), but with a
 blob, is rejected, with the same result as in `store_new_certificate_no_alias`. Hypotheses as
-there. -/
+there.
+Intent: the check database.rs:2021-2030, whose accepted patterns require `blob: None` (a new entry
+is addressed by its alias, not by a blob). -/
 theorem store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
@@ -62,27 +70,88 @@ theorem store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
         ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
   sorry
 
-/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). The
-result is the outcome of the transaction, with a context message added to an error. The database is
-the one that `with_transaction` returns. If the transaction returns `Ok x` the result is the
-same `Ok x`. If it returns `Err e` the result is an `Err e'` with the same root cause as `e`.
-The transaction is run in the immediate mode `TX_store_new_certificate` on the tuple of the
-domain, the namespace, the key type, the uuid, the certificate and the alias. Hypotheses: `watch`
-returns; `with_transaction` returns `(r, self1)`; `format` and `from_str_nonconst` do not panic;
-the `context` assumption for `anyhow::Error`. -/
+/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, KeyMetaData::store_in_db,
+rebind_alias): the statement pins the arguments and the outcome of each helper call of the
+closure. The rows they write are SQLite state that the model does not represent.
+conditional: the transaction closure of `store_new_certificate`, on the domain `d`, the namespace
+`ns`, the key type `kt`, the uuid `u`, the certificate `cert` and the alias `a`, returns `Ok (b, g)`
+when every step returns: `g` is the guard of the new key entry and `b` is what `rebind_alias`
+returned (a key was displaced). The certificate is stored with the new key id `g` as `CERT_CHAIN`
+with no metadata; the stored metadata `m1` is the empty metadata `m0` of `KeyMetaData::new` with the
+creation date `t` read once from the clock (`DateTime::now`). Hypotheses: the outcomes of the
+helper calls, of `KeyMetaData::new`, `DateTime::now` and `KeyMetaData::add`; `deref` of the alias
+gives `sa` (`StringDerefSpec`); the `context` assumptions.
+Intent: doc comment database.rs:2009-2011 (the function creates a new key entry, populates the
+blob field and metadata, and rebinds the alias) and the test
+`test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598), which loads a pure
+certificate entry with the chain set to the certificate. -/
+theorem store_new_certificate_closure_ok (root : anyhow.Error → ErrRoot)
+    (rootDt : database.DateTimeError → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (g : database.KeyIdGuard) (m0 m1 : database.KeyMetaData) (t : database.DateTime)
+    (sa : Str) (b : Bool)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
+    (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
+    (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
+    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
+    (hdt : DateTimeStrCtxLaw rootDt root) :
+    newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) := by
+  sorry
+
+/-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome
+of the call. conditional: if creating the key entry returns an error `e`, the transaction closure
+of `store_new_certificate` returns an error with the root cause of `e`, and no other step runs.
+Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
+`anyhow::Error`.
+Intent: the code database.rs:2032-2033 (`.context(..)?` returns at once), so that
+`with_transaction` rolls the transaction back. -/
+theorem store_new_certificate_closure_create_error (root : anyhow.Error → ErrRoot)
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (e : anyhow.Error)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
+    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard) :
+    ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
+  sorry
+
+/-- conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
+first attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`),
+the result is `r0` with context messages added to an error (`ContextOutcome`). The database returned
+is not stated. The transaction is run in the immediate mode `TX_store_new_certificate` on the tuple
+of the domain, the namespace, the key type, the uuid, the certificate and the alias. Hypotheses:
+`watch` returns; the contract for `with_transaction`; the first attempt with that closure and the
+observations `begin` and `commit`; `format` and `from_str_nonconst` do not panic; the `context`
+assumption for `anyhow::Error`.
+Intent: doc comment database.rs:2009-2011 and the test
+`test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
 theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
-    (self self1 : database.KeystoreDB) (key : KeyDesc)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : rusqlite.transaction.Transaction → core.result.Result Unit anyhow.Error)
+    (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid) (a : String)
     (w : Option watchdog_rs.WatchPoint)
-    (r : core.result.Result database.KeyIdGuard anyhow.Error)
+    (r0 : core.result.Result database.KeyIdGuard anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = none)
-    (hwt : database.KeystoreDB.with_transaction newCertFn self
-      (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate"))
-      (key.domain, key.nspace, key_type, km_uuid, cert, a) = ok (r, self1))
+    (hfirst : TxFirstAttempt walks code begin commit
+      (newCertFn.call (key.domain, key.nspace, key_type, km_uuid, cert, a))
+      self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : AnyCtxLaw root database.KeyIdGuard) :
-    ∃ r1, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
-        ok (r1, self1) ∧ ContextOutcome root r r1 := by
+    ∃ r1 self1, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
+        ok (r1, self1) ∧ ContextOutcome root r0 r1 := by
   sorry
