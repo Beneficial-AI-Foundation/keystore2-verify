@@ -11,8 +11,11 @@ keystore2 that the translation keeps opaque; the statements use their contracts
 (`ExtractSuperKeyContract`, `InstallCredentialKeyContract`). A key that the extraction returns has
 the identifier `DatabaseId(entry.id)`, and the installation of such a key returns `Ok` in the runs
 in which the drop of the key that it replaces returns, so no such run reaches the error of the
-installation. The statements observe the fields of the key through
-`view` and the entries of the two maps of the manager through `ukEnts` and `kiEnts`. -/
+installation. The statements observe the fields of the key through `view`, its key bytes through
+`material` (stated by the contract of the extraction in runs without operational failure, `ops`,
+with the functions `hkdf`, `kdf` and `gcmOpen`), the entries of the two maps of the manager through
+`ukEnts` and `kiEnts`, and the allocation that a weak reference of the key index points at through
+`weakTo`. -/
 
 /-- dropped effect: the installation replaces the credential-encrypted key that the user's entry
 held before, if any (super_key.rs:387), and drops it; when that was its last strong reference, its
@@ -21,8 +24,9 @@ not represent the drop (idealisation I1).
 conditional: if `extract_super_key_from_key_entry(algorithm, entry, pw, None)` returns
 `Ok(k)`, the function returns `Ok(k)` and a manager `self'` in which `k` is the
 credential-encrypted key of `user` (the other fields of the user's entry and the other users stay,
-`CredentialInstalled`), the key index binds the id of `entry` to a weak reference and keeps its
-other entries, and the boot level cache is unchanged. The key has the algorithm `algorithm`, the
+`CredentialInstalled`), the key index binds the id of `entry` to a weak reference that points at
+the allocation behind `k` (`weakTo`) and keeps its other entries, and the boot level cache is
+unchanged. The key has the algorithm `algorithm`, the
 identifier `DatabaseId(entry.id)` and no key to re-encrypt with, and `entry` has a
 password-protected blob. Hypotheses: the outcome of the extraction; the contracts of the two
 calls; the assumptions about `Arc::clone`, `format`, `from_str_nonconst` and `Result::context` for
@@ -37,17 +41,19 @@ long chain exhausts the stack is not stated.
 Intent: the comment super_key.rs:517 (the cache is populated from the super key blob loaded from
 the database), the doc comment of `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: once
 unlocked the key stays in memory) and `lookup_key` (super_key.rs:391-395: a key is found by its
-database id through the key index). -/
+database id through the key index: `Arc::downgrade` of the installed key, super_key.rs:293-295). -/
 theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
     (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
     (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
-    (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
+    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
+    (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
+    (weakTo : WeakToArc)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
     (drops : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak drops)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weakTo weak drops)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
@@ -59,7 +65,7 @@ theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Err
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
       self'.data.boot_level_key_cache = self.data.boot_level_key_cache ∧
-      (∃ w, MapUpdate kiEnts self.data.key_index self'.data.key_index entry.id w) ∧
+      (∃ w, MapUpdate kiEnts self.data.key_index self'.data.key_index entry.id w ∧ weakTo w k) ∧
       CredentialInstalled ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest
         (none, none, none) self.data.user_keys self'.data.user_keys user k := by
   sorry
@@ -76,8 +82,9 @@ theorem SuperKeyManager_populate_cache_from_super_key_blob_extract_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
     (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (hxc : ExtractSuperKeyContract view walks root)
+    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
+    (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps)
+    (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (e : anyhow.Error)

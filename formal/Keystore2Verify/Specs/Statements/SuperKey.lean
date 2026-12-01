@@ -236,11 +236,13 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Erro
     (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
     (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
-    (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
+    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
+    (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
+    (weakTo : WeakToArc)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
     (drops : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak drops)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weakTo weak drops)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
@@ -252,7 +254,7 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Erro
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
       self'.data.boot_level_key_cache = self.data.boot_level_key_cache ∧
-      (∃ w, MapUpdate kiEnts self.data.key_index self'.data.key_index entry.id w) ∧
+      (∃ w, MapUpdate kiEnts self.data.key_index self'.data.key_index entry.id w ∧ weakTo w k) ∧
       CredentialInstalled ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest
         (none, none, none) self.data.user_keys self'.data.user_keys user k
 
@@ -260,8 +262,9 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_extract_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
     (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (hxc : ExtractSuperKeyContract view walks root)
+    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
+    (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps)
+    (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (e : anyhow.Error)
@@ -310,7 +313,8 @@ recall SuperKeyManager_encrypt_with_password_ok (root : anyhow.Error → ErrRoot
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (ents : MetaEntries) (hins : MetaInsertSpec ents) (hseed : ExternalsMore.HasherSeeded)
     (hbnew : BlobMetaDataNewSpec ents) (hsl : KeystoreCryptoGenerateSaltSpec)
-    (haesl : EcCrypto.AesGcmEncryptSpec)
+    (haesl : EcCrypto.AesGcmEncryptSpec) (hkdf : KdfFn) (hdkl : DeriveKeyHkdfSpec hkdf)
+    (gcmOpen : GcmOpenFn) (hseal : AesGcmSealSpec gcmOpen)
     (sk : Slice Std.U8) (pw : keystore2_crypto.Password)
     (salt ct iv tag : alloc.vec.Vec Std.U8) (dk : keystore2_crypto.zvec.ZVec) (s : Slice Std.U8)
     (hsalt : keystore2_crypto.generate_salt = ok (.Ok salt))
@@ -324,7 +328,9 @@ recall SuperKeyManager_encrypt_with_password_ok (root : anyhow.Error → ErrRoot
          (1#i64, database.BlobMetaEntry.Salt salt), (2#i64, database.BlobMetaEntry.Iv iv),
          (3#i64, database.BlobMetaEntry.AeadTag tag)] ∧
       salt.val.length = 16 ∧ iv.val.length = 12 ∧ tag.val.length = 16 ∧
-      ct.val.length = sk.length
+      ct.val.length = sk.length ∧ s.length = 32 ∧
+      (∀ b, LegacyBlob.PasswordBytes pw b → s.val = hkdf b salt.val 32) ∧
+      gcmOpen s.val iv.val ct.val tag.val = some sk.val
 
 recall SuperKeyManager_encrypt_with_password_salt_error (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
@@ -353,7 +359,7 @@ recall SuperKeyManager_encrypt_with_password_aes_error (root : anyhow.Error → 
       (alloc.vec.Vec Std.U8)))
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (ents : MetaEntries) (hins : MetaInsertSpec ents) (hseed : ExternalsMore.HasherSeeded)
-    (hbnew : BlobMetaDataNewSpec ents) (hdkl : DeriveKeyHkdfSpec)
+    (hbnew : BlobMetaDataNewSpec ents) (hkdf : KdfFn) (hdkl : DeriveKeyHkdfSpec hkdf)
     (sk : Slice Std.U8) (pw : keystore2_crypto.Password) (salt : alloc.vec.Vec Std.U8)
     (dk : keystore2_crypto.zvec.ZVec) (s : Slice Std.U8)
     (e : keystore2_crypto.error.Error)
@@ -372,7 +378,8 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verif
 
 recall SuperKeyManager_get_or_create_super_key_found (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (hxc : ExtractSuperKeyContract view walks root)
+    (material : SuperKeyArc → List Std.U8) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
     (dropsGuard : database.KeyIdGuard → Prop)
     (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
     (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
@@ -416,6 +423,7 @@ recall SuperKeyManager_get_or_create_super_key_load_error (root : anyhow.Error �
     (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
     (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
     (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
+    (dropsRw : SuperKeyArc → Prop) (hrw : ReencryptDropReturns dropsRw reencrypt_with)
     (e : anyhow.Error)
     (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Err e, db1)) :
     ∃ e', super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
@@ -423,7 +431,8 @@ recall SuperKeyManager_get_or_create_super_key_load_error (root : anyhow.Error �
 
 recall SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (hxc : ExtractSuperKeyContract view walks root)
+    (material : SuperKeyArc → List Std.U8) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
     (dropsGuard : database.KeyIdGuard → Prop)
     (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
     (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
@@ -441,7 +450,8 @@ recall SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Erro
 recall SuperKeyManager_get_or_create_super_key_load_fails
     (self : super_key.SuperKeyManager) (db : database.KeystoreDB)
     (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc) (er : Error)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
+    (dropsRw : SuperKeyArc → Prop) (hrw : ReencryptDropReturns dropsRw reencrypt_with) (er : Error)
     (hload : database.KeystoreDB.load_super_key db key_type user = fail er) :
     super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
       reencrypt_with = fail er

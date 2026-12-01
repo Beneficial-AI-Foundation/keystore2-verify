@@ -2193,14 +2193,18 @@ theorem blob_metadata_new_satisfiable (V : Type) :
   obtain ⟨M, ents, insert, mk, hins, hmk⟩ := WitnessB2.hash_map_laws_satisfiable Std.I64 V
   exact ⟨M, ents, insert, M, id, mk, hins, hmk⟩
 
-/-- A super key of the model is its fields. -/
+/-- A super key of the model is its fields and its key bytes. -/
 private inductive WKey where
   | mk (algorithm : super_key.SuperEncryptionAlgorithm) (id : super_key.SuperKeyIdentifier)
-      (rw : Option WKey)
+      (rw : Option WKey) (material : List Std.U8)
 
 /-- The fields of a super key of the model. -/
 private def WKey.fields : WKey → SuperKey.SuperKeyFields WKey
-  | .mk a i r => ⟨a, i, r⟩
+  | .mk a i r _ => ⟨a, i, r⟩
+
+/-- The key bytes of a super key of the model. -/
+private def WKey.material : WKey → List Std.U8
+  | .mk _ _ _ m => m
 
 /-- A map of the model: a list of entries with distinct keys. -/
 private abbrev WMap (K V : Type) : Type := {l : List (K × V) // Globals.NodupKeys l}
@@ -2222,57 +2226,164 @@ private theorem WMap.set_update {K V : Type} (m : WMap K V) (k : K) (v : V) :
   simp only [WMap.set, List.mem_cons, List.mem_filter, decide_eq_true_eq]
 
 /-- A manager of the model: the map of user keys (the credential-encrypted key of each user) and
-the key index. -/
-private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap Std.I64 Unit
+the key index, which binds an id to the key that its weak reference points at. -/
+private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap Std.I64 WKey
 
-/-- The contracts of `extract_super_key_from_key_entry`, `install_credential_encrypted_key_for_user`
-and `create_super_key` hold together in a model with live states: the extraction returns a key with
-the identifier of the entry for a password-protected blob, the installation binds the key in both
-maps (the weak count of every key is 0 in the model, so the count premise holds, and every run is
-one in which the drops that the installation makes return), and the creation returns a new key
-with a database identifier. -/
-theorem super_key_contracts_satisfiable :
+/-- The blob, salt, IV and tag of a password-protected entry are unique. -/
+private theorem passwordParts_unique {entry : database.KeyEntry}
+    {b s i t b' s' i' t' : List Std.U8} (h : SuperKey.PasswordParts entry b s i t)
+    (h' : SuperKey.PasswordParts entry b' s' i' t') : b = b' ∧ s = s' ∧ i = i' ∧ t = t' := by
+  obtain ⟨bb, md, ss, vv, tt, hk, -, hs, hv, ht, rfl, rfl, rfl, rfl⟩ := h
+  obtain ⟨bb', md', ss', vv', tt', hk', -, hs', hv', ht', rfl, rfl, rfl, rfl⟩ := h'
+  rw [hk] at hk'
+  simp only [Option.some.injEq, Prod.mk.injEq] at hk'
+  obtain ⟨rfl, rfl⟩ := hk'
+  rw [hs] at hs'
+  rw [hv] at hv'
+  rw [ht] at ht'
+  simp only [Result.ok.injEq, Option.some.injEq] at hs' hv' ht'
+  subst hs' hv' ht'
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem passwordParts_blob {entry : database.KeyEntry} {b s i t : List Std.U8}
+    (h : SuperKey.PasswordParts entry b s i t) : SuperKey.PasswordBlob entry := by
+  obtain ⟨bb, md, ss, vv, tt, hk, he, hs, hv, ht, -⟩ := h
+  exact ⟨bb, md, hk, he, ⟨ss, hs⟩, ⟨vv, hv⟩, tt, ht⟩
+
+open Classical in
+/-- The model of `extract_super_key_from_key_entry`: for an entry with the parts of a
+password-protected blob and a password with bytes, the result of `passwordDecrypt`; an error with a
+crypto root for another password-protected entry, and `VALUE_CORRUPTED` otherwise. -/
+private noncomputable def extractModel (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKey.GcmOpenFn)
+    (alg : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
+    (pw : keystore2_crypto.Password) (rw : Option WKey) :
+    Result (core.result.Result WKey ErrRoot) :=
+  if h : ∃ x : List Std.U8 × List Std.U8 × List Std.U8 × List Std.U8 × List Std.U8,
+      LegacyBlob.PasswordBytes pw x.1 ∧
+        SuperKey.PasswordParts entry x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2 then
+    match SuperKey.passwordDecrypt hkdf kdf gcmOpen (Classical.choose h).1
+        (Classical.choose h).2.1 (Classical.choose h).2.2.1 (Classical.choose h).2.2.2.1
+        (Classical.choose h).2.2.2.2 with
+    | .Ok p => ok (.Ok (.mk alg (.DatabaseId entry.id) rw p))
+    | .Err c => ok (.Err (.crypto c))
+  else if SuperKey.PasswordBlob entry then ok (.Err (.crypto .DecryptionFailed))
+  else ok (.Err SuperKey.valueCorrupted)
+
+/-- The model of `extract_super_key_from_key_entry` satisfies its contract, for every `hkdf`, `kdf`
+and `gcmOpen`, with every run free of operational failure. -/
+private theorem extractModel_spec (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKey.GcmOpenFn) :
+    SuperKey.ExtractSuperKeyAssumption WKey.fields WKey.material (fun _ => True) id hkdf kdf
+      gcmOpen (fun _ _ _ _ => True) (extractModel hkdf kdf gcmOpen) := by
+  classical
+  intro alg entry pw rw r hr
+  unfold extractModel at hr
+  by_cases h : ∃ x : List Std.U8 × List Std.U8 × List Std.U8 × List Std.U8 × List Std.U8,
+      LegacyBlob.PasswordBytes pw x.1 ∧
+        SuperKey.PasswordParts entry x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2
+  · rw [dite_eq_left h] at hr
+    have hx := Classical.choose_spec h
+    generalize Classical.choose h = x at hr hx
+    obtain ⟨pwb0, b0, s0, i0, t0⟩ := x
+    obtain ⟨hpb0, hpp0⟩ := hx
+    have hpb : SuperKey.PasswordBlob entry := passwordParts_blob hpp0
+    have huniq : ∀ pwb blob salt iv tag, LegacyBlob.PasswordBytes pw pwb →
+        SuperKey.PasswordParts entry blob salt iv tag →
+        pwb = pwb0 ∧ blob = b0 ∧ salt = s0 ∧ iv = i0 ∧ tag = t0 := by
+      intro pwb blob salt iv tag h1 h2
+      obtain ⟨e1, e2, e3, e4⟩ := passwordParts_unique h2 hpp0
+      exact ⟨WitnessB5.passwordBytes_unique h1 hpb0, e1, e2, e3, e4⟩
+    generalize hd : SuperKey.passwordDecrypt hkdf kdf gcmOpen pwb0 b0 s0 i0 t0 = d at hr
+    cases d with
+    | Ok p =>
+      simp only [Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => ?_, fun e he => by simp at he, fun _ pwb blob salt iv tag h1 h2 => ?_⟩
+      · cases hk
+        exact ⟨hpb, rfl⟩
+      · obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq pwb blob salt iv tag h1 h2
+        refine ⟨fun k hk => ?_, fun e he => by simp at he⟩
+        cases hk
+        exact hd
+    | Err c =>
+      simp only [Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => by simp at hk, fun e he => ?_, fun _ pwb blob salt iv tag h1 h2 => ?_⟩
+      · cases he
+        exact ⟨trivial, fun hn => absurd hpb hn, fun _ => ⟨c, rfl⟩⟩
+      · obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq pwb blob salt iv tag h1 h2
+        refine ⟨fun k hk => by simp at hk, fun e he => ?_⟩
+        cases he
+        exact ⟨c, hd, rfl⟩
+  · rw [dite_eq_right h] at hr
+    have hno : ∀ pwb blob salt iv tag, LegacyBlob.PasswordBytes pw pwb →
+        SuperKey.PasswordParts entry blob salt iv tag → False :=
+      fun pwb blob salt iv tag h1 h2 => h ⟨(pwb, blob, salt, iv, tag), h1, h2⟩
+    by_cases hpb : SuperKey.PasswordBlob entry
+    · rw [ite_eq_left hpb] at hr
+      simp only [Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => by simp at hk, fun e he => ?_,
+        fun _ pwb blob salt iv tag h1 h2 => (hno pwb blob salt iv tag h1 h2).elim⟩
+      cases he
+      exact ⟨trivial, fun hn => absurd hpb hn, fun _ => ⟨_, rfl⟩⟩
+    · rw [ite_eq_right hpb] at hr
+      simp only [Result.ok.injEq] at hr
+      subst hr
+      refine ⟨fun k hk => by simp at hk, fun e he => ?_,
+        fun _ pwb blob salt iv tag h1 h2 => (hno pwb blob salt iv tag h1 h2).elim⟩
+      cases he
+      exact ⟨trivial, fun _ => rfl, fun h' => absurd h' hpb⟩
+
+/-- The contracts of `extract_super_key_from_key_entry`,
+`install_credential_encrypted_key_for_user`, `create_super_key` and `lookup_key` hold together in a model with live states, for every function
+`hkdf`, `kdf` and `gcmOpen` (so jointly with any model of the assumptions about the three external
+functions, such as `WitnessC6.password_crypto_satisfiable`): the extraction returns, for a
+password-protected blob, the key whose bytes `passwordDecrypt` gives, with the identifier of the
+entry, and every run is free of operational failure; the installation binds the key in both maps,
+the key index to the key that its weak reference points at (the weak count of every key is 0 in
+the model, so the count premise holds, and every run is one in which the drops that the
+installation makes return); the creation returns a new key with a database identifier; and the
+lookup of a database identifier returns the key that the key index binds it to. -/
+theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
+    (gcmOpen : SuperKey.GcmOpenFn) :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
-      (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
+      (material : K → List Std.U8) (walks : Err → Prop) (root : Err → ErrRoot)
+      (userKeys : S → UK) (keyIndex : S → KI)
       (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
-      (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
+      (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop)
       (weak : S → utils.AndroidUserId → K → Nat) (drops : S → utils.AndroidUserId → K → Prop)
+      (ops : super_key.SuperEncryptionAlgorithm → database.KeyEntry → keystore2_crypto.Password →
+        Option K → Prop) (held : S → Std.I64 → K → Prop)
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
       (create : S → D → utils.AndroidUserId → super_key.SuperKeyType →
-        keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D)),
-      SuperKey.ExtractSuperKeyAssumption view walks root extract ∧
+        keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D))
+      (lookup : S → super_key.SuperKeyIdentifier → Result (core.result.Result (Option K) Err)),
+      SuperKey.ExtractSuperKeyAssumption view material walks root hkdf kdf gcmOpen ops extract ∧
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
-        rest restEmpty kiEnts weak drops install ∧
-      SuperKey.CreateSuperKeyAssumption view create := by
+        rest restEmpty kiEnts weakTo weak drops install ∧
+      SuperKey.CreateSuperKeyAssumption view create ∧
+      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred kiEnts weakTo held lookup := by
   classical
-  refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 Unit, Unit,
-    Option WKey, Unit, Unit, ErrRoot, Unit, WKey.fields, fun _ => True, id, Prod.fst, Prod.snd,
-    fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val, fun _ _ _ => 0, fun _ _ _ => True,
-    fun alg entry _ rw => if SuperKey.PasswordBlob entry then
-      ok (.Ok (.mk alg (.DatabaseId entry.id) rw)) else ok (.Err SuperKey.valueCorrupted),
+  refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 WKey, Unit,
+    Option WKey, WKey, Unit, ErrRoot, Unit, WKey.fields, WKey.material, fun _ => True, id,
+    Prod.fst, Prod.snd, fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
+    fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True, fun _ _ _ => True,
+    extractModel hkdf kdf gcmOpen,
     fun s user k => match k.fields.id with
-      | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id ()))
+      | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id k))
       | .BootLevel _ => ok (.Err (.ks Keystore2Verify.Permission.sysError), s),
-    fun s db _ kt _ rw => ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw), s, db),
-    ?_, ?_, ?_⟩
-  · intro alg entry pw rw r hr
-    by_cases hp : SuperKey.PasswordBlob entry
-    · simp only [hp, ite_true, Result.ok.injEq] at hr
-      subst hr
-      refine ⟨fun k hk => ?_, fun e he => by simp at he⟩
-      cases hk
-      exact ⟨hp, rfl⟩
-    · simp only [hp, ite_false, Result.ok.injEq] at hr
-      subst hr
-      refine ⟨fun k hk => by simp at hk, fun e he => ?_⟩
-      cases he
-      exact ⟨trivial, fun _ => rfl, fun h => absurd h hp⟩
+    fun s db _ kt _ rw => ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw []), s, db),
+    fun s ki => match ki with
+      | .DatabaseId id =>
+        ok (.Ok (if h : ∃ w, (id, w) ∈ s.2.val then some (Classical.choose h) else none))
+      | .BootLevel _ => ok (.Ok none),
+    extractModel_spec hkdf kdf gcmOpen, ?_, ?_, ?_⟩
   · intro s user k
     refine ⟨fun id hid _ _ => ?_, fun lv hlv _ => ?_⟩
-    · refine ⟨(s.1.set user (some k), s.2.set id ()), by simp [hid], rfl,
-        ⟨(), WMap.set_update _ _ _⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
+    · refine ⟨(s.1.set user (some k), s.2.set id k), by simp [hid], rfl,
+        ⟨k, WMap.set_update _ _ _, rfl⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
       by_cases h : ∃ old, (user, old) ∈ s.1.val
       · obtain ⟨old, hold⟩ := h
         exact Or.inl ⟨old, hold, rfl⟩
@@ -2282,6 +2393,17 @@ theorem super_key_contracts_satisfiable :
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, -⟩ := h
     exact ⟨rfl, fun k hk => by cases hk; exact ⟨rfl, ⟨_, rfl⟩, rfl⟩⟩
+  · intro s id r hr
+    simp only [Result.ok.injEq] at hr
+    subst hr
+    refine ⟨fun hno => ?_, fun w k hw hwk _ => ?_⟩
+    · rw [dite_eq_right (fun ⟨w, hw⟩ => hno w hw)]
+    · subst hwk
+      have hex : ∃ w', (id, w') ∈ s.2.val := ⟨w, hw⟩
+      rw [dite_eq_left hex]
+      have := List.inj_on_of_nodup_map s.2.property (Classical.choose_spec hex) hw rfl
+      simp only [Prod.mk.injEq, true_and] at this
+      rw [this]
 
 end Keystore2Verify.WitnessB7
 
@@ -2303,21 +2425,6 @@ theorem arc_clone_satisfiable (A : Type) (strong : A → Nat) :
     ∃ (clone : A → Result A) (cloned : Option A → Result (Option A)),
       SuperKey.ArcCloneAssumption strong clone ∧ SuperKey.OptionClonedArcAssumption strong cloned :=
   ⟨fun a => ok a, fun o => ok o, fun _ _ => rfl, fun _ _ => rfl⟩
-
-/-- A key derivation that returns a zero vector of the requested length, viewed as itself, satisfies
-the shape of the assumption about `derive_key_hkdf`: for `AES_256_KEY_LENGTH` it gives 32 bytes. -/
-theorem derive_key_hkdf_satisfiable :
-    ∃ (Z : Type) (deref : Z → Result (Slice Std.U8))
-      (derive : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
-        Result (core.result.Result Z keystore2_crypto.error.Error)),
-      SuperKey.DeriveKeyHkdfLenAssumption deref derive := by
-  refine ⟨Slice Std.U8, fun s => ok s,
-    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac))), ?_⟩
-  intro pw salt z hz
-  simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hz
-  subst hz
-  refine ⟨_, rfl, ?_⟩
-  simp [Slice.length, Slice.from_val, keystore2_crypto.AES_256_KEY_LENGTH]
 
 /-- The crypto context assumptions (`Entropy.CryptoStrCtxAssumption`, `SuperKey.CryptoStrCtxSpec`)
 are the shape `ResultContextLaw` with the crypto root class, at `anyhow`'s `context`. This witness,
@@ -3148,3 +3255,75 @@ theorem aes_gcm_open_satisfiable
     · simp at hp
 
 end Keystore2Verify.WitnessC1
+
+namespace Keystore2Verify.WitnessC6
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+
+/-!
+# A model for the assumptions about the password cryptography of the super keys
+
+The statement exhibits functions `hkdf`, `kdf` and `gcmOpen` and models of `derive_key_hkdf`,
+`derive_key_pbkdf2`, `aes_gcm_encrypt` and `aes_gcm_decrypt` that satisfy the assumptions about
+the four external functions together: the bytes of the derived keys
+(`SuperKey.DeriveKeyHkdfAssumption`, `LegacyBlob.DeriveKeyPbkdf2Assumption`), the encryption that
+decrypts back to its plaintext (`SuperKey.AesGcmSealAssumption`) with the lengths of its result
+(`EcCrypto.AesGcmEncryptLenLaw`), and the authenticated decryption
+(`LegacyBlob.AesGcmOpenAssumption`) with the length of its plaintext
+(`EcCrypto.AesGcmDecryptLenLaw`). Every call of the models returns `Ok`, so the states are
+live. The model of a `ZVec` is its slice. With `WitnessB7.super_key_contracts_satisfiable`, which
+holds for every `hkdf`, `kdf` and `gcmOpen`, the contract of `extract_super_key_from_key_entry`
+holds jointly with these assumptions.
+-/
+
+theorem password_crypto_satisfiable :
+    ∃ (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKey.GcmOpenFn)
+      (derive pbkdf2 : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
+        Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error))
+      (enc : Slice Std.U8 → Slice Std.U8 → Result (core.result.Result
+        (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+        keystore2_crypto.error.Error))
+      (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+        Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error)),
+      SuperKey.DeriveKeyHkdfAssumption ok LegacyBlob.PasswordBytes hkdf derive ∧
+      LegacyBlob.DeriveKeyPbkdf2Assumption ok LegacyBlob.PasswordBytes kdf pbkdf2 ∧
+      SuperKey.AesGcmSealAssumption gcmOpen enc ∧ EcCrypto.AesGcmEncryptLenLaw enc ∧
+      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec ∧
+      (∀ pw salt n, ∃ z, derive pw salt n = ok (.Ok z)) ∧
+      (∀ m key, ∃ r, enc m key = ok (.Ok r)) ∧
+      (∀ data iv tag key, ∃ p, dec data iv tag key = ok (.Ok p)) := by
+  let zeros : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
+      Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error) :=
+    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac)))
+  have hzeros : SuperKey.DeriveKeyHkdfAssumption ok LegacyBlob.PasswordBytes
+      (fun _ _ n => List.replicate n 0#u8) zeros := by
+    intro pw salt n z hz
+    simp only [zeros, Result.ok.injEq, core.result.Result.Ok.injEq] at hz
+    subst hz
+    exact ⟨_, rfl, by simp [Slice.from_val], fun _ _ => by simp [Slice.from_val]⟩
+  refine ⟨fun _ _ n => List.replicate n 0#u8, fun _ _ n => List.replicate n 0#u8,
+    fun _ _ c _ => some c, zeros, zeros,
+    fun m _ => ok (.Ok (alloc.vec.Vec.from m.val m.property,
+      alloc.vec.Vec.from (List.replicate 12 0#u8)
+        (by simp only [List.length_replicate]; scalar_tac),
+      alloc.vec.Vec.from (List.replicate 16 0#u8)
+        (by simp only [List.length_replicate]; scalar_tac))),
+    fun data _ _ _ => ok (.Ok data), hzeros, ⟨hzeros, fun _ _ _ _ _ _ h => by simp [zeros] at h⟩,
+    ?_, ?_, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he => by simp at he⟩, ?_,
+    fun _ _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩, fun data _ _ _ => ⟨data, rfl⟩⟩
+  · intro m key ct iv tag h
+    simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    simp [alloc.vec.Vec.from_val]
+  · intro m key ct iv tag h
+    simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    simp [alloc.vec.Vec.from_val, Slice.length]
+  · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hp
+    subst hp
+    exact ⟨data, rfl, rfl⟩
+  · intro data iv tag key p hp
+    simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hp
+    subst hp
+    exact ⟨data, rfl, rfl⟩
+
+end Keystore2Verify.WitnessC6

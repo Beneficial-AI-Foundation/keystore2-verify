@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Specs.Defs.LegacyBlob
 
 /-! # Definitions for the statements about `super_key.rs`
 
@@ -155,33 +156,74 @@ abbrev CryptoStrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
     (context (T := T) (StdBlanket CryptoErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
-/-! ## Key derivation -/
+/-! ## Key derivation and encryption with a password -/
 
-/-- Assumption about an external function, over the view `deref` of a secret vector as a slice and
-the key derivation `derive` (the shape): when `derive pw salt AES_256_KEY_LENGTH` returns `Ok z`,
-`z` has 32 bytes. `Password::derive_key_hkdf` extracts a key from the password and the salt with
-HKDF and expands it with `hkdf_expand(out_len, ..)`, which makes the vector with
-`ZVec::new(out_len)` and returns it whole (crypto/lib.rs:237-241, 280-291; zvec.rs:46-54);
-`AES_256_KEY_LENGTH` is 32 (crypto/lib.rs:37). Nothing is said about the bytes, or when the call
-returns `Err` or panics. The secret type `Z` is a parameter of the shape only; `DeriveKeyHkdfSpec`
-fixes `ZVec`.
+/-- A key derivation, as a function of the bytes of the password, the salt and the length. -/
+abbrev KdfFn : Type := List Std.U8 → List Std.U8 → Nat → List Std.U8
+
+/-- Authenticated AES-GCM decryption, as a function of the key, the 12-byte IV, the ciphertext and
+the tag, as in `LegacyBlob.AesGcmOpenAssumption`: the plaintext, or `none` when the tag does not
+authenticate them. -/
+abbrev GcmOpenFn : Type :=
+  List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8)
+
+/-- Assumption about an external function, over the key derivation `derive`, the view `slice` of a
+secret vector, the observation `pwBytes` of the bytes of a password and the function `hkdf` (the
+bytes of the password, the salt and the length give the derived bytes): when the call returns
+`Ok z`, the slice view of `z` has exactly the requested number of bytes, and they are `hkdf` of the
+bytes of the password, the salt and the length. Nothing is said when the call returns `Err` or
+panics. `hkdf` stands for HKDF with SHA-256: HKDF-Extract with the salt, then HKDF-Expand with an
+empty `info`; the model does not compute it. The types `P` and `Z` are parameters of the shape
+only; `DeriveKeyHkdfSpec` fixes `Password` and `ZVec`.
 Domain: the closed instance; call sites: super_key.rs:595 (through `DeriveKeyHkdfSpec`). -/
-def DeriveKeyHkdfLenAssumption {Z : Type} (deref : Z → Result (Slice Std.U8))
-    (derive : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
+def DeriveKeyHkdfAssumption {P Z : Type} (slice : Z → Result (Slice Std.U8))
+    (pwBytes : P → List Std.U8 → Prop) (hkdf : KdfFn)
+    (derive : P → Slice Std.U8 → Std.Usize →
       Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=
-  ∀ pw salt z, derive pw salt keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok z) →
-    ∃ s, deref z = ok s ∧ s.length = 32
+  ∀ pw salt n z, derive pw salt n = ok (.Ok z) → ∃ s, slice z = ok s ∧ s.val.length = n.val ∧
+    ∀ b, pwBytes pw b → s.val = hkdf b salt.val n.val
 
 /-- Assumption about an external function: `Password::derive_key_hkdf` (register record
-`ks2-ext-keystore2-crypto-password-derive-key-hkdf`), `DeriveKeyHkdfLenAssumption` at the
-extracted symbol, with the `deref` of `ZVec` as the view. With it the key that
-`encrypt_with_password` passes to `aes_gcm_encrypt` has 32 bytes, a length that `aes_gcm_encrypt`
-accepts (crypto/lib.rs:154-157), so its key-length error is not reached.
-Domain: the output length `AES_256_KEY_LENGTH`; call sites: super_key.rs:595; 550 (in
+`ks2-ext-keystore2-crypto-password-derive-key-hkdf`), with the function `hkdf`. It is
+`DeriveKeyHkdfAssumption` at the extracted symbol, with the slice view of a `ZVec` and the bytes of
+a password (`LegacyBlob.PasswordBytes`). Source: crypto/lib.rs:236-241 (`hkdf_extract` of
+`get_key()` and the salt, then `hkdf_expand(out_len, &prk, &[])`), 249-291 (each failure of the
+BoringSSL calls is an error; `hkdf_expand` makes the vector with `ZVec::new(out_len)` and returns it
+whole), crypto/crypto.cpp:208-220 (`HKDF_extract` and `HKDF_expand` with SHA-256), zvec.rs:46-54,
+92-97 (`new(size)` has the length `size`, `deref` is `elems[0..len]`). With it the key that
+`encrypt_with_password` passes to `aes_gcm_encrypt` has 32 bytes (`AES_256_KEY_LENGTH`,
+crypto/lib.rs:37), a length that `aes_gcm_encrypt` accepts (crypto/lib.rs:154-157), so its
+key-length error is not reached.
+Domain: every password, salt and length; call sites: super_key.rs:595; 550 (in
 `extract_super_key_from_key_entry`, which the translation keeps opaque). -/
-def DeriveKeyHkdfSpec : Prop :=
-  DeriveKeyHkdfLenAssumption keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref
+def DeriveKeyHkdfSpec (hkdf : KdfFn) : Prop :=
+  DeriveKeyHkdfAssumption LegacyBlob.zvecSlice LegacyBlob.PasswordBytes hkdf
     keystore2_crypto.Password.derive_key_hkdf
+
+/-- Assumption about an external function, over the encryption `enc` and the function `gcmOpen`
+(authenticated AES-GCM decryption, `GcmOpenFn`): when `enc m key` returns `Ok (ct, iv, tag)`,
+`gcmOpen` of the key, the IV, the ciphertext and the tag is `some` of the bytes of `m`: the
+ciphertext and the tag are the AES-GCM encryption of `m` under the key and the IV, which decrypts
+to `m`. Nothing is said when the call returns an error or panics.
+Domain: the closed instance; call sites: super_key.rs:600 (through `AesGcmSealSpec`). -/
+def AesGcmSealAssumption (gcmOpen : GcmOpenFn)
+    (enc : Slice Std.U8 → Slice Std.U8 → Result (core.result.Result
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)) : Prop :=
+  ∀ m key ct iv tag, enc m key = ok (.Ok (ct, iv, tag)) →
+    gcmOpen key.val iv.val ct.val tag.val = some m.val
+
+/-- Assumption about an external function: `keystore2_crypto::aes_gcm_encrypt`, with the function
+`gcmOpen`. It is `AesGcmSealAssumption` at the extracted symbol. It adds the relation between the
+plaintext, the key and the result to the lengths that `EcCrypto.AesGcmEncryptSpec` (the assumption
+of the register record of this function) gives. Source: crypto/lib.rs:143-179 (a random IV of 12
+bytes, a key of 16 or 32 bytes, else an error; `AES_gcm_encrypt` writes the ciphertext and the tag,
+and its false result is `EncryptionFailed`), crypto/crypto.cpp:83-117 (`AES_gcm_encrypt`:
+BoringSSL's AES-128-GCM for a 16-byte key and AES-256-GCM otherwise, with the 12-byte IV, no
+additional data and a 16-byte tag).
+Domain: every plaintext and key; call sites: super_key.rs:600. -/
+def AesGcmSealSpec (gcmOpen : GcmOpenFn) : Prop :=
+  AesGcmSealAssumption gcmOpen keystore2_crypto.aes_gcm_encrypt
 
 /-! ## Contracts of the opaque functions of `super_key.rs` and of `BlobMetaData::new` -/
 
@@ -205,8 +247,9 @@ def BlobMetaDataNewSpec (ents : MetaEntries) : Prop :=
 /-- The fields of a super key that the statements observe: its algorithm, its identifier and the
 key that it is re-encrypted with (super_key.rs:169-179). The translation keeps `SuperKey` opaque, so
 a statement observes the fields of the key behind an `Arc` through a parameter
-`view : SuperKeyArc → SuperKeyFields SuperKeyArc`. The key material (`key`, a `ZVec`) is not
-observed. -/
+`view : SuperKeyArc → SuperKeyFields SuperKeyArc`. The key material (`key`, a `ZVec`) is observed
+separately, where a contract states it, through a parameter `material : SuperKeyArc → List U8` (the
+bytes of the slice view of `key`). -/
 structure SuperKeyFields (K : Type) where
   algorithm : super_key.SuperEncryptionAlgorithm
   id : super_key.SuperKeyIdentifier
@@ -227,40 +270,123 @@ def PasswordBlob (entry : database.KeyEntry) : Prop :=
 ResponseCode.aidl (fvs-harness/aidl/android_system_keystore2/src/lib.rs:307). -/
 def valueCorrupted : ErrRoot := ErrRoot.ks (error.Error.Rc 8#i32)
 
+/-- The parts of a password-protected key entry that `extract_super_key_from_key_entry` decrypts
+(super_key.rs:540-546): `blob` is the encrypted key of the entry, and `salt`, `iv` and `tag` are the
+values of the getters of its metadata, which says that a key derived from a password encrypts the
+blob (`EncryptedBy(Password)`). -/
+def PasswordParts (entry : database.KeyEntry) (blob salt iv tag : List Std.U8) : Prop :=
+  ∃ b md s v t, entry.key_blob_info = some (b, md) ∧ md.encrypted_by = ok (some .Password) ∧
+    md.salt = ok (some s) ∧ md.iv = ok (some v) ∧ md.aead_tag = ok (some t) ∧
+    b.val = blob ∧ s.val = salt ∧ v.val = iv ∧ t.val = tag
+
+/-- The fallback of `extract_super_key_from_key_entry` for a key stored before the switch to HKDF
+(super_key.rs:553-559), on the bytes `pwb` of the password and the parts of the entry, over the
+functions `kdf` (PBKDF2, as in `LegacyBlob.DeriveKeyPbkdf2Assumption`) and `gcmOpen`, in a run
+without operational failure: `derive_key_pbkdf2` rejects a salt of another length than 16 bytes
+(crypto/lib.rs:209-212) and otherwise gives the 32-byte key `kdf pwb salt 32`; `aes_gcm_decrypt`
+with that key rejects an IV of another length than 12 or 16 bytes and a tag of another length than
+16 bytes, and otherwise gives the plaintext that `gcmOpen` gives under the first 12 bytes of the IV,
+or `DecryptionFailed` (crypto/lib.rs:105-141). -/
+def pbkdf2Fallback (kdf : KdfFn) (gcmOpen : GcmOpenFn) (pwb blob salt iv tag : List Std.U8) :
+    core.result.Result (List Std.U8) keystore2_crypto.error.Error :=
+  if salt.length ≠ 16 then .Err .InvalidSaltLength
+  else if ¬ (iv.length = 12 ∨ iv.length = 16) then .Err .InvalidIvLength
+  else if tag.length ≠ 16 then .Err .InvalidAeadTagLength
+  else match gcmOpen (kdf pwb salt 32) (iv.take 12) blob tag with
+    | some p => .Ok p
+    | none => .Err .DecryptionFailed
+
+/-- The password decryption of `extract_super_key_from_key_entry` (super_key.rs:547-560) in a run
+without operational failure, on the bytes `pwb` of the password and the parts of the entry: the
+32-byte key `hkdf pwb salt 32` that `derive_key_hkdf` derives decrypts the blob when the IV and the
+tag have lengths that `aes_gcm_decrypt` accepts and `gcmOpen` authenticates the blob under it;
+otherwise, and only then, the PBKDF2 fallback (`pbkdf2Fallback`) gives the result, the key bytes or
+the error of the call that fails. -/
+def passwordDecrypt (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (pwb blob salt iv tag : List Std.U8) :
+    core.result.Result (List Std.U8) keystore2_crypto.error.Error :=
+  match (if (iv.length = 12 ∨ iv.length = 16) ∧ tag.length = 16 then
+      gcmOpen (hkdf pwb salt 32) (iv.take 12) blob tag else none) with
+  | some p => .Ok p
+  | none => pbkdf2Fallback kdf gcmOpen pwb blob salt iv tag
+
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::extract_super_key_from_key_entry`
 (super_key.rs:534-584) (the shape of the contract, over function parameters), over the observation
-`view` of the fields of a super key, the cause-chain predicate `walks`, the classifier `root` and
-the function `extract`. When `extract(algorithm, entry, pw, reencrypt_with)` returns:
+`view` of the fields of a super key, the observation `material` of its key bytes, the cause-chain
+predicate `walks`, the classifier `root`, the functions `hkdf` (`DeriveKeyHkdfAssumption`), `kdf`
+(`LegacyBlob.DeriveKeyPbkdf2Assumption`) and `gcmOpen` (`LegacyBlob.AesGcmOpenAssumption`), the
+observation `ops` of the call and the function `extract`. When `extract(algorithm, entry, pw,
+reencrypt_with)` returns:
 * `Ok(k)`: the entry has a password-protected blob (`PasswordBlob`), and `k` has the algorithm
   `algorithm`, the identifier `DatabaseId(entry.id)` and `reencrypt_with`;
 * an error `e`: its cause chain can be walked; if the entry has no blob or its metadata is not
   complete, its root cause is `Error::Rc(VALUE_CORRUPTED)`; otherwise the password key could not be
-  derived or the blob could not be decrypted, and its root cause is a `keystore2_crypto` error.
-The key material, decrypted from the blob with a key derived from `pw` and the salt (HKDF, then
-PBKDF2 for keys stored before HKDF), is not stated.
+  derived or the blob could not be decrypted, and its root cause is a `keystore2_crypto` error;
+* in a run without operational failure (`ops algorithm entry pw reencrypt_with`), for the bytes
+  `pwb` of the password (`LegacyBlob.PasswordBytes`) and the blob, salt, IV and tag of the entry
+  (`PasswordParts`): the result is that of `passwordDecrypt`. A key `k` has the key bytes
+  `material k` that it gives, the plaintext of the blob under the HKDF key, or, only when that
+  decryption fails, under the PBKDF2 key; an error has the root cause `keystore2_crypto` error that
+  it gives.
+`ops algorithm entry pw rw` observes that the call meets no operational failure: every
+`ZVec::new` that it makes locks its memory (zvec.rs:46-54), and the BoringSSL calls `HKDFExtract`,
+`HKDFExpand` and `PKCS5_PBKDF2_HMAC` succeed (crypto/lib.rs:249-291; crypto/crypto.cpp:195-220,
+where the result of `PKCS5_PBKDF2_HMAC` is not checked). In a run with such a failure the call can
+return an error of that call, or, after a failed decryption with the HKDF key, the result of the
+fallback; that run is stated only by the first two clauses (operational failures are allowed).
+The source of the third clause: the code super_key.rs:547-560 (HKDF with `AES_256_KEY_LENGTH`, the
+decryption, and in `or_else` the PBKDF2 key and a second decryption), crypto/lib.rs:105-141,
+209-234, 236-241 and the assumptions about the three external functions.
 Intent: the doc comment super_key.rs:533 (the super key is extracted from the entry loaded from
 the database), the errors super_key.rs:563-571, 582 (incomplete metadata or no blob is
-`VALUE_CORRUPTED`), the comment super_key.rs:554 and the fields of `SuperKey` (super_key.rs:169-179:
-the identifier is the one used to write re-encrypted blobs back), the code super_key.rs:576-580.
-Domain: runs that return; call sites: super_key.rs:526, 808. -/
+`VALUE_CORRUPTED`), the comment super_key.rs:554 (keys stored before the switch to HKDF are
+decrypted with the PBKDF2 key) and the fields of `SuperKey` (super_key.rs:169-179: the identifier is
+the one used to write re-encrypted blobs back), the code super_key.rs:576-580, and the test
+`test_store_super_key` (database/tests.rs:2294-2325: a key encrypted with the password by
+`encrypt_with_password` and loaded back is extracted with the same password and decrypts a secret
+encrypted with the original key).
+Domain: runs that return; the third clause: runs without operational failure; call sites:
+super_key.rs:526, 808. -/
 def ExtractSuperKeyAssumption {K Err : Type} (view : K → SuperKeyFields K)
-    (walks : Err → Prop) (root : Err → ErrRoot)
+    (material : K → List Std.U8) (walks : Err → Prop) (root : Err → ErrRoot)
+    (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : super_key.SuperEncryptionAlgorithm → database.KeyEntry → keystore2_crypto.Password →
+      Option K → Prop)
     (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
       keystore2_crypto.Password → Option K → Result (core.result.Result K Err)) : Prop :=
   ∀ algorithm entry pw rw r, extract algorithm entry pw rw = ok r →
     (∀ k, r = .Ok k → PasswordBlob entry ∧
       view k = ⟨algorithm, .DatabaseId entry.id, rw⟩) ∧
     (∀ e, r = .Err e → walks e ∧ (¬ PasswordBlob entry → root e = valueCorrupted) ∧
-      (PasswordBlob entry → ∃ c, root e = ErrRoot.crypto c))
+      (PasswordBlob entry → ∃ c, root e = ErrRoot.crypto c)) ∧
+    (ops algorithm entry pw rw → ∀ pwb blob salt iv tag, LegacyBlob.PasswordBytes pw pwb →
+      PasswordParts entry blob salt iv tag →
+      (∀ k, r = .Ok k → passwordDecrypt hkdf kdf gcmOpen pwb blob salt iv tag = .Ok (material k)) ∧
+      (∀ e, r = .Err e → ∃ c, passwordDecrypt hkdf kdf gcmOpen pwb blob salt iv tag = .Err c ∧
+        root e = ErrRoot.crypto c))
+
+/-- The observation `ops` of `ExtractSuperKeyAssumption` at the closed instance: `ops algorithm
+entry pw rw` holds when the call `extract_super_key_from_key_entry(algorithm, entry, pw, rw)` meets
+no operational failure. -/
+abbrev ExtractOps : Type :=
+  super_key.SuperEncryptionAlgorithm → database.KeyEntry → keystore2_crypto.Password →
+    Option SuperKeyArc → Prop
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::extract_super_key_from_key_entry`
 (record `ks2-ext-super-key-superkeymanager-extract-super-key-from-key-entry`), the contract
-`ExtractSuperKeyAssumption` at the opaque function.
-Intent: super_key.rs:533, 554, 563-571, 582, 169-179, 576-580.
-Domain: runs that return; call sites: super_key.rs:526, 808. -/
+`ExtractSuperKeyAssumption` at the opaque function, with the observations `view`, `material` (the
+key bytes of a super key) and `ops` (no operational failure in the call) and the functions `hkdf`,
+`kdf` and `gcmOpen` of the assumptions about `derive_key_hkdf` (`DeriveKeyHkdfSpec`),
+`derive_key_pbkdf2` (`LegacyBlob.DeriveKeyPbkdf2Spec`) and `aes_gcm_decrypt`
+(`LegacyBlob.AesGcmOpenSpec`).
+Intent: super_key.rs:533, 554, 563-571, 582, 169-179, 576-580; test `test_store_super_key`
+(database/tests.rs:2294-2325).
+Domain: runs that return; the key bytes and the error class: runs without operational failure;
+call sites: super_key.rs:526, 808. -/
 def ExtractSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
-  ExtractSuperKeyAssumption view walks root
+    (material : SuperKeyArc → List Std.U8) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps) :
+    Prop :=
+  ExtractSuperKeyAssumption view material walks root hkdf kdf gcmOpen ops
     super_key.SuperKeyManager.extract_super_key_from_key_entry
 
 /-- The map `m'` of user keys is the map `m` in which the entry of `user` holds the
@@ -281,7 +407,10 @@ def CredentialInstalled {UK V K R : Type} (ents : UK → List (utils.AndroidUser
 parameters), over the observation `view` of the fields of a super key, the cause-chain predicate
 `walks`, the classifier `root`, the parts `userKeys`, `keyIndex` and `cache` of a manager state,
 the observations `ukEnts` and `kiEnts` of the entries of the two maps, the observations `cred`
-and `rest` of a value of `user_keys`, the observation `weak` of the call (`weak s user k`: the
+and `rest` of a value of `user_keys`, the observation `weakTo` of a weak reference (`weakTo w k`:
+`w` points at the allocation behind the `Arc` `k`; the model identifies an `Arc` with its
+allocation, as `ArcCloneAssumption` does: a clone is the same value), the observation `weak` of
+the call (`weak s user k`: the
 largest weak count of the allocation behind `k` at any time during the call `install s user k`),
 the observation `drops` of the call (`drops s user k`: each drop that the call `install s user k`
 makes returns: for a database identifier the drop of the credential-encrypted key that the call
@@ -289,12 +418,15 @@ replaces, if any, and for a boot level identifier the drop of `k` itself) and th
 `install`. For a manager `s`, a user and a key `k`:
 * if the identifier of `k` is `DatabaseId(id)`, the weak count of `k` stays at most `isize::MAX`
   during the call and the drop of the replaced key returns (`drops`), the call returns `Ok(())` and
-  a manager whose key index binds `id` to a weak reference (the model does not show its target) and
-  keeps the other entries, whose map of user keys holds `k` as the credential-encrypted key of
-  `user` (`CredentialInstalled`), and whose boot level cache is that of `s`;
+  a manager whose key index binds `id` to a weak reference that points at the allocation behind `k`
+  (`weakTo`) and keeps the other entries, whose map of user keys holds `k` as the
+  credential-encrypted key of `user` (`CredentialInstalled`), and whose boot level cache is that of
+  `s`;
 * if it is `BootLevel(_)` and the drop of `k` returns (`drops`), the call returns the manager `s`
   unchanged and an error whose cause chain can be walked and whose root cause is `Error::sys()`.
-The weak reference is made by `Arc::downgrade` before the insertion (super_key.rs:293-295).
+The weak reference is made by `Arc::downgrade(super_key)` of the key that the call then stores in
+the user's entry (super_key.rs:293-295, 387), so both point at the same allocation; `lookup_key`
+finds the key through it (`LookupKeyAssumption`).
 `Arc::downgrade` loads the weak count of the allocation (its `Weak` references plus one for its
 strong references together, alloc/src/sync.rs:447-450), retries its compare-exchange while another
 thread changes the count, and panics with "Arc counter overflow" on every count that it loads
@@ -319,8 +451,8 @@ the clause for a boot level identifier is stated only for runs in which that dro
 never fails.
 Intent: the code super_key.rs:379-389 and 292-299, the doc comment of
 `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: the key stays in memory once the user
-has unlocked), and `lookup_key` (super_key.rs:391-397: a key is found by its database id through the
-key index).
+has unlocked), and `lookup_key` (super_key.rs:391-395: a key is found by its database id through the
+key index, and is the installed key while a strong reference to it lives).
 Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call,
 runs in which the drops that the call makes return (the replaced key, or `k` on the error return)
 (Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps opaque,
@@ -328,13 +460,13 @@ so no translated call); call sites: super_key.rs:528. -/
 def InstallCredentialKeyAssumption {S UK KI C V W K R Err : Type} (view : K → SuperKeyFields K)
     (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
     (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
-    (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
+    (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop)
     (weak : S → utils.AndroidUserId → K → Nat) (drops : S → utils.AndroidUserId → K → Prop)
     (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S)) : Prop :=
   ∀ s user k,
     (∀ id, (view k).id = .DatabaseId id → (weak s user k : Int) ≤ Std.Isize.max →
       drops s user k → ∃ s', install s user k = ok (.Ok (), s') ∧
-      cache s' = cache s ∧ (∃ w, MapUpdate kiEnts (keyIndex s) (keyIndex s') id w) ∧
+      cache s' = cache s ∧ (∃ w, MapUpdate kiEnts (keyIndex s) (keyIndex s') id w ∧ weakTo w k) ∧
       CredentialInstalled ukEnts cred rest restEmpty (userKeys s) (userKeys s') user k) ∧
     (∀ lv, (view k).id = .BootLevel lv → drops s user k →
       ∃ e, install s user k = ok (.Err e, s) ∧ walks e ∧
@@ -343,6 +475,11 @@ def InstallCredentialKeyAssumption {S UK KI C V W K R Err : Type} (view : K → 
 /-- The entries of the key index of the manager. -/
 abbrev KeyIndexEntries : Type :=
   Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global)
+
+/-- The observation `weakTo` at the closed instances: `weakTo w k` holds when the weak reference `w`
+points at the allocation behind the `Arc` `k`. -/
+abbrev WeakToArc : Type :=
+  alloc.sync.Weak super_key.SuperKey alloc.alloc.Global → SuperKeyArc → Prop
 
 /-- The three fields of `UserSuperKeys` other than `credential_encrypted`. -/
 abbrev UserKeysRest : Type :=
@@ -357,26 +494,84 @@ def userKeysRest (u : super_key.UserSuperKeys) : UserKeysRest :=
 `ks2-ext-super-key-superkeymanager-install-credential-encrypted-key-for-user`), the contract
 `InstallCredentialKeyAssumption` at the opaque function and the fields of `SuperKeyManager`; the
 default of the other fields is `None` (the derived `Default` of `UserSuperKeys`,
-super_key.rs:264).
+super_key.rs:264). The observation `weakTo` is that of the shape (the weak reference points at the
+allocation behind the key): the key index entry and the user's credential-encrypted key refer to
+the same allocation.
 The observation `weak` of the call is that of the shape (the largest weak count of the allocation
 behind the key during the call); the run in which `Arc::downgrade` overflows the count is not
 stated. The observation `drops` is that of the shape (the drops that the call makes return: the
 key that the call replaces, or `k` on the error return of a boot level key); a run in which such a
 drop does not return is not stated.
-Intent: super_key.rs:379-389, 292-299, 266-272, 391-397.
+Intent: super_key.rs:379-389, 292-299, 266-272, 391-395.
 Domain: every manager and user, keys whose weak count stays at most `isize::MAX` during the call,
 runs in which the drops that the call makes return (the replaced key, or `k` on the error return)
 (Rust also calls it at super_key.rs:1148, in `initialize_user`, which the translation keeps opaque,
 so no translated call); call sites: super_key.rs:528. -/
 def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) (ukEnts : UserKeyEntries)
-    (kiEnts : KeyIndexEntries)
+    (kiEnts : KeyIndexEntries) (weakTo : WeakToArc)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
     (drops : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop) : Prop :=
   InstallCredentialKeyAssumption view walks root (fun s : super_key.SuperKeyManager =>
       s.data.user_keys) (fun s => s.data.key_index) (fun s => s.data.boot_level_key_cache)
-    ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts weak
-    drops super_key.SuperKeyManager.install_credential_encrypted_key_for_user
+    ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts
+    weakTo weak drops super_key.SuperKeyManager.install_credential_encrypted_key_for_user
+
+/-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (super_key.rs:391-413)
+(the shape of the contract, over function parameters), for a database identifier, over the parts
+`userKeys` and `keyIndex` of a manager state, the observations `ukEnts` and `kiEnts` of the entries
+of the two maps, the observation `cred` of the credential-encrypted key of a value of `user_keys`,
+the observation `weakTo` of `InstallCredentialKeyAssumption` (`weakTo w k`: the weak reference `w`
+points at the allocation behind `k`), the observation `held` of the call (`held s id k`: a strong
+reference to the allocation behind `k` that `s` does not hold, for example the caller's, lives
+during the call `lookup s (DatabaseId id)`) and the function `lookup`. When
+`lookup s (DatabaseId id)` returns:
+* if the key index of `s` has no entry for `id`, the result is `Ok(None)`;
+* if the key index binds `id` to a weak reference that points at the allocation behind `k`, and a
+  strong reference to that allocation lives during the call (the credential-encrypted key of a user
+  of `s` is `k`, or `held s id k`), the result is `Ok(Some(k))`.
+The call looks `id` up in the key index and upgrades the weak reference that it finds
+(super_key.rs:393-395). `Weak::upgrade` returns an `Arc` of the same allocation while its strong
+count is not zero, and `None` once it is zero (alloc/src/sync.rs, `Weak::upgrade`); the model
+identifies an `Arc` with its allocation (`ArcCloneAssumption`), so the result is `k`. The call
+borrows `s`, so a key that `s` holds keeps the strong count above zero during the call. The run in
+which `upgrade` panics (a strong count above `isize::MAX`) is not stated: the contract states only
+runs that return. Not stated: the result for a weak reference whose allocation has no strong
+reference left (`None`), and the boot level identifier (the boot level key cache).
+Intent: the code super_key.rs:391-395, the doc comment of `UserSuperKeys::credential_encrypted`
+(super_key.rs:266-272: the key stays in memory once the user has unlocked), and the caller
+`unwrap_key_if_required` (super_key.rs:432-444: a blob encrypted with a database-id key is
+decrypted with the key that the lookup finds, or fails while that key is not in memory).
+Domain: database identifiers, runs that return; call sites: super_key.rs:441, 726 (in
+`unwrap_key_if_required` and `handle_super_encryption_on_key_init`, which the translation keeps
+opaque, so no translated call). -/
+def LookupKeyAssumption {S UK KI V W K Err : Type} (userKeys : S → UK) (keyIndex : S → KI)
+    (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
+    (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop) (held : S → Std.I64 → K → Prop)
+    (lookup : S → super_key.SuperKeyIdentifier → Result (core.result.Result (Option K) Err)) :
+    Prop :=
+  ∀ s id r, lookup s (.DatabaseId id) = ok r →
+    ((∀ w, (id, w) ∉ kiEnts (keyIndex s)) → r = .Ok none) ∧
+    ∀ w k, (id, w) ∈ kiEnts (keyIndex s) → weakTo w k →
+      ((∃ u v, (u, v) ∈ ukEnts (userKeys s) ∧ cred v = some k) ∨ held s id k) →
+      r = .Ok (some k)
+
+/-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (record
+`ks2-ext-super-key-superkeymanager-lookup-key`), the contract `LookupKeyAssumption` at the opaque
+function and the fields of `SuperKeyManager`, with the observations `weakTo` (as in
+`InstallCredentialKeyContract`) and `held` (a strong reference outside the manager lives during
+the call). With `InstallCredentialKeyContract` it gives that, after the installation of a key with a
+database identifier, the lookup of that identifier returns the installed key while the user's entry
+or the caller holds it.
+Intent: super_key.rs:391-395, 266-272, 432-444.
+Domain: database identifiers, runs that return; call sites: super_key.rs:441, 726 (in
+`unwrap_key_if_required` and `handle_super_encryption_on_key_init`, which the translation keeps
+opaque, so no translated call). -/
+def LookupKeyContract (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (weakTo : WeakToArc)
+    (held : super_key.SuperKeyManager → Std.I64 → SuperKeyArc → Prop) : Prop :=
+  LookupKeyAssumption (fun s : super_key.SuperKeyManager => s.data.user_keys)
+    (fun s => s.data.key_index) ukEnts super_key.UserSuperKeys.credential_encrypted kiEnts weakTo
+    held super_key.SuperKeyManager.lookup_key
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`
 (super_key.rs:754-793) (the shape of the contract, over function parameters), over the observation
@@ -408,5 +603,19 @@ Domain: runs that return (Rust also calls it at super_key.rs:1145, in `initializ
 the translation keeps opaque, so no translated call); call sites: super_key.rs:815. -/
 def CreateSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc) : Prop :=
   CreateSuperKeyAssumption view super_key.SuperKeyManager.create_super_key
+
+/-- The drop of the key `rw` to re-encrypt with, which `get_or_create_super_key` owns and drops
+unused when it returns before the extraction and the creation, returns: if `rw` is `Some(k)`,
+`drops k` holds (`drops k`: the drop of this strong reference to the allocation behind `k`
+returns). For `None` nothing is dropped, so it holds. The drop of a strong reference that is not
+the last one only decrements the strong count (alloc/src/sync.rs, `Drop for Arc`), so it returns:
+at the call super_key.rs:864-870 the caller keeps `aes` and passes a clone, so `drops` holds there
+(the other call, super_key.rs:849-855, passes `None`). The drop of the last strong reference drops
+the key and, with it, its own key to re-encrypt with (super_key.rs:169-179), one nested drop per key
+of the chain (alloc/src/sync.rs:2239-2254); a long enough chain exhausts the thread's stack, on
+which Rust aborts the process (std/src/sys/pal/unix/stack_overflow.rs:116-133). The translation
+runs no destructor (idealisation I1), so a statement on such a path takes this premise. -/
+def ReencryptDropReturns (drops : SuperKeyArc → Prop) (rw : Option SuperKeyArc) : Prop :=
+  ∀ k, rw = some k → drops k
 
 end Keystore2Verify.SuperKey
