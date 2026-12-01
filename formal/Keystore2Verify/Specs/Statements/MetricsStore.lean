@@ -49,7 +49,7 @@ recall MetricsStore_get_atoms_storage_stats_ok
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (stat : Int → Option StorageStats.StorageStats) (hpc : PullStorageStatsContract stat)
+    (stat : Storage.Storage → Option (Std.I32 × Std.I32)) (hpc : PullStorageStatsContract stat)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_storage_stats = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧

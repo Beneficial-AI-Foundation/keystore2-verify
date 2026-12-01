@@ -27,20 +27,23 @@ that `watch` returns. -/
 does not represent the disarm (idealisation I1).
 conditional: for the atom number 10103 (`STORAGE_STATS`), when `pull_storage_stats` returns,
 `get_atoms` returns `Ok v`, where `v` has, in the order of the storage types that the pull reads,
-one `StorageStats` atom with the count 0 for each read that succeeded (`storageAtoms stat`); a
-failed read is skipped. In the Rust source this path takes no lock. Hypotheses: `watch` returns
-`w`, and so does the drop of `w` (`WatchDropReturns`); the contract for `pull_storage_stats` with
-the observation `stat` of its reads; the pull returns (a returning path).
+one `StorageStats` atom with the count 0 for each read that succeeded (`storageAtoms stat`): its
+storage type is the type that was read, and its size and unused size are the two sizes that the
+read returned (`stat t = some (size, unused)`); a failed read is skipped. In the Rust source this
+path takes no lock. Hypotheses: `watch` returns `w`, and so does the drop of `w`
+(`WatchDropReturns`); the contract for `pull_storage_stats` with the observation `stat` of its
+reads; the pull returns (a returning path).
 Intent: the caller `get_atoms` (metrics_store.rs:133-138, the computed atoms) and the code of
-`pull_storage_stats` (metrics_store.rs:603-613: a failed read is logged and skipped);
-IKeystoreMetrics.aidl:27-38 (the pull returns an array of atoms). -/
+`pull_storage_stats` (metrics_store.rs:603-613: a failed read is logged and skipped; 616-629: one
+read per storage type) and of the read (database.rs:1226, 1229-1238, 1290-1299: the result has the
+storage type that was read); IKeystoreMetrics.aidl:27-38 (the pull returns an array of atoms). -/
 theorem MetricsStore_get_atoms_storage_stats_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id = 10103#i32) (w : Option watchdog_rs.WatchPoint)
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (stat : Int → Option StorageStats.StorageStats) (hpc : PullStorageStatsContract stat)
+    (stat : Storage.Storage → Option (Std.I32 × Std.I32)) (hpc : PullStorageStatsContract stat)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_storage_stats = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧

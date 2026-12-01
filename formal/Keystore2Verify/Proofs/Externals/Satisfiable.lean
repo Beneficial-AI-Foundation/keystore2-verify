@@ -1541,22 +1541,6 @@ theorem read_keystore_crash_count_satisfiable :
     rw [h7] at hc
     cases hc
 
-open android_security_metrics.aidl.android.security.metrics in
-/-- For every outcome `stat` of the reads, the model returns the atoms `storageAtoms stat`. -/
-theorem pull_storage_stats_satisfiable (stat : Int → Option StorageStats.StorageStats) :
-    ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
-      MetricsStore.PullStorageStatsAssumption stat f := by
-  have hl : (MetricsStore.storageAtoms stat).length ≤ Std.Usize.max := by
-    have h1 : (MetricsStore.storageAtoms stat).length ≤ 14 := by
-      unfold MetricsStore.storageAtoms
-      exact (List.length_filterMap_le _ _).trans (by simp [MetricsStore.pulledStorageTypes])
-    have : (14 : Nat) ≤ Std.Usize.max := by scalar_tac
-    omega
-  refine ⟨ok (.Ok (alloc.vec.Vec.from (MetricsStore.storageAtoms stat) hl)), ?_⟩
-  intro r hr
-  simp only [Result.ok.injEq] at hr
-  exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
-
 /-- The count of keys of the model for a row: the count capped at `i32::MAX`. -/
 private def keysPerUidCount (n : Std.Usize) : Std.I32 :=
   Std.I32.ofIntCore ((min n.val (2 ^ 31 - 1) : Nat) : Int) (by constructor <;> scalar_tac)
@@ -2442,15 +2426,6 @@ theorem parse_subject_satisfiable :
     exact ⟨_, rfl, by rw [alloc.vec.Vec.from_val, hs]⟩
   · intro hs
     simp [cert.property] at hs
-
-/-- The contract of `queue_if` at the condition of `AsyncTask::queue` holds for a `queue_if` that
-returns `true`, for every job type. The witness shows the result only: the contract states no queue
-state (the writes to the queue through `&self` are discarded by the translation, idealisation
-I2). -/
-theorem queue_if_satisfiable (F : Type) :
-    ∃ q, AsyncTask.QueueIfAssumption (F := F) q :=
-  ⟨fun _ _ _ _ => ok true, fun _ _ _ =>
-    ⟨fun _ h => by simp only [ok.injEq] at h; exact h.symm, fun _ h => (ok_not_fail h).elim⟩⟩
 
 /-- The contract of `log_key_event` holds for every observation `queued` of the audit queue: for a
 `log_key_event` that panics, and, when every event counts as queued, for one that returns. -/
@@ -3568,3 +3543,75 @@ theorem check_key_permission_satisfiable (root : anyhow.Error → ErrRoot) (uid 
       fun _ _ _ => ⟨fun _ h => h, fun _ h => h⟩⟩
 
 end Keystore2Verify.WitnessC5
+
+namespace Keystore2Verify.WitnessC7
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+open android_security_metrics.aidl.android.security.metrics in
+/-- For every outcome `stat` of the reads (the two sizes of each read that succeeded, `none` for a
+failed read), the model returns the atoms `storageAtoms stat`: one atom per successful read, of the
+storage type that was read, with its two sizes. -/
+theorem pull_storage_stats_satisfiable (stat : Storage.Storage → Option (Std.I32 × Std.I32)) :
+    ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
+      MetricsStore.PullStorageStatsAssumption stat f := by
+  have hl : (MetricsStore.storageAtoms stat).length ≤ Std.Usize.max := by
+    have h1 : (MetricsStore.storageAtoms stat).length ≤ 14 := by
+      unfold MetricsStore.storageAtoms
+      exact (List.length_filterMap_le _ _).trans (by simp [MetricsStore.pulledStorageTypes])
+    have : (14 : Nat) ≤ Std.Usize.max := by scalar_tac
+    omega
+  refine ⟨ok (.Ok (alloc.vec.Vec.from (MetricsStore.storageAtoms stat) hl)), ?_⟩
+  intro r hr
+  simp only [Result.ok.injEq] at hr
+  exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
+
+/-- The contract of `queue_if` at the condition of `AsyncTask::queue` holds, for every job type and
+every observation `locked` of the lock, for the model that takes the state that the lock gives,
+calls the condition on it and returns its result, and panics when the lock gives no state (a
+poisoned mutex). For a lock that gives a state the model returns `true`, so the returning clause is
+not vacuous. The contract states no queue state (the writes through `&self` are discarded by the
+translation, idealisation I2). -/
+theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (locked : AsyncTask.QueueLock) :
+    ∃ q, AsyncTask.QueueIfAssumption inst locked q ∧
+      ∀ self c f hi_prio st, locked self = some st → q self c f hi_prio = ok true := by
+  refine ⟨fun self c _ _ => match locked self with
+    | some st => (AsyncTask.alwaysTrueCond inst).call_once c st
+    | none => fail .panic, fun self c f hi_prio => ⟨?_, ?_⟩, ?_⟩
+  · intro r h
+    cases hl : locked self with
+    | none => simp [hl] at h
+    | some st =>
+      simp only [hl] at h
+      have h' : (ok true : Result Bool) = ok r := h
+      exact ⟨st, rfl, rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
+  · intro e h
+    cases hl : locked self with
+    | none =>
+      simp only [hl, fail.injEq] at h
+      exact ⟨h.symm, Or.inl rfl⟩
+    | some st =>
+      simp only [hl] at h
+      have h' : (ok true : Result Bool) = fail e := h
+      exact (ok_not_fail h').elim
+  · intro self c f hi_prio st hl
+    simp only [hl]
+    rfl
+
+/-- `ErrorFromLaw` holds for every input error type `E` and every classification `wrap` of its
+values, with the error type and root classifier of `Externals.anyhow_laws_satisfiable` (`ErrRoot`
+and `id`), so together with the other assumptions about `anyhow`: the model wraps the class of the
+input. -/
+theorem error_from_law_satisfiable (E : Type) (wrap : E → ErrRoot) :
+    ∃ from_ : E → Result ErrRoot, ErrorFromLaw id wrap from_ :=
+  ⟨fun x => ok (wrap x), fun _ => ⟨_, rfl, rfl⟩⟩
+
+/-- The instance of `ErrorFromLaw` that `Globals.StatusCodeFromSpec` assumes: the input type is the
+Binder `StatusCode` and every status code has the class `other`. The model wraps every status code
+in an error of the class `other`, with the root classifier of the other assumptions about
+`anyhow` (`error_from_law_satisfiable`). -/
+theorem status_code_from_satisfiable :
+    ∃ from_ : binder.StatusCode → Result ErrRoot, ErrorFromLaw id (fun _ => ErrRoot.other) from_ :=
+  error_from_law_satisfiable binder.StatusCode (fun _ => ErrRoot.other)
+
+end Keystore2Verify.WitnessC7
