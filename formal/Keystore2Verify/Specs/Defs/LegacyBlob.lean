@@ -454,12 +454,54 @@ def PathBufDerefSpec (pview : std.path.Path → List Std.U8) (view : std.path.Pa
     Prop :=
   PathBufDerefAssumption pview view pathBufDerefFn
 
+/-- `lo ≤ c ≤ hi`, as a `Bool`. -/
+def inRange (lo hi c : Nat) : Bool := decide (lo ≤ c ∧ c ≤ hi)
+
+/-- The first unit that Rust's `Utf8Chunks` reads from bytes that start with the byte `b`, followed
+by `c1`, `c2` and `c3` (`core/src/str/lossy.rs`, `Utf8Chunks::next`; a position after the end reads
+as 0, which is not a continuation byte, as `safe_get` does there): `(true, n)` for a valid character
+of `n` bytes, and `(false, n)` for an invalid sequence of `n` bytes, the longest prefix of a valid
+character (1 to 3 bytes), which `String::from_utf8_lossy` replaces by one U+FFFD. The ranges are
+those of Rust: a lead byte `C2`-`DF` takes one continuation byte; `E0` takes `A0`-`BF`, `ED` takes
+`80`-`9F` and the other leads `E1`-`EF` take `80`-`BF`, then one continuation byte; `F0` takes
+`90`-`BF`, `F4` takes `80`-`8F` and `F1`-`F3` take `80`-`BF`, then two continuation bytes
+(`80`-`BF`); any other byte from `80` on is invalid on its own. -/
+def utf8LossyUnit (b c1 c2 c3 : Nat) : Bool × Nat :=
+  if b < 0x80 then (true, 1)
+  else if inRange 0xC2 0xDF b then (if inRange 0x80 0xBF c1 then (true, 2) else (false, 1))
+  else if inRange 0xE0 0xEF b then
+    (if (if b = 0xE0 then inRange 0xA0 0xBF c1 else if b = 0xED then inRange 0x80 0x9F c1
+          else inRange 0x80 0xBF c1) then
+      (if inRange 0x80 0xBF c2 then (true, 3) else (false, 2))
+    else (false, 1))
+  else if inRange 0xF0 0xF4 b then
+    (if (if b = 0xF0 then inRange 0x90 0xBF c1 else if b = 0xF4 then inRange 0x80 0x8F c1
+          else inRange 0x80 0xBF c1) then
+      (if inRange 0x80 0xBF c2 then (if inRange 0x80 0xBF c3 then (true, 4) else (false, 3))
+       else (false, 2))
+    else (false, 1))
+  else (false, 1)
+
+/-- The bytes of `String::from_utf8_lossy` of the bytes `bs` (alloc `string.rs`): each valid
+character is kept, and each invalid sequence that `Utf8Chunks` reads (`utf8LossyUnit`) is replaced
+by the 3 bytes `EF BF BD` of U+FFFD. For valid UTF-8 these are the bytes `bs`. -/
+def utf8LossyBytes : List Std.U8 → List Std.U8
+  | [] => []
+  | b :: rest =>
+    let u := utf8LossyUnit b.val (rest.getD 0 0#u8).val (rest.getD 1 0#u8).val
+      (rest.getD 2 0#u8).val
+    (if u.1 then b :: rest.take (u.2 - 1) else [0xEF#u8, 0xBF#u8, 0xBD#u8]) ++
+      utf8LossyBytes (rest.drop (u.2 - 1))
+termination_by bs => bs.length
+decreasing_by simp only [List.length_drop, List.length_cons]; omega
+
 /-- Assumption about an external function, over `to_string_lossy` of a path and the observation
 `pview` of its bytes: when the bytes are valid UTF-8 (and fit in a slice) the call never panics
 and borrows them unchanged; when they are not, and 4 bytes for each byte of the path fit in
-`isize::MAX` bytes, it never panics and returns an owned string: the bytes with each invalid
-sequence replaced by U+FFFD (3 bytes), so at most 3 bytes for each byte of the path. That text is
-not stated further. The owned string starts with the capacity `n` of the path, and growing it
+`isize::MAX` bytes, it never panics and returns an owned string whose bytes are
+`utf8LossyBytes` of the bytes of the path: each valid character kept and each invalid sequence
+replaced by U+FFFD (3 bytes), as Rust's `String::from_utf8_lossy` does, so at most 3 bytes for each
+byte of the path. The owned string starts with the capacity `n` of the path, and growing it
 requests at least double the capacity: the first growth gives `2 * n` (at most `2 * n` bytes are
 needed then) and a second one `4 * n` (at most `3 * n` bytes are ever needed), so no capacity
 above `4 * n` bytes (or 16 for a short path) is requested; above `isize::MAX` bytes Rust panics
@@ -472,15 +514,19 @@ def PathToStringLossyAssumption {P : Type} (pview : P → List Std.U8)
   ∀ p, (ValidUtf8 (pview p) → (pview p).length ≤ Std.Usize.max →
       ∃ t, lossy p = ok (.Borrowed t) ∧ t.val = pview p) ∧
     (¬ ValidUtf8 (pview p) → 4 * (pview p).length ≤ Std.Isize.max →
-      ∃ s, lossy p = ok (.Owned s) ∧ (utf8Bytes s).length ≤ 3 * (pview p).length)
+      ∃ s, lossy p = ok (.Owned s) ∧ utf8Bytes s = utf8LossyBytes (pview p))
 
 /-- Assumption about an external function: `Path::to_string_lossy` (register record
 `ks2-ext-std-path-path-to-string-lossy`). It is `PathToStringLossyAssumption` at the extracted
 symbol. Source: `std/src/path.rs`, `Path::to_string_lossy`, and `alloc/src/string.rs`,
 `String::from_utf8_lossy` (`Cow::Borrowed` for valid UTF-8, `Cow::Owned` otherwise: a
 `String::with_capacity` of the length of the path, then a `push_str` of each valid run and of
-`"\u{FFFD}"` for each invalid sequence of one to three bytes), and `alloc/src/raw_vec/mod.rs`,
-`grow_amortized` (the new capacity is the larger of double the old one and the length needed).
+`"\u{FFFD}"` for each invalid sequence of one to three bytes that `Utf8Chunks` gives,
+`core/src/str/lossy.rs`), and `alloc/src/raw_vec/mod.rs`, `grow_amortized` (the new capacity is the
+larger of double the old one and the length needed).
+Intent: the documentation of `Path::to_string_lossy` ("Any non-UTF-8 sequences are replaced with
+U+FFFD REPLACEMENT CHARACTER") and of `String::from_utf8_lossy`; the caller `make_persistent_path`
+(database.rs:1177-1178) passes the text to SQLite as the file name.
 Domain: Unix paths (byte strings), for invalid UTF-8 those of at most `isize::MAX / 4` bytes;
 call sites: database.rs:1178. -/
 def PathToStringLossySpec (pview : std.path.Path → List Std.U8) : Prop :=

@@ -31,13 +31,17 @@ theorem make_persistent_path_ok (db_root : std.path.Path)
   sorry
 
 /-- conditional: when `db_root` joined with `persistent.sqlite` is not valid UTF-8,
-`make_persistent_path` still returns `"file:"` followed by some text `u` of at most 3 bytes for
-each byte of the joined path (the lossy conversion replaces each invalid sequence by U+FFFD, 3
-bytes; the text is not stated further). Hypotheses: those of `make_persistent_path_ok`, without
-the text `u`, and that 4 bytes for each byte of the joined path fit in `isize::MAX` bytes: the
-lossy conversion starts with a `String` of the length of the path and may double it twice, and
-above `isize::MAX` bytes growing it panics with a capacity overflow (idealisation I5).
-Intent: the code database.rs:1171-1180 (`to_string_lossy` never fails). -/
+`make_persistent_path` still returns `"file:"` followed by the text `u` whose bytes are the lossy
+UTF-8 decoding of the joined path (`LegacyBlob.utf8LossyBytes`: each valid character kept, each
+invalid sequence replaced by U+FFFD, as `String::from_utf8_lossy` does), so at most 3 bytes for
+each byte of the joined path. For the Unix root of the one byte `FF` the result is
+`file:\u{FFFD}/persistent.sqlite`. Hypotheses: those of `make_persistent_path_ok`, without the text
+`u`, and that 4 bytes for each byte of the joined path fit in `isize::MAX` bytes: the lossy
+conversion starts with a `String` of the length of the path and may double it twice, and above
+`isize::MAX` bytes growing it panics with a capacity overflow (idealisation I5).
+Intent: the code database.rs:1171-1180 (`to_string_lossy` never fails, and its text is the file
+name passed to SQLite) and the documentation of `Path::to_string_lossy` ("Any non-UTF-8 sequences
+are replaced with U+FFFD REPLACEMENT CHARACTER"). -/
 theorem make_persistent_path_not_utf8 (db_root : std.path.Path)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hto : StrToOwnedSpec) (hpush : StringPushStrSpec)
@@ -50,6 +54,8 @@ theorem make_persistent_path_not_utf8 (db_root : std.path.Path)
     (hcap : 4 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length ≤
       Std.Isize.max) :
     ∃ u, database.KeystoreDB.make_persistent_path db_root = ok (.Ok ("file:" ++ u)) ∧
+      ExternalsMore.utf8Bytes u = LegacyBlob.utf8LossyBytes
+        (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) ∧
       (ExternalsMore.utf8Bytes u).length ≤
         3 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length := by
   sorry
