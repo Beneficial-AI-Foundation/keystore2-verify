@@ -136,6 +136,11 @@ recall check_device_attestation_permissions_err (root : anyhow.Error → ErrRoot
     (hans : permOutcome (error.Error.Km c)
       (answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE")) = some cl) :
     ∃ e, utils.check_device_attestation_permissions = ok (RErr e) ∧ root e = cl
+recall check_device_attestation_permissions_fail (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = fail x) :
+    utils.check_device_attestation_permissions = fail x
 end CheckDeviceAttestationPermissions
 
 section CheckUniqueIdAttestationPermissions
@@ -162,6 +167,11 @@ recall check_unique_id_attestation_permissions_err (root : anyhow.Error → ErrR
     (hans : permOutcome (error.Error.Km c)
       (answer (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION")) = some cl) :
     ∃ e, utils.check_unique_id_attestation_permissions = ok (RErr e) ∧ root e = cl
+recall check_unique_id_attestation_permissions_fail (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = fail x) :
+    utils.check_unique_id_attestation_permissions = fail x
 end CheckUniqueIdAttestationPermissions
 
 section CheckGetAppUidsAffectedBySidPermissions
@@ -188,6 +198,11 @@ recall check_get_app_uids_affected_by_sid_permissions_err (root : anyhow.Error �
     (hans : permOutcome (error.Error.Km c)
       (answer (toStr "android.permission.MANAGE_USERS")) = some cl) :
     ∃ e, utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e) ∧ root e = cl
+recall check_get_app_uids_affected_by_sid_permissions_fail (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = fail x) :
+    utils.check_get_app_uids_affected_by_sid_permissions = fail x
 end CheckGetAppUidsAffectedBySidPermissions
 
 section CheckDumpPermission
@@ -212,6 +227,11 @@ recall check_dump_permission_err (root : anyhow.Error → ErrRoot) (answer : Str
     (hans : permOutcome (error.Error.Rc c)
       (answer (toStr "android.permission.DUMP")) = some cl) :
     ∃ e, utils.check_dump_permission = ok (RErr e) ∧ root e = cl
+recall check_dump_permission_fail (c : ResponseCode.ResponseCode)
+    (hc : permissionDenied = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.DUMP") (error.Error.Rc c) = fail x) :
+    utils.check_dump_permission = fail x
 end CheckDumpPermission
 
 section KeyCharacteristicsToInternal
@@ -369,10 +389,40 @@ recall AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (hlen : EcCrypto.AesGcmEncryptSpec)
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
     aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
-      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32)
+
+recall AesGcm_encrypt_iv_failed {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext k : Slice Std.U8)
+    (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
+    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : CryptoCtxLaw root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
+    (hk : inst.key self = ok k) (hiv : ivGen plaintext k = false)
+    (r : core.result.Result (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)
+    (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok r) :
+    ∃ e, aesGcmEncrypt inst self plaintext = ok (RErr e) ∧
+      root e = ErrRoot.crypto .RandomNumberGenerationFailed
+
+recall AesGcm_encrypt_invalid_key {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext k : Slice Std.U8)
+    (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
+    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : CryptoCtxLaw root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
+    (hk : inst.key self = ok k) (hiv : ivGen plaintext k = true)
+    (h16 : k.length ≠ 16) (h32 : k.length ≠ 32)
+    (r : core.result.Result (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)
+    (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok r) :
+    ∃ e, aesGcmEncrypt inst self plaintext = ok (RErr e) ∧
+      root e = ErrRoot.crypto .InvalidKeyLength
 
 recall AesGcm_encrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8) (x : keystore2_crypto.error.Error)

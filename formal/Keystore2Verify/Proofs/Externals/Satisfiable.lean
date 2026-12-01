@@ -25,6 +25,7 @@ import Keystore2Verify.Specs.Defs.IdRotation
 import Keystore2Verify.Specs.Defs.Operation
 import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
 import Keystore2Verify.Specs.Defs.SwKeyblobMore
+import Keystore2Verify.Specs.Defs.EcCrypto
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -3492,3 +3493,78 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     exact ⟨e, h.1.symm, hw, rfl⟩
 
 end Keystore2Verify.WitnessC4
+
+namespace Keystore2Verify.WitnessC5
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+
+/-!
+# Models for the key-size cases of the AES-GCM encryption and the contract of
+`utils::check_key_permission`
+
+Each statement exhibits a function that satisfies an assumption or a contract, for every value of
+the observations it is stated over.
+-/
+
+/-- For every observation `ivGen` of the IV generation, the model returns the error
+`RandomNumberGenerationFailed` when the IV is not generated, `InvalidKeyLength` for a key of
+neither 16 nor 32 bytes, and otherwise vectors of zeros of the lengths that
+`EcCrypto.AesGcmEncryptLenLaw` asks for. So the key-size cases and the length assumption hold
+together, and every call that the key-size cases allow to succeed succeeds. -/
+theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) :
+    ∃ enc, Utils.AesGcmEncryptKeyAssumption ivGen enc ∧ EcCrypto.AesGcmEncryptLenLaw enc ∧
+      ∀ m k, ivGen m k = true → (k.length = 16 ∨ k.length = 32) → ∃ v, enc m k = ok (.Ok v) := by
+  have h16 : 16 ≤ Std.Usize.max := by scalar_tac
+  have h12 : 12 ≤ Std.Usize.max := by scalar_tac
+  let zs : ∀ n, n ≤ Std.Usize.max → Slice Std.U8 := fun n h =>
+    Slice.from (List.replicate n 0#u8) (by simpa using h)
+  let zv : ∀ n, n ≤ Std.Usize.max → alloc.vec.Vec Std.U8 := fun n h => ⟨zs n h⟩
+  have hzv : ∀ n h, (zv n h).val = List.replicate n 0#u8 := fun _ _ => Slice.from_val _ _
+  refine ⟨fun m k =>
+    if ivGen m k = true then
+      if k.length = 16 ∨ k.length = 32 then
+        ok (.Ok (zv m.length m.property, zv 12 h12, zv 16 h16))
+      else ok (.Err .InvalidKeyLength)
+    else ok (.Err .RandomNumberGenerationFailed), ?_, ?_, ?_⟩
+  · intro m k r h
+    refine ⟨fun hg => ?_, fun hg h1 h2 => ?_⟩
+    · simp only [hg, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+      exact h.symm
+    · simp only [hg, h1, h2, or_self, ↓reduceIte, Result.ok.injEq] at h
+      exact h.symm
+  · intro m k ct iv tag h
+    by_cases hg : ivGen m k = true <;> by_cases hk : k.length = 16 ∨ k.length = 32 <;>
+      simp only [hg, hk, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq,
+        core.result.Result.Ok.injEq, reduceCtorEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    simp [hzv, Slice.length]
+  · intro m k hg hk
+    exact ⟨(zv m.length m.property, zv 12 h12, zv 16 h16), by simp only [hg, hk, ↓reduceIte]⟩
+
+open Classical in
+/-- An error whose root cause has the class `c`, or a failure when no error has that class. -/
+private noncomputable def errWithRoot (root : anyhow.Error → ErrRoot) (c : ErrRoot) :
+    Result (core.result.Result Unit anyhow.Error) :=
+  if h : ∃ e, root e = c then ok (.Err (Classical.choose h)) else fail .panic
+
+/-- For every classifier `root` and every outcome `uid` and `sid` of the two Binder reads, the model
+returns, with no SELinux context, an error whose root cause is `Error::sys()` (or fails when no
+error has that class), and with the context `ctx` the result of the translated
+`permission::check_key_permission uid ctx`, whose grants, denials, errors and failures it passes
+on. -/
+theorem check_key_permission_satisfiable (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
+    (sid : Option core.ffi.c_str.CStr) :
+    ∃ check, AttestationKeyUtils.CheckKeyPermissionAssumption root uid sid check := by
+  cases sid with
+  | none =>
+    refine ⟨fun _ _ _ => errWithRoot root (.ks Permission.sysError), fun _ _ _ r h => ?_⟩
+    unfold errWithRoot at h
+    split at h
+    · rename_i hc
+      simp only [Result.ok.injEq] at h
+      exact ⟨_, h.symm, Classical.choose_spec hc⟩
+    · simp at h
+  | some ctx =>
+    exact ⟨fun perm key av => permission.check_key_permission uid ctx perm key av,
+      fun _ _ _ => ⟨fun _ h => h, fun _ h => h⟩⟩
+
+end Keystore2Verify.WitnessC5

@@ -60,4 +60,42 @@ Domain: every byte slice; call sites: attestation_key_utils.rs:91. -/
 def ParseSubjectSpec (subject : List Std.U8 → Option (List Std.U8)) : Prop :=
   ParseSubjectAssumption subject keystore2_crypto.parse_subject_from_certificate
 
+/-- Unproved assumption about keystore2 code: `utils::check_key_permission` (utils.rs:150-166) (the
+shape of the contract, over a function parameter `check`), over the classifier `root` and the
+outcomes of the two Binder reads that the call makes (one read each, idealisation I3): `sid`, the
+SELinux context of the caller that `ThreadState::with_calling_sid` passes to the closure (`none`
+when the transaction has none), and `uid`, the value of `AppUid::calling()`. For a call that
+returns `r`: with no context, `r` is an error whose root cause is `Error::sys()` (`SYSTEM_ERROR`),
+whatever the permission, the descriptor and the access vector; with the context `ctx`, `r` is the
+result of the translated `permission::check_key_permission uid ctx perm key av`, so its grant, its
+denial and its errors are those of that function. With the context `ctx`, a failure `x` of that
+function is a failure `x` of the call. Nothing else is said about a run that does not return.
+Intent: the doc comment utils.rs:147-149 (the namesake in `permission`, with the caller's context
+from `with_calling_sid`) and utils.rs:155-165 (`AppUid::calling()`; a missing context is
+`Error::sys()`); the doc comment of `permission::check_key_permission` (permission.rs:321-339).
+Domain: runs that return, and the failure of the inner check; call sites:
+attestation_key_utils.rs:112. -/
+def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
+    (sid : Option core.ffi.c_str.CStr)
+    (check : permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet →
+      Result (core.result.Result Unit anyhow.Error)) : Prop :=
+  ∀ perm key av,
+    match sid with
+    | none => ∀ r, check perm key av = ok r → ∃ e, r = .Err e ∧ root e = .ks Permission.sysError
+    | some ctx =>
+      (∀ r, check perm key av = ok r →
+        permission.check_key_permission uid ctx perm key av = ok r) ∧
+      (∀ x, permission.check_key_permission uid ctx perm key av = fail x →
+        check perm key av = fail x)
+
+/-- Unproved assumption about keystore2 code: `utils::check_key_permission` (record
+`ks2-ext-utils-check-key-permission`), the contract `CheckKeyPermissionAssumption` at the opaque
+function. The function is opaque because it calls an item that the translation excludes.
+Intent: utils.rs:147-149, 155-165; permission.rs:321-339.
+Domain: runs that return, and the failure of the inner check; call sites:
+attestation_key_utils.rs:112. -/
+def CheckKeyPermissionContract (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
+    (sid : Option core.ffi.c_str.CStr) : Prop :=
+  CheckKeyPermissionAssumption root uid sid utils.check_key_permission
+
 end Keystore2Verify.AttestationKeyUtils

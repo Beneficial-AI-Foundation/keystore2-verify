@@ -50,13 +50,15 @@ the outcome of the call; the IV comes from the random number generator, whose st
 not represent (one call per statement, idealisation I3).
 conditional: let `aes_gcm_encrypt plaintext k` return `Ok (ciphertext, iv, tag)`, for the key `k`
 of `self`. Then `encrypt` returns that triple, the ciphertext is as long as the plaintext, the IV
-has 12 bytes and the tag 16. Hypotheses: the key call returns `k` (`hk`) and the encryption call
-returns `ok (Ok r)` (`henc`); the assumption about the lengths of the result of `aes_gcm_encrypt`;
-the shared assumptions about `from_str_nonconst` and `format`, and `CryptoCtxLaw` for the
-`context` call.
+has 12 bytes, the tag 16, and the key has 16 or 32 bytes (AES-128 or AES-256). Hypotheses: the key
+call returns `k` (`hk`) and the encryption call returns `ok (Ok r)` (`henc`); the assumptions about
+the lengths of the result of `aes_gcm_encrypt` and about its key-size cases, with the observation
+`ivGen` of the IV generation; the shared assumptions about `from_str_nonconst` and `format`, and
+`CryptoCtxLaw` for the `context` call.
 Intent: the doc comment of `AesGcm::encrypt` (utils.rs:691-693: the ciphertext, the IV and the
-AEAD tag) and of `aes_gcm_encrypt` (keystore2/src/crypto/lib.rs:143-146: AES-GCM with a generated
-IV), whose callers store the IV and the tag as blob metadata. -/
+AEAD tag, with AES128 or AES256) and of `aes_gcm_encrypt` (keystore2/src/crypto/lib.rs:143-146:
+128- and 256-bit keys, AES-GCM with a generated IV), whose callers store the IV and the tag as
+blob metadata. -/
 theorem AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8)
     (r : alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
@@ -65,10 +67,62 @@ theorem AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (hlen : EcCrypto.AesGcmEncryptSpec)
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
     aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
-      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 := by
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) := by
+  sorry
+
+/-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, the
+observation `ivGen` of the IV generation and the call's return (one call per statement,
+idealisation I3).
+conditional: if the IV could not be generated in the call `aes_gcm_encrypt plaintext k`, for the
+key `k` of `self`, and the call returns, `encrypt` returns an `Err` whose root cause is
+`RandomNumberGenerationFailed`, whatever the length of the key: the IV is generated before the key
+is checked. Hypotheses: as for `AesGcm_encrypt_ok`, without the length assumption, with
+`ivGen plaintext k = false` and the call returning `r`.
+Intent: keystore2/src/crypto/lib.rs:147-152 (the IV is generated first and its failure returned at
+once) and the blanket implementation utils.rs:708-710 (the root cause is kept). -/
+theorem AesGcm_encrypt_iv_failed {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext k : Slice Std.U8)
+    (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
+    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : CryptoCtxLaw root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
+    (hk : inst.key self = ok k) (hiv : ivGen plaintext k = false)
+    (r : core.result.Result (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)
+    (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok r) :
+    ∃ e, aesGcmEncrypt inst self plaintext = ok (RErr e) ∧
+      root e = ErrRoot.crypto .RandomNumberGenerationFailed := by
+  sorry
+
+/-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, the
+observation `ivGen` of the IV generation and the call's return (one call per statement,
+idealisation I3).
+conditional: if the IV was generated in the call `aes_gcm_encrypt plaintext k`, the key `k` of
+`self` has neither 16 nor 32 bytes, and the call returns, `encrypt` returns an `Err` whose root
+cause is `InvalidKeyLength`. Hypotheses: as for `AesGcm_encrypt_iv_failed`, with
+`ivGen plaintext k = true` and the two length conditions.
+Intent: the doc comment keystore2/src/crypto/lib.rs:143-146 (128- and 256-bit keys only) and the
+check crypto/lib.rs:154-157; the blanket implementation utils.rs:708-710 (the root cause is
+kept). -/
+theorem AesGcm_encrypt_invalid_key {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext k : Slice Std.U8)
+    (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
+    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : CryptoCtxLaw root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
+    (hk : inst.key self = ok k) (hiv : ivGen plaintext k = true)
+    (h16 : k.length ≠ 16) (h32 : k.length ≠ 32)
+    (r : core.result.Result (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)
+    (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok r) :
+    ∃ e, aesGcmEncrypt inst self plaintext = ok (RErr e) ∧
+      root e = ErrRoot.crypto .InvalidKeyLength := by
   sorry
 
 /-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, and
