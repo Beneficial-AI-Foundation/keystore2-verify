@@ -11,8 +11,9 @@ open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
 
 /-! `count_num_entries` resolves the namespace as the listings do and runs a closure on the
-thread-local database (see `ListEntries.lean`). The closure statement gives the count from the
-contract for `count_key_entries`, which states the intended count. -/
+thread-local database (see `ListEntries.lean`). The closure statements give the count, or the error
+of the first phase that fails, from the contract for `count_key_entries`, which states the intended
+count. -/
 
 /-- conditional: if the lookup for `(domain, ns)` accepts and gives the descriptor `k`
 (`LookupResolves`), the thread's database is the cell `c`, and the closure returns `Ok v` on `c` for
@@ -158,14 +159,20 @@ number of distinct aliases of its entries: the number of entries that the listin
 database `kd` behind the borrow of `c` is the one read; the database that the count returns and the
 write-back of the borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut`
 on `c` and of `deref_mut` of the borrow (`kd`); the contract for `count_key_entries`
-(`CountKeyEntriesContract`, with the observation `entries`); the outcome of the closure.
+(`CountKeyEntriesContract`, with the observation `entries`, and `walks`, `root`, `legacy` and
+`dbCount` for its errors); the outcome of the closure.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comment utils.rs:664; the test
 `keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:264-268,
 291-295), which compares the count with the number of keys that the listing enumerates. -/
 theorem count_num_entries_closure_count
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
-    (hcount : CountKeyEntriesContract entries)
+    (hcount : CountKeyEntriesContract walks root legacy dbCount entries)
     (d : Domain.Domain) (ns : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -179,6 +186,45 @@ theorem count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length := by
+  sorry
+
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if `count_key_entries` returns on the database `kd` behind the borrow of `c` for the
+namespace `(d, ns)`, and its legacy read returns an error `e`, or that read succeeds and
+`count_keys` returns an error `e` (`PhaseErr`), whose cause chain can be walked, the closure of
+`count_num_entries` returns an error whose cause chain can be walked and whose root cause is that of
+`e`: the first phase that fails decides the error, and the closure passes it on. With
+`count_num_entries_downstream_err` the method returns an error with that root cause. The database
+that the count returns and the write-back of the borrow are discarded (idealisation I2).
+Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that
+`count_key_entries` returns; the contract for `count_key_entries` (`CountKeyEntriesContract`, with
+the observations `walks`, `root`, `legacy`, `dbCount` and `entries`); the phase error `e` and
+`walks e`.
+Intent: utils.rs:666-670 (the error of each phase is passed on with `?`); service.rs:319 (the
+closure returns the result of `count_key_entries`). -/
+theorem count_num_entries_closure_err
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hcount : CountKeyEntriesContract walks root legacy dbCount entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Std.I32 anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : utils.count_key_entries kd d ns = ok (r, kd'))
+    (e : anyhow.Error) (herr : PhaseErr (legacy kd d ns) (dbCount kd d ns) e)
+    (hwe : walks e) :
+    ∃ e', countClosure.call_once (d, ns) c = ok (.Err e') ∧ walks e' ∧ root e' = root e := by
   sorry
 
 /-- dropped write: the closure of `count_num_entries` panics when the database cell `c` is already

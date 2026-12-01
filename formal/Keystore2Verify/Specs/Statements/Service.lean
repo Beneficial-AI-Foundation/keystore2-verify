@@ -193,8 +193,13 @@ recall list_entries_batched_closure_fails (self : service.KeystoreService) (doma
     list_entries_batched self domain ns start_past_alias = fail er
 
 recall list_entries_closure_page
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
-    (hlist : ListKeyEntriesContract entries)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
     (d : Domain.Domain) (ns : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -207,6 +212,30 @@ recall list_entries_closure_page
     (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
     (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns none v.val
+
+recall list_entries_closure_err
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
+    (kd' : database.KeystoreDB)
+    (hcall : utils.list_key_entries kd d ns none = ok (r, kd'))
+    (e : anyhow.Error) (herr : PhaseErr (legacy kd d ns) (dbList kd d ns none) e)
+    (hwe : walks e) :
+    ∃ e', listClosure.call_once (d, ns) c = ok (.Err e') ∧ walks e' ∧ root e' = root e
 
 recall list_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
@@ -226,8 +255,13 @@ recall list_entries_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
     listClosure.call_once (d, ns) c = fail er
 
 recall list_entries_batched_closure_page
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
-    (hlist : ListKeyEntriesContract entries)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
     (d : Domain.Domain) (ns : Std.I64) (cursor : Option Str)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -240,6 +274,31 @@ recall list_entries_batched_closure_page
     (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
     (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns cursor v.val
+
+recall list_entries_batched_closure_err
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
+    (d : Domain.Domain) (ns : Std.I64) (cursor : Option Str)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
+    (kd' : database.KeystoreDB)
+    (hcall : utils.list_key_entries kd d ns cursor = ok (r, kd'))
+    (e : anyhow.Error) (herr : PhaseErr (legacy kd d ns) (dbList kd d ns cursor) e)
+    (hwe : walks e) :
+    ∃ e', batchClosure.call_once (d, ns, cursor) c = ok (.Err e') ∧ walks e' ∧
+      root e' = root e
 
 recall list_entries_batched_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
     (cursor : Option Str)
@@ -357,8 +416,13 @@ recall count_num_entries_closure_fails (self : service.KeystoreService) (domain 
     count_num_entries self domain ns = fail er
 
 recall count_num_entries_closure_count
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
-    (hcount : CountKeyEntriesContract entries)
+    (hcount : CountKeyEntriesContract walks root legacy dbCount entries)
     (d : Domain.Domain) (ns : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -372,6 +436,29 @@ recall count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length
+
+recall count_num_entries_closure_err
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hcount : CountKeyEntriesContract walks root legacy dbCount entries)
+    (d : Domain.Domain) (ns : Std.I64)
+    (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Std.I32 anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : utils.count_key_entries kd d ns = ok (r, kd'))
+    (e : anyhow.Error) (herr : PhaseErr (legacy kd d ns) (dbCount kd d ns) e)
+    (hwe : walks e) :
+    ∃ e', countClosure.call_once (d, ns) c = ok (.Err e') ∧ walks e' ∧ root e' = root e
 
 recall count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)

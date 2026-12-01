@@ -127,10 +127,28 @@ def GetKeyDescriptorForLookupContract (uid : Std.U32)
 /-! ## The entries of a namespace
 
 The observation `entries db d ns` is the list of the aliases that the listing enumerates for the
-namespace `(d, ns)` when the call reads it (one read, idealisation I3): the aliases of the legacy
-keystore entries of the namespace (`LegacyImporter::list_uid`, legacy_importer.rs:205-225) and the
-aliases of the live client keys of the namespace in the database (`KeystoreDB::list_past_alias`
-without a cursor and without its row limit, database.rs:2807-2860). An alias can occur in both. -/
+namespace `(d, ns)` when the call reads it (one observed result, idealisation I3): the aliases of
+the legacy keystore entries of the namespace (`LegacyImporter::list_uid`,
+legacy_importer.rs:205-225) and the aliases of the live client keys of the namespace in the database
+(`KeystoreDB::list_past_alias` without a cursor and without its row limit, database.rs:2807-2860).
+An alias can occur in both.
+
+The listing and the count read the namespace in two phases, and the first phase that returns an
+error ends the call (the `?` at utils.rs:639-641, 644-646, 666-668 and 670). Two partial
+observations describe the outcome of each phase in the call (one observed result each, idealisation
+I3): `legacy db d ns`, the outcome of `LEGACY_IMPORTER.list_uid(d, ns)` (utils.rs:639-641,
+666-668), and for the second phase the outcome of `KeystoreDB::list_past_alias` (utils.rs:644-646,
+database.rs:2807-2860) or of `KeystoreDB::count_keys` (utils.rs:670, database.rs:2864-2887) on the
+database of the call. Each is `some (.Ok ())` when the phase returns a value (what it returns is
+described by `entries`), `some (.Err e)` when it returns the error `e`, and `none` when it gives no
+outcome (it panics, or it is not reached). -/
+
+/-- The listing or the count of a namespace stops at the error `e` of one of its two phases, over
+the partial observations `legacy` and `db` of their outcomes: the legacy read returns `e`, or it
+succeeds and the database read returns `e` (utils.rs:639-646, 666-670). The success of the legacy
+read is the condition for reaching the database read. -/
+def PhaseErr {Err : Type} (legacy db : Option (core.result.Result Unit Err)) (e : Err) : Prop :=
+  legacy = some (.Err e) ∨ (legacy = some (.Ok ()) ∧ db = some (.Err e))
 
 /-- The bytes of an alias as numbers: aliases are compared byte by byte, as Rust compares `str`
 values and SQLite compares text (database.rs:2824-2826). -/
@@ -192,63 +210,103 @@ def IntendedPage (entries : List String) (d : Domain.Domain) (ns : Std.I64)
       v = (pageAliases entries cursor).map (descOf d ns))
 
 /-- Unproved assumption about keystore2 code: `utils::list_key_entries` (utils.rs:631-662), over
-the observation `entries` and the function `f`: when the call returns `Ok v` for the namespace
-`(d, ns)` and the cursor `cursor`, `v` is an intended page (`IntendedPage`) of the entries of
-that namespace. Errors and panics are not stated.
+the observation `walks` of the errors whose cause chain can be walked, the classifier `root`, the
+partial observations `legacy` and `dbList` of the outcomes of its two phases, the observation
+`entries` and the function `f`. When the call returns `r` for the namespace `(d, ns)` and the
+cursor `cursor`:
+* if `r` is `Ok v`, `v` is an intended page (`IntendedPage`) of the entries of that namespace;
+* if the legacy read returns an error `e`, or it succeeds and `list_past_alias` returns an error
+  `e` (`PhaseErr`), and the cause chain of `e` can be walked, `r` is an error whose cause chain can
+  be walked and whose root cause is that of `e`: the function adds a context to the error of each
+  phase (utils.rs:641, 646), and an `anyhow` context keeps the cause chain of the error it wraps
+  (anyhow 1.0.102 `src/context.rs` 32-39, 152-158). That is the error that the caller reports.
+Panics are not stated.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comments utils.rs:555-561 and 631-632; the test
 `keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:249),
 which pages from the last alias of each page until every key is listed; the client model of the
 test `test_list_keys_with_many_keys` (database/tests.rs:3093), which stops at an empty page; the
 tests that list every entry in one call when the entries fit (keystore2/tests/list_entries.rs:29-43,
-83-99, 338-339, 371-386, 494-618).
-Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
-def ListKeyEntriesAssumption
+83-99, 338-339, 371-386, 494-618); for an error, the `?` after each phase (utils.rs:639-646).
+Domain: every namespace and cursor, runs that return; for an error, phase errors whose cause chain
+can be walked; call sites: service.rs:313, 343. -/
+def ListKeyEntriesAssumption (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (f : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
       Result ((core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) ×
         database.KeystoreDB)) : Prop :=
-  ∀ db d ns cursor v db', f db d ns cursor = ok (.Ok v, db') →
-    IntendedPage (entries db d ns) d ns cursor v.val
+  (∀ db d ns cursor v db', f db d ns cursor = ok (.Ok v, db') →
+    IntendedPage (entries db d ns) d ns cursor v.val) ∧
+  (∀ db d ns cursor r db' e, f db d ns cursor = ok (r, db') →
+    PhaseErr (legacy db d ns) (dbList db d ns cursor) e → walks e →
+    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e)
 
 /-- Unproved assumption about keystore2 code: `utils::list_key_entries` (record
 `ks2-ext-utils-list-key-entries`), the contract `ListKeyEntriesAssumption` at the opaque function.
 open: verification of this intended behaviour is incomplete
-Intent: utils.rs:555-561, 631-632; keystore2/tests/list_entries.rs:249, 29-43, 83-99, 338-339,
-371-386, 494-618; database/tests.rs:3093.
-Domain: every namespace and cursor, runs that return `Ok`; call sites: service.rs:313, 343. -/
-def ListKeyEntriesContract
+Intent: utils.rs:555-561, 631-632, 639-646; keystore2/tests/list_entries.rs:249, 29-43, 83-99,
+338-339, 371-386, 494-618; database/tests.rs:3093.
+Domain: every namespace and cursor, runs that return; for an error, phase errors whose cause chain
+can be walked; call sites: service.rs:313, 343. -/
+def ListKeyEntriesContract (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=
-  ListKeyEntriesAssumption entries utils.list_key_entries
+  ListKeyEntriesAssumption walks root legacy dbList entries utils.list_key_entries
 
 /-- Unproved assumption about keystore2 code: `utils::count_key_entries` (utils.rs:664-673), over
-the observation `entries` and the function `f`: when the call returns `Ok n` for the namespace
-`(d, ns)` and that namespace has at most `i32::MAX` distinct aliases, `n` is the number of
-distinct aliases of `entries`, the number of entries that the listing enumerates. Errors and
-panics are not stated.
+the observation `walks` of the errors whose cause chain can be walked, the classifier `root`, the
+partial observations `legacy` and `dbCount` of the outcomes of its two phases, the observation
+`entries` and the function `f`. When the call returns `r` for the namespace `(d, ns)`:
+* if `r` is `Ok n` and that namespace has at most `i32::MAX` distinct aliases, `n` is the number
+  of distinct aliases of `entries`, the number of entries that the listing enumerates;
+* if the legacy read returns an error `e`, or it succeeds and `count_keys` returns an error `e`
+  (`PhaseErr`), and the cause chain of `e` can be walked, `r` is an error whose cause chain can be
+  walked and whose root cause is that of `e`: the function adds a context to the error of the
+  legacy read (utils.rs:668), which keeps its cause chain (anyhow 1.0.102 `src/context.rs` 32-39,
+  152-158), and returns the error of `count_keys` as it is (utils.rs:670).
+Panics are not stated.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comment utils.rs:664; the test
 `keystore2_list_entries_batched_with_long_aliases_success` (keystore2/tests/list_entries.rs:264-268,
-291-295), which compares the count with the number of keys that the listing enumerates.
-Domain: namespaces with at most `i32::MAX` distinct aliases, runs that return `Ok`; call sites:
-service.rs:319. -/
-def CountKeyEntriesAssumption
+291-295), which compares the count with the number of keys that the listing enumerates; for an
+error, the `?` after each phase (utils.rs:666-670).
+Domain: runs that return; for `Ok`, namespaces with at most `i32::MAX` distinct aliases; for an
+error, phase errors whose cause chain can be walked; call sites: service.rs:319. -/
+def CountKeyEntriesAssumption (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
     (f : database.KeystoreDB → Domain.Domain → Std.I64 →
       Result ((core.result.Result Std.I32 anyhow.Error) × database.KeystoreDB)) : Prop :=
-  ∀ db d ns n db', f db d ns = ok (.Ok n, db') →
+  (∀ db d ns n db', f db d ns = ok (.Ok n, db') →
     ((entries db d ns).dedup.length : Int) ≤ Std.I32.max →
-    n.val = (entries db d ns).dedup.length
+    n.val = (entries db d ns).dedup.length) ∧
+  (∀ db d ns r db' e, f db d ns = ok (r, db') →
+    PhaseErr (legacy db d ns) (dbCount db d ns) e → walks e →
+    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e)
 
 /-- Unproved assumption about keystore2 code: `utils::count_key_entries` (record
 `ks2-ext-utils-count-key-entries`), the contract `CountKeyEntriesAssumption` at the opaque
 function.
 open: verification of this intended behaviour is incomplete
-Intent: utils.rs:664; keystore2/tests/list_entries.rs:264-268, 291-295.
-Domain: namespaces with at most `i32::MAX` distinct aliases, runs that return `Ok`; call sites:
-service.rs:319. -/
-def CountKeyEntriesContract
+Intent: utils.rs:664, 666-670; keystore2/tests/list_entries.rs:264-268, 291-295.
+Domain: runs that return; for `Ok`, namespaces with at most `i32::MAX` distinct aliases; for an
+error, phase errors whose cause chain can be walked; call sites: service.rs:319. -/
+def CountKeyEntriesContract (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=
-  CountKeyEntriesAssumption entries utils.count_key_entries
+  CountKeyEntriesAssumption walks root legacy dbCount entries utils.count_key_entries
 
 end Keystore2Verify.Service
