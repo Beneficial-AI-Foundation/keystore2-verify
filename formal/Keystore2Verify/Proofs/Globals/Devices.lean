@@ -14,8 +14,8 @@ hardware information, which can differ from the key of `uuid_by_sec_level`. The 
 clone of the binder handle; and that the map has at most `usize::MAX` entries (the conversion of the
 list into a `Vec` panics above this).
 The device handles are clones: they are stated through the Binder objects `ident` they refer to,
-for stored handles that satisfy `issued` (handles that `FromIBinder::try_from` or the generated
-`new_binder` returned) and whose native Binder objects
+for stored handles that satisfy `issued` (handles that the generated
+`FromIBinder::try_from` or `new_binder` returned) and whose native Binder objects
 (the `AIBinder` and the `IBinder` it holds) have at most `0xfffff` weak references during their
 clones (`weak`): above it libutils terminates the
 process, and that run is not stated (a resource limit, idealisation I5). The device type `T` is

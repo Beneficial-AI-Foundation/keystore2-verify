@@ -224,26 +224,30 @@ def StrongCloneAssumption {H β : Type} (issued : H → Prop) (ident : H → β)
 
 /-- Assumption about the clone of a binder handle (register record
 `ks2-ext-binder-strong-insts-corecloneclone-clone`): `StrongCloneAssumption` at the extracted
-symbol. `issued d` says where `d` comes from: `d` is a handle that `FromIBinder::try_from` of the
-interface returned (a proxy of a remote object, or the stub of a local one) or that the generated
-`new_binder` of the interface returned (a local stub); a clone of such a handle is again one that
-`try_from` returned. For such a handle the `AIBinder` already has the class of the interface, or a
-class with the same interface descriptor (`try_from` associates it, `new_binder` creates the object
-with it), so `FromIBinder::try_from(d.as_binder())` succeeds and gives a handle of the same Binder
-object. A handle that other code builds is not covered, even when its type is that of a generated
-interface: for example a proxy made with `Proxy::from_binder` and `Strong::new` over a binder whose
-class was never associated, for which the conversion fails when the object is dead or has another
-interface, so that the clone panics. `ident` observes the Binder object, which is what `Strong`
-compares in its `PartialEq` (`as_binder()`). Source: AOSP `libs/binder/rust/src/binder.rs`,
-`Clone for Strong<I>` (`FromIBinder::try_from(self.0.as_binder()).unwrap()`). The count premise
-and the run that is not stated are those of `StrongCloneAssumption`, with the observation `weak`.
+symbol. `issued d` says where `d` comes from: `d` is a handle that the `FromIBinder::try_from` that
+`declare_binder_interface!` generates for the interface returned (a proxy of a remote object, or the
+stub of a local one) or that the generated `new_binder` of the interface returned (a local stub); a
+clone of such a handle is again one that this `try_from` returned. For such a handle the `AIBinder`
+already has the class of the interface, or a class with the same interface descriptor (`try_from`
+associates it, `new_binder` creates the object with it), so `FromIBinder::try_from(d.as_binder())`
+succeeds and gives a handle of the same Binder object. A handle that other code builds is not
+covered, even when its type is that of a generated interface: for example a proxy made with
+`Proxy::from_binder` and `Strong::new` over a binder whose class was never associated, for which the
+conversion fails when the object is dead or has another interface, so that the clone panics; nor is
+a handle that a hand-written `FromIBinder::try_from` returned. Lean cannot write this restriction on
+`inst`, because the translation has no generated instance. `ident` observes the Binder object,
+which is what `Strong` compares in its `PartialEq` (`as_binder()`). Source: AOSP
+`libs/binder/rust/src/binder.rs`, `Clone for Strong<I>`
+(`FromIBinder::try_from(self.0.as_binder()).unwrap()`). The count premise and the run that is not
+stated are those of `StrongCloneAssumption`, with the observation `weak`.
 The interface type `T` is universe-polymorphic, so that the instance covers keystore2's
 `dyn IKeyMintDevice` (`ExternalsMore.KeyMintDevice`, a `Type 1`).
 Domain: handles that satisfy `issued`: the KeyMint devices that keystore2 stores
-(globals.rs:350), all of which `connect_keymint` gets through `FromIBinder::try_from`, from the
-service manager or from the compat service's reply (globals.rs:247, 264); Binder objects whose
-native objects (the `AIBinder` and the `IBinder` it holds) keep a weak count of at most `0xfffff`
-during the call; call sites: globals.rs:117, 123. -/
+(globals.rs:350), all of which `connect_keymint` gets through the generated `FromIBinder::try_from`,
+from the service manager or from the compat service's reply (globals.rs:247, 264), or, for KeyMint
+v1 and Keymaster, from the generated `new_binder` of the compatibility wrapper (globals.rs:296, 306;
+km_compat.rs:166); Binder objects whose native objects (the `AIBinder` and the `IBinder` it holds)
+keep a weak count of at most `0xfffff` during the call; call sites: globals.rs:117, 123. -/
 def StrongCloneSpec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (issued : binder.Strong T → Prop) (ident : binder.Strong T → β)
     (weak : binder.Strong T → Nat) : Prop :=

@@ -9,8 +9,8 @@ the requested UUID. The map is not changed (the Rust takes `&self`). Hypotheses:
 `HashMap::get` on `devices_by_uuid` (read through `ents`), for the clone of the binder handle and
 for the clone of the hardware information.
 The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
-stored handle that satisfies `issued` (a handle that `FromIBinder::try_from` or the generated
-`new_binder` returned) and whose native Binder objects (the
+stored handle that satisfies `issued` (a handle that the generated
+`FromIBinder::try_from` or `new_binder` returned) and whose native Binder objects (the
 `AIBinder` and the `IBinder` it holds) have at most `0xfffff` weak references during the clone
 (`weak`): above it libutils terminates the process,
 and that run is not stated (a resource limit, idealisation I5). The device type `T` is
