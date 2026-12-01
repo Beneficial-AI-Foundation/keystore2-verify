@@ -82,37 +82,60 @@ def MultiuserGetUserIdSpec : Prop :=
 
 /-! ## Android permission checks -/
 
+/-- What `map_binder_status` (error.rs:204-216) reads from the Binder status of a failed call, one
+case for each arm of its `match` on `exception_code()`: the code is `SERVICE_SPECIFIC` and the
+service-specific error is `se` (`serviceSpecific code se`); the code is `TRANSACTION_FAILED` and the
+transaction error is `st` (`transactionFailed st`); or another code `code` (`exception code`). The
+translation names no `ExceptionCode` constant, so the Lean text does not fix which code the first
+and third cases carry. -/
+inductive BinderFailure where
+  | serviceSpecific (code : binder.ExceptionCode) (se : Std.I32)
+  | transactionFailed (st : binder.StatusCode)
+  | exception (code : binder.ExceptionCode)
+
+/-- The keystore2 error that `map_binder_status` makes of a failed Binder status (error.rs:205-215):
+`Binder(SERVICE_SPECIFIC, se)`, `BinderTransaction(st)`, or `Binder(code, 0)`. It is never a `Km`
+or an `Rc` error. -/
+def BinderFailure.toError : BinderFailure → error.Error
+  | .serviceSpecific code se => .Binder code se
+  | .transactionFailed st => .BinderTransaction st
+  | .exception code => .Binder code 0#i32
+
 /-- The outcome of the permission check that `check_android_permission` makes for the calling app
 (one observation per call, idealisation I3): the lookup of the service `permission` failed
 (`noController`); or `checkPermission` for the permission, the calling pid and the calling uid
-returned `true` (`granted`), `false` (`denied`), or a Binder status that `map_binder_status` turns
-into the keystore2 error `be` (`failed be`). -/
+returned `true` (`granted`), `false` (`denied`), or the failed Binder status `s` (`failed s`). -/
 inductive PermAnswer where
   | noController
   | granted
   | denied
-  | failed (be : error.Error)
+  | failed (s : BinderFailure)
 
 /-- The root class of the error that `check_android_permission perm err` returns for an answer, or
 `none` when it returns `Ok(())`: a granted permission passes; a denied one gives the caller's
-error `err`; a failed lookup gives the Binder status code (`other`); a failed call gives the mapped
-error `be`. -/
+error `err`; a failed lookup gives the Binder status code (`other`); a failed `checkPermission`
+gives the keystore2 error that `map_binder_status` makes of its status, a `Binder` or
+`BinderTransaction` error and so never the caller's error. -/
 def permOutcome (err : error.Error) : PermAnswer → Option ErrRoot
   | .granted => none
   | .denied => some (.ks err)
   | .noController => some .other
-  | .failed be => some (.ks be)
+  | .failed s => some (.ks s.toError)
 
 /-- Unproved assumption about keystore2 code: `check_android_permission` (utils.rs:223-241) (the
 shape of the contract, over a function parameter), over the classifier `root`, the observation
 `answer` of the permission check for a permission and the function `check`: when the call returns
 `r`, `r` is `Ok(())` for a granted permission, and otherwise an error whose root class is
-`permOutcome err (answer perm)`. The call arms a watch point around `checkPermission`; a run in
-which it, or the lookup, panics does not return and is not stated.
+`permOutcome err (answer perm)`: the caller's error on denial, the mapped Binder error when
+`checkPermission` fails (error.rs:204-216). The contract says nothing about a run that fails: after
+the lookup the call arms a watch point around `checkPermission`, which panics when the lock of the
+watchdog state is poisoned (keystore2/watchdog/src/lib.rs:303-320); the lookup and the Binder call
+can panic too. The callers pass such a failure on (the `…_fail` statements).
 Intent: the doc comments of the four callers (utils.rs:185-187, 195-197, 205-209, 217-218: an error
 when the permission cannot be verified or the caller lacks it, otherwise silent success); the
 test `check_device_attestation_permissions_test` (utils/tests.rs:20-29), which expects the root
-cause `Km(CANNOT_ATTEST_IDS)` on denial.
+cause `Km(CANNOT_ATTEST_IDS)` on denial; `map_binder_status` (error.rs:201-216), which keeps the
+exception code of a failed call.
 Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
 def CheckAndroidPermissionAssumption {Err : Type} (root : Err → ErrRoot)
     (answer : Str → PermAnswer)
@@ -293,6 +316,38 @@ def FlatMapNextSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.K
       (IntoIterator.Blanket kcInnerIter) kcOuterFnMut)
 
 end KeyCharacteristics
+
+/-! ## AES-GCM encryption -/
+
+/-- The shape of an assumption about an external function, over `enc` with the signature of
+`keystore2_crypto::aes_gcm_encrypt` and the observation `ivGen` of the random number generation:
+`ivGen m k` is `true` when `randomBytes` filled the IV in the call `enc m k` (one read per call,
+idealisation I3). When the call returns `r`: if the IV could not be generated, `r` is the error
+`RandomNumberGenerationFailed`, whatever the key; if it was generated and the key has neither 16
+nor 32 bytes, `r` is the error `InvalidKeyLength`. So an `Ok` result comes from a generated IV and
+a key of 16 or 32 bytes. Nothing more is said about a call with such a key: the encryption itself
+can still fail (`EncryptionFailed`). A run that does not return is not stated.
+Domain: runs that return; every plaintext and key; call sites: utils.rs:709 (through
+`AesGcmEncryptKeySpec`). -/
+def AesGcmEncryptKeyAssumption (ivGen : Slice Std.U8 → Slice Std.U8 → Bool)
+    (enc : Slice Std.U8 → Slice Std.U8 → Result (core.result.Result
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+      keystore2_crypto.error.Error)) : Prop :=
+  ∀ m k r, enc m k = ok r →
+    (ivGen m k = false → r = .Err .RandomNumberGenerationFailed) ∧
+    (ivGen m k = true → k.length ≠ 16 → k.length ≠ 32 → r = .Err .InvalidKeyLength)
+
+/-- Assumption about an external function: `keystore2_crypto::aes_gcm_encrypt` (its externals record
+is the one that `EcCrypto.AesGcmEncryptSpec` cites), the key-size cases. It is
+`AesGcmEncryptKeyAssumption` at the extracted symbol. Source: keystore2/src/crypto/lib.rs:147-160
+(the IV is filled by `randomBytes` first, then a key of other than `AES_128_KEY_LENGTH` (16) or
+`AES_256_KEY_LENGTH` (32) bytes is rejected, crypto/lib.rs:37-39). The lengths of a returned
+result are `EcCrypto.AesGcmEncryptSpec`.
+Intent: the doc comment crypto/lib.rs:143-146 (128- and 256-bit keys) and of `AesGcm::encrypt`
+(utils.rs:691-693: AES128 or AES256).
+Domain: runs that return; every plaintext and key; call sites: utils.rs:709. -/
+def AesGcmEncryptKeySpec (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) : Prop :=
+  AesGcmEncryptKeyAssumption ivGen keystore2_crypto.aes_gcm_encrypt
 
 /-! ## Constants of the APC interface
 

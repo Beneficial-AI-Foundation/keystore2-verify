@@ -140,17 +140,58 @@ theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
       ok (.Ok (g, blob, cert, bmeta), db1) := by
   sorry
 
-/-- boundary(utils::check_key_permission): the statement pins the arguments of the call (the
-permission `Use`, the descriptor and the access vector) and passes its whole outcome on. What
-`check_key_permission` does is not stated: it reads the caller's uid and SELinux context from
-Binder, decides the permission (through the access vector, ownership or SELinux), and can panic
-when the SELinux key contexts cannot be opened (permission.rs:45-48).
-The permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry` calls
-`check_key_permission` with the permission `Use`, on the descriptor and the access vector it is
-given, and returns its result.
+/-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
+of `utils::check_key_permission`, the caller's SELinux context (here none) and uid; the Binder
+transaction they come from is ambient state that the model does not represent.
+conditional: if the caller has no SELinux context, the permission check that
+`load_attest_key_blob_and_cert` passes to `load_key_entry` returns, when it returns, an error
+whose root cause is `Error::sys()` (`SYSTEM_ERROR`), whatever the descriptor and the access
+vector, also one that holds `Use`. Hypotheses: the contract for `utils::check_key_permission` with
+these read outcomes; the check returns `r`.
 Intent: the closure at attestation_key_utils.rs:112 (`|k, av| check_key_permission(KeyPerm::Use, k,
-&av)`): the caller needs the `Use` permission on the attestation key. -/
-theorem load_attest_key_blob_and_cert_closure_call (k : KeyDescriptor.KeyDescriptor)
-    (av : Option permission.KeyPermSet) :
-    loadCheck.call () (k, av) = utils.check_key_permission permission.KeyPerm.Use k av := by
+&av)`) and utils.rs:155-160 (a missing caller context is `Error::sys()`, "Cannot check permission
+without calling_sid"). -/
+theorem load_attest_key_blob_and_cert_closure_no_sid (root : anyhow.Error → ErrRoot)
+    (uid : utils.AppUid) (hperm : CheckKeyPermissionContract root uid none)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
+    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
+    ∃ e, r = .Err e ∧ root e = ErrRoot.ks Permission.sysError := by
+  sorry
+
+/-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
+of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`; the Binder
+transaction they come from is ambient state that the model does not represent.
+conditional: if the caller has the SELinux context `ctx` and the uid `uid`, the result of the
+permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry`, when it returns,
+is the decision of the translated `permission::check_key_permission` for `uid`, `ctx`, the
+permission `Use`, the descriptor and the access vector: `Ok(())` exactly when that function grants
+`Use`, and its error otherwise. Hypotheses: the contract for `utils::check_key_permission` with these
+read outcomes; the check returns `r`.
+Intent: the closure at attestation_key_utils.rs:112: the caller needs the `Use` permission on the
+attestation key; utils.rs:147-149, 155-165 (the namesake in `permission` decides, for the caller's
+uid and context). -/
+theorem load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → ErrRoot)
+    (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
+    (hperm : CheckKeyPermissionContract root uid (some ctx))
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
+    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
+    permission.check_key_permission uid ctx permission.KeyPerm.Use k av = ok r := by
+  sorry
+
+/-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
+of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`.
+conditional: if the caller has the SELinux context `ctx` and the uid `uid`, and the translated
+`permission::check_key_permission` fails with `x` for them, the permission `Use`, the descriptor
+and the access vector (for example a panic when the SELinux key contexts cannot be opened,
+permission.rs:45-48), the permission check that `load_attest_key_blob_and_cert` passes to
+`load_key_entry` fails with the same `x`. Hypotheses: the contract for `utils::check_key_permission`
+with these read outcomes; the failure of the inner check.
+Intent: utils.rs:155-165 (the result of the namesake in `permission` is returned as it is; a panic
+in it is not caught); the closure at attestation_key_utils.rs:112. -/
+theorem load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
+    (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
+    (hperm : CheckKeyPermissionContract root uid (some ctx))
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (x : Error)
+    (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
+    loadCheck.call () (k, av) = fail x := by
   sorry
