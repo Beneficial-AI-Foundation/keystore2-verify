@@ -277,7 +277,7 @@ one after the message (anyhow `context.rs`), so an error whose `source` answers 
 one walk to the next could show two root causes; in the model an external call is a function of
 its arguments (idealisation I3), and the premise `walks` leaves such an error out.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
-legacy_blob.rs:706, 820. -/
+legacy_blob.rs:707, 821. -/
 abbrev AnyDetailCtxLaw (walks : anyhow.Error → Prop)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walks detail detail

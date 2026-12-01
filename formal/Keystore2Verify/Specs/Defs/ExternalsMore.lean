@@ -1261,8 +1261,8 @@ files `read_characteristics_file`, `read_legacy_keystore_entry` and `load_super_
 state the other calls at this instance with other assumptions (for example the stage C assumption
 `Externals.AnyCtxLaw` at id_rotation.rs:89), or do not reach them.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context, every `T`;
-call sites: boot_level_keys.rs:94, 99, 104; enforcements.rs:329; legacy_blob.rs:698, 706, 722, 730,
-820, 1316; maintenance.rs:398, 400; remote_provisioning.rs:156; super_key.rs:527, 529. -/
+call sites: boot_level_keys.rs:94, 99, 104; enforcements.rs:329; legacy_blob.rs:699, 707, 723, 731,
+821, 1316; maintenance.rs:398, 400; remote_provisioning.rs:156; super_key.rs:527, 529. -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root

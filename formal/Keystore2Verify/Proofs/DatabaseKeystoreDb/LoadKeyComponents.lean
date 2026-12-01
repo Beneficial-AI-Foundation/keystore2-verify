@@ -163,14 +163,21 @@ theorem load_key_components_metadata_fails (tx : rusqlite.transaction.Transactio
 are SQLite state that the model does not represent.
 conditional: if the metadata read returns `Ok m` and the blob read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. In the Rust source the parameters and the uuid
-are not read. Hypotheses: the two reads return as said (the contract for `load_blob_components`
-gives the error from the rows, for example for a type cell that does not decode); the `context`
-assumptions at the first two calls.
+are not read. Hypotheses: the contract for `load_blob_components` (`LoadBlobComponentsContract`,
+with the observations `stock`, `sqlOwn`, `rows`, `scanOk`, `decodes`, `typeFails` and `intact`, as
+in the other statements of this method; it says which rows give an error, for example a type cell
+that does not decode); the two reads return as said; the `context` assumptions at the first two
+calls.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2778-2779 (`Self::load_blob_components(..).context(..)?`). -/
 theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (intact : rusqlite.transaction.Transaction → Prop)
+    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
     (m : database.KeyMetaData) (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x))
