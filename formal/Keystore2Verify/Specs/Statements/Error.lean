@@ -149,14 +149,26 @@ recall map_binder_status_code_err {T : Type} (s : binder.StatusCode) :
 end MapBinderStatusCode
 
 section LogClientError
+open core.cmp.PartialOrd.le renaming trait_default → leTraitDefault
+open log.Level.Insts renaming CoreCmpPartialOrdLevelFilter → levelFilterOrd
 
 recall log_client_error_none (e : anyhow.Error) :
     error.log_client_error none e = ok ()
 
-recall log_client_error_some (l : log.Level) (e : anyhow.Error) (u : Std.U32)
+recall log_client_error_some_filtered (l : log.Level) (e : anyhow.Error) (u : Std.U32)
+    (lf : log.LevelFilter)
     (huid : binder.ThreadState.get_calling_uid = ok u)
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) :
+    (hfilt : leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok false ∨
+      (leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok true ∧ log.max_level = ok lf ∧
+        leTraitDefault levelFilterOrd l lf = ok false)) :
+    error.log_client_error (some l) e = ok ()
+
+recall log_client_error_some_logged (formats : anyhow.Error → Prop) (l : log.Level)
+    (e : anyhow.Error) (u : Std.U32) (lf : log.LevelFilter)
+    (huid : binder.ThreadState.get_calling_uid = ok u)
+    (hstatic : leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok true)
+    (hmax : log.max_level = ok lf) (hle : leTraitDefault levelFilterOrd l lf = ok true)
+    (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec) (hfmt : formats e) :
     error.log_client_error (some l) e = ok ()
 
 end LogClientError
