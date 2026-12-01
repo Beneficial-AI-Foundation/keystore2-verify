@@ -3,6 +3,7 @@ import Keystore2Verify.Specs.Defs.LegacyBlob
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
+open Keystore2Verify.ExternalsMore (AnyWalkedCtxLaw)
 open legacy_blob.LegacyBlobLoader
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel
@@ -14,14 +15,17 @@ abbrev SuperKey : Type := Option (alloc.sync.Arc (Dyn (fun (_dyn : Type) => util
 /-! In each theorem `owning_user` returns `user` for `uid`, the prefix and the alias hold the texts
 `tp` and `ta`, and `read_characteristics_file` reads the file
 `<root>/user_<user>/.<uid>_chr_<encoded prefix_alias>` (`chrFileBytes`) with `read_generic_blob`,
-whose contract relates its outcome to `file` of those bytes. The path is built by the external
-functions of `PathSpecs` with the contract for `encode_alias`, and twice its bytes are at most
-`isize::MAX` bytes (idealisation I5). The blob read is then passed to `decrypt_if_required` and its
-value to `read_key_parameters`, each with its contract; `walks` observes whether the cause chain of
-an error can be walked, and a super key is keystore2's `SuperKey` (`SuperKeyArc`). A list of `n`
-parameters is collected into a vector, which grows by doubling from 4 elements of `sz` bytes each;
-above `isize::MAX` bytes Rust panics with a capacity overflow, which the model does not represent
-(idealisation I5). -/
+whose contract relates its outcome to the partial observation `file` of those bytes: each theorem
+requires the exact outcome at that path (`some`), and nothing is said about other paths. The path
+is built by the external functions of `PathSpecs` with the contract for `encode_alias`, and twice
+its bytes are at most `isize::MAX` bytes (idealisation I5). The blob read is then passed to
+`decrypt_if_required` and its value to `read_key_parameters`, each with its contract; `walks`
+observes whether the cause chain of an error can be walked: the contracts give it for the errors
+they return, and the `context` assumptions for an `anyhow::Error` (`AnyWalkedCtxLaw`,
+`AnyDetailCtxLaw`) keep the root cause of such an error; a super key is keystore2's `SuperKey`
+(`SuperKeyArc`). A list of `n` parameters is collected into a vector, which grows by doubling from
+4 elements of `sz` bytes each; above `isize::MAX` bytes Rust panics with a capacity overflow, which
+the model does not represent (idealisation I5). -/
 
 /-- conditional: if the characteristics file is absent, `read_characteristics_file` returns
 `Ok (Cache v)` with `v` empty. The result is a `Cache` whatever the prefix. Hypotheses: the outcome
@@ -30,38 +34,42 @@ Intent: the code legacy_blob.rs:701-704 and the caller `characteristics_file_to_
 (legacy_importer.rs:488-492), which keeps a `Cache` as it is: a key without a characteristics file
 has no legacy parameters to add. -/
 theorem read_characteristics_file_absent (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .absent) :
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some .absent) :
     ∃ v, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache v)) ∧
       v.val = [] := by
   sorry
 
 /-- conditional: if the characteristics file cannot be opened or read, or is shorter than its
-header or its value, `read_characteristics_file` returns an error of class `other` (an
-`io::Error` or `Error::BadLen`). Hypotheses: those of `read_characteristics_file_absent`, with that
-outcome of `file`.
-Intent: the code legacy_blob.rs:698-699 (the error of the read is returned with a context) and the
-test `read_golden_key_blob_too_short_test` (legacy_blob/tests.rs:138-145: a short blob is
+header or its value, or is an unencrypted Keymaster blob (`BlobKmPlain`) whose value cannot be
+converted into a `ZVec` (`zconv` gives an error: its `mlock` fails), `read_characteristics_file`
+returns an error of class `other` (an `io::Error`, `Error::BadLen` or a `ZVec` error). Hypotheses:
+those of `read_characteristics_file_absent`, with that outcome of `file` (and of `zconv`).
+Intent: the code legacy_blob.rs:698-699 (the error of the read is returned with a context), the
+code of `new_from_stream` (457-460: the error of the conversion is returned with a context) and
+the test `read_golden_key_blob_too_short_test` (legacy_blob/tests.rs:138-145: a short blob is
 `Error::BadLen`). -/
 theorem read_characteristics_file_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (hbad : file (chrFileBytes (view self.path) user uid pre.val al.val) = .failed ∨
-      ∃ bs, file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs ∧
-        BlobBadLen bs) :
+    (hbad : file (chrFileBytes (view self.path) user uid pre.val al.val) = some .failed ∨
+      ∃ bs, file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs) ∧
+        (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
       root e' = ErrRoot.other := by
   sorry
@@ -74,16 +82,17 @@ constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`).
 Intent: the code of `new_from_stream` (legacy_blob.rs:384-387, 462-470) and of
 `read_characteristics_file` (698-699: the error is returned with a context). -/
 theorem read_characteristics_file_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hbad : BlobCorrupted bs) (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
       root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
@@ -95,26 +104,27 @@ password-encrypted blob, `read_characteristics_file` returns an error whose root
 observation `detail`. Hypotheses: those of `read_characteristics_file_absent`, with the bytes `bs`
 of the file, whose header is good and whose value `v` is `EncryptedCharacteristics`, `Encrypted` or
 `EncryptedGeneric` with `sk = none`, or `PwEncrypted`; the contract for `decrypt_if_required`; and
-the `context` assumptions for an `anyhow::Error` (with `root`, and with `detail` for an error whose
+the `context` assumptions for an `anyhow::Error` (with `root` and with `detail`, for an error whose
 cause chain can be walked: the contract gives this for the `LockedComponent` error).
 Intent: the test `test_with_encrypted_characteristics` (legacy_blob/tests.rs:314-400: without the
 super key, the root cause downcasts to `Error::LockedComponent`) and the caller
 legacy_importer.rs:606-624, which checks for that error. -/
 theorem read_characteristics_file_locked (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
     (hdctx : AnyDetailCtxLaw walks detail legacy_blob.Blob)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v)
     (hlock : (sk = none ∧ (blobValueIndex v = 2 ∨ blobValueIndex v = 5 ∨ blobValueIndex v = 6)) ∨
       blobValueIndex v = 4) :
@@ -133,19 +143,20 @@ assumptions for an `anyhow::Error`.
 Intent: the code legacy_blob.rs:639-682 (for each of the three values the error of the decryption
 is returned with a context) and 706-707, and the doc comment 625-632. -/
 theorem read_characteristics_file_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.EncryptedCharacteristics iv tag d) ∨
       BlobValueOf bs (.Encrypted iv tag d) ∨ BlobValueOf bs (.EncryptedGeneric iv tag d))
@@ -167,27 +178,68 @@ the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`); and the `c
 Intent: the code legacy_blob.rs:709-716 ("Characteristics file does not hold key
 characteristics."). -/
 theorem read_characteristics_file_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
     (hks : KsErrCtxLaw root legacy_blob.LegacyKeyCharacteristics)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Generic d))
     (hvc : ValueCorruptedSpec) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
       root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
-/-- conditional: if the characteristics file is an encrypted blob of type `Encrypted` or
+/-- dropped effect: the `ZVec` `z` of the `Decrypted` value is dropped when the function returns
+the error, which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89); the model runs
+no destructor (idealisation I1).
+conditional: if the characteristics file is an unencrypted Keymaster blob (`BlobKmPlain`: type 4,
+neither encryption flag set), which holds no key characteristics, and the conversion of its value
+into a `ZVec` gives `z` (`zconv`), `read_characteristics_file` returns an error whose root cause is
+`Rc VALUE_CORRUPTED`, the number 8 (class `ks`): the value `Decrypted z` is passed through
+`decrypt_if_required` and fails the test for key characteristics. Hypotheses: those of
+`read_characteristics_file_wrong_type`, with an unencrypted Keymaster blob and the outcome of the
+conversion.
+Intent: the code legacy_blob.rs:457-460 (an unencrypted Keymaster blob is read as `Decrypted`),
+633-638 (`Decrypted` is passed through) and 709-716 ("Characteristics file does not hold key
+characteristics."); the test `test_legacy_blobs` (legacy_blob/tests.rs:255-262) reads such a blob
+as `Decrypted` of its value. -/
+theorem read_characteristics_file_km_plain (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view) (henc : EncodeAliasContract)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
+    (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
+    (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
+    (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdir : DecryptIfRequiredContract root detail walks)
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hks : KsErrCtxLaw root legacy_blob.LegacyKeyCharacteristics)
+    (bs : List Std.U8)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
+    (hkm : BlobKmPlain bs) (z : keystore2_crypto.zvec.ZVec) (hz : zconv (blobPayload bs) = .Ok z)
+    (hvc : ValueCorruptedSpec) :
+    ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧
+      root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
+  sorry
+
+/-- dropped effect: the plaintext `ZVec` is dropped: for `EncryptedGeneric` after its bytes are
+copied into a `Vec` (legacy_blob.rs:669-679), for `Encrypted` as the value `Decrypted` that the
+function discards when it returns the error (709-716); the drop zeroes the buffer and unlocks it
+(`munlock`, crypto/zvec.rs:74-89), and the model runs no destructor (idealisation I1).
+conditional: if the characteristics file is an encrypted blob of type `Encrypted` or
 `EncryptedGeneric`, which holds no key characteristics, the super key is keystore2's `SuperKey`
 behind `k`, and its decryption of the ciphertext with the IV and the tag of the file returns the
 plaintext `z` (with the slice view `s`), `read_characteristics_file` returns an error whose root
@@ -199,20 +251,21 @@ Intent: the code legacy_blob.rs:654-682 (`Encrypted` decrypts to `Decrypted`, `E
 `Generic`) and 709-716 ("Characteristics file does not hold key characteristics."). -/
 theorem read_characteristics_file_decrypted_wrong_type (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
     (hks : KsErrCtxLaw root legacy_blob.LegacyKeyCharacteristics)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.Encrypted iv tag d) ∨ BlobValueOf bs (.EncryptedGeneric iv tag d))
     (k : alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn))) (hsk : sk = some k)
@@ -226,34 +279,35 @@ theorem read_characteristics_file_decrypted_wrong_type (root : anyhow.Error → 
   sorry
 
 /-- conditional: if the characteristics file holds a `Characteristics` value `d` (type 5, not
-encrypted) whose key parameter list is complete (`frameParams` gives `f`) and decodes to the values
-`vals`, `read_characteristics_file` returns `Ok (File params)`, where `params` has one key parameter
-for each value, in order, with the security level `SecurityLevel::KEYSTORE`, the number 100. The
-bytes after the list are ignored. Hypotheses: those of `read_characteristics_file_absent`, with the
-bytes `bs` of the file, whose header is good; the contracts for `decrypt_if_required` (a plaintext
-value is passed through) and `read_key_parameters`; the value 100 of the constant `KEYSTORE`
-(`KeystoreSecurityLevelSpec`); the assumptions about the
-iterator adapters that build the result, with the views `viewSw`, `viewOpt`, `viewHw`, `viewFlat`
-and `viewChain`; the `context` assumptions for an `anyhow::Error`; and the bound on the vector.
-Intent: the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: a characteristics file gives
-`LegacyKeyCharacteristics::File` of the parameters of the vector `KEY_PARAMETERS`, all at
-`SecurityLevel::KEYSTORE`) and the doc comment legacy_blob.rs:517-519. -/
+encrypted) whose key parameter list is complete (`frameParams` gives `f`) and whose elements give
+the values `vals` (`decodeElems`), `read_characteristics_file` returns `Ok (File params)`, where
+`params` has one key parameter for each value, in order, with the security level
+`SecurityLevel::KEYSTORE`, the number 100. The bytes after the list are ignored. Hypotheses: those
+of `read_characteristics_file_absent`, with the bytes `bs` of the file, whose header is good; the
+contracts for `decrypt_if_required` (a plaintext value is passed through) and
+`read_key_parameters`; the value 100 of the constant `KEYSTORE` (`KeystoreSecurityLevelSpec`); the
+assumptions about the iterator adapters that build the result, with the views `viewSw`, `viewOpt`,
+`viewHw`, `viewFlat` and `viewChain`; the `context` assumptions for an `anyhow::Error`; and the
+bound on the vector.
+Intent: the code legacy_blob.rs:730-740 (each value of the one list becomes a `KeyParameter` at
+`SecurityLevel::KEYSTORE`, and a characteristics file gives `File`) and the doc comment 517-519 (a
+characteristics file stores one list). No test reads an unencrypted characteristics file; the
+encrypted file of `read_characteristics_file_encrypted` decrypts to this value. -/
 theorem read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewFlat : HwFlat → List key_parameter.KeyParameter)
@@ -262,45 +316,52 @@ theorem read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg :
     (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
     (hnext : ChainNextSpec viewChain)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Characteristics d))
     (f : ParamSections) (hfr : frameParams d.val = .ok f)
-    (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
-    (hdecode : decode f.indirect f.count f.elements = .Ok vals)
+    (vals : List key_parameter.KeyParameterValue)
+    (hdecode : decodeElems f.indirect f.count f.elements = .ok vals)
     (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
+    (hcap : max 4 (2 * vals.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v 100#i32 := by
+      params.val = vals.map fun v => mkKeyParameter v 100#i32 := by
   sorry
 
-/-- conditional: if the characteristics file is encrypted, the super key is keystore2's `SuperKey`
+/-- dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
+(legacy_blob.rs:644-652), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
+the model runs no destructor (idealisation I1).
+conditional: if the characteristics file is encrypted, the super key is keystore2's `SuperKey`
 behind `k`, its decryption of the ciphertext with the IV and the tag of the file returns the
-plaintext `z` with the slice view `s`, and `s` holds a complete key parameter list that decodes to
-`vals`, `read_characteristics_file` returns `Ok (File params)` as in
+plaintext `z` with the slice view `s`, and `s` holds a complete key parameter list whose elements
+give `vals`, `read_characteristics_file` returns `Ok (File params)` as in
 `read_characteristics_file_file`: the decrypted bytes are read as a `Characteristics` value.
 Hypotheses: those of `read_characteristics_file_file`, with the value
 `EncryptedCharacteristics iv tag d` and the outcome of the decryption.
-Intent: the test `test_with_encrypted_characteristics` (legacy_blob/tests.rs:314-400: with the
-super key, the parameters of the encrypted file are read) and the doc comment
-legacy_blob.rs:625-632 (`EncryptedCharacteristics` maps to `Characteristics`). -/
+Intent: the doc comment legacy_blob.rs:625-632 (`EncryptedCharacteristics` maps to
+`Characteristics`) and the code 639-653, 730-740. The test `test_with_encrypted_characteristics`
+(legacy_blob/tests.rs:314-400) asserts the parameters read from an encrypted file
+(`structured_test_params()`), with a super key of the test type `TestKey`, which is not keystore2's
+`SuperKey` and so is outside `SuperKeyArc`; the on-device test `keystore2_encrypted_characteristics`
+(tests/legacy_blobs/keystore2_legacy_blob_tests.rs:128-340) runs the decryption with keystore2's
+super key and compares the authorizations that keystore2 imports with `structured_test_params()`.
+-/
 theorem read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewFlat : HwFlat → List key_parameter.KeyParameter)
@@ -309,7 +370,7 @@ theorem read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (h
     (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
     (hnext : ChainNextSpec viewChain)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.EncryptedCharacteristics iv tag d))
     (k : alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn))) (hsk : sk = some k)
@@ -318,43 +379,45 @@ theorem read_characteristics_file_encrypted (root : anyhow.Error → ErrRoot) (h
       (alloc.vec.Vec.deref tag) = ok (.Ok z))
     (s : Slice Std.U8) (hz : zvecSlice z = ok s)
     (f : ParamSections) (hfr : frameParams s.val = .ok f)
-    (vals : alloc.vec.Vec key_parameter.KeyParameterValue)
-    (hdecode : decode f.indirect f.count f.elements = .Ok vals)
+    (vals : List key_parameter.KeyParameterValue)
+    (hdecode : decodeElems f.indirect f.count f.elements = .ok vals)
     (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * vals.val.length) * sz.val ≤ Std.Isize.max) :
+    (hcap : max 4 (2 * vals.length) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.File params)) ∧
-      params.val = vals.val.map fun v => mkKeyParameter v 100#i32 := by
+      params.val = vals.map fun v => mkKeyParameter v 100#i32 := by
   sorry
 
 /-- conditional: if the characteristics file holds a `CharacteristicsCache` value `d` (type 6) with
-two complete key parameter lists, the first (`f1`) decoding to `hwl` and the second, read from the
-bytes after the first (`f1.rest`), decoding to `swl`, `read_characteristics_file` returns
+two complete key parameter lists, the elements of the first (`f1`) giving `hwl` and those of the
+second, read from the bytes after the first (`f1.rest`), giving `swl` (`decodeElems`),
+`read_characteristics_file` returns
 `Ok (Cache params)`: the parameters of `hwl` with the security level `hw`, then those of `swl` with
 the security level `SecurityLevel::KEYSTORE` (100). Hypotheses: those of
 `read_characteristics_file_file`, with both lists, the assumption about the `map` adapter of the
 hardware list, and the bound on the vector of both lists.
-Intent: the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: a cache file gives
-`LegacyKeyCharacteristics::Cache` of the vector `KEY_PARAMETERS_CACHE`, hardware-enforced
-parameters first) and the comment legacy_blob.rs:718-719 ("the first is the hardware enforced
-list"). -/
+Intent: the code legacy_blob.rs:718-740 and its comment 719-720 ("the first is the hardware
+enforced list"). The test `test_legacy_blobs` (legacy_blob/tests.rs:177-297) exercises this parse of
+the cache files `USRPKEY_AUTHBOUND_CHR` and `USRPKEY_NON_AUTHBOUND_CHR` but does not assert the
+lists (it binds them to `_params`); the on-device test `keystore2_encrypted_certificates`
+(tests/legacy_blobs/keystore2_legacy_blob_tests.rs:371-552) compares the authorizations that
+keystore2 imports from such a file with `structured_test_params_cache()`. -/
 theorem read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
     (viewFlat : HwFlat → List key_parameter.KeyParameter)
@@ -363,27 +426,27 @@ theorem read_characteristics_file_cache (root : anyhow.Error → ErrRoot) (hmsg 
     (hflat : FlattenSpec viewOpt viewHw viewFlat) (hchain : ChainSpec viewFlat viewSw viewChain)
     (hnext : ChainNextSpec viewChain)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.CharacteristicsCache d))
     (f1 f2 : ParamSections) (hfr1 : frameParams d.val = .ok f1)
     (hfr2 : frameParams f1.rest = .ok f2)
-    (hwl swl : alloc.vec.Vec key_parameter.KeyParameterValue)
-    (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
-    (hdec2 : decode f2.indirect f2.count f2.elements = .Ok swl)
+    (hwl swl : List key_parameter.KeyParameterValue)
+    (hdec1 : decodeElems f1.indirect f1.count f1.elements = .ok hwl)
+    (hdec2 : decodeElems f2.indirect f2.count f2.elements = .ok swl)
     (hks : KeystoreSecurityLevelSpec)
     (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * (hwl.val.length + swl.val.length)) * sz.val ≤ Std.Isize.max) :
+    (hcap : max 4 (2 * (hwl.length + swl.length)) * sz.val ≤ Std.Isize.max) :
     ∃ params, read_characteristics_file self uid pre al hw sk = ok (.Ok (.Cache params)) ∧
-      params.val = (hwl.val.map fun v => mkKeyParameter v hw) ++
-        (swl.val.map fun v => mkKeyParameter v 100#i32) := by
+      params.val = (hwl.map fun v => mkKeyParameter v hw) ++
+        (swl.map fun v => mkKeyParameter v 100#i32) := by
   sorry
 
 /-- conditional: if the characteristics file holds a `CharacteristicsCache` value `d` and reading
-its first key parameter list fails with the class `c` (`ParamsFail`: a size field cut off, a section
-too long, or an error of the decoding of the elements), `read_characteristics_file` returns an
-error of class `c`. In the Rust source this path returns before the second list is read.
+its first key parameter list fails with the class `c` (`ParamsFail`: a field cut off, a section
+too long, a range outside the indirect section or a bogus tag type), `read_characteristics_file`
+returns an error of class `c`. In the Rust source this path returns before the second list is read.
 Hypotheses: those of `read_characteristics_file_absent`, with the bytes `bs` of the file, whose
 header is good; the contracts for `decrypt_if_required` and `read_key_parameters`; and the
 `context` assumptions for an `anyhow::Error`.
@@ -391,26 +454,25 @@ Intent: the code legacy_blob.rs:720-723 (the error of the first list is returned
 and the doc comment of `read_key_parameters` (legacy_blob.rs:517-546, the layout that a corrupted
 list breaks). -/
 theorem read_characteristics_file_hw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.CharacteristicsCache d)) (c : ErrRoot)
-    (hfail : ParamsFail decode root d.val c) :
+    (hfail : ParamsFail d.val c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
   sorry
 
@@ -421,29 +483,31 @@ value.
 Intent: the code legacy_blob.rs:730-731 (the error of the list is returned with a context) and the
 doc comment legacy_blob.rs:517-546. -/
 theorem read_characteristics_file_sw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8) (hv : BlobValueOf bs (.Characteristics d))
-    (c : ErrRoot) (hfail : ParamsFail decode root d.val c) :
+    (c : ErrRoot) (hfail : ParamsFail d.val c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
   sorry
 
-/-- conditional: if the characteristics file is encrypted (`EncryptedCharacteristics iv tag d`), the
+/-- dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
+(legacy_blob.rs:644-652), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
+the model runs no destructor (idealisation I1).
+conditional: if the characteristics file is encrypted (`EncryptedCharacteristics iv tag d`), the
 super key is keystore2's `SuperKey` behind `k`, its decryption of the ciphertext with the IV and the
 tag of the file returns the plaintext `z` with the slice view `s`, and reading the key parameter
 list of `s` fails with the class `c` (`ParamsFail`), `read_characteristics_file` returns an error
@@ -454,23 +518,22 @@ and 730-731 (the error of the list is returned with a context), and the doc comm
 legacy_blob.rs:517-546. -/
 theorem read_characteristics_file_encrypted_sw_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (iv tag d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.EncryptedCharacteristics iv tag d))
     (k : alloc.sync.Arc (Dyn (fun (_dyn : Type) => utils.AesGcm _dyn))) (hsk : sk = some k)
@@ -478,42 +541,41 @@ theorem read_characteristics_file_encrypted_sw_err (root : anyhow.Error → ErrR
     (hdec : superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
       (alloc.vec.Vec.deref tag) = ok (.Ok z))
     (s : Slice Std.U8) (hz : zvecSlice z = ok s)
-    (c : ErrRoot) (hfail : ParamsFail decode root s.val c) :
+    (c : ErrRoot) (hfail : ParamsFail s.val c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
   sorry
 
 /-- conditional: if the characteristics file holds a `CharacteristicsCache` value `d`, its first key
-parameter list is complete (`f1`) and decodes to `hwl`, and reading the second list, from the bytes
-after the first, fails with the class `c` (`ParamsFail`), `read_characteristics_file` returns an
-error of class `c`. Hypotheses: as for `read_characteristics_file_hw_err`, with the first list, and
-the assumption about the `map` adapter of the hardware list, which the translation builds before the
-second read.
+parameter list is complete (`f1`) and its elements give `hwl`, and reading the second list, from
+the bytes after the first, fails with the class `c` (`ParamsFail`), `read_characteristics_file`
+returns an error of class `c`. Hypotheses: as for `read_characteristics_file_hw_err`, with the
+first list, and the assumption about the `map` adapter of the hardware list, which the translation
+builds before the second read.
 Intent: the code legacy_blob.rs:730-731 and the doc comment legacy_blob.rs:517-546. -/
 theorem read_characteristics_file_cache_sw_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (henc : EncodeAliasContract)
-    (file : List Std.U8 → FileRead) (hrgb : ReadGenericBlobContract pview file root)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (hrgb : ReadGenericBlobContract pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (pre al : Str) (tp ta : String)
     (hpre : utf8Bytes tp = pre.val) (hal : utf8Bytes ta = al.val) (hw : SecurityLevel)
     (sk : SuperKey) (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
     (hlen : 2 * (chrFileBytes (view self.path) user uid pre.val al.val).length ≤ Std.Isize.max)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
     (hdir : DecryptIfRequiredContract root detail walks)
-    (hctx' : AnyCtxLaw root legacy_blob.Blob)
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (hrkp : ReadKeyParametersContract decode root detail)
-    (hctx'' : AnyCtxLaw root (alloc.vec.Vec key_parameter.KeyParameterValue))
+    (hctx' : AnyWalkedCtxLaw walks root legacy_blob.Blob)
+    (hrkp : ReadKeyParametersContract root walks)
+    (hctx'' : AnyWalkedCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameterValue))
     (viewHw : HwMap → List key_parameter.KeyParameter) (hhw : MapHwSpec viewHw)
     (bs : List Std.U8)
-    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = .bytes bs)
+    (hfile : file (chrFileBytes (view self.path) user uid pre.val al.val) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs) (d : alloc.vec.Vec Std.U8)
     (hv : BlobValueOf bs (.CharacteristicsCache d))
     (f1 : ParamSections) (hfr1 : frameParams d.val = .ok f1)
-    (hwl : alloc.vec.Vec key_parameter.KeyParameterValue)
-    (hdec1 : decode f1.indirect f1.count f1.elements = .Ok hwl)
-    (c : ErrRoot) (hfail : ParamsFail decode root f1.rest c) :
+    (hwl : List key_parameter.KeyParameterValue)
+    (hdec1 : decodeElems f1.indirect f1.count f1.elements = .ok hwl)
+    (c : ErrRoot) (hfail : ParamsFail f1.rest c) :
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
   sorry
 

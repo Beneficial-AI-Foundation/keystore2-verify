@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.KeyParameter
 
 /-!
 # Definitions for the statements about `legacy_blob.rs`
@@ -276,7 +277,7 @@ one after the message (anyhow `context.rs`), so an error whose `source` answers 
 one walk to the next could show two root causes; in the model an external call is a function of
 its arguments (idealisation I3), and the premise `walks` leaves such an error out.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
-legacy_blob.rs:707. -/
+legacy_blob.rs:706, 820. -/
 abbrev AnyDetailCtxLaw (walks : anyhow.Error → Prop)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walks detail detail
@@ -1021,17 +1022,22 @@ def MakeFilenameClosure
 /-! ## Legacy blob files
 
 `read_generic_blob` opens a file and parses it with `new_from_stream` (legacy_blob.rs:366-471);
-the file system is not modelled. A statement observes the file at a path through `file`, a
-function of the bytes of the path (idealisation I3: one read per statement): absent, unreadable,
-or its bytes. The functions below read the header of a blob file from its bytes as
-`new_from_stream` does: the version (byte 0), the type (byte 1), the flags (byte 2), the size of
-the info field (byte 3), the IV (bytes 4 to 19), the tag (bytes 20 to 35), the big-endian length
-of the value (bytes 36 to 39), the value after the 40 bytes of the header, and the salt, the last
-16 bytes, when byte 3 is 16. -/
+the file system is not modelled. A statement observes the file at a path through the partial
+observation `file : List Std.U8 → Option FileRead`, a function of the bytes of the path
+(idealisation I3: one read per statement): `none` when opening or reading the file has no outcome,
+otherwise `some` of the outcome: absent, unreadable, or its bytes. The functions below read the
+header of a blob file from its bytes as `new_from_stream` does: the version (byte 0), the type
+(byte 1), the flags (byte 2), the size of the info field (byte 3), the IV (bytes 4 to 19), the tag
+(bytes 20 to 35), the big-endian length of the value (bytes 36 to 39), the value after the 40
+bytes of the header, and the salt, the last 16 bytes, when byte 3 is 16. -/
 
-/-- What a statement observes of the file at a path: `absent` (opening it fails with
-`NotFound`), `failed` (opening or reading it fails with another error), or its `bytes`. A file
-whose opening keeps failing with `Interrupted` is not observed: that run does not return (I7). -/
+/-- What a statement observes of the file at a path when opening and reading it returns: `absent`
+(opening it fails with `NotFound`), `failed` (opening or reading it fails with another error), or
+its `bytes`. `with_retry_interrupted` repeats an opening that fails with `Interrupted`
+(legacy_blob.rs:1084-1096); the observed outcome is that of the final attempt (idealisation I4). A
+path whose opening or reading has no outcome is observed as `none`, not as a `FileRead`: a FIFO
+without a writer blocks `File::open`, and an opening that keeps failing with `Interrupted` is
+retried forever; such a run does not return (I7). -/
 inductive FileRead where
   /-- opening the file fails with an error of kind `NotFound` -/
   | absent
@@ -1078,7 +1084,8 @@ complete (legacy_blob.rs:399-461), by the type (byte 1) and whether the file is 
 `EncryptedCharacteristics` (5, encrypted), `CharacteristicsCache` (6), `PwEncrypted` (2 with the
 key size 16, `AES_128_KEY_LENGTH`, or 7 with 32, `AES_256_KEY_LENGTH`, both with a salt) and
 `Encrypted` (4, encrypted). The vectors hold the value, the IV, the tag and the salt of the file.
-An unencrypted type 4 (`Decrypted`, a `ZVec` built by `try_into`) is not described. -/
+An unencrypted type 4 (`Decrypted`, a `ZVec` built by `try_into`) is described by `BlobKmPlain`
+instead, because its `ZVec` is not determined by the bytes. -/
 def BlobValueOf (bs : List Std.U8) : legacy_blob.BlobValue → Prop
   | .Generic d => blobByte bs 1 = 1 ∧ blobEncrypted bs = false ∧ d.val = blobPayload bs
   | .EncryptedGeneric iv tag d => blobByte bs 1 = 1 ∧ blobEncrypted bs = true ∧
@@ -1095,6 +1102,13 @@ def BlobValueOf (bs : List Std.U8) : legacy_blob.BlobValue → Prop
       iv.val = blobIv bs ∧ tag.val = blobTag bs ∧ d.val = blobPayload bs
   | .Decrypted _ => False
 
+/-- A blob file holds a Keymaster blob that is not encrypted: its header is good, its type is 4
+(`KM_BLOB`) and neither encryption flag is set. `new_from_stream` converts its value into a `ZVec`
+with `try_into` (legacy_blob.rs:457-460): `TryFrom<&[u8]> for ZVec` (crypto/zvec.rs:116-126) makes
+the vector with `ZVec::new`, whose `mlock` can fail, and copies the bytes. -/
+def BlobKmPlain (bs : List Std.U8) : Prop :=
+  BlobHeaderOk bs ∧ blobByte bs 1 = 4 ∧ blobEncrypted bs = false
+
 /-- The header of a blob file is cut off, or its version is 3 and the file is shorter than its
 value: `new_from_stream` returns `Error::BadLen` (legacy_blob.rs:370-372, 392-397). -/
 def BlobBadLen (bs : List Std.U8) : Prop :=
@@ -1108,62 +1122,89 @@ def BlobCorrupted (bs : List Std.U8) : Prop :=
   (BlobHeaderOk bs ∧ (((blobByte bs 1 = 2 ∨ blobByte bs 1 = 7) ∧ blobSalt bs = none) ∨
     blobByte bs 1 ∉ [1, 2, 4, 5, 6, 7]))
 
+/-- The outcome of the conversion of the value of an unencrypted Keymaster blob into a `ZVec`
+(`TryFrom<&[u8]> for ZVec`, crypto/zvec.rs:116-126, called by `new_from_stream` at
+legacy_blob.rs:457-460), a function of the bytes of the value (idealisation I3: one conversion per
+statement): `Ok z`, or the error of the `mlock` of `ZVec::new` (crypto/zvec.rs:46-54). -/
+abbrev ZVecConv : Type :=
+  List Std.U8 → core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.zvec.Error
+
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
-/-- The outcome `r` of reading a blob file with the bytes `bs`, with the classifier `root` of an
-error: a file whose header is good gives the blob with the flags of the file (byte 2) and the
-value of `BlobValueOf`; a short file gives an error of class `other` (a `legacy_blob::Error`); a
-file of another version, a super key without a salt or an unknown type gives an error with the
-root cause `Rc VALUE_CORRUPTED`. -/
-def BlobBytesRead {Err : Type} (root : Err → ErrRoot) (bs : List Std.U8)
-    (r : Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
+/-- The outcome `r` of reading a blob file with the bytes `bs`, with the observation `zconv` of the
+conversion of an unencrypted Keymaster blob, the classifier `root` of an error and the observation
+`walks` of errors whose cause chain can be walked: a file whose header is good gives the blob with
+the flags of the file (byte 2) and the value of `BlobValueOf`; an unencrypted Keymaster blob
+(`BlobKmPlain`) gives `Decrypted z` when the conversion of its value gives `z`, and an error of
+class `other` (the `ZVec` error) when it fails; a short file gives an error of class `other` (a
+`legacy_blob::Error`); a file of another version, a super key without a salt or an unknown type
+gives an error with the root cause `Rc VALUE_CORRUPTED`. Each error is a chain of `context` errors
+over an error without a source (an `io::Error` of the OS, a `legacy_blob::Error`, a
+`keystore2::error::Error` or a `ZVec` error), so its cause chain can be walked (`walks`). -/
+def BlobBytesRead {Err : Type} (zconv : ZVecConv) (root : Err → ErrRoot) (walks : Err → Prop)
+    (bs : List Std.U8) (r : Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
   (BlobHeaderOk bs → ∀ v, BlobValueOf bs v →
     r = ok (.Ok (some { flags := bs.getD 2 0#u8, value := v }))) ∧
-  (BlobBadLen bs → ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-  (BlobCorrupted bs → ∀ rc,
-    VALUE_CORRUPTED = ok rc → ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc))
+  (BlobKmPlain bs → ∀ z, zconv (blobPayload bs) = .Ok z →
+    r = ok (.Ok (some { flags := bs.getD 2 0#u8, value := .Decrypted z }))) ∧
+  (BlobKmPlain bs → ∀ x, zconv (blobPayload bs) = .Err x →
+    ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+  (BlobBadLen bs → ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+  (BlobCorrupted bs → ∀ rc, VALUE_CORRUPTED = ok rc →
+    ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e)
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob`
-(legacy_blob.rs:778-788), over the observation `pview` of the bytes of a path, the observation
-`file` of the file at a path (by its bytes), the classifier `root` and the function `rgb`. The
-call never panics. For a path `p`: an absent file gives `Ok None`; a file that cannot be opened or
-read gives an error of class `other` (an `io::Error` from the OS, with a context); a file with the
-bytes `bs` gives the outcome `BlobBytesRead` of `new_from_stream` on `bs`, with a context added to
-an error. Not stated: a file of type 4 that is not encrypted (a `Decrypted` value built by
-`ZVec::try_from`), and the retries of `File::open` after `Interrupted` (idealisation I4: the
-observed outcome is the final one).
+(legacy_blob.rs:778-788), over the observation `pview` of the bytes of a path, the partial
+observation `file` of the file at a path (by its bytes), the observation `zconv` of the conversion
+of an unencrypted Keymaster blob, the classifier `root`, the observation `walks` and the function
+`rgb`. For a path `p` whose opening and reading return (`file` gives `some`; the outcome of the
+final `File::open`, after the retries on `Interrupted`, idealisation I4), the call does not panic:
+an absent file gives `Ok None`; a file that cannot be opened or read gives an error of class
+`other` (an `io::Error` from the OS, with a context) whose cause chain can be walked; a file with
+the bytes `bs` gives the outcome `BlobBytesRead` of `new_from_stream` on `bs`, with a context added
+to an error. Nothing is stated for a path whose opening or reading has no outcome (`file` gives
+`none`, I7).
 Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the header layout at
 268-279) and `read_generic_blob` (778-788: `NotFound` gives `Ok(None)`); the tests
 `read_golden_key_blob_test`, `read_golden_key_blob_too_short_test` and `test_legacy_blobs`
-(legacy_blob/tests.rs:80-102, 138-145, 177-297), whose files are the vectors of
+(legacy_blob/tests.rs:80-102, 138-145, 177-297; the last reads an unencrypted Keymaster blob as
+`Decrypted` of its value, 255-262), whose files are the vectors of
 legacy_blob/test_utils/legacy_blob_test_vectors.rs.
-Domain: every path and file; call sites: legacy_blob.rs:698 (`read_characteristics_file`), 1316
+Domain: paths whose opening and reading return (`file` gives `some`), the final outcome of
+`File::open`; call sites: legacy_blob.rs:698 (`read_characteristics_file`), 1316
 (`load_super_key`) (through `ReadGenericBlobContract`). -/
 def ReadGenericBlobAssumption {Err : Type} (pview : std.path.Path → List Std.U8)
-    (file : List Std.U8 → FileRead) (root : Err → ErrRoot)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
+    (walks : Err → Prop)
     (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
-  ∀ p, (file (pview p) = .absent → rgb p = ok (.Ok none)) ∧
-    (file (pview p) = .failed → ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ bs, file (pview p) = .bytes bs → BlobBytesRead root bs (rgb p))
+  ∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
+    (file (pview p) = some .failed →
+      ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead zconv root walks bs (rgb p))
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob` (record
 `ks2-ext-legacy-blob-legacyblobloader-read-generic-blob`), the contract
 `ReadGenericBlobAssumption` at the opaque function.
 Intent: legacy_blob.rs:268-279, 366-471, 778-788 and the tests `read_golden_key_blob_test`,
 `read_golden_key_blob_too_short_test`, `test_legacy_blobs`.
-Domain: every path and file, runs whose `File::open` is final; call sites: legacy_blob.rs:698, 1316
-(the calls in `read_km_blob_file` and `load_by_uid_alias` are in functions the translation keeps
-opaque). -/
-def ReadGenericBlobContract (pview : std.path.Path → List Std.U8) (file : List Std.U8 → FileRead)
-    (root : anyhow.Error → ErrRoot) : Prop :=
-  ReadGenericBlobAssumption pview file root legacy_blob.LegacyBlobLoader.read_generic_blob
+Domain: paths whose opening and reading return, the final outcome of `File::open`; call sites:
+legacy_blob.rs:698, 1316 (the calls in `read_km_blob_file` and `load_by_uid_alias` are in
+functions the translation keeps opaque). -/
+def ReadGenericBlobContract (pview : std.path.Path → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) : Prop :=
+  ReadGenericBlobAssumption pview file zconv root walks
+    legacy_blob.LegacyBlobLoader.read_generic_blob
+
+/-- The arguments of the decryption closure: the ciphertext, the IV, the tag, an optional salt and
+an optional key size. -/
+abbrev DecryptArgs : Type :=
+  (Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) × (Option (Slice Std.U8)) × (Option Std.Usize)
 
 /-- The type of the decryption closure that `read_generic_blob_decrypt_with` and
 `read_legacy_keystore_entry` take: it is called with the ciphertext, the IV, the tag, an optional
 salt and an optional key size. -/
 abbrev DecryptFn (F : Type) : Type :=
-  FnOnceTrait F ((Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) ×
-    (Option (Slice Std.U8)) × (Option Std.Usize))
-    (core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error)
+  FnOnceTrait F DecryptArgs (core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error)
 
 /-- The view of a `ZVec` as a slice (the extracted `deref` of `ZVec`). -/
 noncomputable abbrev zvecSlice : keystore2_crypto.zvec.ZVec → Result (Slice Std.U8) :=
@@ -1173,7 +1214,8 @@ noncomputable abbrev zvecSlice : keystore2_crypto.zvec.ZVec → Result (Slice St
 and `detail` and the observation `walks`: a plaintext `z` whose slice view is `s` gives `Ok` of
 (`wrap` of) a blob with the flags `flags` and a value `v` for which `mk z s v` holds; an error `x`
 whose cause chain can be walked (`walks x`, the premise of `AnyDetailCtxLaw`) gives an error with
-the root cause of `x` (and the same `detail`); a panic of the call is passed on. -/
+the root cause of `x` (and the same `detail`) whose cause chain can be walked too (`context` adds
+one link in front of the chain of `x`); a panic of the call is passed on. -/
 def DecryptOutcome {Err T : Type} (root : Err → ErrRoot) (detail : Err → ExternalsMore.ErrDetail)
     (walks : Err → Prop)
     (r : Result (core.result.Result keystore2_crypto.zvec.ZVec Err)) (flags : Std.U8)
@@ -1182,12 +1224,26 @@ def DecryptOutcome {Err T : Type} (root : Err → ErrRoot) (detail : Err → Ext
   (∀ z s, r = ok (.Ok z) → zvecSlice z = ok s →
     ∃ v, mk z s v ∧ out = ok (.Ok (wrap { flags := flags, value := v }))) ∧
   (∀ x, r = ok (.Err x) → walks x →
-    ∃ e, out = ok (.Err e) ∧ root e = root x ∧ detail e = detail x) ∧
+    ∃ e, out = ok (.Err e) ∧ root e = root x ∧ detail e = detail x ∧ walks e) ∧
   (∀ er, r = fail er → out = fail er)
 
 /-- The value `Generic` of the bytes of the slice `s`. -/
 def GenericOf (s : Slice Std.U8) (v : legacy_blob.BlobValue) : Prop :=
   ∃ d, v = .Generic d ∧ d.val = s.val
+
+/-- The arguments `a` with which `new_from_stream_decrypt_with` calls the decryption closure for the
+blob value `v` (legacy_blob.rs:491-506): for `Encrypted` and `EncryptedGeneric` the ciphertext, the
+IV, the tag, no salt and no key size; for `PwEncrypted` the ciphertext, the IV, the tag, the salt
+and the key size of the file (16 for type 2, 32 for type 7). The closure is not called for the
+other values. -/
+def CallbackArgs (v : legacy_blob.BlobValue) (a : DecryptArgs) : Prop :=
+  match v with
+  | .Encrypted iv tag d | .EncryptedGeneric iv tag d =>
+    a = (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag, none, none)
+  | .PwEncrypted iv tag d salt n =>
+    a = (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
+      some (alloc.vec.Vec.deref salt), some n)
+  | _ => False
 
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob_decrypt_with`
@@ -1197,93 +1253,130 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
 observes that dropping the closure value `f` returns: the translation runs no destructor
 (idealisation I1), and a closure that owns a value whose drop panics (a `KeyIdGuard` when the key
 id lock is poisoned, database.rs:629-635) panics when it is dropped. `file` observes the outcome of
-the last `File::open`, after the retries that `with_retry_interrupted` makes on `Interrupted`
-(legacy_blob.rs:1084-1096; idealisation I4: the observed outcome is the final one). For a path `p`
-and a closure `f`:
+the final `File::open`, after the retries that `with_retry_interrupted` makes on `Interrupted`
+(legacy_blob.rs:1084-1096; idealisation I4); nothing is stated for a path whose opening or reading
+has no outcome (`file` gives `none`, I7). For a path `p` and a closure `f`:
 * when the closure is not called (the file is absent or unreadable, its header is bad, or its
   value is `Generic`, `Characteristics`, `EncryptedCharacteristics` or `CharacteristicsCache`,
   which are returned as they are read), it is dropped unused, which is stated only for a closure
-  whose drop returns (`drops f`): the outcome is that of `read_generic_blob`;
-* when the value is `EncryptedGeneric` with the IV `iv`, the tag `tag` and the ciphertext `d`, the
-  closure is called once, with `d`, `iv`, `tag`, no salt and no key size, and the outcome is
-  `Generic` of the bytes of the plaintext (the flags of the file kept), the error of the closure
-  with its root cause when its cause chain can be walked, or its panic.
-Not stated: the values `Encrypted` and `PwEncrypted`, for which the closure is called with other
-arguments and the result is `Decrypted`, and a file of type 4 that is not encrypted (a `Decrypted`
-value built by `ZVec::try_from`, legacy_blob.rs:457-460, which locks its memory and can fail).
+  whose drop returns (`drops f`): the outcome is that of `read_generic_blob`, and each error has a
+  cause chain that can be walked;
+* when the value is `EncryptedGeneric`, `Encrypted` or `PwEncrypted`, the closure is called once,
+  with the arguments of `CallbackArgs` (for `PwEncrypted` the salt and the key size of the file),
+  and the outcome is `Generic` of the bytes of the plaintext for `EncryptedGeneric` (the
+  temporary `ZVec` is dropped) and `Decrypted` of the plaintext for the other two, with the flags
+  of the file kept; the error of the closure with its root cause when its cause chain can be
+  walked; or its panic.
+Not stated: a file of type 4 that is not encrypted (a `Decrypted` value built by `ZVec::try_from`,
+legacy_blob.rs:457-460, which locks its memory and can fail).
 Intent: the doc comment of `new_from_stream_decrypt_with` (legacy_blob.rs:473-484: "The callback
-is only called if the to-be-read blob is encrypted"), its code (485-511), and the tests
-`read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that must not be called) and
-`read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the callback).
-Domain: closures whose drop returns (`drops`) where the closure is dropped unused, closure errors
-whose cause chain can be walked, the final outcome of `File::open`; call sites: legacy_blob.rs:820
-(`read_legacy_keystore_entry`, through `ReadGenericBlobDecryptWithContract`). -/
+is only called if the to-be-read blob is encrypted", and the arguments of the callback), its code
+(485-511), and the tests `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that
+must not be called) and `read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the
+callback for an `Encrypted` blob, and its plaintext as `Decrypted`).
+Domain: paths whose opening and reading return, closures whose drop returns (`drops`) where the
+closure is dropped unused, closure errors whose cause chain can be walked, the final outcome of
+`File::open`; call sites: legacy_blob.rs:820 (`read_legacy_keystore_entry`, through
+`ReadGenericBlobDecryptWithContract`). -/
 def ReadGenericBlobDecryptWithAssumption {F Err : Type}
     (inst : FnOnceTrait F ((Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) ×
       (Option (Slice Std.U8)) × (Option Std.Usize))
       (core.result.Result keystore2_crypto.zvec.ZVec Err))
-    (pview : std.path.Path → List Std.U8) (file : List Std.U8 → FileRead) (root : Err → ErrRoot)
-    (detail : Err → ExternalsMore.ErrDetail) (walks : Err → Prop) (drops : F → Prop)
+    (pview : std.path.Path → List Std.U8) (file : List Std.U8 → Option FileRead)
+    (root : Err → ErrRoot) (detail : Err → ExternalsMore.ErrDetail) (walks : Err → Prop)
+    (drops : F → Prop)
     (rgbd : std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) Err)) :
     Prop :=
   ∀ p f,
     (drops f →
-      (file (pview p) = .absent → rgbd p f = ok (.Ok none)) ∧
-      (file (pview p) = .failed → ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (∀ bs, file (pview p) = .bytes bs →
-        (BlobBadLen bs → ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.other) ∧
+      (file (pview p) = some .absent → rgbd p f = ok (.Ok none)) ∧
+      (file (pview p) = some .failed →
+        ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+      (∀ bs, file (pview p) = some (.bytes bs) →
+        (BlobBadLen bs → ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
         (BlobCorrupted bs → ∀ rc, VALUE_CORRUPTED = ok rc →
-          ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc)) ∧
+          ∃ e, rgbd p f = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e) ∧
         (BlobHeaderOk bs → ∀ v, BlobValueOf bs v →
           (blobValueIndex v = 0 ∨ blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨
             blobValueIndex v = 3) →
           rgbd p f = ok (.Ok (some { flags := bs.getD 2 0#u8, value := v }))))) ∧
-    (∀ bs iv tag d, file (pview p) = .bytes bs → BlobHeaderOk bs →
+    (∀ bs iv tag d, file (pview p) = some (.bytes bs) → BlobHeaderOk bs →
       BlobValueOf bs (.EncryptedGeneric iv tag d) →
       DecryptOutcome root detail walks
         (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
           none, none))
-        (bs.getD 2 0#u8) (fun _ s v => GenericOf s v) some (rgbd p f))
+        (bs.getD 2 0#u8) (fun _ s v => GenericOf s v) some (rgbd p f)) ∧
+    (∀ bs iv tag d, file (pview p) = some (.bytes bs) → BlobHeaderOk bs →
+      BlobValueOf bs (.Encrypted iv tag d) →
+      DecryptOutcome root detail walks
+        (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
+          none, none))
+        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f)) ∧
+    (∀ bs iv tag d salt n, file (pview p) = some (.bytes bs) → BlobHeaderOk bs →
+      BlobValueOf bs (.PwEncrypted iv tag d salt n) →
+      DecryptOutcome root detail walks
+        (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
+          some (alloc.vec.Vec.deref salt), some n))
+        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f))
 
-section
-open core.result.Result.Insts.AnyhowContext
-open anyhow.context.ext.StdError
+/-- The error `x` is the one that the decryption closure of `import_one_legacy_entry` returns when
+the user has no super key: `Err(Error::sys()).context("No key found for user. Device may be
+locked.")` (legacykeystore/lib.rs:523-524). `Error` there is the error type of the legacy keystore
+crate (legacykeystore/lib.rs:182-198), not keystore2's `error::Error`: `Error::sys()` is
+`Error::Error(ERROR_SYSTEM_ERROR)`, and `ERROR_SYSTEM_ERROR` is 4
+(aidl/android/security/legacykeystore/ILegacyKeystore.aidl:45). That crate is not translated, so the
+error is given by its observations: the class `other` (`ErrRoot` names no type of that crate, so it
+differs from the class `ks (Rc SYSTEM_ERROR)` of keystore2's `Error::sys()`), the finer observation
+`legacyKeystore (some 4)`, and a cause chain that can be walked (the context error, then the
+`Error`, which has no source). -/
+def NoSuperKeyError {Err : Type} (root : Err → ErrRoot) (detail : Err → ExternalsMore.ErrDetail)
+    (walks : Err → Prop) (x : Err) : Prop :=
+  root x = ErrRoot.other ∧ detail x = .legacyKeystore (some 4#i32) ∧ walks x
 
-/-- The outcome of the decryption closure of `import_one_legacy_entry` when the user has no super
-key: `Err(Error::sys()).context("No key found for user. Device may be locked.")`
-(legacykeystore/lib.rs:523-524). -/
-noncomputable def noSuperKeyResult :
-    Result (core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) := do
-  let x ← error.Error.sys
-  context (T := keystore2_crypto.zvec.ZVec) (Blanket ksErrorInst)
-    (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay) (.Err x)
-    (toStr "No key found for user. Device may be locked.")
-
-end
+/-- The shape of the premise `EntryDecryptClosure`, over the type `K` of the super keys, the
+decryption `dec` with a super key, the classifiers `root` and `detail`, the observation `walks` and
+the closure instance `inst`, whose state is the captured uid. For the uid `u`, every call returns
+the decryption by one key `k` of the ciphertext, the IV and the tag (the salt and the key size are
+ignored), or every call returns an error `NoSuperKeyError`, or every call panics.
+Domain: closures of the type `AppUid`; call sites: legacykeystore/lib.rs:516 (through
+`EntryDecryptClosure`). -/
+def EntryDecryptClosureShape {K Err : Type}
+    (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+      Result (core.result.Result keystore2_crypto.zvec.ZVec Err))
+    (root : Err → ErrRoot) (detail : Err → ExternalsMore.ErrDetail) (walks : Err → Prop)
+    (inst : FnOnceTrait utils.AppUid ((Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) ×
+      (Option (Slice Std.U8)) × (Option Std.Usize))
+      (core.result.Result keystore2_crypto.zvec.ZVec Err)) : Prop :=
+  ∀ u, (∃ k, ∀ data iv tag salt n, inst.call_once u (data, iv, tag, salt, n) = dec k data iv tag) ∨
+    (∀ a, ∃ x, inst.call_once u a = ok (.Err x) ∧ NoSuperKeyError root detail walks x) ∨
+    (∀ a, ∃ er, inst.call_once u a = fail er)
 
 /-- The decryption closure that keystore2 passes to `read_legacy_keystore_entry`, over its
-instance `inst`: the closure of `import_one_legacy_entry` (legacykeystore/lib.rs:516-525), the one
-call that reaches `read_generic_blob_decrypt_with` (legacy_blob.rs:820). It captures `&uid`, so
-the translation gives it the type `AppUid` of its capture. It is in a crate
-that the translation does not extract, so this premise states its body. For the uid `u` that it
-captures, it looks up the credential encrypted super key of the user of `u` in the global
-`SUPER_KEY` (`get_credential_encrypted_key_by_user_id`, super_key.rs:417-430, an `Arc<SuperKey>`):
+instance `inst`, the classifiers `root` and `detail` and the observation `walks`: the closure of
+`import_one_legacy_entry` (legacykeystore/lib.rs:516-525), the one call that reaches
+`read_generic_blob_decrypt_with` (legacy_blob.rs:820). It captures `&uid`, so the translation gives
+it the type `AppUid` of its capture. It is in a crate that the translation does not extract, so
+this premise states its body (`EntryDecryptClosureShape` with the decryption of `SuperKey`). For the
+uid `u` that it captures, it looks up the credential encrypted super key of the user of `u` in the
+global `SUPER_KEY` (`get_credential_encrypted_key_by_user_id`, super_key.rs:417-430, an
+`Arc<SuperKey>`):
 * with a key `s`, it returns `s.decrypt(ciphertext, iv, tag)`, the decryption of `SuperKey`
   (super_key.rs:181-188), which reads only the bytes of the three slices;
-* without a key, it returns `noSuperKeyResult`;
+* without a key, it returns the error of the legacy keystore crate, `NoSuperKeyError`;
 * when the lock of `SUPER_KEY` is poisoned, `unwrap` panics.
 The global is read once per statement (idealisation I3), so for one uid every call takes the same
 branch. A closure that ignores the uid and returns another result, whose result depends on the
 addresses of the slices, or that takes another branch from one call to the next, is outside the
 domain.
+Intent: the closure body legacykeystore/lib.rs:516-525 and the error type of its crate
+(legacykeystore/lib.rs:182-198).
 Domain: the one closure of keystore2; call sites: legacykeystore/lib.rs:516 (through
 `read_legacy_keystore_entry`, legacy_blob.rs:820). -/
-def EntryDecryptClosure (inst : DecryptFn utils.AppUid) : Prop :=
-  ∀ u, (∃ s : super_key.SuperKey, ∀ data iv tag salt n,
-      inst.call_once u (data, iv, tag, salt, n) =
-        super_key.SuperKey.Insts.Keystore2UtilsAesGcm.decrypt s data iv tag) ∨
-    (∀ a, inst.call_once u a = noSuperKeyResult) ∨
-    (∀ a, ∃ er, inst.call_once u a = fail er)
+def EntryDecryptClosure (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (inst : DecryptFn utils.AppUid) : Prop :=
+  EntryDecryptClosureShape (fun (s : super_key.SuperKey) =>
+    super_key.SuperKey.Insts.Keystore2UtilsAesGcm.decrypt s) root detail walks inst
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob_decrypt_with`
 (record `ks2-ext-legacy-blob-legacyblobloader-read-generic-blob-decrypt-with`), the contract
@@ -1295,14 +1388,15 @@ a closure that owns a `KeyIdGuard`, whose drop panics when the key id lock is po
 Lean type, as `AppUid` and `KeyIdGuard` are both `i64` in the translation.
 Intent: legacy_blob.rs:473-511, 790-803 and the tests `read_golden_key_blob_test`,
 `read_aes_gcm_encrypted_key_blob_test` (legacy_blob/tests.rs:80-135).
-Domain: the closure of legacykeystore/lib.rs:516-525 (`EntryDecryptClosure`), closures whose drop
-returns where the closure is dropped unused, closure errors whose cause chain can be walked, the
-final outcome of `File::open`; call sites: legacy_blob.rs:820. -/
+Domain: the closure of legacykeystore/lib.rs:516-525 (`EntryDecryptClosure`), paths whose opening
+and reading return, closures whose drop returns where the closure is dropped unused, closure errors
+whose cause chain can be walked, the final outcome of `File::open`; call sites:
+legacy_blob.rs:820. -/
 def ReadGenericBlobDecryptWithContract (pview : std.path.Path → List Std.U8)
-    (file : List Std.U8 → FileRead) (root : anyhow.Error → ErrRoot)
+    (file : List Std.U8 → Option FileRead) (root : anyhow.Error → ErrRoot)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
     (drops : utils.AppUid → Prop) : Prop :=
-  ∀ inst : DecryptFn utils.AppUid, EntryDecryptClosure inst →
+  ∀ inst : DecryptFn utils.AppUid, EntryDecryptClosure root detail walks inst →
     ReadGenericBlobDecryptWithAssumption inst pview file root detail walks drops
       (legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with inst)
 
@@ -1345,7 +1439,12 @@ By the variant of the value of the blob `b`:
 * with a key `k` in `isKey`, the three variants call `dec k` once on the ciphertext, the IV and the
   tag of the blob (`DecryptOutcome`): a plaintext gives `Characteristics` of its bytes, `Decrypted`
   of it, or `Generic` of its bytes, with the flags of the blob kept; an error whose cause chain can
-  be walked is returned with its root cause; a panic is passed on.
+  be walked is returned with its root cause, and its cause chain can be walked; a panic is passed
+  on.
+The plaintext `ZVec` of `EncryptedCharacteristics` and `EncryptedGeneric` is a temporary: its
+bytes are copied into a `Vec` and it is dropped (legacy_blob.rs:644-652, 669-679), which zeroes its
+buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89); the model runs no destructor, so this
+dropped effect is not represented (idealisation I1).
 Intent: the doc comment legacy_blob.rs:625-632 (the mapping of the variants; "If no super key is
 given or BlobValue::PwEncrypted is encountered, Err(Error::LockedComponent) is returned"), the test
 `test_with_encrypted_characteristics` (legacy_blob/tests.rs:314-400: `LockedComponent` at the root
@@ -1438,92 +1537,286 @@ def frameParams (bs : List Std.U8) : ParamFraming :=
         elements := (bs.drop (12 + le32 bs)).take (le32 (bs.drop (8 + le32 bs))),
         rest := (bs.drop (12 + le32 bs)).drop (le32 (bs.drop (8 + le32 bs))) }
 
+/-! ### The elements of a key parameter list
+
+`read_key_parameters` reads `count` elements from the section of the elements
+(legacy_blob.rs:569-620). Each element starts with a native-endian `i32` tag, whose type `tag_type`
+takes with the mask `0xFF000000` (legacy_blob.rs:513-515): the last of the four little-endian bytes
+of the tag decides how the payload is read. The values of the tag types are those of TagType.aidl
+(fvs-harness/aidl-src/android.hardware.security.keymint-V5/android/hardware/security/keymint/
+TagType.aidl:37-49). -/
+
+/-- The little-endian `u64` at the start of `bs`. -/
+def le64 (bs : List Std.U8) : Nat := le32 bs + 4294967296 * le32 (bs.drop 4)
+
+/-- The `i32` whose bits are the little-endian `u32` at the start of `bs` (`i32::from_ne_bytes`). -/
+def leI32 (bs : List Std.U8) : Std.I32 := ⟨BitVec.ofNat 32 (le32 bs)⟩
+
+/-- The `i64` whose bits are the little-endian `u64` at the start of `bs` (`i64::from_ne_bytes`). -/
+def leI64 (bs : List Std.U8) : Std.I64 := ⟨BitVec.ofNat 64 (le64 bs)⟩
+
+/-- The primitive that `read_key_parameters` passes to `new_from_tag_primitive_pair`
+(`key_parameter::Primitive`, key_parameter.rs:193-204): an `i32`, an `i64`, or bytes. -/
+inductive ParamPrim where
+  /-- `Primitive::I32` -/
+  | i32 (x : Std.I32)
+  /-- `Primitive::I64` -/
+  | i64 (x : Std.I64)
+  /-- `Primitive::Vec`, by its bytes -/
+  | bytes (b : List Std.U8)
+
+/-- The variants of `KeyParameterValue` whose payload is an AIDL enum, which wraps an `i32`
+(`implement_associate_primitive_for_aidl_enum!`, key_parameter.rs:145-187). -/
+def IsAidlEnumCtor (c : Std.I32 → key_parameter.KeyParameterValue) : Prop :=
+  c = key_parameter.KeyParameterValue.KeyPurpose ∨ c = key_parameter.KeyParameterValue.Algorithm ∨
+  c = key_parameter.KeyParameterValue.BlockMode ∨ c = key_parameter.KeyParameterValue.Digest ∨
+  c = key_parameter.KeyParameterValue.RsaOaepMgfDigest ∨
+  c = key_parameter.KeyParameterValue.PaddingMode ∨ c = key_parameter.KeyParameterValue.EcCurve ∨
+  c = key_parameter.KeyParameterValue.MlDsaVariant ∨
+  c = key_parameter.KeyParameterValue.HardwareAuthenticatorType ∨
+  c = key_parameter.KeyParameterValue.KeyOrigin
+
+/-- `KeyParameterValue::new_from_tag_primitive_pair(t, p)` returns `Ok v` (key_parameter.rs:284-321,
+the macro over the variants of the enum, 822-1050): `v` is the variant whose tag is `t`
+(`KeyParameter.tagNum`), and it holds the payload of `p` (`I32` for an integer or an AIDL enum,
+`I64` for a long or a date, `Vec` for bytes, by `try_into`); a variant without payload takes any
+primitive. -/
+def FromTagPrimitive (t : Std.I32) (p : ParamPrim) (v : key_parameter.KeyParameterValue) :
+    Prop :=
+  KeyParameter.tagNum v = t ∧
+    (KeyParameter.IsUnitValue v ∨
+      (∃ c x, (KeyParameter.IsI32Ctor c ∨ IsAidlEnumCtor c) ∧ v = c x ∧ p = .i32 x) ∨
+      (∃ c x, KeyParameter.IsI64Ctor c ∧ v = c x ∧ p = .i64 x) ∨
+      (∃ c x, KeyParameter.IsVecCtor c ∧ v = c x ∧ p = .bytes x.val))
+
+open Classical in
+/-- The value that `new_from_tag_primitive_pair` builds from the tag `t` and the primitive `p`, or
+`none` when it returns an error (`UnknownTag` for a tag of no variant, `TypeMismatch` for a
+primitive of another kind). The tags of the variants are pairwise different, so at most one value
+fits. -/
+noncomputable def elemValue (t : Std.I32) (p : ParamPrim) :
+    Option key_parameter.KeyParameterValue :=
+  if h : ∃ v, FromTagPrimitive t p v then some (Classical.choose h) else none
+
+/-- What reading one element gives: an error (`corrupted` for the root cause `Rc VALUE_CORRUPTED`,
+otherwise of class `other`), the value it adds (`none` when it adds none) and the number of payload
+bytes after the tag, or an end of a byte range that does not fit in `usize`. -/
+inductive ElemStep where
+  /-- an error that ends the list -/
+  | err (corrupted : Bool)
+  /-- the element adds `o`; its payload has `w` bytes -/
+  | val (o : Option key_parameter.KeyParameterValue) (w : Nat)
+  /-- the sum `indirect_offset + blob_size` of a byte range is larger than `usize::MAX`, which
+  only a 32-bit target allows: the addition panics with overflow checks and wraps without them -/
+  | overflow
+
+/-- One element at the start of `el`, with the indirect section `ind` (legacy_blob.rs:570-616).
+After the tag `t` (4 bytes), by the last byte of the tag:
+* `0x10` to `0x40` (`ENUM`, `ENUM_REP`, `UINT`, `UINT_REP`): an `i32`;
+* `0x50`, `0x60`, `0xA0` (`ULONG`, `DATE`, `ULONG_REP`): an `i64`;
+* `0x70` (`BOOL`): one byte; zero gives no value (`"Invalid."`), any other byte the primitive 1;
+* `0x80`, `0x90` (`BIGNUM`, `BYTES`): a `u32` size and a `u32` offset of the bytes in `ind`; a
+  range that does not fit in `ind` is an error ("While reading blob value."), and a range whose end
+  is larger than `usize::MAX` is `overflow`;
+* `0x00` (`INVALID`): no payload and no value;
+* any other byte: the error `Rc VALUE_CORRUPTED` ("Encountered bogus tag type.").
+A field that is cut off is an error (`read_exact` fails with `UnexpectedEof`). The value is
+`elemValue` of the tag and the primitive. -/
+noncomputable def elemStep (ind el : List Std.U8) : ElemStep :=
+  let t := leI32 el
+  let rest := el.drop 4
+  let k := blobByte el 3
+  if el.length < 4 then .err false
+  else if k = 0 then .val none 0
+  else if k = 16 ∨ k = 32 ∨ k = 48 ∨ k = 64 then
+    if rest.length < 4 then .err false else .val (elemValue t (.i32 (leI32 rest))) 4
+  else if k = 80 ∨ k = 96 ∨ k = 160 then
+    if rest.length < 8 then .err false else .val (elemValue t (.i64 (leI64 rest))) 8
+  else if k = 112 then
+    if rest.length < 1 then .err false
+    else .val (if blobByte rest 0 = 0 then none else elemValue t (.i32 1#i32)) 1
+  else if k = 128 ∨ k = 144 then
+    if rest.length < 8 then .err false
+    else if Std.Usize.max < le32 (rest.drop 4) + le32 rest then .overflow
+    else if ind.length < le32 (rest.drop 4) + le32 rest then .err false
+    else .val (elemValue t (.bytes ((ind.drop (le32 (rest.drop 4))).take (le32 rest)))) 8
+  else .err true
+
+/-- What reading the elements of a key parameter list gives: the values, an error of class
+`other`, an error with the root cause `Rc VALUE_CORRUPTED`, or a byte range whose end does not fit
+in `usize`. -/
+inductive ElemsOutcome where
+  /-- the values, in the order of the elements -/
+  | ok (vals : List key_parameter.KeyParameterValue)
+  /-- an error of class `other` -/
+  | other
+  /-- an error with the root cause `Rc VALUE_CORRUPTED` -/
+  | corrupted
+  /-- an element whose byte range ends past `usize::MAX` (`ElemStep.overflow`) -/
+  | overflow
+
+/-- The `n` elements at the start of `el`, with the indirect section `ind`, as the loop
+`for _ in 0..element_count` of `read_key_parameters` reads them (legacy_blob.rs:569-620): each
+element in turn (`elemStep`); the first error ends the loop and is the outcome; otherwise the
+values of the elements that add one, in order (an element whose value is not built is skipped,
+legacy_blob.rs:617-619). Bytes after the `n` elements are ignored. -/
+noncomputable def decodeElems (ind : List Std.U8) : Nat → List Std.U8 → ElemsOutcome
+  | 0, _ => .ok []
+  | n + 1, el =>
+    match elemStep ind el with
+    | .err true => .corrupted
+    | .err false => .other
+    | .overflow => .overflow
+    | .val o w =>
+      match decodeElems ind n (el.drop (4 + w)) with
+      | .ok vs => .ok (o.toList ++ vs)
+      | e => e
+
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_key_parameters`
-(legacy_blob.rs:547-623), over the observation `decode`, the size `count` of a list, the
-classifiers `root` and `detail` and the function `rkp`. The call never panics. On a slice `s`:
-* when the list is complete (`frameParams` gives `ok f`), the call returns the slice of the bytes
-  after the list and the outcome that `decode` gives for the indirect section, the number of
-  elements and the section of the elements: the values `vals` when `decode` gives `Ok vals`, and
-  when it gives `Err x` an error with the root cause of `x` (seen through `root` and `detail`;
-  two calls on the same bytes return different `anyhow::Error` values, for example with different
-  backtraces, so the error itself is not stated): the outcome depends on the bytes only through
-  the three sections;
+(legacy_blob.rs:547-623, with `KeyParameterValue::new_from_tag_primitive_pair`,
+key_parameter.rs:284-321, which the translation also keeps opaque), over the classifier `root`, the
+observation `walks` and the function `rkp`. On a slice `s`:
+* when the list is complete (`frameParams` gives `ok f`) and no element has a byte range whose end
+  is larger than `usize::MAX`, the call does not panic: it returns the slice of the bytes after
+  the list, and the outcome `decodeElems` of the elements: the values, in order, as a vector; an
+  error of class `other` (a field cut off, or a range outside the indirect section); or an error
+  with the root cause `Rc VALUE_CORRUPTED` (a bogus tag type). Nothing is stated when a range ends
+  past `usize::MAX` (`overflow`, only on a 32-bit target: `indirect_offset + blob_size` at
+  legacy_blob.rs:605 panics with overflow checks);
 * when a size field is cut off, the result is an error of class `other` (an `io::Error` of kind
   `UnexpectedEof`, from `read_exact`, with contexts);
 * when a section is longer than the bytes left, the result is an error with the root cause
-  `Rc VALUE_CORRUPTED`;
-* a list that `decode` gives as `Ok` has at most as many values as the count says: an element
-  whose value cannot be built is skipped (legacy_blob.rs:617-619).
-`decode` stands for the decoding of the elements (legacy_blob.rs:569-620, with
-`KeyParameterValue::new_from_tag_primitive_pair`), which is not stated further. The slice returned
-with an error is not stated.
-Intent: the doc comment legacy_blob.rs:517-546 (the layout of the list), the comments "update the
-stream position" (555, 566), and the tests `test_legacy_blobs` and
-`test_with_encrypted_characteristics` (legacy_blob/tests.rs:177-297, 314-400), which read the
-vectors `KEY_PARAMETERS` and `KEY_PARAMETERS_CACHE` of the test vectors file.
-Domain: little-endian targets, every slice; call sites: legacy_blob.rs:722, 730 (through
+  `Rc VALUE_CORRUPTED`.
+Each error is a chain of `context` errors over an error without a source, so its cause chain can be
+walked (`walks`). Two calls on the same bytes return different `anyhow::Error` values (for
+example with different backtraces), so the error itself is not stated. The slice returned with an
+error of the framing is not stated.
+Intent: the doc comment legacy_blob.rs:517-546 (the layout of the list and of the elements), the
+comments "update the stream position" (555, 566), the code of the loop (569-620), the expansion of
+`new_from_tag_primitive_pair` documented at key_parameter.rs:284-305, and the tests
+`test_legacy_blobs` and `test_with_encrypted_characteristics` (legacy_blob/tests.rs:177-297,
+314-400), which read the vectors `KEY_PARAMETERS` and `KEY_PARAMETERS_CACHE` of the test vectors
+file.
+Domain: little-endian targets, every slice, lists whose byte ranges end at most at `usize::MAX`
+(`decodeElems` is not `overflow`); call sites: legacy_blob.rs:722, 730 (through
 `ReadKeyParametersContract`). -/
-def ReadKeyParametersAssumption {V Err : Type} (count : V → Nat)
-    (decode : List Std.U8 → Nat → List Std.U8 → core.result.Result V Err) (root : Err → ErrRoot)
-    (detail : Err → ExternalsMore.ErrDetail)
-    (rkp : Slice Std.U8 → Result (core.result.Result V Err × Slice Std.U8)) : Prop :=
-  (∀ s f, frameParams s.val = .ok f → ∃ r rest, rkp s = ok (r, rest) ∧ rest.val = f.rest ∧
-    (∀ vals, decode f.indirect f.count f.elements = .Ok vals → r = .Ok vals) ∧
-    (∀ x, decode f.indirect f.count f.elements = .Err x →
-      ∃ e, r = .Err e ∧ root e = root x ∧ detail e = detail x)) ∧
+def ReadKeyParametersAssumption {Err : Type} (root : Err → ErrRoot) (walks : Err → Prop)
+    (rkp : Slice Std.U8 →
+      Result (core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) Err ×
+        Slice Std.U8)) : Prop :=
+  (∀ s f, frameParams s.val = .ok f → decodeElems f.indirect f.count f.elements ≠ .overflow →
+    ∃ r rest, rkp s = ok (r, rest) ∧ rest.val = f.rest ∧
+    (∀ vals, decodeElems f.indirect f.count f.elements = .ok vals →
+      ∃ v, r = .Ok v ∧ v.val = vals) ∧
+    (decodeElems f.indirect f.count f.elements = .other →
+      ∃ e, r = .Err e ∧ root e = ErrRoot.other ∧ walks e) ∧
+    (decodeElems f.indirect f.count f.elements = .corrupted → ∀ rc, VALUE_CORRUPTED = ok rc →
+      ∃ e, r = .Err e ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e)) ∧
   (∀ s, frameParams s.val = .short →
-    ∃ e rest, rkp s = ok (.Err e, rest) ∧ root e = ErrRoot.other) ∧
+    ∃ e rest, rkp s = ok (.Err e, rest) ∧ root e = ErrRoot.other ∧ walks e) ∧
   (∀ s, frameParams s.val = .corrupted → ∀ rc, VALUE_CORRUPTED = ok rc →
-    ∃ e rest, rkp s = ok (.Err e, rest) ∧ root e = ErrRoot.ks (error.Error.Rc rc)) ∧
-  (∀ i n el vals, decode i n el = .Ok vals → count vals ≤ n)
+    ∃ e rest, rkp s = ok (.Err e, rest) ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e)
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_key_parameters` (record
 `ks2-ext-legacy-blob-legacyblobloader-read-key-parameters`), the contract
-`ReadKeyParametersAssumption` at the opaque function, with the length of the vector as its size.
-Intent: legacy_blob.rs:517-546, 555, 566 and the tests `test_legacy_blobs`,
-`test_with_encrypted_characteristics` (legacy_blob/tests.rs:177-297, 314-400).
-Domain: little-endian targets, every slice; call sites: legacy_blob.rs:722, 730. -/
-def ReadKeyParametersContract
-    (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) anyhow.Error)
-    (root : anyhow.Error → ErrRoot) (detail : anyhow.Error → ExternalsMore.ErrDetail) : Prop :=
-  ReadKeyParametersAssumption (fun v => v.val.length) decode root detail
-    legacy_blob.LegacyBlobLoader.read_key_parameters
+`ReadKeyParametersAssumption` at the opaque function.
+Intent: legacy_blob.rs:517-546, 555, 566, 569-620; key_parameter.rs:284-305; the tests
+`test_legacy_blobs`, `test_with_encrypted_characteristics` (legacy_blob/tests.rs:177-297, 314-400).
+Domain: little-endian targets, every slice, lists whose byte ranges end at most at `usize::MAX`;
+call sites: legacy_blob.rs:722, 730. -/
+def ReadKeyParametersContract (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) :
+    Prop :=
+  ReadKeyParametersAssumption root walks legacy_blob.LegacyBlobLoader.read_key_parameters
 
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
 /-- The bytes `d` hold a key parameter list whose reading fails with the class `c`: a size field is
-cut off (`other`), a section is too long (`Rc VALUE_CORRUPTED`), or the elements do not decode
-(`decode` gives an error with the class `c`). -/
-def ParamsFail {V : Type} (decode : List Std.U8 → Nat → List Std.U8 →
-      core.result.Result V anyhow.Error) (root : anyhow.Error → ErrRoot) (d : List Std.U8)
-    (c : ErrRoot) : Prop :=
-  (frameParams d = .short ∧ c = ErrRoot.other) ∨
-  (frameParams d = .corrupted ∧ ∃ rc,
-    VALUE_CORRUPTED = ok rc ∧ c = ErrRoot.ks (error.Error.Rc rc)) ∨
-  (∃ f e, frameParams d = .ok f ∧ decode f.indirect f.count f.elements = .Err e ∧ root e = c)
+cut off or the elements give an error of class `other` (`other`), or a section is too long or an
+element has a bogus tag type (`Rc VALUE_CORRUPTED`). -/
+def ParamsFail (d : List Std.U8) (c : ErrRoot) : Prop :=
+  ((frameParams d = .short ∨
+      ∃ f, frameParams d = .ok f ∧ decodeElems f.indirect f.count f.elements = .other) ∧
+    c = ErrRoot.other) ∨
+  ((frameParams d = .corrupted ∨
+      ∃ f, frameParams d = .ok f ∧ decodeElems f.indirect f.count f.elements = .corrupted) ∧
+    ∃ rc, VALUE_CORRUPTED = ok rc ∧ c = ErrRoot.ks (error.Error.Rc rc))
 
 /-! ## Crypto calls of `load_super_key` -/
 
-/-- Assumption about an external function, over the key derivation `derive` and the view `slice`
-of a `ZVec`: when the call returns `Ok z`, the slice view of `z` has exactly the requested number of
-bytes. Nothing is said when it returns an error or panics.
+/-- The bytes `b` of a password, as `Password::get_key` gives them (crypto/lib.rs:196-201): the
+borrowed slice, or the slice view of the owned `ZVec`. -/
+def PasswordBytes (pw : keystore2_crypto.Password) (b : List Std.U8) : Prop :=
+  (∃ s, pw = .Ref s ∧ s.val = b) ∨ (∃ z s, pw = .Owned z ∧ zvecSlice z = ok s ∧ s.val = b)
+
+/-- Assumption about an external function, over the key derivation `derive`, the view `slice` of a
+`ZVec`, the observation `pwBytes` of the bytes of a password and the function `kdf` (the bytes of
+the password, the salt and the length give the derived bytes): when the call returns `Ok z`, the
+slice view of `z` has exactly the requested number of bytes, and they are `kdf` of the bytes of the
+password, the salt and the length. For a salt of 16 bytes and a length of 16 or 32, an error is a
+`ZVec` error (the `mlock` of the new key fails). Nothing is said when the call panics.
+`kdf` stands for PBKDF2 with HMAC-SHA1 for a 16-byte key and HMAC-SHA256 otherwise, and 8192
+iterations; the model does not compute it.
 Domain: every password, salt and size; call sites: legacy_blob.rs:1323 (through
 `DeriveKeyPbkdf2Spec`). -/
 def DeriveKeyPbkdf2Assumption {P Z : Type} (slice : Z → Result (Slice Std.U8))
+    (pwBytes : P → List Std.U8 → Prop) (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
     (derive : P → Slice Std.U8 → Std.Usize →
       Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=
-  ∀ pw salt n z, derive pw salt n = ok (.Ok z) → ∃ s, slice z = ok s ∧ s.val.length = n.val
+  (∀ pw salt n z, derive pw salt n = ok (.Ok z) → ∃ s, slice z = ok s ∧ s.val.length = n.val ∧
+    ∀ b, pwBytes pw b → s.val = kdf b salt.val n.val) ∧
+  (∀ pw salt n e, salt.length = 16 → (n.val = 16 ∨ n.val = 32) →
+    derive pw salt n = ok (.Err e) → ∃ ze, e = .ZVec ze)
 
 /-- Assumption about an external function: `Password::derive_key_pbkdf2` (record
-`ks2-ext-keystore2-crypto-password-derive-key-pbkdf2`). It is `DeriveKeyPbkdf2Assumption` at the
-extracted symbol, with the slice view of a `ZVec`. Source: keystore2/src/crypto/lib.rs:209-234
-(the key is `ZVec::new(out_len)`, filled by `PBKDF2`; a salt of another length than 16 or a size
-other than 16 or 32 gives an error) and zvec.rs:46-53, 92-97 (`new(size)` has the length `size`,
-`deref` is `elems[0..len]`).
+`ks2-ext-keystore2-crypto-password-derive-key-pbkdf2`), with the function `kdf`. It is
+`DeriveKeyPbkdf2Assumption` at the extracted symbol, with the slice view of a `ZVec` and the bytes
+of a password (`PasswordBytes`). Source: keystore2/src/crypto/lib.rs:203-234 (a salt of another
+length than 16 or a size other than 16 or 32 gives an error; the key is `ZVec::new(out_len)?`,
+filled by `PBKDF2` over `get_key()` and the salt), crypto/crypto.cpp:195-204 (`PBKDF2`:
+`PKCS5_PBKDF2_HMAC` with 8192 iterations, SHA-1 for a 16-byte key and SHA-256 otherwise), and
+zvec.rs:46-54, 92-97 (`new(size)` has the length `size`, `deref` is `elems[0..len]`).
 Domain: every password, salt and size; call sites: legacy_blob.rs:1323. -/
-def DeriveKeyPbkdf2Spec : Prop :=
-  DeriveKeyPbkdf2Assumption zvecSlice keystore2_crypto.Password.derive_key_pbkdf2
+def DeriveKeyPbkdf2Spec (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8) : Prop :=
+  DeriveKeyPbkdf2Assumption zvecSlice PasswordBytes kdf keystore2_crypto.Password.derive_key_pbkdf2
+
+/-- Assumption about an external function, over the decryption `dec`, the view `slice` of a `ZVec`
+and the function `gcmOpen` (authenticated AES-GCM decryption: the key, the 12-byte IV, the
+ciphertext and the tag give the plaintext, or `none` when the tag does not authenticate them). For
+an IV of 12 or 16 bytes, a tag of 16 bytes and a key of 16 or 32 bytes: when the call returns
+`Ok p`, the slice view of `p` is `gcmOpen` of the key, the first 12 bytes of the IV, the ciphertext
+and the tag; when it returns an error, the error is `DecryptionFailed` and the tag does not
+authenticate (`gcmOpen` gives `none`), or a `ZVec` error (the `mlock` of the plaintext buffer
+fails). Nothing is said when the call panics. `gcmOpen` stands for AES-128-GCM or AES-256-GCM
+decryption with a 16-byte tag and no additional data; the model does not compute it.
+Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; call sites:
+legacy_blob.rs:1325 (through `AesGcmOpenSpec`). -/
+def AesGcmOpenAssumption {Z : Type} (slice : Z → Result (Slice Std.U8))
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+      Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=
+  ∀ data iv tag key, (iv.length = 12 ∨ iv.length = 16) → tag.length = 16 →
+    (key.length = 16 ∨ key.length = 32) →
+    (∀ p, dec data iv tag key = ok (.Ok p) →
+      ∃ s, slice p = ok s ∧ gcmOpen key.val (iv.val.take 12) data.val tag.val = some s.val) ∧
+    (∀ e, dec data iv tag key = ok (.Err e) →
+      (e = .DecryptionFailed ∧ gcmOpen key.val (iv.val.take 12) data.val tag.val = none) ∨
+        ∃ ze, e = .ZVec ze)
+
+/-- Assumption about an external function: `keystore2_crypto::aes_gcm_decrypt` (record
+`ks2-ext-keystore2-crypto-aes-gcm-decrypt`), with the function `gcmOpen`. It is
+`AesGcmOpenAssumption` at the extracted symbol, with the slice view of a `ZVec`. It adds the bytes
+of the plaintext and the kinds of error to the length of the plaintext that
+`EcCrypto.AesGcmDecryptSpec` gives. Source: keystore2/src/crypto/lib.rs:98-141 (an IV of 16 bytes is
+cut to its first 12, `LEGACY_IV_LENGTH`; the lengths are checked; the plaintext buffer is
+`ZVec::new(data.len())?`; `AES_gcm_decrypt` returning false gives `DecryptionFailed`), and
+crypto/crypto.cpp:124-158 (`AES_gcm_decrypt`: BoringSSL's AES-GCM with the 12-byte IV and the
+16-byte tag, false when the tag does not authenticate).
+Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; call sites:
+legacy_blob.rs:1325. -/
+def AesGcmOpenSpec
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8)) :
+    Prop :=
+  AesGcmOpenAssumption zvecSlice gcmOpen keystore2_crypto.aes_gcm_decrypt
 
 /-- Assumption about an external function, over the conversion `tryFrom` of a `Vec<u8>` into a
 `ZVec` and the view `slice` of a `ZVec`: when the call returns `Ok z`, the slice view of `z` holds

@@ -25,6 +25,7 @@ import Keystore2Verify.Specs.Defs.IdRotation
 import Keystore2Verify.Specs.Defs.Operation
 import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
 import Keystore2Verify.Specs.Defs.SwKeyblobMore
+import Keystore2Verify.Specs.Defs.EcCrypto
 
 open Aeneas Aeneas.Std Result keystore2
 
@@ -1345,28 +1346,63 @@ private theorem valueOf_not_corrupted {bs : List Std.U8} {v : legacy_blob.BlobVa
   · cases v <;> simp only [LegacyBlob.BlobValueOf] at hv <;> simp_all
   · cases v <;> simp only [LegacyBlob.BlobValueOf] at hv <;> simp_all
 
+private theorem kmPlain_no_value {bs : List Std.U8} {v : legacy_blob.BlobValue}
+    (hk : LegacyBlob.BlobKmPlain bs) : ¬ LegacyBlob.BlobValueOf bs v := by
+  obtain ⟨_, h1, h2⟩ := hk
+  intro hv
+  cases v <;> simp only [LegacyBlob.BlobValueOf] at hv <;> simp_all
+
+private theorem kmPlain_not_badLen {bs : List Std.U8} (hk : LegacyBlob.BlobKmPlain bs) :
+    ¬ LegacyBlob.BlobBadLen bs :=
+  fun hb => badLen_not_headerOk hb hk.1
+
+private theorem kmPlain_not_corrupted {bs : List Std.U8} (hk : LegacyBlob.BlobKmPlain bs) :
+    ¬ LegacyBlob.BlobCorrupted bs := by
+  obtain ⟨hh, h1, _⟩ := hk
+  rintro (⟨_, h0⟩ | ⟨_, ⟨h2, _⟩ | hu⟩)
+  · exact h0 hh.2.1
+  · omega
+  · simp [h1] at hu
+
 open Classical in
-/-- The model of reading a blob file with the bytes `bs`. -/
-private noncomputable def blobRead (bs : List Std.U8) :
+/-- The model of reading a blob file with the bytes `bs`, with the conversion `zconv` of the value
+of an unencrypted Keymaster blob. -/
+private noncomputable def blobRead (zconv : LegacyBlob.ZVecConv) (bs : List Std.U8) :
     Result (core.result.Result (Option legacy_blob.Blob) ModelErr) :=
   if h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v then
     ok (.Ok (some { flags := bs.getD 2 0#u8, value := Classical.choose h.2 }))
+  else if LegacyBlob.BlobKmPlain bs then
+    match zconv (LegacyBlob.blobPayload bs) with
+    | .Ok z => ok (.Ok (some { flags := bs.getD 2 0#u8, value := .Decrypted z }))
+    | .Err _ => ok (.Err (.other, .unknown))
   else if LegacyBlob.BlobBadLen bs then ok (.Err (.other, .unknown)) else ok (.Err vcErr)
 
-private theorem blobRead_spec (bs : List Std.U8) :
-    LegacyBlob.BlobBytesRead Prod.fst bs (blobRead bs) := by
+private theorem blobRead_spec (zconv : LegacyBlob.ZVecConv) (walks : ModelErr → Prop)
+    (hw : ∀ e, walks e) (bs : List Std.U8) :
+    LegacyBlob.BlobBytesRead zconv Prod.fst walks bs (blobRead zconv bs) := by
   unfold blobRead
   by_cases h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v
   · rw [dite_eq_left h]
-    refine ⟨fun _ v hv => ?_, fun hb => absurd h.1 (badLen_not_headerOk hb),
+    have hnk : ¬ LegacyBlob.BlobKmPlain bs := fun hk =>
+      kmPlain_no_value hk (Classical.choose_spec h.2)
+    refine ⟨fun _ v hv => ?_, fun hk => absurd hk hnk, fun hk => absurd hk hnk,
+      fun hb => absurd h.1 (badLen_not_headerOk hb),
       fun hc => absurd hc (valueOf_not_corrupted h.1 (Classical.choose_spec h.2))⟩
     rw [blobValueOf_unique (Classical.choose_spec h.2) hv]
   · rw [dite_eq_right h]
-    refine ⟨fun hh v hv => absurd ⟨hh, v, hv⟩ h, fun hb => ?_, fun hc rc hrc => ?_⟩
-    · rw [ite_eq_left hb]
-      exact ⟨_, rfl, rfl⟩
-    · rw [ite_eq_right (fun hb => badLen_not_corrupted hb hc)]
-      exact ⟨_, rfl, vcErr_spec hrc⟩
+    by_cases hk : LegacyBlob.BlobKmPlain bs
+    · rw [ite_eq_left hk]
+      refine ⟨fun hh v hv => absurd ⟨hh, v, hv⟩ h, fun _ z hz => by simp [hz],
+        fun _ x hx => ⟨(.other, .unknown), by simp [hx], rfl, hw _⟩,
+        fun hb => absurd hb (kmPlain_not_badLen hk),
+        fun hc => absurd hc (kmPlain_not_corrupted hk)⟩
+    · rw [ite_eq_right hk]
+      refine ⟨fun hh v hv => absurd ⟨hh, v, hv⟩ h, fun hk' => absurd hk' hk,
+        fun hk' => absurd hk' hk, fun hb => ?_, fun hc rc hrc => ?_⟩
+      · rw [ite_eq_left hb]
+        exact ⟨_, rfl, rfl, hw _⟩
+      · rw [ite_eq_right (fun hb => badLen_not_corrupted hb hc)]
+        exact ⟨_, rfl, vcErr_spec hrc, hw _⟩
 
 /-- The model of a step that runs a decryption `r` and builds a value from the plaintext with
 `g`. -/
@@ -1385,7 +1421,8 @@ private theorem outcomeWith_spec {T : Type} (walks : ModelErr → Prop)
     (hg : ∀ z s, LegacyBlob.zvecSlice z = ok s →
       ∃ v, mk z s v ∧ g z = ok (wrap { flags := flags, value := v })) :
     LegacyBlob.DecryptOutcome Prod.fst Prod.snd walks r flags mk wrap (outcomeWith r g) := by
-  refine ⟨fun z s hr hs => ?_, fun x hr _ => ⟨x, by simp [outcomeWith, hr], rfl, rfl⟩,
+  refine ⟨fun z s hr hs => ?_,
+    fun x hr hwx => ⟨x, by simp [outcomeWith, hr], rfl, rfl, hwx⟩,
     fun er hr => by simp [outcomeWith, hr]⟩
   obtain ⟨v, hv, hgz⟩ := hg z s hs
   exact ⟨v, hv, by simp [outcomeWith, hr, hgz]⟩
@@ -1409,22 +1446,27 @@ private theorem fromPlain_chars {T : Type} (flags : Std.U8) (wrap : legacy_blob.
       fromPlain flags .Characteristics wrap z = ok (wrap { flags := flags, value := v }) :=
   ⟨_, ⟨_, rfl, alloc.vec.Vec.from_val s.val s.property⟩, by simp [fromPlain, hs]⟩
 
+/-- `read_generic_blob` has a model for every observation of paths, files and conversions, with an
+observation `walks` that holds of every error. -/
 theorem read_generic_blob_satisfiable (pview : std.path.Path → List Std.U8)
-    (file : List Std.U8 → LegacyBlob.FileRead) :
-    ∃ rgb,
-      LegacyBlob.ReadGenericBlobAssumption pview file (Prod.fst : ModelErr → ErrRoot) rgb := by
+    (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
+    (walks : ModelErr → Prop) (hw : ∀ e, walks e) :
+    ∃ rgb, LegacyBlob.ReadGenericBlobAssumption pview file zconv
+      (Prod.fst : ModelErr → ErrRoot) walks rgb := by
   refine ⟨fun p => match file (pview p) with
-    | .absent => ok (.Ok none)
-    | .failed => ok (.Err (.other, .unknown))
-    | .bytes bs => blobRead bs, fun p => ⟨fun h => ?_, fun h => ?_, fun bs h => ?_⟩⟩
+    | some .absent => ok (.Ok none)
+    | some .failed => ok (.Err (.other, .unknown))
+    | some (.bytes bs) => blobRead zconv bs
+    | none => ok (.Ok none), fun p => ⟨fun h => ?_, fun h => ?_, fun bs h => ?_⟩⟩
   · simp only [h]
   · simp only [h]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, hw _⟩
   · simp only [h]
-    exact blobRead_spec bs
+    exact blobRead_spec zconv walks hw bs
 
 /-- The model of `read_generic_blob_decrypt_with` on a value `v` of a blob file with the flags
-`flags`: `EncryptedGeneric` calls the closure, the others are returned. -/
+`flags`: `EncryptedGeneric`, `Encrypted` and `PwEncrypted` call the closure, the others are
+returned. -/
 private noncomputable def valueWith {F : Type}
     (inst : ModelDecryptFn F)
     (f : F) (flags : Std.U8) :
@@ -1432,61 +1474,80 @@ private noncomputable def valueWith {F : Type}
   | .EncryptedGeneric iv tag d =>
     outcomeWith (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
       alloc.vec.Vec.deref tag, none, none)) (fromPlain flags .Generic some)
+  | .Encrypted iv tag d =>
+    outcomeWith (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
+      alloc.vec.Vec.deref tag, none, none))
+      (fun z => ok (some { flags := flags, value := .Decrypted z }))
+  | .PwEncrypted iv tag d salt n =>
+    outcomeWith (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv,
+      alloc.vec.Vec.deref tag, some (alloc.vec.Vec.deref salt), some n))
+      (fun z => ok (some { flags := flags, value := .Decrypted z }))
   | v => ok (.Ok (some { flags := flags, value := v }))
 
 open Classical in
-private noncomputable def blobReadWith {F : Type}
+private noncomputable def blobReadWith {F : Type} (zconv : LegacyBlob.ZVecConv)
     (inst : ModelDecryptFn F)
     (f : F) (bs : List Std.U8) : Result (core.result.Result (Option legacy_blob.Blob) ModelErr) :=
   if h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v then
     valueWith inst f (bs.getD 2 0#u8) (Classical.choose h.2)
-  else blobRead bs
+  else blobRead zconv bs
 
-private theorem blobReadWith_value {F : Type}
+private theorem blobReadWith_value {F : Type} (zconv : LegacyBlob.ZVecConv)
     (inst : ModelDecryptFn F)
     (f : F) {bs : List Std.U8} {v : legacy_blob.BlobValue} (hh : LegacyBlob.BlobHeaderOk bs)
     (hv : LegacyBlob.BlobValueOf bs v) :
-    blobReadWith inst f bs = valueWith inst f (bs.getD 2 0#u8) v := by
+    blobReadWith zconv inst f bs = valueWith inst f (bs.getD 2 0#u8) v := by
   have h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v := ⟨hh, v, hv⟩
   unfold blobReadWith
   rw [dite_eq_left h, blobValueOf_unique (Classical.choose_spec h.2) hv]
 
-private theorem blobReadWith_other {F : Type}
+private theorem blobReadWith_other {F : Type} (zconv : LegacyBlob.ZVecConv)
     (inst : ModelDecryptFn F)
     (f : F) {bs : List Std.U8}
     (hn : ¬ (LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v)) :
-    blobReadWith inst f bs = blobRead bs := by
+    blobReadWith zconv inst f bs = blobRead zconv bs := by
   unfold blobReadWith
   rw [dite_eq_right hn]
 
+/-- `read_generic_blob_decrypt_with` has a model for every closure, every observation of paths,
+files and closure drops, and every conversion of an unencrypted Keymaster blob (which the contract
+does not state), with an observation `walks` that holds of every error. -/
 theorem read_generic_blob_decrypt_with_satisfiable (pview : std.path.Path → List Std.U8)
-    (file : List Std.U8 → LegacyBlob.FileRead) (walks : ModelErr → Prop) (F : Type)
-    (inst : ModelDecryptFn F) :
+    (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
+    (walks : ModelErr → Prop) (hw : ∀ e, walks e) (F : Type) (inst : ModelDecryptFn F) :
     ∃ rgbd, ∀ drops : F → Prop, LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview file
       Prod.fst Prod.snd walks drops rgbd := by
   refine ⟨fun p f => match file (pview p) with
-    | .absent => ok (.Ok none)
-    | .failed => ok (.Err (.other, .unknown))
-    | .bytes bs => blobReadWith inst f bs,
+    | some .absent => ok (.Ok none)
+    | some .failed => ok (.Err (.other, .unknown))
+    | some (.bytes bs) => blobReadWith zconv inst f bs
+    | none => ok (.Ok none),
     fun _ p f => ⟨fun _ => ⟨fun h => ?_, fun h => ?_,
       fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_⟩⟩,
-      fun bs iv tag d h hh hv => ?_⟩⟩
+      fun bs iv tag d h hh hv => ?_, fun bs iv tag d h hh hv => ?_,
+      fun bs iv tag d salt n h hh hv => ?_⟩⟩
   · simp only [h]
   · simp only [h]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, hw _⟩
   · simp only [h]
-    rw [blobReadWith_other inst f (fun h' => badLen_not_headerOk hb h'.1)]
-    exact (blobRead_spec bs).2.1 hb
+    rw [blobReadWith_other zconv inst f (fun h' => badLen_not_headerOk hb h'.1)]
+    exact (blobRead_spec zconv walks hw bs).2.2.2.1 hb
   · simp only [h]
-    rw [blobReadWith_other inst f (fun h' => valueOf_not_corrupted h'.1
+    rw [blobReadWith_other zconv inst f (fun h' => valueOf_not_corrupted h'.1
       (Classical.choose_spec h'.2) hc)]
-    exact (blobRead_spec bs).2.2 hc rc hrc
+    exact (blobRead_spec zconv walks hw bs).2.2.2.2 hc rc hrc
   · simp only [h]
-    rw [blobReadWith_value inst f hh hv]
+    rw [blobReadWith_value zconv inst f hh hv]
     cases v <;> simp [LegacyBlob.blobValueIndex] at hi <;> rfl
   · simp only [h]
-    rw [blobReadWith_value inst f hh hv]
+    rw [blobReadWith_value zconv inst f hh hv]
     exact outcomeWith_spec walks _ _ _ some _ (fun z s hs => fromPlain_generic _ some z s hs)
+  · simp only [h]
+    rw [blobReadWith_value zconv inst f hh hv]
+    exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
+  · simp only [h]
+    rw [blobReadWith_value zconv inst f hh hv]
+    exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
 
 /-- The model of `decrypt_if_required` with the decryption `dec`. -/
 private noncomputable def dirModel {K : Type}
@@ -1536,71 +1597,140 @@ private theorem frameParams_rest_le {bs : List Std.U8} {f : LegacyBlob.ParamSect
   simp only [List.length_drop]
   omega
 
-/-- The type of the decodings of the elements of a key parameter list in the model. -/
-private abbrev ModelDecode : Type :=
-  List Std.U8 → Nat → List Std.U8 →
-    core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) ModelErr
+private theorem le32_lt (bs : List Std.U8) : LegacyBlob.le32 bs < 4294967296 := by
+  unfold LegacyBlob.le32 LegacyBlob.blobByte
+  have h0 := (bs.getD 0 0#u8).hBounds
+  have h1 := (bs.getD 1 0#u8).hBounds
+  have h2 := (bs.getD 2 0#u8).hBounds
+  have h3 := (bs.getD 3 0#u8).hBounds
+  simp only [UScalarTy.numBits] at h0 h1 h2 h3
+  omega
 
-/-- The model of `read_key_parameters` with the decoding `decode`: a complete list gives the
-outcome of `decode` on its sections. -/
-private noncomputable def rkpModel (decode : ModelDecode) (s : Slice Std.U8) :
+private theorem frameParams_count_lt {bs : List Std.U8} {f : LegacyBlob.ParamSections}
+    (h : LegacyBlob.frameParams bs = .ok f) : f.count < 4294967296 := by
+  unfold LegacyBlob.frameParams at h
+  split_ifs at h
+  simp only [LegacyBlob.ParamFraming.ok.injEq] at h
+  subst h
+  exact le32_lt _
+
+private theorem decodeElems_length (ind : List Std.U8) :
+    ∀ n el vals, LegacyBlob.decodeElems ind n el = .ok vals → vals.length ≤ n := by
+  intro n
+  induction n with
+  | zero => intro el vals h; simp [LegacyBlob.decodeElems] at h; simp [← h]
+  | succ n ih =>
+    intro el vals h
+    simp only [LegacyBlob.decodeElems] at h
+    split at h
+    · cases h
+    · cases h
+    · cases h
+    · rename_i o w _
+      split at h
+      · rename_i vs hvs
+        simp only [LegacyBlob.ElemsOutcome.ok.injEq] at h
+        subst h
+        have := ih _ _ hvs
+        cases o <;> simp <;> omega
+      · rename_i _ _ hne
+        exact absurd h (hne vals)
+
+/-- The model of `read_key_parameters`: a complete list gives the outcome of `decodeElems` on its
+sections. -/
+private noncomputable def rkpModel (s : Slice Std.U8) :
     Result (core.result.Result (alloc.vec.Vec key_parameter.KeyParameterValue) ModelErr ×
       Slice Std.U8) :=
   match LegacyBlob.frameParams s.val with
-  | .ok f => if h : f.rest.length ≤ Std.Usize.max
-      then ok (decode f.indirect f.count f.elements, Slice.from f.rest h)
-      else ok (decode f.indirect f.count f.elements, s)
+  | .ok f =>
+    let rest := if h : f.rest.length ≤ Std.Usize.max then Slice.from f.rest h else s
+    match LegacyBlob.decodeElems f.indirect f.count f.elements with
+    | .ok vals => if h : vals.length ≤ Std.Usize.max
+        then ok (.Ok (alloc.vec.Vec.from vals h), rest) else ok (.Err (.other, .unknown), rest)
+    | .other => ok (.Err (.other, .unknown), rest)
+    | .corrupted => ok (.Err vcErr, rest)
+    | .overflow => ok (.Err (.other, .unknown), rest)
   | .short => ok (.Err (.other, .unknown), s)
   | .corrupted => ok (.Err vcErr, s)
 
-/-- A decoding of the model: an empty list gives no values, a list with elements an error. -/
-private def decodeModel : ModelDecode := fun _ n _ =>
-  if n = 0 then .Ok (alloc.vec.Vec.from [] (by simp)) else .Err (.other, .unknown)
-
-private theorem decodeModel_count : ∀ i n el vals, decodeModel i n el = .Ok vals →
-    vals.val.length ≤ n := by
-  intro _ n _ vals h
-  unfold decodeModel at h
-  split at h
-  · simp only [core.result.Result.Ok.injEq] at h
-    subst h
-    simp
-  · cases h
-
-/-- `read_key_parameters` has a model for every decoding that gives no more values than the
-count, for example `decodeModel`, which gives values and errors. -/
-theorem read_key_parameters_satisfiable (decode : ModelDecode)
-    (hd : ∀ i n el vals, decode i n el = .Ok vals → vals.val.length ≤ n) :
-    ∃ rkp, LegacyBlob.ReadKeyParametersAssumption
-      (V := alloc.vec.Vec key_parameter.KeyParameterValue) (Err := ModelErr)
-      (fun v => v.val.length) decode Prod.fst Prod.snd rkp := by
-  refine ⟨rkpModel decode, fun s f hf => ?_,
-    fun s hf => ⟨(.other, .unknown), s, by simp [rkpModel, hf], rfl⟩,
-    fun s hf rc hrc => ⟨vcErr, s, by simp [rkpModel, hf], vcErr_spec hrc⟩, hd⟩
+/-- `read_key_parameters` has a model, with an observation `walks` that holds of every error. -/
+theorem read_key_parameters_satisfiable (walks : ModelErr → Prop) (hw : ∀ e, walks e) :
+    ∃ rkp, LegacyBlob.ReadKeyParametersAssumption (Err := ModelErr) Prod.fst walks rkp := by
+  refine ⟨rkpModel, fun s f hf hno => ?_,
+    fun s hf => ⟨(.other, .unknown), s, by simp [rkpModel, hf], rfl, hw _⟩,
+    fun s hf rc hrc => ⟨vcErr, s, by simp [rkpModel, hf], vcErr_spec hrc, hw _⟩⟩
   have hl : f.rest.length ≤ Std.Usize.max := by
     have := frameParams_rest_le hf
     have := s.property
     omega
-  exact ⟨_, Slice.from f.rest hl, by simp [rkpModel, hf, hl], Slice.from_val _ _,
-    fun _ h => h, fun x h => ⟨x, h, rfl, rfl⟩⟩
+  have hc := frameParams_count_lt hf
+  have hu : 4294967295 ≤ Std.Usize.max := by scalar_tac
+  cases hd : LegacyBlob.decodeElems f.indirect f.count f.elements with
+  | ok vals =>
+    have hlen : vals.length ≤ Std.Usize.max := by
+      have := decodeElems_length _ _ _ _ hd
+      omega
+    exact ⟨.Ok (alloc.vec.Vec.from vals hlen), Slice.from f.rest hl,
+      by simp [rkpModel, hf, hl, hd, hlen], Slice.from_val _ _,
+      fun vals' hv => (by cases hv; exact ⟨_, rfl, alloc.vec.Vec.from_val _ _⟩),
+      fun hv => (by cases hv), fun hv => (by cases hv)⟩
+  | other =>
+    exact ⟨.Err (.other, .unknown), Slice.from f.rest hl, by simp [rkpModel, hf, hl, hd],
+      Slice.from_val _ _, fun _ hv => (by cases hv), fun _ => ⟨(.other, .unknown), rfl, rfl, hw _⟩,
+      fun hv => (by cases hv)⟩
+  | corrupted =>
+    exact ⟨.Err vcErr, Slice.from f.rest hl, by simp [rkpModel, hf, hl, hd],
+      Slice.from_val _ _, fun _ hv => (by cases hv), fun hv => (by cases hv),
+      fun _ rc hrc => ⟨vcErr, rfl, vcErr_spec hrc, hw _⟩⟩
+  | overflow => exact absurd hd hno
 
 theorem is_keystore_alias_satisfiable : ∃ isk, LegacyBlob.IsKeystoreAliasAssumption isk :=
   ⟨fun t => ok (LegacyBlob.hasKnownPrefix t.val), fun _ => rfl⟩
 
-theorem load_super_key_crypto_satisfiable (P E : Type) :
+private theorem passwordBytes_unique {pw : keystore2_crypto.Password} {b b' : List Std.U8}
+    (h : LegacyBlob.PasswordBytes pw b) (h' : LegacyBlob.PasswordBytes pw b') : b = b' := by
+  rcases h with ⟨s, rfl, rfl⟩ | ⟨z, s, rfl, hs, rfl⟩ <;>
+    rcases h' with ⟨s', h1, rfl⟩ | ⟨z', s', h1, hs', rfl⟩ <;> cases h1
+  · rfl
+  · rw [hs] at hs'
+    simp only [Result.ok.injEq] at hs'
+    rw [hs']
+
+open Classical in
+/-- The key derivation of `load_super_key` and the conversion into a `ZVec` have models, for every
+function `kdf` that gives as many bytes as requested (as PBKDF2 does); the model of a `ZVec` is its
+slice. -/
+theorem load_super_key_crypto_satisfiable (E : Type)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (hkdf : ∀ b salt n, (kdf b salt n).length = n) :
     ∃ (slice : Slice Std.U8 → Result (Slice Std.U8))
-      (derive : P → Slice Std.U8 → Std.Usize →
+      (derive : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error))
       (tryFrom : alloc.vec.Vec Std.U8 → Result (core.result.Result (Slice Std.U8) E)),
-      LegacyBlob.DeriveKeyPbkdf2Assumption slice derive ∧
+      LegacyBlob.DeriveKeyPbkdf2Assumption slice LegacyBlob.PasswordBytes kdf derive ∧
       LegacyBlob.ZVecTryFromVecAssumption slice tryFrom := by
+  have hn : ∀ (b salt : List Std.U8) (n : Std.Usize), (kdf b salt n.val).length ≤ Std.Usize.max :=
+    fun b salt n => by rw [hkdf]; scalar_tac
   refine ⟨ok,
-    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac))),
-    fun v => ok (.Ok (Slice.from v.val v.property)), fun _ _ n z h => ⟨z, rfl, ?_⟩,
-    fun v z h => ⟨z, rfl, ?_⟩⟩
-  · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
-    subst h
-    simp
+    fun pw salt n => if h : ∃ b, LegacyBlob.PasswordBytes pw b
+      then ok (.Ok (Slice.from (kdf (Classical.choose h) salt.val n.val) (hn _ _ _)))
+      else fail .panic,
+    fun v => ok (.Ok (Slice.from v.val v.property)),
+    ⟨fun pw salt n z h => ?_, fun _ _ _ _ _ _ h => ?_⟩, fun v z h => ⟨z, rfl, ?_⟩⟩
+  · dsimp only at h
+    by_cases hb : ∃ b, LegacyBlob.PasswordBytes pw b
+    · rw [dite_eq_left hb] at h
+      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
+      subst h
+      refine ⟨_, rfl, by simp [hkdf], fun b hpb => ?_⟩
+      simp only [Slice.from_val]
+      rw [passwordBytes_unique (Classical.choose_spec hb) hpb]
+    · rw [dite_eq_right hb] at h
+      exact absurd h fail_not_ok
+  · dsimp only at h
+    split at h
+    · simp at h
+    · exact absurd h fail_not_ok
   · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
     subst h
     simp
@@ -1612,10 +1742,17 @@ theorem make_filename_closure_satisfiable : ∃ inst, LegacyBlob.MakeFilenameClo
     fun l a => legacy_blob.LegacyBlobLoader.make_blob_filename l a.1 a.2.1 a.2.2⟩,
     Or.inl fun _ _ _ _ => rfl⟩
 
-/-- The decryption closure of `import_one_legacy_entry` for a user without a super key:
-`EntryDecryptClosure` admits it. -/
-theorem entry_decrypt_closure_satisfiable : ∃ inst, LegacyBlob.EntryDecryptClosure inst :=
-  ⟨⟨fun _ _ => LegacyBlob.noSuperKeyResult⟩, fun _ => Or.inr (Or.inl fun _ => rfl)⟩
+/-- The decryption closure of `import_one_legacy_entry` for a user without a super key: the shape
+of `EntryDecryptClosure` admits it, with the model error of the legacy keystore crate (class
+`other`, `legacyKeystore (some 4)`), for every decryption and every observation `walks` that holds
+of that error. -/
+theorem entry_decrypt_closure_satisfiable (K : Type)
+    (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+      Result (core.result.Result keystore2_crypto.zvec.ZVec ModelErr))
+    (walks : ModelErr → Prop) (hw : walks (.other, .legacyKeystore (some 4#i32))) :
+    ∃ inst, LegacyBlob.EntryDecryptClosureShape dec Prod.fst Prod.snd walks inst :=
+  ⟨⟨fun _ _ => ok (.Err (.other, .legacyKeystore (some 4#i32)))⟩,
+    fun _ => Or.inr (Or.inl fun _ => ⟨_, rfl, rfl, rfl, hw⟩)⟩
 
 /-- The `context` assumption seen through one observation `obs` of the errors of the input and of
 the output, for the errors whose cause chain can be walked (`walks`), as
@@ -1626,35 +1763,37 @@ theorem same_obs_context_satisfiable (T E C O : Type) (walks : E → Prop) (obs 
       WalkedContextAssumption walks obs obs ctx :=
   ⟨fun r _ => ok r, fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩
 
-/-- The four contracts of the legacy blob reader and the `context` assumption seen through
-`detail` hold together, with one type of errors, one pair of classifiers and one observation
-`walks` of walkable errors (any one that holds for the error `LockedComponent`), for every
-observation of paths, files and closure drops, every decryption and every set of keys, with a
-decoding of key parameters that gives values and errors. -/
+/-- The four contracts of the legacy blob reader and the `context` assumptions seen through `root`
+and `detail` hold together, with one type of errors, one pair of classifiers and one observation
+`walks` of walkable errors that holds of every error, for every observation of paths, files,
+conversions and closure drops, every decryption and every set of keys; one `context` (the one that
+returns its input) satisfies both `context` assumptions. -/
 theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
-    (file : List Std.U8 → LegacyBlob.FileRead) (K : Type) (isKey : K → Prop)
+    (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv) (K : Type)
+    (isKey : K → Prop)
     (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
       Result (core.result.Result keystore2_crypto.zvec.ZVec ModelErr))
-    (walks : ModelErr → Prop) (hw : walks lockedErr) (T C : Type) :
+    (walks : ModelErr → Prop) (hw : ∀ e, walks e) (T C : Type) :
     ∃ rgb, ∃ (rgbd : (F : Type) → ModelDecryptFn F →
         std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) ModelErr)),
-      ∃ dir decode rkp, ∃ ctx : core.result.Result T ModelErr → C →
+      ∃ dir rkp, ∃ ctx : core.result.Result T ModelErr → C →
         Result (core.result.Result T ModelErr),
-      LegacyBlob.ReadGenericBlobAssumption pview file (Prod.fst : ModelErr → ErrRoot) rgb ∧
+      LegacyBlob.ReadGenericBlobAssumption pview file zconv (Prod.fst : ModelErr → ErrRoot) walks
+        rgb ∧
       (∀ F inst (drops : F → Prop), LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview
         file Prod.fst Prod.snd walks drops (rgbd F inst)) ∧
       LegacyBlob.DecryptIfRequiredAssumption isKey dec Prod.fst Prod.snd walks dir ∧
-      LegacyBlob.ReadKeyParametersAssumption (V := alloc.vec.Vec key_parameter.KeyParameterValue)
-        (Err := ModelErr) (fun v => v.val.length) decode Prod.fst Prod.snd rkp ∧
+      LegacyBlob.ReadKeyParametersAssumption (Err := ModelErr) Prod.fst walks rkp ∧
+      WalkedContextAssumption walks Prod.fst Prod.fst ctx ∧
       WalkedContextAssumption walks Prod.snd Prod.snd ctx := by
-  obtain ⟨rgb, h1⟩ := read_generic_blob_satisfiable pview file
-  obtain ⟨dir, h3⟩ := decrypt_if_required_satisfiable K isKey dec walks hw
-  obtain ⟨rkp, h4⟩ := read_key_parameters_satisfiable decodeModel decodeModel_count
-  obtain ⟨ctx, h5⟩ := same_obs_context_satisfiable T ModelErr C ErrDetail walks Prod.snd
+  obtain ⟨rgb, h1⟩ := read_generic_blob_satisfiable pview file zconv walks hw
+  obtain ⟨dir, h3⟩ := decrypt_if_required_satisfiable K isKey dec walks (hw _)
+  obtain ⟨rkp, h4⟩ := read_key_parameters_satisfiable walks hw
   exact ⟨rgb, fun F inst => Classical.choose
-      (read_generic_blob_decrypt_with_satisfiable pview file walks F inst), dir, decodeModel, rkp,
-    ctx, h1, fun F inst => Classical.choose_spec
-      (read_generic_blob_decrypt_with_satisfiable pview file walks F inst), h3, h4, h5⟩
+      (read_generic_blob_decrypt_with_satisfiable pview file zconv walks hw F inst), dir, rkp,
+    fun r _ => ok r, h1, fun F inst => Classical.choose_spec
+      (read_generic_blob_decrypt_with_satisfiable pview file zconv walks hw F inst), h3, h4,
+    ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩, ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩⟩
 
 end Keystore2Verify.WitnessB5
 
@@ -2955,3 +3094,57 @@ theorem log_key_event_other_domain_satisfiable :
     fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
 
 end Keystore2Verify.WitnessB8fix
+
+namespace Keystore2Verify.WitnessC1
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+
+/-!
+# A model for the assumption about authenticated decryption in `load_super_key`
+
+The statement exhibits a decryption that satisfies the assumption about the bytes and the errors
+of `aes_gcm_decrypt` (`LegacyBlob.AesGcmOpenAssumption`) and, with the same view of a `ZVec`, the
+assumption about the length of its plaintext (`EcCrypto.AesGcmDecryptLenLaw`), for every function
+`gcmOpen` whose plaintext is as long as the ciphertext, as that of AES-GCM is. The model of a
+`ZVec` is its slice.
+-/
+
+/-- The model of `aes_gcm_decrypt`: the plaintext of `gcmOpen`, or `DecryptionFailed`. -/
+private def gcmModel
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (hlen : ∀ k iv c t m, gcmOpen k iv c t = some m → m.length = c.length)
+    (data iv tag key : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error) :=
+  match h : gcmOpen key.val (iv.val.take 12) data.val tag.val with
+  | some m => ok (.Ok (Slice.from m (by rw [hlen _ _ _ _ _ h]; exact data.property)))
+  | none => ok (.Err .DecryptionFailed)
+
+theorem aes_gcm_open_satisfiable
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (hlen : ∀ k iv c t m, gcmOpen k iv c t = some m → m.length = c.length) :
+    ∃ dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+        Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error),
+      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec := by
+  refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he => ?_⟩,
+    fun data iv tag key p hp => ?_⟩
+  · unfold gcmModel at hp
+    split at hp
+    · rename_i m hm
+      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hp
+      subst hp
+      exact ⟨_, rfl, by simp only [Slice.from_val]; exact hm⟩
+    · simp at hp
+  · unfold gcmModel at he
+    split at he
+    · simp at he
+    · rename_i hm
+      simp only [Result.ok.injEq, core.result.Result.Err.injEq] at he
+      exact Or.inl ⟨he.symm, hm⟩
+  · unfold gcmModel at hp
+    split at hp
+    · rename_i m hm
+      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hp
+      subst hp
+      exact ⟨_, rfl, by simp [Slice.length, hlen _ _ _ _ _ hm]⟩
+    · simp at hp
+
+end Keystore2Verify.WitnessC1

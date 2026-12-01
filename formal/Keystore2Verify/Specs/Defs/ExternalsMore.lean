@@ -317,10 +317,11 @@ def ArcDefaultSpec
 
 `ErrRoot` (in `Externals.lean`, fixed) puts every error type other than the three it names in
 `other`. The callers and tests of keystore2 also look at the root cause as an
-`authorization::Error`, a `legacy_blob::Error` or a `FromUtf8Error`. A statement that needs one
-of these takes an observation `detail : anyhow.Error → ErrDetail` beside `root`. -/
+`authorization::Error`, a `legacy_blob::Error`, a `FromUtf8Error` or the error type of the legacy
+keystore service. A statement that needs one of these takes an observation
+`detail : anyhow.Error → ErrDetail` beside `root`. -/
 
-/-- The root cause of an error, for the three error types that `ErrRoot` puts in `other` and that
+/-- The root cause of an error, for the four error types that `ErrRoot` puts in `other` and that
 keystore2 code or its tests downcast to. -/
 inductive ErrDetail where
   /-- `keystore2::authorization::Error` -/
@@ -329,6 +330,11 @@ inductive ErrDetail where
   | legacy (e : legacy_blob.Error)
   /-- `std::string::FromUtf8Error` -/
   | utf8 (e : alloc.string.FromUtf8Error)
+  /-- `legacykeystore::Error`, the error type of the legacy keystore service
+  (legacykeystore/lib.rs:182-198), which its `into_logged_binder` downcasts the root cause to
+  (legacykeystore/lib.rs:220-227): `some c` for `Error::Error(c)`, `none` for `Error::Binder(..)`.
+  The crate is not translated, so the type has no Lean counterpart. -/
+  | legacyKeystore (code : Option Std.I32)
   /-- any other error type -/
   | unknown
 
@@ -365,7 +371,7 @@ Idealisation: allocation never fails.
 Domain: errors whose cause chain can be walked, at the closed instances; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
-`DatabaseVersioning.RusqliteCtxLaw`); legacy_blob.rs:706-707 (through
+`DatabaseVersioning.RusqliteCtxLaw`); legacy_blob.rs:706, 820 (through
 `LegacyBlob.AnyDetailCtxLaw`). -/
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
@@ -1239,12 +1245,13 @@ The new error has the root cause of the old one when the cause chain of the old 
 (`walks`).
 The sites are the calls where statements take it, at the result type `T` of each call
 (`get_level_zero_key_km_and_strategy`, `AuthInfo::after_finish`, `get_app_uids_affected_by_sid`,
-`get_rkpd_attestation_key`, `populate_cache_from_super_key_blob`). Statements state the other
-calls at this instance with other assumptions (for example the stage C assumption
+`get_rkpd_attestation_key`, `populate_cache_from_super_key_blob`, and the readers of legacy blob
+files `read_characteristics_file`, `read_legacy_keystore_entry` and `load_super_key`). Statements
+state the other calls at this instance with other assumptions (for example the stage C assumption
 `Externals.AnyCtxLaw` at id_rotation.rs:89), or do not reach them.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context, every `T`;
-call sites: boot_level_keys.rs:94, 99, 104; enforcements.rs:329; maintenance.rs:398, 400;
-remote_provisioning.rs:156; super_key.rs:527, 529. -/
+call sites: boot_level_keys.rs:94, 99, 104; enforcements.rs:329; legacy_blob.rs:698, 706, 722, 730,
+820, 1316; maintenance.rs:398, 400; remote_provisioning.rs:156; super_key.rs:527, 529. -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
