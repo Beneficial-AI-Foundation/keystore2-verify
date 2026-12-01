@@ -1466,71 +1466,6 @@ theorem add_receiver_satisfiable
     fun m c r => ⟨fun pe h => by simp [h], fun er h => by simp [h],
       fun g h _ _ _ => by simp [h]⟩⟩
 
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
-open ErrorCode.ErrorCode in
-/-- For every observation `run` of the first transaction attempt, a model of
-`check_and_update_key_usage_count` that gives `INVALID_KEY_BLOB` for a missing or exhausted limit
-and `Ok` otherwise satisfies the contract (errors are their root classes; every error can be
-walked). -/
-theorem check_and_update_key_usage_count_satisfiable
-    (run : database.KeystoreDB → Std.I64 → Enforcements.UsageCountRun) :
-    ∃ (walks : ErrRoot → Prop) (root : ErrRoot → ErrRoot)
-      (f : database.KeystoreDB → Std.I64 →
-        Result ((core.result.Result Unit ErrRoot) × database.KeystoreDB)),
-      Enforcements.CheckAndUpdateKeyUsageCountAssumption run walks root f := by
-  refine ⟨fun _ => True, id, fun db k => match run db k with
-    | .noLimit => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
-    | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
-    | _ => ok (.Ok (), db), ?_⟩
-  intro db k r db' h
-  refine ⟨fun hr => ?_, fun hr => ?_⟩
-  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
-      exact ⟨_, h.1.symm, trivial, rfl⟩
-  · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
-    exact h.1.symm
-
-/-- For every observation of the connection, its class, the database file, the candidates (rows of
-the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query
-selects them) and the parameter reads (a read can fail), with the stored rows that the successful
-reads report (a key whose read fails is not bound in the model's rows), a model of
-`get_app_uids_affected_by_sid` that keeps the candidates whose parameter read found the secure user
-id, without duplicates, satisfies the contract (with `()` as error, of class `other`, whose walk
-returns). -/
-theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
-    (sqlOwn : database.KeystoreDB → Prop) (intact : database.KeystoreDB → Prop)
-    (candidates : database.KeystoreDB → utils.AndroidUserId →
-      Option (List (Std.I64 × utils.AppUid)))
-    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hc : ∀ db user ks, candidates db user = some ks →
-      ∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) :
-    ∃ (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop), ∃ f,
-      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
-        (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f := by
-  classical
-  let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
-      List utils.AppUid := fun db sid ks =>
-    ((ks.filter (fun p => decide (bound db p.1 sid = some true))).map Prod.snd).dedup
-  have hlen : ∀ db sid ks, (sel db sid ks).length ≤ ks.length := fun db sid ks =>
-    (List.dedup_sublist _).length_le.trans
-      ((List.length_map _).le.trans (List.length_filter_le _ _))
-  refine ⟨fun db id sid => bound db id sid = some true, fun db user sid =>
-    match candidates db user with
-    | none => ok (.Err (), db)
-    | some ks => if h : ks.length ≤ Std.Usize.max then
-        ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
-      else ok (.Err (), db), ?_⟩
-  intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ _ =>
-    ⟨hc _ _ _ hk, fun id u b _ hb => by simp [hb], fun _ hl _ => ?_⟩⟩
-  · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
-    exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
-  · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
-    refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
-    · rw [alloc.vec.Vec.from_val]
-      exact List.nodup_dedup _
-    · rw [alloc.vec.Vec.from_val]
-      simp [sel, List.mem_dedup]
-
 /-- For every calling uid, every outcome of the two permission checks and every observation of
 walkable errors, the model of `get_key_descriptor_for_lookup` that follows service.rs:275-307
 satisfies the contract (errors are their root classes). -/
@@ -1559,64 +1494,6 @@ theorem get_key_descriptor_for_lookup_satisfiable (uid : Std.U32)
       simp [hb, hg, hd]
     · simp only [id] at hd ⊢
       simp [hb, hg, hd, hl]
-
-/-- For every observation of the entries, a model of `list_key_entries` that returns every alias
-after the cursor when their descriptors fit the size limit and at most `usize::MAX` of them remain,
-and otherwise the first one (or nothing when none is left), satisfies the contract: a page of all
-the remaining entries within the limit, and a page of one descriptor, are intended pages. -/
-theorem list_key_entries_satisfiable
-    (entries : database.KeystoreDB →
-      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
-      List String) :
-    ∃ f, Service.ListKeyEntriesAssumption entries f := by
-  classical
-  refine ⟨fun db d ns cursor =>
-    let all := (Service.pageAliases (entries db d ns) cursor).map (Service.descOf d ns)
-    if h : Service.pageBytes all ≤ Service.responseSizeLimit ∧ all.length ≤ Std.Usize.max then
-      ok (.Ok (alloc.vec.Vec.from all h.2), db)
-    else
-      ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
-        (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
-    ?_⟩
-  intro db d ns cursor v db' h
-  simp only at h
-  split at h
-  · rename_i hfit
-    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-    obtain ⟨rfl, -⟩ := h
-    rw [alloc.vec.Vec.from_val]
-    refine ⟨(Service.pageAliases (entries db d ns) cursor).length, by rw [List.take_length],
-      fun hne => by simpa using hne, Or.inr hfit.1, fun _ _ => rfl⟩
-  · rename_i hfit
-    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-    obtain ⟨rfl, -⟩ := h
-    rw [alloc.vec.Vec.from_val]
-    refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp), fun hn hb => ?_⟩
-    · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
-      simp [hl]
-    · exfalso
-      apply hfit
-      refine ⟨hb, ?_⟩
-      simp only [List.length_map]
-      exact hn.trans (by unfold Service.pastAliasRowLimit; scalar_tac)
-
-/-- For every observation of the entries, a model of `count_key_entries` that returns the number
-of distinct aliases (0 above `i32::MAX`) satisfies the contract. -/
-theorem count_key_entries_satisfiable
-    (entries : database.KeystoreDB →
-      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
-      List String) :
-    ∃ f, Service.CountKeyEntriesAssumption entries f := by
-  classical
-  refine ⟨fun db d ns =>
-    if h : ((entries db d ns).dedup.length : Int) ≤ Std.I32.max then
-      ok (.Ok (Std.I32.ofIntCore ((entries db d ns).dedup.length : Int)
-        (by constructor <;> scalar_tac)), db)
-    else ok (.Ok 0#i32, db), ?_⟩
-  intro db d ns n db' hf hle
-  simp only [hle, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq,
-    core.result.Result.Ok.injEq] at hf
-  rw [← hf.1, Std.I32.ofInt_val_eq]
 
 end Keystore2Verify.WitnessB6
 
@@ -3431,3 +3308,187 @@ theorem duration_as_millis_shapes_satisfiable (Du : Type) (dnanos : Du → Nat)
       Std.U128.ofNatCore_val_eq _⟩
 
 end Keystore2Verify.WitnessC3
+
+namespace Keystore2Verify.WitnessC4
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the contracts of `maintenance.rs`, `service.rs` and `enforcements.rs` changed in this
+group, and for the assumption that a `context` call keeps a cause chain that can be walked
+-/
+
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
+open ErrorCode.ErrorCode in
+/-- For every observation `run` of the first transaction attempt and every message type, a model of
+`check_and_update_key_usage_count` that gives `INVALID_KEY_BLOB` for a missing or exhausted limit,
+the root cause `c` for a failed attempt `failed c` and `Ok` otherwise, and the `context` that
+returns its input, satisfy together the contract and the two `context` assumptions that the
+closure statements of `after_finish` take (errors are their root classes; every error can be
+walked). -/
+theorem check_and_update_key_usage_count_satisfiable (C : Type)
+    (run : database.KeystoreDB → Std.I64 → Enforcements.UsageCountRun) :
+    ∃ (walks : ErrRoot → Prop) (root : ErrRoot → ErrRoot)
+      (ctx : core.result.Result Unit ErrRoot → C → Result (core.result.Result Unit ErrRoot))
+      (f : database.KeystoreDB → Std.I64 →
+        Result ((core.result.Result Unit ErrRoot) × database.KeystoreDB)),
+      WalkedContextAssumption walks root root ctx ∧
+      Enforcements.CtxKeepsWalkAssumption walks walks ctx ∧
+      Enforcements.CheckAndUpdateKeyUsageCountAssumption run walks root f := by
+  refine ⟨fun _ => True, id, fun r _ => ok r, fun db k => match run db k with
+    | .noLimit => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
+    | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
+    | .failed c => ok (.Err c, db)
+    | _ => ok (.Ok (), db), ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
+    fun _ _ _ _ _ => trivial, ?_⟩
+  intro db k r db' h
+  refine ⟨fun hr => ?_, fun hr => ?_, fun c hr => ?_⟩
+  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+      exact ⟨_, h.1.symm, trivial, rfl⟩
+  · rcases hr with hr | hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+      exact h.1.symm
+  · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
+    exact ⟨_, h.1.symm, trivial, rfl⟩
+
+/-- For every observation of the connection, its class, the database file, the candidates (rows of
+the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query
+selects them) and the parameter reads (a read can fail), with the stored rows that the successful
+reads report (a key whose read fails is not bound in the model's rows), a model of
+`get_app_uids_affected_by_sid` that keeps the candidates whose parameter read succeeded and found
+the secure user id, without duplicates, and leaves out the candidates whose read fails, satisfies
+the contract (with `()` as error, of class `other`, whose walk returns). -/
+theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection → Prop)
+    (sqlOwn : database.KeystoreDB → Prop) (intact : database.KeystoreDB → Prop)
+    (candidates : database.KeystoreDB → utils.AndroidUserId →
+      Option (List (Std.I64 × utils.AppUid)))
+    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
+    (hc : ∀ db user ks, candidates db user = some ks →
+      ∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) :
+    ∃ (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop), ∃ f,
+      Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
+        (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f := by
+  classical
+  let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
+      List utils.AppUid := fun db sid ks =>
+    ((ks.filter (fun p => decide (bound db p.1 sid = some true))).map Prod.snd).dedup
+  have hlen : ∀ db sid ks, (sel db sid ks).length ≤ ks.length := fun db sid ks =>
+    (List.dedup_sublist _).length_le.trans
+      ((List.length_map _).le.trans (List.length_filter_le _ _))
+  refine ⟨fun db id sid => bound db id sid = some true, fun db user sid =>
+    match candidates db user with
+    | none => ok (.Err (), db)
+    | some ks => if h : ks.length ≤ Std.Usize.max then
+        ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
+      else ok (.Err (), db), ?_⟩
+  intro db user sid r db' hf
+  refine ⟨fun hn => ?_, fun ks hk _ _ _ =>
+    ⟨hc _ _ _ hk, fun id u b _ hb => by simp [hb], fun _ hl => ?_⟩⟩
+  · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
+    exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
+  · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
+    refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
+    · rw [alloc.vec.Vec.from_val]
+      exact List.nodup_dedup _
+    · rw [alloc.vec.Vec.from_val]
+      simp [sel, List.mem_dedup]
+
+/-- The error at which a listing or a count stops is determined by the two observations. -/
+theorem phaseErr_unique {Err : Type} {l d : Option (core.result.Result Unit Err)} {e1 e2 : Err}
+    (h1 : Service.PhaseErr l d e1) (h2 : Service.PhaseErr l d e2) : e1 = e2 := by
+  rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩ <;> simp_all
+
+/-- For every observation of walkable errors, classifier, outcomes of the two phases and entries,
+a model of `list_key_entries` that returns the error at which the phases stop when there is one
+(`PhaseErr`), and otherwise every alias after the cursor when their descriptors fit the size limit
+and at most `usize::MAX` of them remain, and else the first one (or nothing when none is left),
+satisfies the contract: a page of all the remaining entries within the limit, and a page of one
+descriptor, are intended pages. -/
+theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      Option Str → Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      List String) :
+    ∃ f, Service.ListKeyEntriesAssumption walks root legacy dbList entries f := by
+  classical
+  refine ⟨fun db d ns cursor =>
+    if he : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e then
+      ok (.Err (Classical.choose he), db)
+    else
+    let all := (Service.pageAliases (entries db d ns) cursor).map (Service.descOf d ns)
+    if h : Service.pageBytes all ≤ Service.responseSizeLimit ∧ all.length ≤ Std.Usize.max then
+      ok (.Ok (alloc.vec.Vec.from all h.2), db)
+    else
+      ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
+        (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
+    ?_, ?_⟩
+  · intro db d ns cursor v db' h
+    simp only at h
+    split at h
+    · simp at h
+    split at h
+    · rename_i hfit
+      simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      rw [alloc.vec.Vec.from_val]
+      refine ⟨(Service.pageAliases (entries db d ns) cursor).length, by rw [List.take_length],
+        fun hne => by simpa using hne, Or.inr hfit.1, fun _ _ => rfl⟩
+    · rename_i hfit
+      simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      rw [alloc.vec.Vec.from_val]
+      refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp), fun hn hb => ?_⟩
+      · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
+        simp [hl]
+      · exfalso
+        apply hfit
+        refine ⟨hb, ?_⟩
+        simp only [List.length_map]
+        exact hn.trans (by unfold Service.pastAliasRowLimit; scalar_tac)
+  · intro db d ns cursor r db' e h he hw
+    have hex : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e := ⟨e, he⟩
+    simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
+    rw [phaseErr_unique (Classical.choose_spec hex) he] at h
+    exact ⟨e, h.1.symm, hw, rfl⟩
+
+/-- For every observation of walkable errors, classifier, outcomes of the two phases and entries,
+a model of `count_key_entries` that returns the error at which the phases stop when there is one
+(`PhaseErr`), and otherwise the number of distinct aliases (0 above `i32::MAX`), satisfies the
+contract. -/
+theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB →
+      android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
+      List String) :
+    ∃ f, Service.CountKeyEntriesAssumption walks root legacy dbCount entries f := by
+  classical
+  refine ⟨fun db d ns =>
+    if he : ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e then
+      ok (.Err (Classical.choose he), db)
+    else if h : ((entries db d ns).dedup.length : Int) ≤ Std.I32.max then
+      ok (.Ok (Std.I32.ofIntCore ((entries db d ns).dedup.length : Int)
+        (by constructor <;> scalar_tac)), db)
+    else ok (.Ok 0#i32, db), ?_, ?_⟩
+  · intro db d ns n db' hf hle
+    simp only at hf
+    split at hf
+    · simp at hf
+    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at hf
+    rw [← hf.1, Std.I32.ofInt_val_eq]
+  · intro db d ns r db' e h he hw
+    have hex : ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e := ⟨e, he⟩
+    simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
+    rw [phaseErr_unique (Classical.choose_spec hex) he] at h
+    exact ⟨e, h.1.symm, hw, rfl⟩
+
+end Keystore2Verify.WitnessC4
