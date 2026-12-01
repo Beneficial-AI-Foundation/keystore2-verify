@@ -63,7 +63,9 @@ theorem had_factory_reset_before_epoch (root : anyhow.Error → ErrRoot)
 creation time does not fit in a `u32` (the creation time in whole milliseconds divided by the
 period is above `u32::MAX`), the result is an error converted from the `TryFromIntError`, with no
 context, of class `other`. Hypotheses: the outcome of `fs::metadata`; the creation time is at or
-after the epoch and its period index is above `u32::MAX`; `format` and `from_str_nonconst` do not
+after the epoch, its period index is above `u32::MAX`, and its millisecond count fits in a `u128`,
+the result type of `as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds);
+`format` and `from_str_nonconst` do not
 fail; the assumptions about `context` for a `SystemTimeError`, about the conversion
 `From<TryFromIntError>` (`ErrorFromLaw`), and about `UNIX_EPOCH`, `duration_since`, `as_millis`,
 `from_secs` and `u32::try_from`, with the observations `nanos` and `dnanos`.
@@ -80,7 +82,8 @@ theorem had_factory_reset_too_many_periods (root : anyhow.Error → ErrRoot)
     (hconv : U32TryFromU128Spec)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (hpos : 0 ≤ nanos creation) (hbig : Std.U32.max < periodsSince (nanos creation)) :
+    (hpos : 0 ≤ nanos creation) (hbig : Std.U32.max < periodsSince (nanos creation))
+    (hmsfit : nanos creation / 1000000 ≤ Std.U128.max) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 

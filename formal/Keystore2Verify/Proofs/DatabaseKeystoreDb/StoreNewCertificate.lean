@@ -299,7 +299,8 @@ dropped; the model does not represent these drops (idealisations I1, I2).
 conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the first
 attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`) and the
 method returns `r1`, `r1` is `r0` with context messages added to an error (`ContextOutcome`). The
-database returned is not stated. The transaction is run in the immediate mode
+database returned keeps the `gc` and `perboot` of `self` (`DbFrame`); its connection is SQLite state
+that the model does not represent. The transaction is run in the immediate mode
 `TX_store_new_certificate` on the tuple of the domain, the namespace, the key type, the uuid, the
 certificate and the alias. Hypotheses: `watch` returns, and so does the drop of its watch point when
 the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
@@ -309,8 +310,9 @@ returns); the method returns `r1` (the contract for `with_transaction` is stated
 path: a run in which the drop of a guard panics on a poisoned key id mutex, database.rs:629-636,
 does not return); `format` and `from_str_nonconst` do not panic; the `context` assumption for
 `anyhow::Error`.
-Intent: doc comment database.rs:2009-2011 and the test
-`test_insert_and_load_certificate_entry_domain_app` (database/tests.rs:565-598). -/
+Intent: doc comment database.rs:2009-2011, the struct database.rs:823-827 (no method assigns `gc`
+or `perboot`) and the test `test_insert_and_load_certificate_entry_domain_app`
+(database/tests.rs:565-598). -/
 theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
@@ -334,7 +336,7 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
       ok (r1, self1)) :
-    ContextOutcome root r0 r1 := by
+    ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   sorry
 
 /-- dropped effect: key-id lock release (a `KeyIdGuard` that the closure took is dropped while the

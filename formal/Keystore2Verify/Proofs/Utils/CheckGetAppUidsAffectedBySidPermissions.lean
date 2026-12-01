@@ -52,4 +52,20 @@ theorem check_get_app_uids_affected_by_sid_permissions_err (root : anyhow.Error 
     ∃ e, utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e) ∧ root e = cl := by
   sorry
 
+/-- conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c` and
+`check_android_permission` fails with `x` for the permission `android.permission.MANAGE_USERS` and
+the error `Km(c)`, `check_get_app_uids_affected_by_sid_permissions` fails with the same `x`. One
+source of the failure: after the lookup of the permission controller, `check_android_permission`
+arms a watch point around `checkPermission`, and arming panics when the lock of the watchdog state
+is poisoned (keystore2/watchdog/src/lib.rs:303-320); the lookup and the Binder call can panic too.
+Hypotheses: the outcome of the constant and the failure of the call.
+Intent: utils.rs:210-215 (the function is the call of `check_android_permission`; a panic in it is
+not caught). -/
+theorem check_get_app_uids_affected_by_sid_permissions_fail (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = fail x) :
+    utils.check_get_app_uids_affected_by_sid_permissions = fail x := by
+  sorry
+
 end Keystore2Verify.Utils

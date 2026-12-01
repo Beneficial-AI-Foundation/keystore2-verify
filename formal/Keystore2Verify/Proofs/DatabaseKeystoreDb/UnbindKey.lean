@@ -106,19 +106,21 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) {T0 : 
 failed commit; the model does not represent the drop (idealisation I1).
 conditional: when the first attempt of `with_transaction` returns and is final with the result `r0`
 (`TxFirstAttempt`) and the method returns `r1`, `r1` is `r0` with context messages added to an error
-(`ContextOutcome`). The database returned is not stated. The transaction is run in the immediate
-mode `TX_unbind_key` on the tuple of the key descriptor, the key type, the caller uid and the
-callback `check_permission`. Hypotheses: `watch` returns, and so does the drop of its watch point
-when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and the
-connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that closure
-and the observations `begin`, `commit` (after the closure) and `drops` (the drop of the watch point
-returns); the method returns `r1` (the contract for `with_transaction` is stated on its returning
-path); `format` and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`.
-With the statements about the closure, `r0` is `Ok ()` only when the callback accepted the resolved
-access tuple. The callback captures nothing (type `Unit`), as those that keystore2 passes
-(service.rs:355): the contract for `with_transaction` covers the closure of `unbind_key` only at
-this callback type.
-Intent: doc comment database.rs:2496-2497 and the comment database.rs:2512-2515. -/
+(`ContextOutcome`). The database returned keeps the `gc` and `perboot` of `self` (`DbFrame`); its
+connection is SQLite state that the model does not represent. The transaction is run in the
+immediate mode `TX_unbind_key` on the tuple of the key descriptor, the key type, the caller uid and
+the callback `check_permission`. Hypotheses: `watch` returns, and so does the drop of its watch
+point when the method returns (`WatchDropReturns drops w`); the contract for `with_transaction`, and
+the connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attempt with that
+closure and the observations `begin`, `commit` (after the closure) and `drops` (the drop of the
+watch point returns); the method returns `r1` (the contract for `with_transaction` is stated on its
+returning path); `format` and `from_str_nonconst` do not panic; the `context` assumption for
+`anyhow::Error`. With the statements about the closure, `r0` is `Ok ()` only when the callback
+accepted the resolved access tuple. The callback captures nothing (type `Unit`), as those that
+keystore2 passes (service.rs:355): the contract for `with_transaction` covers the closure of
+`unbind_key` only at this callback type.
+Intent: doc comment database.rs:2496-2497, the comment database.rs:2512-2515 and the struct
+database.rs:823-827 (no method assigns `gc` or `perboot`). -/
 theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
@@ -143,5 +145,5 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.unbind_key inst self key key_type caller_uid check_permission =
       ok (r1, self1)) :
-    ContextOutcome root r0 r1 := by
+    ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   sorry

@@ -4,7 +4,8 @@ import Keystore2Verify.Specs.Defs.Externals
 # Definitions for the statements about `async_task.rs`
 
 A short name for the `FnOnce` instance of the condition closure that `AsyncTask::queue` passes to
-`queue_if`. Nothing here is an axiom.
+`queue_if`, the observation of the lock that `queue_if` takes, and its contract. Nothing here is an
+axiom.
 -/
 
 namespace Keystore2Verify.AsyncTask
@@ -16,33 +17,58 @@ abbrev alwaysTrueCond {F : Type} (inst : core.ops.function.FnOnce F async_task.S
   async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
     inst
 
+/-- An observation of the lock that a call of `queue_if` on `self` takes before it calls its
+condition (async_task.rs:185-186, `state.lock().unwrap()` on the mutex of `self.state`): `some st`
+when the lock returns a guard, `st` being the task state behind it, on which the call then calls
+its condition; `none` when the mutex is poisoned and `unwrap` panics, before the condition is
+called. It is a function of `self`, as an external read of the model is a function of its
+arguments (idealisation I3); a statement observes the lock of one call. A lock that waits forever
+gives a run that does not end, and nothing is stated about it (idealisation I7). The translation
+keeps the task state opaque (`async_task.AsyncTaskState`): `st` names the state that the condition
+is given, not what it holds. -/
+abbrev QueueLock : Type := async_task.AsyncTask → Option async_task.AsyncTaskState
+
 /-- The shape of the contract of `queue_if` at the condition `|_state| true` of `AsyncTask::queue`,
-over the function `queue_if` (with that condition and the job instance fixed): on its
-returning path the call returns `true`, the condition holding for every state; a failure of the
-call is a panic (a poisoned state lock, the `expect` on the join of a worker that panicked, or a
-failed thread spawn). Whether the call returns is not stated (idealisation I7). Where the job goes
-(the back of the selected queue), the start of a worker and the wake-up of the waiting worker are
-writes to the state behind the lock, not stated (idealisation I2).
+over the job instance `inst`, the observation `locked` of the lock of the call (`QueueLock`) and the
+function `queue_if` (with that condition and the job instance fixed):
+* when the call returns `r`, its lock gave a state `st` (`locked self = some st`), the condition was
+  called on `st` and returned `true`, and `r` is that result, `true`. The condition is called once:
+  it is an `FnOnce` value that the call moves into its one call (async_task.rs:187);
+* when the call fails with `e`, `e` is a panic, and the failure is one of two kinds: before the
+  lock gave a state (`locked self = none`: the mutex is poisoned and `unwrap` panics; the condition
+  is not called), or after the condition, called on the state `st` of the lock, returned `true`
+  (in `spawn_thread`, async_task.rs:223-232: the `expect` on the join of a worker that panicked, or
+  a failed thread spawn). This condition does not fail, so no failure comes from it.
+Whether the call returns is not stated (idealisation I7). Where the job goes (the back of the
+selected queue), the start of a worker and the wake-up of the waiting worker are writes to the
+state behind the lock, not stated (idealisation I2).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174 (through
 `QueueIfContract`). -/
-def QueueIfAssumption {F : Type}
+def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (locked : QueueLock)
     (queue_if : async_task.AsyncTask → async_task.AsyncTask.queue.closure F → F → Bool →
       Result Bool) : Prop :=
-  ∀ self f hi_prio,
-    (∀ r, queue_if self () f hi_prio = ok r → r = true) ∧
-    (∀ e, queue_if self () f hi_prio = fail e → e = Error.panic)
+  ∀ self c f hi_prio,
+    (∀ r, queue_if self c f hi_prio = ok r →
+      ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
+    (∀ e, queue_if self c f hi_prio = fail e → e = Error.panic ∧
+      (locked self = none ∨
+        ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once c st = ok true))
 
 /-- Unproved assumption about keystore2 code: `AsyncTask::queue_if` (async_task.rs:177-205, record
 `ks2-ext-async-task-asynctask-queue-if`; opaque in the translation), at the condition
-`|_state| true` that `AsyncTask::queue` passes (async_task.rs:174). It is `QueueIfAssumption` at
-the opaque function: a returned result is `true`, and a failure is a panic. The condition is
-called once on the locked state (async_task.rs:187); this one returns `true` without looking at
-it (`queue_closure_call_once`).
+`|_state| true` that `AsyncTask::queue` passes (async_task.rs:174), with the observation `locked` of
+the lock of the call. It is `QueueIfAssumption` at the opaque function: a returned result is
+`true`, after one call of the condition on the state of the lock, which returned `true`; a failure
+is a panic, either before the lock gave a state (a poisoned mutex) or after the condition returned
+`true` (the join of a worker that panicked, a failed spawn).
 Intent: doc comment async_task.rs:177-179 (the job is added when the condition returns `true`, and
-the result says whether it was); test `test_async_task_panic` (async_task/tests.rs:129-142: queueing
-after a job panicked panics).
+the result says whether it was); the code async_task.rs:185-187 (the condition is called on the
+locked state); test `test_async_task_panic` (async_task/tests.rs:129-142: queueing after a job
+panicked panics).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174. -/
-def QueueIfContract {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit) : Prop :=
-  QueueIfAssumption (async_task.AsyncTask.queue_if (alwaysTrueCond inst) inst)
+def QueueIfContract {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (locked : QueueLock) : Prop :=
+  QueueIfAssumption inst locked (async_task.AsyncTask.queue_if (alwaysTrueCond inst) inst)
 
 end Keystore2Verify.AsyncTask

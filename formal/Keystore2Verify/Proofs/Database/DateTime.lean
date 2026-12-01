@@ -81,12 +81,16 @@ theorem date_time_try_from_ok (nanos : SystemTime → Int)
 
 /-- conditional: `DateTime::try_from(SystemTime)` for a time at or after the Unix epoch whose
 millisecond count does not fit in an `i64` returns the error `TypeConversion`. Hypotheses: the
-same as for `date_time_try_from_ok`. -/
+same as for `date_time_try_from_ok`, and the millisecond count fits in a `u128`, the result type of
+`as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds).
+Intent: database.rs:479 (`as_millis().try_into()?`: a count above `i64::MAX` does not convert) and
+the derived conversion database.rs:407-408 (`#[from] TryFromIntError`). -/
 theorem date_time_try_from_overflow (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
     (hc : I64TryFromU128Spec) (t : SystemTime)
-    (h0 : 0 ≤ nanos t) (hbig : Std.I64.max < nanos t / 1000000) :
+    (h0 : 0 ≤ nanos t) (hbig : Std.I64.max < nanos t / 1000000)
+    (hmsfit : nanos t / 1000000 ≤ Std.U128.max) :
     ∃ e, dateTimeTryFrom t = ok (.Err (.TypeConversion e)) := by
   sorry
 
@@ -124,7 +128,8 @@ theorem date_time_now_ok (nanos : SystemTime → Int)
 idealisation I3).
 conditional: `DateTime::now`, when `SystemTime::now` returned `t` at or after the Unix epoch
 with a millisecond count that does not fit in an `i64`, returns the error `TypeConversion`.
-Hypotheses: as for `date_time_now_ok`.
+Hypotheses: as for `date_time_now_ok`, and the millisecond count fits in a `u128`, the result type
+of `as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds).
 Intent: doc comment database.rs:416-417 (`now` may fail during the conversion to the internal `i64`
 representation) and the derived conversion database.rs:407-408 (`#[from] TryFromIntError`). -/
 theorem date_time_now_overflow (nanos : SystemTime → Int)
@@ -132,7 +137,7 @@ theorem date_time_now_overflow (nanos : SystemTime → Int)
     (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
     (hc : I64TryFromU128Spec) (t : SystemTime)
     (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (hbig : Std.I64.max < nanos t / 1000000) :
+    (hbig : Std.I64.max < nanos t / 1000000) (hmsfit : nanos t / 1000000 ≤ Std.U128.max) :
     ∃ e, dateTimeNow = ok (.Err (.TypeConversion e)) := by
   sorry
 
@@ -224,6 +229,44 @@ theorem date_time_try_into_not_earlier
     (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
     (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000) :
     ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000 := by
+  sorry
+
+/-- conditional: the closure `|d| now.checked_sub(d)` that `try_into` passes to `Option::and_then`
+on the earlier branch (database.rs:463), called at its translated `call_once` with the captured
+clock reading `c` and any duration `d`, returns `Some` of the time `d` before `c` when that time is
+in the range of a Unix `SystemTime`, and `None` otherwise. The closure goes to the opaque
+`and_then`, so it has its own statement; `OptionAndThenSpec` (a hypothesis of
+`date_time_try_into_earlier`) is the assumption about that call. Hypothesis: the assumption about
+`SystemTime::checked_sub` (`SystemTimeCheckedSubSpec`).
+Intent: the comment database.rs:460 (`then = now - (now_epoch - then_epoch)`) and the error
+`TimeArithmetic` (database.rs:410-412: checked time arithmetic failed), which `ok_or` returns for
+`None` (database.rs:464). -/
+theorem date_time_try_into_sub_closure (nanos : SystemTime → Int)
+    (dnanos : core.time.Duration → Nat) (hsub : SystemTimeCheckedSubSpec nanos dnanos)
+    (c : SystemTime) (d : core.time.Duration) :
+    (unixNanosMin ≤ nanos c - dnanos d ∧ nanos c - dnanos d ≤ unixNanosMax →
+      ∃ t', fnOnceSub.call_once c d = ok (some t') ∧ nanos t' = nanos c - dnanos d) ∧
+    (nanos c - dnanos d < unixNanosMin ∨ unixNanosMax < nanos c - dnanos d →
+      fnOnceSub.call_once c d = ok none) := by
+  sorry
+
+/-- conditional: the closure `|d| now.checked_add(d)` that `try_into` passes to `Option::and_then`
+on the branch where the stored time is not earlier than the clock (database.rs:469), called at its
+translated `call_once` with the captured clock reading `c` and any duration `d`, returns `Some` of
+the time `d` after `c` when that time is in the range of a Unix `SystemTime`, and `None` otherwise.
+The closure goes to the opaque `and_then`, so it has its own statement; `OptionAndThenSpec` (a
+hypothesis of `date_time_try_into_not_earlier`) is the assumption about that call. Hypothesis: the
+assumption about `SystemTime::checked_add` (`SystemTimeCheckedAddSpec`).
+Intent: the comment database.rs:466 (`then = now + (then_epoch - now_epoch)`) and the error
+`TimeArithmetic` (database.rs:410-412: checked time arithmetic failed), which `ok_or` returns for
+`None` (database.rs:470). -/
+theorem date_time_try_into_add_closure (nanos : SystemTime → Int)
+    (dnanos : core.time.Duration → Nat) (hadd : SystemTimeCheckedAddSpec nanos dnanos)
+    (c : SystemTime) (d : core.time.Duration) :
+    (unixNanosMin ≤ nanos c + dnanos d ∧ nanos c + dnanos d ≤ unixNanosMax →
+      ∃ t', fnOnceAdd.call_once c d = ok (some t') ∧ nanos t' = nanos c + dnanos d) ∧
+    (nanos c + dnanos d < unixNanosMin ∨ unixNanosMax < nanos c + dnanos d →
+      fnOnceAdd.call_once c d = ok none) := by
   sorry
 
 /-- conditional: if the clock read `SystemTime::now` fails with `e`,

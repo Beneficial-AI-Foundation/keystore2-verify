@@ -210,19 +210,22 @@ Domain: base 10 and the exponents 2 to 9; call sites: metrics_store.rs:798. -/
 def U32PowSpec : Prop := U32PowTenAssumption u32Pow
 
 /-- Assumption about an external function `as_millis`, over the observation `millis` of a
-duration as a whole number of milliseconds. The call does not panic and returns that number.
+duration as a whole number of milliseconds, for a duration whose observed number fits in a `u128`:
+the call does not panic and returns that number. The premise is the range of the result type;
+every `Duration` meets it (at most `u64::MAX` seconds, so fewer than `2^75` milliseconds), so it
+leaves out only values that an observation `millis` admits and no `Duration` has.
 Source: `core/src/time.rs`, `Duration::as_millis` (`secs * 1000 + nanos / 1_000_000` as a `u128`,
 which cannot overflow: a duration has at most `u64::MAX` seconds).
-Domain: every duration;
-call sites: all translated uses (not restricted). -/
+Domain: durations whose observed number of milliseconds is at most `u128::MAX`; call sites:
+metrics_store.rs:794 (through `DurationAsMillisSpec`). -/
 def DurationAsMillisAssumption (millis : core.time.Duration → Nat)
     (as_millis : core.time.Duration → Result Std.U128) : Prop :=
-  ∀ d, ∃ m, as_millis d = ok m ∧ m.val = millis d
+  ∀ d, millis d ≤ Std.U128.max → ∃ m, as_millis d = ok m ∧ m.val = millis d
 
 /-- Closed instance of `DurationAsMillisAssumption` for `Duration::as_millis` (record id
 `ks2-ext-core-time-duration-as-millis`).
-Domain: every duration;
-call sites: all translated uses (not restricted). -/
+Domain: durations whose observed number of milliseconds is at most `u128::MAX` (every `Duration`);
+call sites: metrics_store.rs:794. -/
 def DurationAsMillisSpec (millis : core.time.Duration → Nat) : Prop :=
   DurationAsMillisAssumption millis durationAsMillis
 
@@ -467,43 +470,58 @@ def ReadKeystoreCrashCountContract (root : anyhow.Error → ErrRoot) : Prop :=
 
 /-- The storage types that `pull_storage_stats` reads, in its order (metrics_store.rs:616-629):
 `DATABASE` (15), the tables and indexes 1 to 10, `AUTH_TOKEN` (11), then 12 and 13, numbered as
-in Storage.aidl. -/
-def pulledStorageTypes : List Int := [15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+in Storage.aidl. Each type is read once. -/
+def pulledStorageTypes : List Storage.Storage :=
+  [15#i32, 1#i32, 2#i32, 3#i32, 4#i32, 5#i32, 6#i32, 7#i32, 8#i32, 9#i32, 10#i32, 11#i32, 12#i32,
+    13#i32]
 
 /-- The atoms that `pull_storage_stats` returns for the outcomes `stat` of its reads: in the order
-of `pulledStorageTypes`, one atom `StorageStats(s)` with the count 0 for each storage type whose
-read gave `Ok(s)`. A type whose read failed adds nothing. -/
-def storageAtoms (stat : Int → Option StorageStats.StorageStats) : List Atom :=
+of `pulledStorageTypes`, for each storage type `t` whose read succeeded with the sizes
+`stat t = some (size, unused)`, one atom `StorageStats { storage_type: t, size, unused_size }`
+with the count 0. The storage type of the atom is the type that was read; only the two sizes come
+from the read. A type whose read failed (`stat t = none`) adds nothing. -/
+def storageAtoms (stat : Storage.Storage → Option (Std.I32 × Std.I32)) : List Atom :=
   pulledStorageTypes.filterMap fun t =>
-    (stat t).map fun s =>
-      ({ payload := KeystoreAtomPayload.KeystoreAtomPayload.StorageStats s, count := 0#i32 } : Atom)
+    (stat t).map fun p =>
+      ({ payload := KeystoreAtomPayload.KeystoreAtomPayload.StorageStats
+           { storage_type := t, size := p.1, unused_size := p.2 },
+         count := 0#i32 } : Atom)
 
 /-- Unproved assumption about keystore2 code: `pull_storage_stats` (metrics_store.rs:601-632)
 (the shape of the contract, over a function parameter),
 over the observation `stat` and the function `f`. `stat t` is the
 outcome of the read `db.get_storage_stat(t)` that the call makes for the storage type `t` on the
-thread's database (one read per type, idealisation I3): `some s` when it returned `Ok(s)`, `none`
-when it returned an error. When the call returns `r`, `r` is `Ok(v)` with `v` the atoms
-`storageAtoms stat`: a failed read is logged and skipped, and the others keep their order. The
-call returns no error. A run that panics (the thread's database cannot be initialised or is
-already borrowed, a watch point panics) does not return and is not stated.
+thread's database (one read per type, idealisation I3): `some (size, unused)` when it returned
+`Ok(s)` with `s.size = size` and `s.unused_size = unused`, `none` when it returned an error. When
+the call returns `r`, `r` is `Ok(v)` with `v` the atoms `storageAtoms stat`: each read that
+succeeded adds one atom of the storage type that was read, with the two sizes it returned and the
+count 0, in the order of `pulledStorageTypes`; a failed read is logged and adds nothing. So the
+storage types of the atoms are distinct, and each names the read that gave its sizes. The call
+returns no error. A run that panics (the thread's database cannot be initialised or is already
+borrowed, a watch point panics) does not return and is not stated. The sizes themselves are SQLite
+state (the page counts of the schema, `dbstat`) or the size of the auth token table, which the
+model does not represent: they stay observed.
 Intent: the code of the function (metrics_store.rs:603-613: the closure `append` logs a failed
-read and adds nothing; the function ends with `Ok(atom_vec)`); the caller `get_atoms`
-(metrics_store.rs:133-138) and IKeystoreMetrics.aidl:27-38 (an array of atoms; errors are reported
-as service specific errors).
+read and adds nothing; 616-629: one read per storage type, in this order; the function ends with
+`Ok(atom_vec)`); the code of the read (database.rs:1226, 1229-1238, 1240-1252, 1290-1299: the
+result of `get_storage_stat(t)` has the storage type `t`, `DATABASE` for the total size); the
+caller `get_atoms` (metrics_store.rs:133-138) and IKeystoreMetrics.aidl:27-38 (an array of atoms;
+errors are reported as service specific errors).
 Domain: runs that return (Rust also calls it at maintenance.rs:456, in `dump_state`, which the
 translation keeps opaque, so no translated call); call sites: metrics_store.rs:137. -/
-def PullStorageStatsAssumption {Err : Type} (stat : Int → Option StorageStats.StorageStats)
+def PullStorageStatsAssumption {Err : Type} (stat : Storage.Storage → Option (Std.I32 × Std.I32))
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧ v.val = storageAtoms stat
 
 /-- Unproved assumption about keystore2 code: `pull_storage_stats` (record
 `ks2-ext-metrics-store-pull-storage-stats`), the contract `PullStorageStatsAssumption` at the
-opaque function.
-Intent: metrics_store.rs:603-613, 133-138; IKeystoreMetrics.aidl:27-38.
+opaque function: one atom of the storage type that was read, with its two observed sizes, per
+successful read, in the order of `pulledStorageTypes`.
+Intent: metrics_store.rs:603-613, 616-629, 133-138; database.rs:1226, 1229-1238, 1240-1252,
+1290-1299; IKeystoreMetrics.aidl:27-38.
 Domain: runs that return (Rust also calls it at maintenance.rs:456, in `dump_state`, which the
 translation keeps opaque, so no translated call); call sites: metrics_store.rs:137. -/
-def PullStorageStatsContract (stat : Int → Option StorageStats.StorageStats) : Prop :=
+def PullStorageStatsContract (stat : Storage.Storage → Option (Std.I32 × Std.I32)) : Prop :=
   PullStorageStatsAssumption stat metrics_store.pull_storage_stats
 
 /-- The atom `a` is the one that `pull_keys_per_uid` makes of the row `(uid, count)`:

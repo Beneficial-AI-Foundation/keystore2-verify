@@ -307,6 +307,7 @@ recall after_finish_closure_borrow_panics (key_id : Std.I64)
 
 recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
     (run : database.KeystoreDB → Std.I64 → UsageCountRun)
     (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
@@ -320,7 +321,7 @@ recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
     (hrun : run kd key_id = .noLimit ∨ run kd key_id = .exhausted) :
-    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧
+    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧
       root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)
 
 recall after_finish_closure_used (walks : anyhow.Error → Prop)
@@ -337,8 +338,27 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : run kd key_id = .used) :
+    (hrun : run kd key_id = .decremented ∨ run kd key_id = .lastUse ∨
+      run kd key_id = .negativeLimit) :
     afterFinishOnce.call_once key_id c = ok (.Ok ())
+
+recall after_finish_closure_tx_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
+    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
+    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (c' : ErrRoot) (hrun : run kd key_id = .failed c') :
+    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧ root e = c'
 
 recall after_finish_closure_update_fails (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
@@ -596,14 +616,16 @@ open core.time
 recall is_given_time_passed_inclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time true
       = ok (decide (nanos st / 1000000 ≥ given_time.val))
 
 recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time false
       = ok (decide (nanos st / 1000000 > given_time.val))
 

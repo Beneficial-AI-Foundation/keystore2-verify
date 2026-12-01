@@ -839,87 +839,98 @@ def Utf8Ok (bs : List Std.U8) : Prop := ∃ s, utf8Bytes s = bs
 
 /-- Assumption about an external function, over `get` of a row with a `usize` index at one target
 type `T` whose `column_result` is `cr`, the observation `cell` of the columns, the observation
-`colName` of the column names, the observation `fsk` of conversion errors and the classifier
-`rootSql` of the
-root cause of a `rusqlite::Error`. `get row i` reads the column `i` and calls `cr` once on its
-value:
-* if `i` is not a column of the row, it returns an error (`InvalidColumnIndex`);
+`colName` of the column names, the observation `fsk` of conversion errors, the observation
+`walksSql` of the errors whose cause chain can be walked (the one that the assumptions about
+`with_context` and `context` take) and the classifier `rootSql` of the root cause of a
+`rusqlite::Error`. `get row i` reads the column `i` and calls `cr` once on its value:
+* if `i` is not a column of the row, it returns the error `InvalidColumnIndex`;
 * otherwise it returns the value that `cr` returns, fails when `cr` fails, and turns an error of
   `cr` into a `rusqlite::Error`: for the kind `outOfRange` that error is `IntegralValueOutOfRange`;
-  for the kind `invalidType` it is `InvalidColumnType`, which copies the column name, and this is
-  stated only for a column whose name is valid UTF-8 (`Utf8Ok`), since for another name
-  `column_name_unwrap` panics (`expect`); for the kind `other` (`FromSqlError::Other` and
+  for the kind `invalidType` it is `InvalidColumnType`, which copies the column name, for a column
+  whose name is valid UTF-8 (`Utf8Ok`); for another name `column_name_unwrap` panics (`expect`)
+  and `get` fails with a panic; for the kind `other` (`FromSqlError::Other` and
   `InvalidBlobSize`) it is `FromSqlConversionFailure`, which wraps the conversion error.
-`InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange` have no source, so each is
-its own root cause, of class `other`; the root cause of `FromSqlConversionFailure` is that of the
-error it wraps, which is not stated. Idealisation: allocation never fails (`InvalidColumnType`
-copies the column name, and reading a text or blob value asks SQLite for memory).
-Domain: every row type, column observation and conversion function, and for the `invalidType`
-case the columns whose name is valid UTF-8; call sites: database/utils.rs:66; database.rs:2528,
-3042, 3043, 3044 (through `RowGetSpec`). -/
+`InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange` have no source, so the walk
+of their cause chain ends after one step (`walksSql`) and each is its own root cause, of class
+`other`; the root cause of `FromSqlConversionFailure` is that of the error it wraps, which is not
+stated. Idealisation: allocation never fails (`InvalidColumnType` copies the column name, and
+reading a text or blob value asks SQLite for memory).
+Domain: every row type, column observation and conversion function; call sites:
+database/utils.rs:66; database.rs:2528, 3042, 3043, 3044, 3128 (through `RowGetSpec` and
+`DatabaseKeystoreDb.RowGetStringSpec`). -/
 def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V)
     (colName : Rw → Std.Usize → List Std.U8)
-    (fsk : FE → FromSqlErrorKind) (rootSql : Er → ErrRoot)
+    (fsk : FE → FromSqlErrorKind) (walksSql : Er → Prop) (rootSql : Er → ErrRoot)
     (cr : V → Result (core.result.Result T FE))
     (get : Rw → Std.Usize → Result (core.result.Result T Er)) : Prop :=
   ∀ (row : Rw) (i : Std.Usize),
-    (cell row i = none → ∃ e, get row i = ok (.Err e) ∧ rootSql e = ErrRoot.other) ∧
+    (cell row i = none →
+      ∃ e, get row i = ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∧
     ∀ v, cell row i = some v →
       (∀ x, cr v = ok (.Ok x) → get row i = ok (.Ok x)) ∧
-      (∀ fe, cr v = ok (.Err fe) → (fsk fe = .invalidType → Utf8Ok (colName row i)) →
-        ∃ e, get row i = ok (.Err e) ∧ (fsk fe ≠ .other → rootSql e = ErrRoot.other)) ∧
+      (∀ fe, cr v = ok (.Err fe) → fsk fe = .invalidType → Utf8Ok (colName row i) →
+        ∃ e, get row i = ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∧
+      (∀ fe, cr v = ok (.Err fe) → fsk fe = .invalidType → ¬ Utf8Ok (colName row i) →
+        get row i = fail .panic) ∧
+      (∀ fe n, cr v = ok (.Err fe) → fsk fe = .outOfRange n →
+        ∃ e, get row i = ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∧
+      (∀ fe, cr v = ok (.Err fe) → fsk fe = .other → ∃ e, get row i = ok (.Err e)) ∧
       (∀ f, cr v = fail f → get row i = fail f)
 
 /-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
 `ks2-ext-rusqlite-row-row-get`), at the seven `FromSql` types that the statements read: `i32`,
-`Vec<u8>`, keystore2's `DateTime`, `EncryptedBy` and `Uuid`, `i64` and `Option<String>`. Each
-conjunct is
-`RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
-0.32.1, `src/row.rs`, `Row::get` and `RowIndex for usize` (`InvalidColumnIndex` when the index is
-not below the column count; `InvalidColumnType` with `column_name_unwrap`, which panics on a name
-that is not valid UTF-8; `FromSqlConversionFailure` for the other conversion errors),
-`src/column.rs`, and `src/error.rs`, `Error::source` (`None` for
-`InvalidColumnIndex`, `InvalidColumnType` and `IntegralValueOutOfRange`); the root cause is the
-last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2 classifies a
-`rusqlite::Error` root cause as `other`. The columns that keystore2 reads this way have ASCII
-names from its own queries (`data` at database.rs:166-170, 242-245, read through `SqlField::new(1,
-row)`; `km_uuid` at database.rs:2525-2528; `domain`, `namespace` and `alias` at
-database.rs:3038-3045), so the premise `Utf8Ok` holds at its call sites.
+`Vec<u8>`, keystore2's `DateTime`, `EncryptedBy` and `Uuid`, `i64` and `Option<String>`, with the
+observation `walksSql` that the assumptions about `with_context` and `context` take. Each conjunct
+is `RowGetAssumption` at the extracted symbol and that type's `column_result`. Source: rusqlite
+0.32.1, `src/row.rs:285-302`, `Row::get`, and `src/row.rs:412-421`, `RowIndex for usize`
+(`InvalidColumnIndex` when the index is not below the column count; `InvalidColumnType` with
+`column_name_unwrap`; `IntegralValueOutOfRange`, which does not read the name;
+`FromSqlConversionFailure` for the other conversion errors), `src/column.rs:79-111`
+(`column_name_unwrap`, whose `to_str().expect(…)` panics on a name that is not valid UTF-8), and
+`src/error.rs`, `Error::source` (`None` for `InvalidColumnIndex`,
+`InvalidColumnType` and `IntegralValueOutOfRange`, so the walk of the cause chain ends at once);
+the root cause is the last error of the chain (`anyhow` 1.0.102, `root_cause`), and keystore2
+classifies a `rusqlite::Error` root cause as `other`. The columns that keystore2 reads this way
+have ASCII names from its own queries (`data` at database.rs:166-170, 242-245, read through
+`SqlField::new(1, row)`; `km_uuid` at database.rs:2525-2528; `domain`, `namespace` and `alias` at
+database.rs:3038-3045; the name of the PRAGMA at database.rs:3126-3128), so the panic branch is not
+reached at its call sites.
 The calls are the `get` in `SqlField::get` (database/utils.rs:66), at the types that the two
-`new_from_sql` pass (database/utils.rs:187), and the reads of `get_key_km_uuid` (database.rs:2528,
-`Uuid`) and `load_key_descriptor` (database.rs:3042-3044, `i32`, `i64` and `Option<String>`). The
-`get` of `pragma` (database.rs:3128) is at a type parameter that no translated caller fixes.
-Domain: `rusqlite` rows and `usize` indexes, at those seven types, and for the `invalidType` case
-the columns whose name is valid UTF-8; call sites: database/utils.rs:66; database.rs:2528, 3042,
-3043, 3044. -/
+`new_from_sql` pass (database/utils.rs:187), the reads of `get_key_km_uuid` (database.rs:2528,
+`Uuid`) and `load_key_descriptor` (database.rs:3042-3044, `i32`, `i64` and `Option<String>`), and
+the read of `pragma` (database.rs:3128) at `i32`; `DatabaseKeystoreDb.RowGetStringSpec` states it
+at `String`.
+Domain: `rusqlite` rows and `usize` indexes, at those seven types; call sites:
+database/utils.rs:66; database.rs:2528, 3042, 3043, 3044, 3128. -/
 def RowGetSpec (cell : RowCells) (colName : ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → FromSqlErrorKind)
+    (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
-  RowGetAssumption cell colName fsk rootSql
+  RowGetAssumption cell colName fsk walksSql rootSql
       I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         I32.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         I64.Insts.RusqliteTypesFrom_sqlFromSql) ∧
-    RowGetAssumption cell colName fsk rootSql
+    RowGetAssumption cell colName fsk walksSql rootSql
       (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result
         alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex

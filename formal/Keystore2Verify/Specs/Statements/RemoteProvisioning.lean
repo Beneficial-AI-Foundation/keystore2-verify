@@ -97,7 +97,9 @@ recall get_rkpd_attestation_key_ok (root : anyhow.Error → ErrRoot)
       1000#u64 = ok w)
     (drops : watchdog_rs.WatchPoint → Prop)
     (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (s : Str) (hderef : alloc.string.String.Insts.CoreOpsDerefDerefStr.deref nm = ok s)
+    (hderef : ExternalsMore.StringDerefSpec)
+    (hlen : (ExternalsMore.utf8Bytes nm).length ≤ Std.Usize.max)
+    (s : Str) (hs : s.val = ExternalsMore.utf8Bytes nm)
     (v : RemotelyProvisionedKey)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
       ok (.Ok v)) :
@@ -115,7 +117,9 @@ recall get_rkpd_attestation_key_downstream_err (root : anyhow.Error → ErrRoot)
       1000#u64 = ok w)
     (drops : watchdog_rs.WatchPoint → Prop)
     (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (s : Str) (hderef : alloc.string.String.Insts.CoreOpsDerefDerefStr.deref nm = ok s)
+    (hderef : ExternalsMore.StringDerefSpec)
+    (hlen : (ExternalsMore.utf8Bytes nm).length ≤ Std.Usize.max)
+    (s : Str) (hs : s.val = ExternalsMore.utf8Bytes nm)
     (e : anyhow.Error)
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
       ok (.Err e)) :

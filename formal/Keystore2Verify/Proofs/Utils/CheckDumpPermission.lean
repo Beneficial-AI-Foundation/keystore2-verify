@@ -49,4 +49,20 @@ theorem check_dump_permission_err (root : anyhow.Error → ErrRoot) (answer : St
     ∃ e, utils.check_dump_permission = ok (RErr e) ∧ root e = cl := by
   sorry
 
+/-- conditional: if the constant `ResponseCode::PERMISSION_DENIED` is `ok c` and
+`check_android_permission` fails with `x` for the permission `android.permission.DUMP` and the error
+`Rc(c)`, `check_dump_permission` fails with the same `x`. One source of the failure: after the
+lookup of the permission controller, `check_android_permission` arms a watch point around
+`checkPermission`, and arming panics when the lock of the watchdog state is poisoned
+(keystore2/watchdog/src/lib.rs:303-320); the lookup and the Binder call can panic too. Hypotheses:
+the outcome of the constant and the failure of the call.
+Intent: utils.rs:219-221 (the function is the call of `check_android_permission`; a panic in it is
+not caught). -/
+theorem check_dump_permission_fail (c : ResponseCode.ResponseCode)
+    (hc : permissionDenied = ok c) (x : Error)
+    (hcall : utils.check_android_permission
+      (toStr "android.permission.DUMP") (error.Error.Rc c) = fail x) :
+    utils.check_dump_permission = fail x := by
+  sorry
+
 end Keystore2Verify.Utils

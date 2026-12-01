@@ -15,9 +15,11 @@ I3).
 conditional: if the clock reads a time at or after the epoch and the flag is set,
 `is_given_time_passed` returns whether the whole milliseconds since the epoch
 (`nanos st / 1000000`) are at least the given time, a signed number of milliseconds (a date before
-1970 has passed). Hypotheses: the clock returns `st`, with `0 ≤ nanos st`; the assumptions about
-`SystemTime::UNIX_EPOCH`, `duration_since` and `Duration::as_millis` (`Database.UnixEpochSpec`,
-`Database.DurationSinceSpec`, `Database.DurationAsMillisSpec`) for the views `nanos` and `dnanos`.
+1970 has passed). Hypotheses: the clock returns `st`, with `0 ≤ nanos st` and a millisecond count
+that fits in a `u128`, the result type of `as_millis` (every Unix `SystemTime` has fewer than
+`2^73` milliseconds); the assumptions about `SystemTime::UNIX_EPOCH`, `duration_since` and
+`Duration::as_millis` (`Database.UnixEpochSpec`, `Database.DurationSinceSpec`,
+`Database.DurationAsMillisSpec`) for the views `nanos` and `dnanos`.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comment enforcements.rs:664-665 (whether the time now since the epoch is greater
 than, or equal to when the flag is set, the given time in milliseconds) and the callers
@@ -26,7 +28,8 @@ activation date). -/
 theorem is_given_time_passed_inclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time true
       = ok (decide (nanos st / 1000000 ≥ given_time.val)) := by
   sorry
@@ -44,7 +47,8 @@ date has passed is expired). -/
 theorem is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time false
       = ok (decide (nanos st / 1000000 > given_time.val)) := by
   sorry

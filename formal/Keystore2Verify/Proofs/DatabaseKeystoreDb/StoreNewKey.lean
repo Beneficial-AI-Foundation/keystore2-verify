@@ -442,8 +442,9 @@ dropped; the model does not represent these drops (idealisations I1, I2).
 conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the first
 attempt of `with_transaction` returns and is final with the result `r0` (`TxFirstAttempt`) and the
 method returns `r1`, `r1` is `r0` with context messages added to an error (`ContextOutcome`). The
-database returned is not stated. The transaction is run in the immediate mode `TX_store_new_key` on
-the tuple of the domain, the namespace, the key type, the uuid, the blob and certificate
+database returned keeps the `gc` and `perboot` of `self` (`DbFrame`); its connection is SQLite state
+that the model does not represent. The transaction is run in the immediate mode `TX_store_new_key`
+on the tuple of the domain, the namespace, the key type, the uuid, the blob and certificate
 information, the parameters, the metadata and the alias. Hypotheses: `watch` returns, and so does
 the drop of its watch point when the method returns (`WatchDropReturns drops w`); the contract for
 `with_transaction`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); the
@@ -454,9 +455,9 @@ poisoned key id mutex, database.rs:629-636, does not return); `format` and `from
 not panic; the `context` assumption for `anyhow::Error`. With the statements about the closure, `r0`
 is `Ok g` for the guard `g` of the new key exactly when every step ran and the transaction was
 committed.
-Intent: doc comment database.rs:1924-1928 and the test
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508), which loads the stored key
-back. -/
+Intent: doc comment database.rs:1924-1928, the struct database.rs:823-827 (no method assigns `gc`
+or `perboot`) and the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508),
+which loads the stored key back. -/
 theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
@@ -482,7 +483,7 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = ok (r1, self1)) :
-    ContextOutcome root r0 r1 := by
+    ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   sorry
 
 /-- dropped effect: key-id lock release (a `KeyIdGuard` that the closure took is dropped while the

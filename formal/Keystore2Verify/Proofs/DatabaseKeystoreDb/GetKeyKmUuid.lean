@@ -24,7 +24,8 @@ theorem km_uuid_row_uuid (cell : ExternalsMore.RowCells) (colName : ExternalsMor
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (v : rusqlite.types.value_ref.ValueRef) (bs : List Std.U8)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16) :
     ∃ u, kmUuidRow.call_once () row = ok (.Ok u) ∧ u.val = bs := by
@@ -41,7 +42,8 @@ theorem km_uuid_row_bad_column (cell : ExternalsMore.RowCells) (colName : Extern
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
@@ -72,13 +74,13 @@ theorem get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
     (row : rusqlite.row.Row) (v : rusqlite.types.value_ref.ValueRef) (bs : List Std.U8)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
     ∃ u, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧ u.val = bs := by
   sorry
@@ -136,8 +138,9 @@ theorem get_key_km_uuid_error (rootSql : rusqlite.error.Error → ErrRoot)
 /-- conditional: if the query gives a first row whose column 0 is missing or is not a blob of 16
 bytes, the result is an `Err e` of root class `other`. Hypotheses as in `get_key_km_uuid_found`,
 except that column 0 of the row, if present, is not a blob of 16 bytes (and its name is valid UTF-8
-if it is not a blob), and the cause chain of the error of the reader can be walked (`walksSql`: the
-errors of `Row::get` at `Uuid` have no source).
+if it is not a blob); `RowGetSpec` gives that the cause chain of the error of the reader can be
+walked (`walksSql`: the errors of `Row::get` at `Uuid` have no source), the observation that the
+assumption about `context` takes.
 message text not specified (idealisation I6)
 Intent: the length check of `FromSql for Uuid` (database.rs:347-353); the caller
 `load_key_components` (database.rs:2771) fails the load. -/
@@ -154,7 +157,8 @@ theorem get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
     (row : rusqlite.row.Row)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
@@ -162,9 +166,7 @@ theorem get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
       ((¬ ∃ bs, vref v = .blob bs) → ExternalsMore.Utf8Ok (colName row 0#usize)))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid)
-    (hwx : ∀ x, kmUuidRow.call_once () row = ok (.Err x) → walksSql x) :
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other := by
   sorry

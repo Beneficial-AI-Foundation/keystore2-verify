@@ -310,9 +310,10 @@ def AddReceiverContract
   AddReceiverAssumption held stored strong dropsReq enforcements.TokenReceiverMap.add_receiver
 
 /-- What the first attempt of the transaction of `check_and_update_key_usage_count`
-(database.rs:2306-2335) does, as one observation of the database (idealisation I3; a retry after
-a busy or locked database sees the same, idealisation I4). The limit is the `i32` that the read
-gives (database.rs:2307-2314); `USAGE_COUNT_LIMIT` is a `UINT` tag
+(database.rs:2306-2335) does, as one observed result of the database (idealisation I3). The
+statements that use it cover runs whose first attempt is final (idealisation I4): an attempt that
+ends in an SQLite busy or locked error is retried (database.rs:1600-1602). The limit is the `i32`
+that the read gives (database.rs:2307-2314); `USAGE_COUNT_LIMIT` is a `UINT` tag
 (android/hardware/security/keymint/Tag.aidl:61): a negative `i32` is a limit of `2^31` or more. -/
 inductive UsageCountRun where
   /-- The transaction began and the read of the `USAGE_COUNT_LIMIT` parameter of the key found no
@@ -321,11 +322,23 @@ inductive UsageCountRun where
   /-- The read found the limit 0, and the decrementing `UPDATE` ran without an error
   (database.rs:2320-2332). -/
   | exhausted
-  /-- The read found a limit other than 0, and the `UPDATE`, on the last use (limit 1) the removal
-  of the key rows (`remove_key_rows`), and the commit ran without an error (database.rs:2320-2333,
-  1594). -/
-  | used
-  /-- Any other run (an SQLite error, for example). -/
+  /-- The read found a limit of 2 or more; the `UPDATE` decremented it by one, and the commit ran
+  without an error (database.rs:2320-2333, 1594). -/
+  | decremented
+  /-- The read found the limit 1; the `UPDATE` set it to 0, and the removal of the key rows
+  (`remove_key_rows`) and the commit ran without an error (database.rs:2320-2330, 1594). -/
+  | lastUse
+  /-- The read found a negative limit; the `UPDATE` matched no row (its condition `data > 0` is
+  false), so the stored limit stays as it is, and the commit ran without an error
+  (database.rs:2320-2333, 1594). -/
+  | negativeLimit
+  /-- The attempt returned an error other than the `INVALID_KEY_BLOB` of `noLimit` and `exhausted`
+  and other than an SQLite busy or locked error: an error of the start of the transaction, of the
+  read, of the `UPDATE`, of the removal of the key rows or of the commit (database.rs:1584-1594,
+  2306-2333), whose cause chain can be walked (`walks` of the contract) and whose root cause is `c`
+  (`root` of the contract). -/
+  | failed (c : ErrRoot)
+  /-- Any other run (an error whose cause chain cannot be walked, for example). -/
   | other
 
 open ErrorCode.ErrorCode in
@@ -336,16 +349,25 @@ function `f`. When the call returns `r`:
 * if the key has no usage limit row, or its limit is 0 and the decrement ran, `r` is an error with
   the root cause `Km(INVALID_KEY_BLOB)` and a cause chain that can be walked (the key is exhausted;
   the transaction is rolled back);
-* if the limit is not 0 and the decrement, the removal on the last use and the commit ran, `r` is
-  `Ok(())`.
+* if the limit is 2 or more and the decrement ran, if the limit is 1 and the decrement and the
+  removal of the key rows ran, or if the limit is negative and the `UPDATE` matched no row, and the
+  commit ran, `r` is `Ok(())`;
+* if the attempt failed with an error whose cause chain can be walked and whose root cause is `c`
+  (`UsageCountRun.failed c`), `r` is an error whose cause chain can be walked and whose root cause
+  is `c`: `with_transaction` and the method add a context to it (database.rs:1604, 2336), and an
+  `anyhow` context keeps the cause chain of the error it wraps (anyhow 1.0.102 `src/context.rs`
+  32-39, 152-158). So a failed SQLite step gives its own root cause, not the `INVALID_KEY_BLOB` of
+  an exhausted key.
 Nothing else is stated. The decrement of the limit, the removal of the key rows on the last use
 and the notification of the garbage collector are SQLite effects that the model does not
-represent (a boundary of the statements that use this contract).
+represent (a boundary of the statements that use this contract). A negative stored limit, a `UINT`
+limit of `2^31` or more, is not decremented (the `UPDATE` matches no row) and the call succeeds.
 Intent: the doc comment database.rs:2299-2302; the tests
 `test_check_and_update_key_usage_count_with_limited_use_key` and
 `test_check_and_update_key_usage_count_with_exhausted_limited_use_key` (database/tests.rs:736,
-759).
-Domain: runs that return whose first attempt is final; call sites: enforcements.rs:326. -/
+759); for a failed attempt, the `?` and `context` in database.rs:2306-2336 and 1597-1604.
+Domain: runs that return whose first attempt is final; for a failed attempt, errors whose cause
+chain can be walked; call sites: enforcements.rs:326. -/
 def CheckAndUpdateKeyUsageCountAssumption {Err : Type}
     (run : database.KeystoreDB → Std.I64 → UsageCountRun) (walks : Err → Prop)
     (root : Err → ErrRoot)
@@ -354,16 +376,49 @@ def CheckAndUpdateKeyUsageCountAssumption {Err : Type}
   ∀ db key_id r db', f db key_id = ok (r, db') →
     ((run db key_id = .noLimit ∨ run db key_id = .exhausted) →
       ∃ e, r = .Err e ∧ walks e ∧ root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)) ∧
-    (run db key_id = .used → r = .Ok ())
+    ((run db key_id = .decremented ∨ run db key_id = .lastUse ∨
+      run db key_id = .negativeLimit) → r = .Ok ()) ∧
+    (∀ c, run db key_id = .failed c → ∃ e, r = .Err e ∧ walks e ∧ root e = c)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::check_and_update_key_usage_count`
 (record `ks2-ext-database-keystoredb-check-and-update-key-usage-count`), the contract
 `CheckAndUpdateKeyUsageCountAssumption` at the opaque function, for `anyhow::Error`.
-Intent: database.rs:2299-2302; database/tests.rs:736, 759.
-Domain: runs that return whose first attempt is final; call sites: enforcements.rs:326. -/
+Intent: database.rs:2299-2302, 2306-2336, 1597-1604; database/tests.rs:736, 759.
+Domain: runs that return whose first attempt is final; for a failed attempt, errors whose cause
+chain can be walked; call sites: enforcements.rs:326. -/
 def CheckAndUpdateKeyUsageCountContract (run : database.KeystoreDB → Std.I64 → UsageCountRun)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
   CheckAndUpdateKeyUsageCountAssumption run walks root
     database.KeystoreDB.check_and_update_key_usage_count
+
+/-! ## A `context` call that keeps a cause chain that can be walked -/
+
+/-- The shape of an assumption about a `context` call on a `Result` that holds an error, over the
+observations `walksE` and `walks` of the errors whose cause chain can be walked: an `Err x` whose
+cause chain can be walked becomes an `Err e` whose cause chain can be walked. It is stated
+together with `ExternalsMore.WalkedContextAssumption` at the same call, which gives the root cause
+of `e`. Source: anyhow 1.0.102 (see `AnyStrCtxKeepsWalkLaw`).
+Domain: errors whose cause chain can be walked, at the closed instance `AnyStrCtxKeepsWalkLaw`;
+call sites: enforcements.rs:327. -/
+def CtxKeepsWalkAssumption {T E Err C : Type} (walksE : E → Prop) (walks : Err → Prop)
+    (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
+  ∀ x c e, walksE x → context (.Err x) c = ok (.Err e) → walks e
+
+open core.result.Result.Insts.AnyhowContext in
+/-- Assumption about an external function: a call `r.context(s)` with a `&str` message on a result
+that holds an `anyhow::Error` and a `T` keeps a cause chain that can be walked
+(`CtxKeepsWalkAssumption` at the extracted `context`; record
+`ks2-ext-core-result-result-insts-anyhowcontext-context`). Source: anyhow 1.0.102: the context of an
+`anyhow::Error` is `Error::context` (`src/context.rs` 32-39), which wraps the error in a
+`ContextError` (`src/error.rs` 357-364) whose `source` is the wrapped error (`src/context.rs`
+152-158), so the cause chain of the new error is the context followed by the cause chain of the
+old one, and its walk returns when that of the old one does. The site is the call in the closure
+of `AuthInfo::after_finish`, where statements take it with `ExternalsMore.AnyWalkedStrCtxLaw`.
+Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
+call sites: enforcements.rs:327. -/
+abbrev AnyStrCtxKeepsWalkLaw (walks : anyhow.Error → Prop) (T : Type) : Prop :=
+  CtxKeepsWalkAssumption walks walks
+    (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
+      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
 end Keystore2Verify.Enforcements

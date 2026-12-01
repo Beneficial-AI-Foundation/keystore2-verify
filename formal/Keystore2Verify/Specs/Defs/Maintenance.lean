@@ -18,13 +18,13 @@ open Keystore2Verify.Externals (ErrRoot)
 (database.rs:3056-3123), over six observations of the database, the observation `walks` and the
 root classifier `root` of its errors, and the function `f`:
 * `candidates db user`, the outcome of the whole first `with_transaction` call
-  (database.rs:3067-3094), one read: `some ks`, the key ids and namespaces (app uids) of the rows of
-  `persistent.keyentry` with key type `Client`, domain `APP`, state `Live` and
-  `namespace / 100000 = user`; `none` when that call returns an error;
+  (database.rs:3067-3094), one observed result (idealisation I3): `some ks`, the key ids and
+  namespaces (app uids) of the rows of `persistent.keyentry` with key type `Client`, domain `APP`,
+  state `Live` and `namespace / 100000 = user`; `none` when that call returns an error;
 * `bound db id sid`, the outcome of the whole `with_transaction` call that reads the parameters of
-  the key `id` (database.rs:3101-3112), one read per key: `some b` when it succeeds, with `b` true
-  exactly when a parameter row that the read gives for the key is `UserSecureID(sid)`; `none`
-  when it returns an error;
+  the key `id` (database.rs:3101-3112), one observed result per key: `some b` when it succeeds,
+  with `b` true exactly when a parameter row that the read gives for the key is
+  `UserSecureID(sid)`; `none` when it returns an error;
 * `storedBound db id sid`, the parameter rows stored in `persistent.keyparameter` for the key `id`
   in the database file of `db` hold `UserSecureID(sid)`, as the file is when the call reads them
   (one observation of the stored rows, idealisation I3). On a connection of keystore2 of the class
@@ -66,7 +66,8 @@ root classifier `root` of its errors, and the function `f`:
   is ambient state that the model does not represent, and nothing is stated about it.
 `candidates` and `bound` are outcomes of whole `with_transaction` calls: an attempt that ends in a
 busy or locked database is retried inside the call (database.rs:1584-1607), and the observation is
-the outcome after the retries, so no premise on first attempts is needed.
+the outcome after the retries, so no premise on first attempts is needed (idealisation I4, for
+statements that observe a whole retrying operation).
 When the call returns `r`: if the first transaction fails, `r` is an error, and on a connection of
 keystore2 its cause chain can be walked (`walks`) and its root cause is of class `other`: every
 error of that transaction and of `with_transaction` around it is a `rusqlite` error (of the start,
@@ -79,11 +80,13 @@ intact, every candidate row has a namespace whose quotient by 100000 is `user`, 
 division, which rounds toward zero (`Int.tdiv`; the `WHERE` clause `cast ((namespace/100000) as
 int) = ?` bound to `user`, database.rs:3070-3080, which SQLite evaluates with its own arithmetic on
 such a connection); a successful parameter read of a candidate agrees with the stored rows
-(`storedBound`); and when moreover the candidate rows have distinct ids, there are at most `usize::MAX` of them and
-the parameter read of every candidate succeeds, `r` is `Ok uids`, where `uids` has no duplicates and
-holds exactly the app uids of the candidate keys whose parameter read found `sid`. The result of a
-run in which the parameter read of a candidate fails is not stated by this contract. The order of
-`uids` is not specified (it comes from a `HashSet`).
+(`storedBound`); and when moreover the candidate rows have distinct ids and there are at most
+`usize::MAX` of them, `r` is `Ok uids`, where `uids` has no duplicates and holds exactly the app
+uids of the candidate keys whose parameter read succeeded and found `sid`. A candidate whose
+parameter read fails is left out and the call still succeeds: the method ignores that error,
+because the key may have been deleted after the first transaction (the comment
+database.rs:3097-3100, `if let Ok(..)` at 3101-3118). The order of `uids` is not specified (it
+comes from a `HashSet`).
 Distinct ids: the method collects the candidate rows into a map keyed by the id
 (database.rs:3085-3092), so of two rows with the same id it keeps one app uid. keystore2's schema
 declares `id INTEGER UNIQUE` (database.rs:1046-1047), and keystore2 creates each key with a random
@@ -91,16 +94,18 @@ id that it draws again while the constraint rejects it (`insert_with_retry`, dat
 a table of another schema that `init_tables` keeps (`CREATE TABLE IF NOT EXISTS`) can repeat an id,
 and the contract is not stated for it.
 This contract states the database method as its doc comment describes it (database.rs:3056-3059):
-it reads only the database. The statements of the service entry and of its closure
-(`get_app_uids_affected_by_sid_ok`, `get_app_uids_closure_ok`) state the database part of the
-result that the AIDL method intends (IKeystoreMaintenance.aidl:122-138).
-Intent: the doc comment database.rs:3056-3059; the test `test_get_list_app_uids_for_sid`
-(database/tests.rs:2846).
+it reads only the database. `get_app_uids_closure_db_result` states this database part for the
+closure; the statements of the service entry and of its closure (`get_app_uids_affected_by_sid_ok`,
+`get_app_uids_closure_ok`) state the result that the AIDL method intends
+(IKeystoreMaintenance.aidl:122-138), the apps with keys of the legacy store included
+(`AffectedApp`).
+Intent: the doc comment database.rs:3056-3059; the comment database.rs:3097-3100; the test
+`test_get_list_app_uids_for_sid` (database/tests.rs:2846).
 Domain: runs that return; for the class and the walk of the error of a failed first transaction,
 connections of keystore2; for the user of the candidate rows and the agreement of a successful
 parameter read with the stored rows, connections of keystore2 of the class `sqlOwn` and intact
 database files; for the result of a success, moreover candidate rows with distinct ids, at most
-`usize::MAX` of them, whose parameter reads succeed; call sites: maintenance.rs:399. -/
+`usize::MAX` of them; call sites: maintenance.rs:399. -/
 def GetAppUidsAffectedBySidAssumption {Err : Type}
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
@@ -120,19 +125,18 @@ def GetAppUidsAffectedBySidAssumption {Err : Type}
       (∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) ∧
       (∀ id u b, (id, u) ∈ ks → bound db id sid = some b → (b = true ↔ storedBound db id sid)) ∧
       ((ks.map Prod.fst).Nodup → ks.length ≤ Std.Usize.max →
-        (∀ p ∈ ks, ∃ b, bound db p.1 sid = some b) →
         ∃ uids, r = .Ok uids ∧ uids.val.Nodup ∧
           ∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound db id sid = some true)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::get_app_uids_affected_by_sid` (record
 `ks2-ext-database-keystoredb-get-app-uids-affected-by-sid`), the contract
 `GetAppUidsAffectedBySidAssumption` at the opaque function, for `anyhow::Error`.
-Intent: database.rs:3056-3059; database/tests.rs:2846.
+Intent: database.rs:3056-3059, 3097-3100; database/tests.rs:2846.
 Domain: runs that return; for the class and the walk of the error of a failed first transaction,
 connections of keystore2; for the user of the candidate rows and the agreement of a successful
 parameter read with the stored rows, connections of keystore2 of the class `sqlOwn` and intact
 database files; for the result of a success, moreover candidate rows with distinct ids, at most
-`usize::MAX` of them, whose parameter reads succeed; call sites: maintenance.rs:399. -/
+`usize::MAX` of them; call sites: maintenance.rs:399. -/
 def GetAppUidsAffectedBySidContract
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
@@ -144,5 +148,30 @@ def GetAppUidsAffectedBySidContract
   GetAppUidsAffectedBySidAssumption (Err := anyhow.Error) stock sqlOwn intact walks root candidates
     bound storedBound
     database.KeystoreDB.get_app_uids_affected_by_sid
+
+/-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
+of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy
+(Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), over
+the candidate keys `ks` of the first transaction of the database query, two observations of the
+database at the parameter read of a key, and one observation of the legacy store:
+* the database part: a candidate key `(id, u)` that is still live when its parameters are read
+  (`live id`: its row of `persistent.keyentry` has the state `Live`) and whose stored parameter rows
+  hold `UserSecureID(sid)` (`storedBound id`). A key retired after the first transaction keeps its
+  parameter rows until the garbage collector removes them (database.rs:2592-2640); it is not a key
+  that would be invalidated, and it is not in this part;
+* the legacy part: `legacyBound u`, the legacy store holds a key of the app uid `u`, not imported
+  into the database yet, bound to `sid`, for an app uid of the user (`u / 100000 = user`, the user
+  offset of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`) that is
+  not negative (the legacy store names a key file by the uid as an unsigned number,
+  legacy_blob.rs:1047, and Android uids are not negative). The
+  translation has no handle on keystore2's legacy store at this call: the statics that name it
+  (`DB_PATH`, `LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So
+  `legacyBound` is an observation of the store as it is at the call (one observed result,
+  idealisation I3) that no hypothesis relates to the translated code. -/
+def AffectedApp (user : utils.AndroidUserId) (ks : List (Std.I64 × utils.AppUid))
+    (live storedBound : Std.I64 → Prop) (legacyBound : utils.AppUid → Prop)
+    (u : utils.AppUid) : Prop :=
+  (∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨
+    (legacyBound u ∧ 0 ≤ u.val ∧ u.val / 100000 = user.val)
 
 end Keystore2Verify.Maintenance

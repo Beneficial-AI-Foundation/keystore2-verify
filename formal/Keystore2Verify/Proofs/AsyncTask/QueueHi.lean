@@ -17,27 +17,38 @@ wake-up behind the lock of `self` are not in the model (idealisation I2).
 conditional: if `queue_if` returns `ok b` for the always-true condition and the high priority,
 `queue_hi` returns `ok ()`, and `b` is `true`: the job is queued. In the Rust source `queue_if`
 pushes the job on the high priority queue and starts or wakes the worker; the result of
-`queue_hi` does not say which queue was chosen. Hypotheses: the contract of `queue_if`
-(`QueueIfContract`) and its outcome.
-Intent: doc comment of `queue_hi` (async_task.rs:138-140). -/
+`queue_hi` does not say which queue was chosen. The lock of the call gave a state `st`
+(`locked self = some st`), and the condition was called on `st` and returned `true`. Hypotheses:
+the contract of `queue_if` (`QueueIfContract`) with the observation `locked` of its lock, and its
+outcome.
+Intent: doc comment of `queue_hi` (async_task.rs:138-140); the doc comment async_task.rs:177-179 and
+the code async_task.rs:185-187 (the job is added when the condition, called on the locked state,
+returns `true`). -/
 theorem queue_hi_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (hc : QueueIfContract inst)
+    (locked : QueueLock) (hc : QueueIfContract inst locked)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = ok b) :
-    queue_hi inst self f = ok () ∧ b = true := by
+    queue_hi inst self f = ok () ∧ b = true ∧
+      ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once () st = ok true := by
   sorry
 
 /-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
 wake-up behind the lock of `self` are not in the model (idealisation I2).
 conditional: if `queue_if` fails with `e` for the always-true condition, `queue_hi` fails with
-`e`, and `e` is a panic. Hypotheses: the contract of `queue_if` (`QueueIfContract`) and its
-outcome.
+`e`, and `e` is a panic, raised either before the lock of the call gave a state
+(`locked self = none`, a poisoned mutex; the condition is not called) or after the condition,
+called on the state `st` of the lock, returned `true` (joining or spawning the worker).
+Hypotheses: the contract of `queue_if` (`QueueIfContract`) with the observation `locked` of its
+lock, and its outcome.
 Intent: test `test_async_task_panic` (async_task/tests.rs:129-142): queueing after a job panicked
-panics, and the panic reaches the caller. -/
+panics, and the panic reaches the caller; the code async_task.rs:185-187, 223-232 (the lock, the
+condition, then the join and spawn of the worker). -/
 theorem queue_hi_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (hc : QueueIfContract inst)
+    (locked : QueueLock) (hc : QueueIfContract inst locked)
     (self : async_task.AsyncTask) (f : F) (e : Error)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = fail e) :
-    queue_hi inst self f = fail e ∧ e = Error.panic := by
+    queue_hi inst self f = fail e ∧ e = Error.panic ∧
+      (locked self = none ∨
+        ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once () st = ok true) := by
   sorry
