@@ -29,7 +29,8 @@ theorem descriptor_row_read (cell : ExternalsMore.RowCells) (colName : Externals
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (v0 v1 v2 : rusqlite.types.value_ref.ValueRef)
     (i n : Std.I64) (a : Option String)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hos : ExternalsMore.OptionStringFromSqlSpec vref fsk)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -58,7 +59,8 @@ theorem descriptor_row_domain_error
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (hnr : DescriptorRowGetSpec noRows)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ i : Std.I64, vref v = .integer i → i.val < Std.I32.min ∨ Std.I32.max < i.val) ∧
@@ -82,7 +84,8 @@ theorem descriptor_row_namespace_error
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
     (v0 : rusqlite.types.value_ref.ValueRef) (i : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hnr : DescriptorRowGetSpec noRows)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -108,7 +111,8 @@ theorem descriptor_row_alias_error
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
     (v0 v1 : rusqlite.types.value_ref.ValueRef) (i n : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hos : ExternalsMore.OptionStringFromSqlSpec vref fsk) (hnr : DescriptorRowGetSpec noRows)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -237,9 +241,9 @@ collector has not yet removed), returns an `Err e` whose root cause is of class 
 `InvalidColumnType` of the reader): `optional` does not turn it into `Ok None`, and with
 `load_key_descriptor_transaction` the error is the result of the method. Hypotheses as in
 `load_key_descriptor_closure_found`, except that the row is as said, with column names that are
-valid UTF-8; `RowGetSpec` and the assumptions about `FromSql` of `i32` and `i64`;
-`DescriptorRowGetSpec`; the cause chain of an error of the reader on this row can be walked
-(`walksSql`).
+valid UTF-8; `RowGetSpec` (which gives that the cause chain of the error of the reader on this row
+can be walked, `walksSql`, the observation that the assumption about `context` takes) and the
+assumptions about `FromSql` of `i32` and `i64`; `DescriptorRowGetSpec`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:3036-3050 (the query selects the row by id with no state filter, and
 `optional` turns only `QueryReturnedNoRows` into `None`), the code database.rs:1824-1832 and the
@@ -259,7 +263,8 @@ theorem load_key_descriptor_closure_null_column (rootSql : rusqlite.error.Error 
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hnr : DescriptorRowGetSpec noRows)
     (hfound : foundS (conn tx)
@@ -270,8 +275,6 @@ theorem load_key_descriptor_closure_null_column (rootSql : rusqlite.error.Error 
       (∃ v0 v1, ∃ i : Std.I64, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max ∧ cell row 1#usize = some v1 ∧
         vref v1 = .null ∧ ExternalsMore.Utf8Ok (colName row 1#usize)))
-    (walksSql : rusqlite.error.Error → Prop)
-    (hwx : ∀ x, descriptorRow.call_once () row = ok (.Err x) → walksSql x)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry

@@ -636,7 +636,7 @@ section RoundLatency
 
 recall round_latency_value (millis : core.time.Duration → Nat)
     (hms : DurationAsMillisSpec millis) (hil : U32Ilog10Spec) (hpow : U32PowSpec)
-    (latency : core.time.Duration) :
+    (latency : core.time.Duration) (hmsfit : millis latency ≤ Std.U128.max) :
     ∃ r, metrics_store.round_latency latency = ok r ∧
       r.val = (roundLatencyNat (millis latency) : Int)
 

@@ -175,7 +175,8 @@ theorem pragma_row_i32
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
     (v : rusqlite.types.value_ref.ValueRef) (i : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .integer i)
     (hr : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) :
@@ -195,7 +196,8 @@ theorem pragma_row_i32_bad
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ i : Std.I64, vref v = .integer i → i.val < Std.I32.min ∨ Std.I32.max < i.val) ∧
@@ -215,7 +217,8 @@ theorem pragma_row_string
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
     (v : rusqlite.types.value_ref.ValueRef) (s : String)
-    (hrg : RowGetStringSpec cell colName fsk rootSql) (hstr : StringFromSqlSpec vref fsk)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .text (ExternalsMore.utf8Bytes s)) :
     (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row =
       ok (.Ok s) := by
@@ -235,7 +238,8 @@ theorem pragma_row_string_bad
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (hrg : RowGetStringSpec cell colName fsk rootSql) (hstr : StringFromSqlSpec vref fsk)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ bs, vref v = .text bs → ¬ ExternalsMore.Utf8Ok bs) ∧
       ((¬ ∃ bs, vref v = .text bs) → ExternalsMore.Utf8Ok (colName row 0#usize))) :

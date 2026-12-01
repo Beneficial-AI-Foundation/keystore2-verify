@@ -70,7 +70,8 @@ recall had_factory_reset_too_many_periods (root : anyhow.Error → ErrRoot)
     (hconv : U32TryFromU128Spec)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (hpos : 0 ≤ nanos creation) (hbig : Std.U32.max < periodsSince (nanos creation)) :
+    (hpos : 0 ≤ nanos creation) (hbig : Std.U32.max < periodsSince (nanos creation))
+    (hmsfit : nanos creation / 1000000 ≤ Std.U128.max) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other
 
 recall had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)

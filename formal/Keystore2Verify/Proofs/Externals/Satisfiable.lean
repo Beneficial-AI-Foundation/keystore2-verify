@@ -545,15 +545,17 @@ abbrev SqlCol : Type := {v : SqlValue // ∀ bs, v = .blob bs → bs.length ≤ 
 
 theorem sql_column_laws_satisfiable :
     ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
-      (rootSql : Er → ErrRoot),
+      (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
       (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V) (colName : Rw → Std.Usize → List Std.U8)
         (cr : V → Result (core.result.Result T FE)),
-        ∃ get, RowGetAssumption cell colName fsk rootSql cr get) ∧
+        ∃ get, RowGetAssumption cell colName fsk walksSql rootSql cr get) ∧
       (∃ cr, I32FromSqlAssumption vref fsk cr) ∧ (∃ cr, VecU8FromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.DateTimeFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.EncryptedByFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.UuidFromSqlAssumption vref fsk cr) := by
-  refine ⟨SqlCol, FromSqlErrorKind, ErrRoot, Subtype.val, id, id, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  classical
+  refine ⟨SqlCol, FromSqlErrorKind, ErrRoot, Subtype.val, id, fun _ => True, id, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩
   · intro Rw T cell colName cr
     refine ⟨fun row i => match cell row i with
       | none => ok (.Err .other)
@@ -561,10 +563,14 @@ theorem sql_column_laws_satisfiable :
         let r ← cr v
         match r with
         | .Ok x => ok (.Ok x)
-        | .Err _ => ok (.Err .other), ?_⟩
+        | .Err fe => (if fe = .invalidType ∧ ¬ Utf8Ok (colName row i) then fail .panic
+            else ok (.Err .other)), ?_⟩
     intro row i
-    refine ⟨fun h => ⟨_, by simp [h], rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
-      fun fe hfe _ => ⟨_, by simp [hv, hfe], fun _ => rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
+    refine ⟨fun h => ⟨_, by simp [h], trivial, rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
+      fun fe hfe hk hu => ⟨_, by simp_all, trivial, rfl⟩, fun fe hfe hk hu => by simp_all,
+      fun fe n hfe hk => ⟨_, by simp_all, trivial, rfl⟩,
+      fun fe hfe hk => ⟨.other, by simp only [id] at hk; simp [hv, hfe, hk]⟩,
+      fun f hf => by simp [hv, hf]⟩⟩
   · -- `i32`
     refine ⟨fun v => match v with
       | ⟨.integer i, _⟩ =>
@@ -691,17 +697,19 @@ symbol, the statement is about the assumption it instantiates.
 universe u
 
 theorem query_row_laws_satisfiable :
-    ∃ (Er : Type) (noRows : Er) (rootSql : Er → ErrRoot), rootSql noRows = ErrRoot.other ∧
+    ∃ (Er : Type) (noRows : Er) (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
+      rootSql noRows = ErrRoot.other ∧
       (∀ (Rw T V FE : Type) (cell : Rw → Std.Usize → Option V)
         (colName : Rw → Std.Usize → List Std.U8) (fsk : FE → FromSqlErrorKind)
         (cr : V → Result (core.result.Result T FE)),
-        ∃ get, RowGetAssumption cell colName fsk rootSql cr get) ∧
+        ∃ get, RowGetAssumption cell colName fsk walksSql rootSql cr get) ∧
       (∀ (C F Rw T : Type) (P : Type u)
         (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
         (dom : C → Str → P → Prop) (found : C → Str → P → Option (QueryRowOutcome Rw Er)),
         ∃ query_row, QueryRowAssumption inst dom found noRows query_row) ∧
       (∀ T : Type, ∃ optional, OptionalAssumption (T := T) noRows optional) := by
-  refine ⟨Bool, true, fun _ => .other, rfl, ?_, ?_, ?_⟩
+  classical
+  refine ⟨Bool, true, fun _ => True, fun _ => .other, rfl, ?_, ?_, ?_⟩
   · intro Rw T V FE cell colName fsk cr
     refine ⟨fun row i => match cell row i with
       | none => ok (.Err false)
@@ -709,10 +717,14 @@ theorem query_row_laws_satisfiable :
         let r ← cr v
         match r with
         | .Ok x => ok (.Ok x)
-        | .Err _ => ok (.Err false), ?_⟩
+        | .Err fe => (if fsk fe = .invalidType ∧ ¬ Utf8Ok (colName row i) then fail .panic
+            else ok (.Err false)), ?_⟩
     intro row i
-    refine ⟨fun h => ⟨false, by simp [h], rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
-      fun fe hfe _ => ⟨false, by simp [hv, hfe], fun _ => rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
+    refine ⟨fun h => ⟨false, by simp [h], trivial, rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
+      fun fe hfe _ hu => ⟨false, by simp [hv, hfe, hu], trivial, rfl⟩,
+      fun fe hfe hk hu => by simp [hv, hfe, hk, hu],
+      fun fe n hfe hk => ⟨false, by simp [hv, hfe, hk], trivial, rfl⟩,
+      fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf]⟩⟩
   · intro C F Rw T P inst dom found
     refine ⟨fun c sql p f => match found c sql p with
       | some (.row r) => inst.call_once f r
@@ -2039,7 +2051,7 @@ real observation are below `2^74`), an `as_millis` that returns that value satis
 theorem duration_as_millis_satisfiable (millis : core.time.Duration → Nat)
     (h : ∀ d, millis d < 2 ^ 128) :
     ∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis :=
-  ⟨fun d => ok (Std.U128.ofNatCore (millis d) (h d)), fun d => ⟨_, rfl, by simp⟩⟩
+  ⟨fun d => ok (Std.U128.ofNatCore (millis d) (h d)), fun d _ => ⟨_, rfl, by simp⟩⟩
 
 /-- A map that is its list of pairs, with an iterator that is the list it has left, satisfies the
 shape of the assumption about `HashMap::iter` on an inner map, with live states. -/
@@ -2264,7 +2276,7 @@ theorem time_laws_satisfiable :
       omega
     · have : ¬ b.val ≤ a.val := by omega
       simp only [mSince, this, ↓reduceIte]
-  · intro d
+  · intro d _
     exact ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩
   · intro m
     exact ⟨_, rfl, rfl⟩
@@ -2724,18 +2736,20 @@ extracted symbol, the statement is about the assumption it instantiates.
 universe u
 
 theorem descriptor_row_laws_satisfiable :
-    ∃ (Er : Type) (noRows : Er) (rootSql : Er → ErrRoot), rootSql noRows = ErrRoot.other ∧
+    ∃ (Er : Type) (noRows : Er) (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
+      rootSql noRows = ErrRoot.other ∧
       (∀ (Rw T V FE : Type) (cell : Rw → Std.Usize → Option V)
         (colName : Rw → Std.Usize → List Std.U8) (fsk : FE → FromSqlErrorKind)
         (cr : V → Result (core.result.Result T FE)),
-        ∃ get, RowGetAssumption cell colName fsk rootSql cr get ∧
+        ∃ get, RowGetAssumption cell colName fsk walksSql rootSql cr get ∧
           RowGetNotNoRowsAssumption noRows get) ∧
       (∀ (C F Rw T : Type) (P : Type u)
         (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
         (dom : C → Str → P → Prop) (found : C → Str → P → Option (QueryRowOutcome Rw Er)),
         ∃ query_row, QueryRowAssumption inst dom found noRows query_row) ∧
       (∀ T : Type, ∃ optional, OptionalAssumption (T := T) noRows optional) := by
-  refine ⟨Bool, true, fun _ => .other, rfl, ?_, ?_, ?_⟩
+  classical
+  refine ⟨Bool, true, fun _ => True, fun _ => .other, rfl, ?_, ?_, ?_⟩
   · intro Rw T V FE cell colName fsk cr
     refine ⟨fun row i => match cell row i with
       | none => ok (.Err false)
@@ -2743,16 +2757,24 @@ theorem descriptor_row_laws_satisfiable :
         let r ← cr v
         match r with
         | .Ok x => ok (.Ok x)
-        | .Err _ => ok (.Err false), ?_, ?_⟩
+        | .Err fe => (if fsk fe = .invalidType ∧ ¬ Utf8Ok (colName row i) then fail .panic
+            else ok (.Err false)), ?_, ?_⟩
     · intro row i
-      refine ⟨fun h => ⟨false, by simp [h], rfl⟩, fun v hv => ⟨fun x hx => by simp [hv, hx],
-        fun fe hfe _ => ⟨false, by simp [hv, hfe], fun _ => rfl⟩, fun f hf => by simp [hv, hf]⟩⟩
+      refine ⟨fun h => ⟨false, by simp [h], trivial, rfl⟩,
+        fun v hv => ⟨fun x hx => by simp [hv, hx],
+        fun fe hfe _ hu => ⟨false, by simp [hv, hfe, hu], trivial, rfl⟩,
+        fun fe hfe hk hu => by simp [hv, hfe, hk, hu],
+        fun fe n hfe hk => ⟨false, by simp [hv, hfe, hk], trivial, rfl⟩,
+        fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf]⟩⟩
     · intro row i x
       cases hc : cell row i with
       | none => simp [hc]
       | some v =>
         cases hr : cr v with
-        | ret c => rcases c with y | fe <;> simp [hc, hr]
+        | ret c =>
+          rcases c with y | fe
+          · simp [hc, hr]
+          · by_cases hk : fsk fe = .invalidType ∧ ¬ Utf8Ok (colName row i) <;> simp [hc, hr, hk]
         | vis i k => simp [hc, hr]
         | div => simp [hc, hr]
   · intro C F Rw T P inst dom found
@@ -3343,3 +3365,69 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
         simp at h
 
 end Keystore2Verify.WitnessC2
+
+namespace Keystore2Verify.WitnessC3
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+
+/-!
+# Models for the database core assumptions of package C
+
+The assumptions that the metadata readers take hold together with one observation `walksSql` of
+the errors whose cause chain can be walked, shared by the assumption about `Row::get` and the
+assumption about `with_context`; and the two shapes of the assumption about `Duration::as_millis`
+hold for every observation of a duration.
+-/
+
+/-- The assumptions that `KeyMetaEntry::new_from_sql` and `BlobMetaEntry::new_from_sql` take hold
+together: `Row::get` (with its panic for a column name that is not valid UTF-8), the five
+`column_result` functions over one observation of the column values, and `with_context` at every
+result type and closure, with the same `walksSql` and `rootSql` (the model of
+`WitnessB3.sql_column_laws_satisfiable`, where every error can be walked and is its own root cause
+of class `other`, and the `with_context` of `WitnessB2.with_context_satisfiable`). -/
+theorem metadata_read_laws_satisfiable :
+    ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
+      (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
+      (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V) (colName : Rw → Std.Usize → List Std.U8)
+        (cr : V → Result (core.result.Result T FE)),
+        ∃ get, RowGetAssumption cell colName fsk walksSql rootSql cr get) ∧
+      (∃ cr, I32FromSqlAssumption vref fsk cr) ∧ (∃ cr, VecU8FromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.DateTimeFromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.EncryptedByFromSqlAssumption vref fsk cr) ∧
+      (∃ cr, Database.UuidFromSqlAssumption vref fsk cr) ∧
+      (∀ (T F C : Type) (callOnce : F → Result C), ∃ (Err : Type) (root : Err → ErrRoot)
+        (ctx : core.result.Result T Er → F → Result (core.result.Result T Err)),
+        Database.WithContextAssumption walksSql rootSql root ctx callOnce) := by
+  obtain ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid⟩ :=
+    WitnessB3.sql_column_laws_satisfiable
+  exact ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid,
+    fun T F C callOnce => WitnessB2.with_context_satisfiable T Er F C walksSql rootSql callOnce⟩
+
+private theorem u128_fits {n : Nat} (h : n ≤ Std.U128.max) :
+    n < 2 ^ UScalarTy.U128.numBits := by
+  rw [UScalarTy.U128_numBits_eq,
+    show (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 by norm_num]
+  rw [Std.U128.max_eq] at h
+  omega
+
+/-- For every observation of a duration (`dnanos` in nanoseconds, `millis` in whole
+milliseconds), an `as_millis` that returns the observed number of whole milliseconds when it fits
+in a `u128` satisfies the shape of the assumption about `Duration::as_millis` (in `Database` and
+in `MetricsStore`). Where the number does not fit, a case that no `Duration` reaches, the model
+panics; the shapes state nothing there. -/
+theorem duration_as_millis_shapes_satisfiable (Du : Type) (dnanos : Du → Nat)
+    (millis : core.time.Duration → Nat) :
+    (∃ as_millis, Database.DurationAsMillisAssumption dnanos as_millis) ∧
+    (∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis) := by
+  classical
+  refine ⟨⟨fun d => if h : dnanos d / 1000000 ≤ Std.U128.max then
+      ok (Std.U128.ofNatCore (dnanos d / 1000000) (u128_fits h)) else fail .panic, ?_⟩,
+    ⟨fun d => if h : millis d ≤ Std.U128.max then
+      ok (Std.U128.ofNatCore (millis d) (u128_fits h)) else fail .panic, ?_⟩⟩
+  · intro d h
+    exact ⟨Std.U128.ofNatCore (dnanos d / 1000000) (u128_fits h),
+      by simp only [h, _root_.dite_true], Std.U128.ofNatCore_val_eq _⟩
+  · intro d h
+    exact ⟨Std.U128.ofNatCore (millis d) (u128_fits h), by simp only [h, _root_.dite_true],
+      Std.U128.ofNatCore_val_eq _⟩
+
+end Keystore2Verify.WitnessC3

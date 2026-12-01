@@ -1151,7 +1151,8 @@ recall km_uuid_row_uuid (cell : ExternalsMore.RowCells) (colName : ExternalsMore
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (v : rusqlite.types.value_ref.ValueRef) (bs : List Std.U8)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16) :
     ∃ u, kmUuidRow.call_once () row = ok (.Ok u) ∧ u.val = bs
@@ -1161,7 +1162,8 @@ recall km_uuid_row_bad_column (cell : ExternalsMore.RowCells) (colName : Externa
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
@@ -1181,13 +1183,13 @@ recall get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
     (row : rusqlite.row.Row) (v : rusqlite.types.value_ref.ValueRef) (bs : List Std.U8)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
     ∃ u, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧ u.val = bs
 
@@ -1239,7 +1241,8 @@ recall get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
     (row : rusqlite.row.Row)
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (hu : Database.UuidFromSqlContract vref fsk)
     (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
@@ -1247,9 +1250,7 @@ recall get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
       ((¬ ∃ bs, vref v = .blob bs) → ExternalsMore.Utf8Ok (colName row 0#usize)))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid)
-    (hwx : ∀ x, kmUuidRow.call_once () row = ok (.Err x) → walksSql x) :
+    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other
 
@@ -1563,7 +1564,8 @@ recall descriptor_row_read (cell : ExternalsMore.RowCells) (colName : ExternalsM
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (v0 v1 v2 : rusqlite.types.value_ref.ValueRef)
     (i n : Std.I64) (a : Option String)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hos : ExternalsMore.OptionStringFromSqlSpec vref fsk)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -1581,7 +1583,8 @@ recall descriptor_row_domain_error
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (hnr : DescriptorRowGetSpec noRows)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ i : Std.I64, vref v = .integer i → i.val < Std.I32.min ∨ Std.I32.max < i.val) ∧
@@ -1595,7 +1598,8 @@ recall descriptor_row_namespace_error
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
     (v0 : rusqlite.types.value_ref.ValueRef) (i : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hnr : DescriptorRowGetSpec noRows)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -1611,7 +1615,8 @@ recall descriptor_row_alias_error
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (row : rusqlite.row.Row) (noRows : rusqlite.error.Error)
     (v0 v1 : rusqlite.types.value_ref.ValueRef) (i n : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hos : ExternalsMore.OptionStringFromSqlSpec vref fsk) (hnr : DescriptorRowGetSpec noRows)
     (hc0 : cell row 0#usize = some v0) (hv0 : vref v0 = .integer i)
@@ -1710,7 +1715,8 @@ recall load_key_descriptor_closure_null_column (rootSql : rusqlite.error.Error �
     (hderef : ExternalsMore.TxDerefSpec conn)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock (conn tx))
     (hopt : OptionalSpec noRows)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk) (h64 : ExternalsMore.I64FromSqlSpec vref fsk)
     (hnr : DescriptorRowGetSpec noRows)
     (hfound : foundS (conn tx)
@@ -1721,8 +1727,6 @@ recall load_key_descriptor_closure_null_column (rootSql : rusqlite.error.Error �
       (∃ v0 v1, ∃ i : Std.I64, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max ∧ cell row 1#usize = some v1 ∧
         vref v1 = .null ∧ ExternalsMore.Utf8Ok (colName row 1#usize)))
-    (walksSql : rusqlite.error.Error → Prop)
-    (hwx : ∀ x, descriptorRow.call_once () row = ok (.Err x) → walksSql x)
     (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = ErrRoot.other
 
@@ -1838,7 +1842,8 @@ recall pragma_row_i32
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
     (v : rusqlite.types.value_ref.ValueRef) (i : Std.I64)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .integer i)
     (hr : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) :
@@ -1850,7 +1855,8 @@ recall pragma_row_i32_bad
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk rootSql)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ i : Std.I64, vref v = .integer i → i.val < Std.I32.min ∨ Std.I32.max < i.val) ∧
@@ -1864,7 +1870,8 @@ recall pragma_row_string
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
     (v : rusqlite.types.value_ref.ValueRef) (s : String)
-    (hrg : RowGetStringSpec cell colName fsk rootSql) (hstr : StringFromSqlSpec vref fsk)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
     (hc : cell row 0#usize = some v) (hv : vref v = .text (ExternalsMore.utf8Bytes s)) :
     (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row =
       ok (.Ok s)
@@ -1874,7 +1881,8 @@ recall pragma_row_string_bad
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (rootSql : rusqlite.error.Error → ErrRoot)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (hrg : RowGetStringSpec cell colName fsk rootSql) (hstr : StringFromSqlSpec vref fsk)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
     (hbad : ∀ v, cell row 0#usize = some v →
       (∀ bs, vref v = .text bs → ¬ ExternalsMore.Utf8Ok bs) ∧
       ((¬ ∃ bs, vref v = .text bs) → ExternalsMore.Utf8Ok (colName row 0#usize))) :

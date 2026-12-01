@@ -441,17 +441,24 @@ Domain: every pair of times; call sites: all translated uses (not restricted). -
 def DurationSinceSpec (nanos : SystemTime → Int) (dnanos : Duration → Nat) : Prop :=
   DurationSinceAssumption nanos dnanos SystemTime.duration_since
 
-/-- The shape of the assumption about `as_millis`: it never panics and returns the number of whole
-milliseconds.
-Domain: every duration; call sites: all translated uses (not restricted). -/
+/-- The shape of the assumption about `as_millis`, for a duration whose number of whole
+milliseconds (seen through `dnanos`) fits in a `u128`: the call never panics and returns that
+number. The premise is the range of the result type; every `Duration` meets it (at most `u64::MAX`
+seconds, so fewer than `2^75` milliseconds), so it leaves out only values that an observation
+`dnanos` admits and no `Duration` has.
+Domain: durations whose number of whole milliseconds is at most `u128::MAX`; call sites:
+database.rs:419, 479; enforcements.rs:670; id_rotation.rs:66, 67 (through
+`DurationAsMillisSpec`). -/
 def DurationAsMillisAssumption {Du : Type} (dnanos : Du → Nat)
     (as_millis : Du → Result Std.U128) : Prop :=
-  ∀ d, ∃ m, as_millis d = ok m ∧ m.val = dnanos d / 1000000
+  ∀ d, dnanos d / 1000000 ≤ Std.U128.max →
+    ∃ m, as_millis d = ok m ∧ m.val = dnanos d / 1000000
 
 /-- Assumption about `Duration::as_millis` (record `ks2-ext-core-time-duration-as-millis`).
 Source: `core/src/time.rs`, `Duration::as_millis` (`secs as u128 * 1000 + nanos / 1_000_000`,
 which fits in a `u128`).
-Domain: every duration; call sites: all translated uses (not restricted). -/
+Domain: durations whose number of whole milliseconds is at most `u128::MAX` (every `Duration`);
+call sites: database.rs:419, 479; enforcements.rs:670; id_rotation.rs:66, 67. -/
 def DurationAsMillisSpec (dnanos : Duration → Nat) : Prop :=
   DurationAsMillisAssumption dnanos Duration.as_millis
 

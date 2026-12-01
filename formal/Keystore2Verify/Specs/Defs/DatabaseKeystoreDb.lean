@@ -466,15 +466,17 @@ def StringFromSqlSpec (vref : rusqlite.types.value_ref.ValueRef → ExternalsMor
 /-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
 `ks2-ext-rusqlite-row-row-get`) at `String`, the type at which the row reader of `pragma` reads
 column 0 for `journal_mode` (maintenance.rs:485-486). It is `ExternalsMore.RowGetAssumption` at the
-extracted symbol and the `column_result` of `String`; `ExternalsMore.RowGetSpec` states it at seven
-other types, `i32` among them. Source: rusqlite 0.32.1, `src/row.rs:285-302`. The column of a
-PRAGMA query has the ASCII name of the PRAGMA, so the premise `Utf8Ok` holds at this call site.
-Domain: `rusqlite` rows and `usize` indexes at `String`, and for the `invalidType` case the columns
-whose name is valid UTF-8; call sites: database.rs:3128. -/
+extracted symbol and the `column_result` of `String`, with the observation `walksSql` of the errors
+whose cause chain can be walked; `ExternalsMore.RowGetSpec` states it at seven other types, `i32`
+among them. Source: rusqlite 0.32.1, `src/row.rs:285-302`. The column of a PRAGMA query has the
+ASCII name of the PRAGMA, so the panic branch for a name that is not valid UTF-8 is not reached at
+this call site.
+Domain: `rusqlite` rows and `usize` indexes at `String`; call sites: database.rs:3128. -/
 def RowGetStringSpec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) : Prop :=
-  ExternalsMore.RowGetAssumption cell colName fsk rootSql
+  ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
     alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql.column_result
     (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
       alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)

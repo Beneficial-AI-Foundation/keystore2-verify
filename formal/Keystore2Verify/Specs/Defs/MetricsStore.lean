@@ -210,19 +210,22 @@ Domain: base 10 and the exponents 2 to 9; call sites: metrics_store.rs:798. -/
 def U32PowSpec : Prop := U32PowTenAssumption u32Pow
 
 /-- Assumption about an external function `as_millis`, over the observation `millis` of a
-duration as a whole number of milliseconds. The call does not panic and returns that number.
+duration as a whole number of milliseconds, for a duration whose observed number fits in a `u128`:
+the call does not panic and returns that number. The premise is the range of the result type;
+every `Duration` meets it (at most `u64::MAX` seconds, so fewer than `2^75` milliseconds), so it
+leaves out only values that an observation `millis` admits and no `Duration` has.
 Source: `core/src/time.rs`, `Duration::as_millis` (`secs * 1000 + nanos / 1_000_000` as a `u128`,
 which cannot overflow: a duration has at most `u64::MAX` seconds).
-Domain: every duration;
-call sites: all translated uses (not restricted). -/
+Domain: durations whose observed number of milliseconds is at most `u128::MAX`; call sites:
+metrics_store.rs:794 (through `DurationAsMillisSpec`). -/
 def DurationAsMillisAssumption (millis : core.time.Duration → Nat)
     (as_millis : core.time.Duration → Result Std.U128) : Prop :=
-  ∀ d, ∃ m, as_millis d = ok m ∧ m.val = millis d
+  ∀ d, millis d ≤ Std.U128.max → ∃ m, as_millis d = ok m ∧ m.val = millis d
 
 /-- Closed instance of `DurationAsMillisAssumption` for `Duration::as_millis` (record id
 `ks2-ext-core-time-duration-as-millis`).
-Domain: every duration;
-call sites: all translated uses (not restricted). -/
+Domain: durations whose observed number of milliseconds is at most `u128::MAX` (every `Duration`);
+call sites: metrics_store.rs:794. -/
 def DurationAsMillisSpec (millis : core.time.Duration → Nat) : Prop :=
   DurationAsMillisAssumption millis durationAsMillis
 

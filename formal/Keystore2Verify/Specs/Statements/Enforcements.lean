@@ -596,14 +596,16 @@ open core.time
 recall is_given_time_passed_inclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time true
       = ok (decide (nanos st / 1000000 ≥ given_time.val))
 
 recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
-    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st) :
+    (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
+    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
     enforcements.Enforcements.is_given_time_passed given_time false
       = ok (decide (nanos st / 1000000 > given_time.val))
 
