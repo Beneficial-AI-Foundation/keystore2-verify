@@ -232,8 +232,8 @@ The interface type `T` is universe-polymorphic, so that the instance covers keys
 `dyn IKeyMintDevice` (`ExternalsMore.KeyMintDevice`, a `Type 1`).
 Domain: handles that satisfy `proxy`: the KeyMint devices that keystore2 stores, all of which come
 from the service manager as generated AIDL proxies; Binder objects whose native objects (the
-`AIBinder` and the `IBinder` it holds) keep a weak count of at most `0xfffff` during the call; call
-sites: globals.rs:117, 123. -/
+`AIBinder` and the `IBinder` it holds) keep a weak count of at most `0xfffff` during the call;
+call sites: globals.rs:117, 123. -/
 def StrongCloneSpec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (proxy : binder.Strong T → Prop) (ident : binder.Strong T → β)
     (weak : binder.Strong T → Nat) : Prop :=
