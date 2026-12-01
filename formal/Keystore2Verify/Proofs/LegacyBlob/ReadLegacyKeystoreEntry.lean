@@ -96,7 +96,10 @@ theorem read_legacy_keystore_entry_generic (inst : DecryptFn utils.AppUid)
     read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok (some d)) := by
   sorry
 
-/-- dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
+/-- boundary(decryption callback): the statement pins the outcome of the decryption callback of
+`import_one_legacy_entry` on the blob (one call): its read of the global super key and
+`SuperKey::decrypt` are not modelled (ledger row BD-111).
+dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
 (legacy_blob.rs:502-506), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
 the model runs no destructor (idealisation I1).
 conditional: if the file of the entry is a blob of type `Generic` that is encrypted, with the IV
@@ -134,7 +137,10 @@ theorem read_legacy_keystore_entry_encrypted (inst : DecryptFn utils.AppUid)
       v.val = s.val := by
   sorry
 
-/-- dropped effect: the `ZVec` `z` of the value `Decrypted z` is dropped by the closure of
+/-- boundary(decryption callback): the statement pins the outcome of the decryption callback of
+`import_one_legacy_entry` on the blob (one call): its read of the global super key and
+`SuperKey::decrypt` are not modelled (ledger row BD-111).
+dropped effect: the `ZVec` `z` of the value `Decrypted z` is dropped by the closure of
 `and_then` (legacy_blob.rs:823-829), which zeroes its buffer and unlocks it (`munlock`,
 crypto/zvec.rs:74-89); the model runs no destructor (idealisation I1).
 conditional: if the file of the entry is a Keymaster blob `Encrypted`, or a password-encrypted
@@ -171,7 +177,10 @@ theorem read_legacy_keystore_entry_decrypted (inst : DecryptFn utils.AppUid)
     read_legacy_keystore_entry inst self uid al decrypt = ok (.Ok none) := by
   sorry
 
-/-- conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
+/-- boundary(decryption callback): the statement pins the outcome of the decryption callback of
+`import_one_legacy_entry` on the blob (one call): its read of the global super key and
+`SuperKey::decrypt` are not modelled (ledger row BD-111).
+conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
 `PwEncrypted`), and the closure, called once with the arguments of `CallbackArgs`, returns an error
 `x` whose cause chain can be walked, `read_legacy_keystore_entry` returns an error with the root
 cause of `x`, seen through `root` and through `detail`: no bytes are returned. Hypotheses: those
@@ -205,7 +214,10 @@ theorem read_legacy_keystore_entry_decrypt_err (inst : DecryptFn utils.AppUid)
       root e' = root x ∧ detail e' = detail x := by
   sorry
 
-/-- conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
+/-- boundary(decryption callback): the statement pins the outcome of the decryption callback of
+`import_one_legacy_entry` on the blob (one call): its read of the global super key and
+`SuperKey::decrypt` are not modelled (ledger row BD-111).
+conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
 `PwEncrypted`) and the closure is keystore2's closure for a user without a super key, which returns
 the error of the legacy keystore crate (`NoSuperKeyError`: `legacykeystore::Error::Error(4)`,
 `ERROR_SYSTEM_ERROR`, with a context), `read_legacy_keystore_entry` returns an error whose root
@@ -241,7 +253,10 @@ theorem read_legacy_keystore_entry_no_super_key (inst : DecryptFn utils.AppUid)
       root e' = ErrRoot.other ∧ detail e' = .legacyKeystore (some 4#i32) := by
   sorry
 
-/-- conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
+/-- boundary(decryption callback): the statement pins the outcome of the decryption callback of
+`import_one_legacy_entry` on the blob (one call): its read of the global super key and
+`SuperKey::decrypt` are not modelled (ledger row BD-111).
+conditional: if the file of the entry is an encrypted blob (`EncryptedGeneric`, `Encrypted` or
 `PwEncrypted`) and the closure, called once with the arguments of `CallbackArgs`, fails with `er` (a
 panic: keystore2's closure panics when the lock of `SUPER_KEY` is poisoned),
 `read_legacy_keystore_entry` fails with `er`: the panic is passed on. Hypotheses: those of

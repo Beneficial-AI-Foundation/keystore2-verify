@@ -222,7 +222,9 @@ theorem load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mes
         ∃ ze, e = .ZVec ze) := by
   sorry
 
-/-- conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` clear
+/-- boundary(ZVec::try_from): the statement pins the outcome of the conversion of the value into a
+`ZVec` (one call), which locks its memory with `mlock` (ambient state; ledger row BD-094).
+conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` clear
 (an unencrypted super key, from b/141955555) and `ZVec::try_from` returns `z` for the encrypted-key
 field, `load_super_key` returns `Ok (Some z)`, and the slice view of `z` holds exactly the value of
 the file. In the Rust source this path does not derive a key. Hypotheses: the outcomes of the read
@@ -250,7 +252,9 @@ theorem load_super_key_unencrypted (root : anyhow.Error → ErrRoot) (hmsg : Mes
       ∃ s, zvecSlice z = ok s ∧ s.val = blobPayload bs := by
   sorry
 
-/-- conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` clear
+/-- boundary(ZVec::try_from): the statement pins the outcome of the conversion of the value into a
+`ZVec` (one call), which locks its memory with `mlock` (ambient state; ledger row BD-094).
+conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` clear
 and `ZVec::try_from` returns an error `e`, `load_super_key` returns an error whose root cause is a
 `ZVec` error (class `other`). Hypotheses: those of `load_super_key_unencrypted`, with the outcome
 `Err e` of `try_from`.

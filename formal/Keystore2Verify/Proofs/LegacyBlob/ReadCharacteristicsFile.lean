@@ -132,7 +132,10 @@ theorem read_characteristics_file_locked (root : anyhow.Error → ErrRoot) (hmsg
       root e' = ErrRoot.other ∧ detail e' = .legacy legacy_blob.Error.LockedComponent := by
   sorry
 
-/-- conditional: if the characteristics file is encrypted (`EncryptedCharacteristics`, `Encrypted`
+/-- boundary(SuperKey::decrypt): the statement pins the outcome of `SuperKey::decrypt` on the
+encrypted value (one call): the AES-GCM decryption under the super key is not modelled (ledger row
+BD-111).
+conditional: if the characteristics file is encrypted (`EncryptedCharacteristics`, `Encrypted`
 or `EncryptedGeneric`), the super key is keystore2's `SuperKey` behind `k`, and its decryption of
 the ciphertext with the IV and the tag of the file returns an error `x` whose cause chain can be
 walked, `read_characteristics_file` returns an error with the root cause of `x`. Hypotheses: those
@@ -235,7 +238,10 @@ theorem read_characteristics_file_km_plain (root : anyhow.Error → ErrRoot) (hm
       root e' = ErrRoot.ks (error.Error.Rc 8#i32) := by
   sorry
 
-/-- dropped effect: the plaintext `ZVec` is dropped: for `EncryptedGeneric` after its bytes are
+/-- boundary(SuperKey::decrypt): the statement pins the outcome of `SuperKey::decrypt` on the
+encrypted value (one call): the AES-GCM decryption under the super key is not modelled (ledger row
+BD-111).
+dropped effect: the plaintext `ZVec` is dropped: for `EncryptedGeneric` after its bytes are
 copied into a `Vec` (legacy_blob.rs:669-679), for `Encrypted` as the value `Decrypted` that the
 function discards when it returns the error (709-716); the drop zeroes the buffer and unlocks it
 (`munlock`, crypto/zvec.rs:74-89), and the model runs no destructor (idealisation I1).
@@ -329,7 +335,10 @@ theorem read_characteristics_file_file (root : anyhow.Error → ErrRoot) (hmsg :
       params.val = vals.map fun v => mkKeyParameter v 100#i32 := by
   sorry
 
-/-- dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
+/-- boundary(SuperKey::decrypt): the statement pins the outcome of `SuperKey::decrypt` on the
+encrypted value (one call): the AES-GCM decryption under the super key is not modelled (ledger row
+BD-111).
+dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
 (legacy_blob.rs:644-652), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
 the model runs no destructor (idealisation I1).
 conditional: if the characteristics file is encrypted, the super key is keystore2's `SuperKey`
@@ -504,7 +513,10 @@ theorem read_characteristics_file_sw_err (root : anyhow.Error → ErrRoot) (hmsg
     ∃ e', read_characteristics_file self uid pre al hw sk = ok (.Err e') ∧ root e' = c := by
   sorry
 
-/-- dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
+/-- boundary(SuperKey::decrypt): the statement pins the outcome of `SuperKey::decrypt` on the
+encrypted value (one call): the AES-GCM decryption under the super key is not modelled (ledger row
+BD-111).
+dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
 (legacy_blob.rs:644-652), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
 the model runs no destructor (idealisation I1).
 conditional: if the characteristics file is encrypted (`EncryptedCharacteristics iv tag d`), the
