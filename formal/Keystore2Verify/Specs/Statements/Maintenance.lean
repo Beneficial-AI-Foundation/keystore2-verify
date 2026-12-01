@@ -167,6 +167,7 @@ recall get_app_uids_closure_db_result
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (live : database.KeystoreDB → Std.I64 → Prop)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧

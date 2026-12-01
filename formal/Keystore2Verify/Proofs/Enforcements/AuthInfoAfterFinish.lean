@@ -124,7 +124,9 @@ theorem after_finish_closure_borrow_panics (key_id : Std.I64)
     afterFinishOnce.call_once key_id c = fail Error.panic := by
   sorry
 
-/-- dropped write: if the key `key_id` has no usage limit row, or its limit is 0 and the decrement
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the key `key_id` has no usage limit row, or its limit is 0 and the decrement
 ran, the closure of `after_finish` returns an error whose cause chain can be walked and whose root
 cause is `Km(INVALID_KEY_BLOB)`, so that `auth_info_after_finish_err` passes that root cause on.
 The database `kd` behind the borrow of `c` is the one updated; the database that the call returns
@@ -156,7 +158,9 @@ theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
       root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB) := by
   sorry
 
-/-- dropped write: if the key `key_id` has a usage limit of 2 or more and the decrement ran, or the
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the key `key_id` has a usage limit of 2 or more and the decrement ran, or the
 limit 1 and the decrement and the removal of the key rows ran, or a negative limit (a `UINT` limit
 of `2^31` or more) that the `UPDATE` leaves as it is, and the commit ran, the closure of
 `after_finish` returns `Ok ()`. The database that the call returns and the write-back of the borrow
@@ -185,7 +189,9 @@ theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     afterFinishOnce.call_once key_id c = ok (.Ok ()) := by
   sorry
 
-/-- dropped write: if the first transaction attempt of `check_and_update_key_usage_count` fails
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if the first transaction attempt of `check_and_update_key_usage_count` fails
 with an error whose cause chain can be walked and whose root cause is `c'` (`UsageCountRun.failed`:
 an SQLite error of the start, the read, the `UPDATE`, the removal of the key rows or the commit, not
 a busy or locked one), the closure of `after_finish` returns an error whose cause chain can be
@@ -216,7 +222,9 @@ theorem after_finish_closure_tx_err (walks : anyhow.Error → Prop)
     ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧ root e = c' := by
   sorry
 
-/-- dropped write: if `check_and_update_key_usage_count` fails with `er` on the database `kd` behind
+/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: if `check_and_update_key_usage_count` fails with `er` on the database `kd` behind
 the borrow of `c` (a panic, for example while its watch point is armed, database.rs:2304,
 idealisation I8), the closure of `after_finish` fails with `er`. The write-back of the borrow is
 discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c`, of `deref_mut` of the

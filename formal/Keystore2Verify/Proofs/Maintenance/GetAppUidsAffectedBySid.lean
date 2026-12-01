@@ -294,8 +294,12 @@ Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow
 query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the observations
 `stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and `walks` and `root` of its
 errors); the connection of `kd` is one of keystore2 of the class `sqlOwn`, its database file is
-intact and the candidate rows have distinct ids, at most `usize::MAX` of them; every candidate whose
-parameter read finds `sid` is still live at that read.
+intact and the candidate rows have distinct ids, at most `usize::MAX` of them; the candidates have
+namespaces that are not negative; every candidate whose parameter read finds `sid` is still live at
+that read.
+Domain: candidate keys whose namespace is not negative, as for `get_app_uids_closure_ok`: keystore2
+sets the namespace of an `APP` key to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89),
+so a negative namespace is a state that keystore2 never creates.
 Intent: the doc comment database.rs:3056-3059 (the app uids of the user that have keys
 authenticated by the secure user id, the apps whose keys would be invalidated); the comment
 database.rs:3097-3100 (a failed read of the parameters of one key is ignored); the test
@@ -324,6 +328,7 @@ theorem get_app_uids_closure_db_result
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
+    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (live : database.KeystoreDB → Std.I64 → Prop)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧

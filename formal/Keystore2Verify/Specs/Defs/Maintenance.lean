@@ -161,7 +161,9 @@ database at the parameter read of a key, and one observation of the legacy store
   that would be invalidated, and it is not in this part;
 * the legacy part: `legacyBound u`, the legacy store holds a key of the app uid `u`, not imported
   into the database yet, bound to `sid`, for an app uid of the user (`u / 100000 = user`, the user
-  offset of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`). The
+  offset of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`) that is
+  not negative (the legacy store names a key file by the uid as an unsigned number,
+  legacy_blob.rs:1047, and Android uids are not negative). The
   translation has no handle on keystore2's legacy store at this call: the statics that name it
   (`DB_PATH`, `LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So
   `legacyBound` is an observation of the store as it is at the call (one observed result,
@@ -169,6 +171,7 @@ database at the parameter read of a key, and one observation of the legacy store
 def AffectedApp (user : utils.AndroidUserId) (ks : List (Std.I64 × utils.AppUid))
     (live storedBound : Std.I64 → Prop) (legacyBound : utils.AppUid → Prop)
     (u : utils.AppUid) : Prop :=
-  (∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨ (legacyBound u ∧ u.val / 100000 = user.val)
+  (∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨
+    (legacyBound u ∧ 0 ≤ u.val ∧ u.val / 100000 = user.val)
 
 end Keystore2Verify.Maintenance
