@@ -302,9 +302,9 @@ theorem values_next_satisfiable (V : Type) :
     fun it => ⟨fun h => by subst h; exact ⟨[], rfl, rfl⟩,
       fun x xs h => by subst h; exact ⟨xs, rfl, rfl⟩⟩⟩
 
-theorem strong_clone_satisfiable (H β : Type) (proxy : H → Prop) (ident : H → β)
+theorem strong_clone_satisfiable (H β : Type) (issued : H → Prop) (ident : H → β)
     (weak : H → Nat) :
-    ∃ clone, Globals.StrongCloneAssumption proxy ident weak clone :=
+    ∃ clone, Globals.StrongCloneAssumption issued ident weak clone :=
   ⟨fun d => ok d, fun d hd _ => ⟨d, rfl, hd, rfl⟩⟩
 
 /-- `any` and `dropWhile` agree for two predicates that agree on the list. -/
@@ -2090,14 +2090,14 @@ private abbrev WState : Type := WMap utils.AndroidUserId (Option WKey) × WMap S
 and `create_super_key` hold together in a model with live states: the extraction returns a key with
 the identifier of the entry for a password-protected blob, the installation binds the key in both
 maps (the weak count of every key is 0 in the model, so the count premise holds, and every run is
-one in which the drop of the replaced key returns), and the creation returns a new key with a
-database identifier. -/
+one in which the drops that the installation makes return), and the creation returns a new key
+with a database identifier. -/
 theorem super_key_contracts_satisfiable :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
       (walks : Err → Prop) (root : Err → ErrRoot) (userKeys : S → UK) (keyIndex : S → KI)
       (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
       (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W))
-      (weak : S → utils.AndroidUserId → K → Nat) (dropsOld : S → utils.AndroidUserId → K → Prop)
+      (weak : S → utils.AndroidUserId → K → Nat) (drops : S → utils.AndroidUserId → K → Prop)
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
@@ -2105,7 +2105,7 @@ theorem super_key_contracts_satisfiable :
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err × S × D)),
       SuperKey.ExtractSuperKeyAssumption view walks root extract ∧
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
-        rest restEmpty kiEnts weak dropsOld install ∧
+        rest restEmpty kiEnts weak drops install ∧
       SuperKey.CreateSuperKeyAssumption view create := by
   classical
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 Unit, Unit,
@@ -2131,7 +2131,7 @@ theorem super_key_contracts_satisfiable :
       cases he
       exact ⟨trivial, fun _ => rfl, fun h => absurd h hp⟩
   · intro s user k
-    refine ⟨fun id hid _ _ => ?_, fun lv hlv => ?_⟩
+    refine ⟨fun id hid _ _ => ?_, fun lv hlv _ => ?_⟩
     · refine ⟨(s.1.set user (some k), s.2.set id ()), by simp [hid], rfl,
         ⟨(), WMap.set_update _ _ _⟩, some k, rfl, ?_, WMap.set_update _ _ _⟩
       by_cases h : ∃ old, (user, old) ∈ s.1.val

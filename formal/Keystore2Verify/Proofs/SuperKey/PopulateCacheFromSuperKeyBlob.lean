@@ -30,9 +30,10 @@ an `anyhow::Error` whose cause chain can be walked at the two calls; the referen
 stay at most `isize::MAX` during the clone (`strong`, the strong count) and during the
 installation (`weak`, the weak count that `Arc::downgrade` reads): above it `Arc::clone` aborts and
 `Arc::downgrade` panics, runs that are not stated (resource limits, idealisation I5); the drop of
-the key that the installation replaces returns (`dropsOld`): the drop of a key also drops its key
-to re-encrypt with, one nested drop per key of the chain, and a run in which a long chain exhausts
-the stack is not stated.
+the key that the installation replaces returns (`drops`, the observation of the drops that the
+installation makes, which for a key with a database identifier is that drop): the drop of a key
+also drops its key to re-encrypt with, one nested drop per key of the chain, and a run in which a
+long chain exhausts the stack is not stated.
 Intent: the comment super_key.rs:517 (the cache is populated from the super key blob loaded from
 the database), the doc comment of `UserSuperKeys::credential_encrypted` (super_key.rs:266-272: once
 unlocked the key stays in memory) and `lookup_key` (super_key.rs:391-395: a key is found by its
@@ -45,15 +46,15 @@ theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Err
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (ukEnts : UserKeyEntries)
     (kiEnts : KeyIndexEntries) (hxc : ExtractSuperKeyContract view walks root)
     (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
-    (dropsOld : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
-    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak dropsOld)
+    (drops : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
+    (hic : InstallCredentialKeyContract view walks root ukEnts kiEnts weak drops)
     (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
     (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
     (pw : keystore2_crypto.Password) (k : SuperKeyArc)
     (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
       ok (.Ok k))
     (hstrong : (strong k : Int) ≤ Std.Isize.max)
-    (hweak : (weak self user k : Int) ≤ Std.Isize.max) (hdrop : dropsOld self user k) :
+    (hweak : (weak self user k : Int) ≤ Std.Isize.max) (hdrop : drops self user k) :
     ∃ self', super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm
         entry pw = ok (.Ok k, self') ∧
       view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
