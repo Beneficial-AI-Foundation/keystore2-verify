@@ -158,6 +158,13 @@ opaque constant: no hypothesis relates it to the translated code, and a statemen
 does not choose it. -/
 opaque legacyBound : utils.SecureUserId → utils.AppUid → Prop
 
+/-- `liveAtRead kd id`: in the call of `get_app_uids_affected_by_sid` on the database `kd`, the row
+of the key `id` in `persistent.keyentry` has the state `Live` when the per-key transaction reads the
+parameters of that key (database.rs:3101-3113). The translation's database value does not hold the
+rows of the database file (ambient state, idealisation I3), so this is an opaque constant: only the
+premises of a statement constrain it, and a statement that uses it does not choose it. -/
+opaque liveAtRead : database.KeystoreDB → Std.I64 → Prop
+
 /-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
 of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy
 (Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), over

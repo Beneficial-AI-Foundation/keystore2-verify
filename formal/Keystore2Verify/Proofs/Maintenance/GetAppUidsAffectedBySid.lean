@@ -51,7 +51,8 @@ The method reads only the database (maintenance.rs:399; database.rs:3056-3059), 
 only key bound to `sid` is still in the legacy store is not returned; and it leaves out a candidate
 whose parameter read returns an error (database.rs:3101-3118), a live key included. The translation
 has no handle on keystore2's legacy store at this call (the statics that name it are not
-translated), so `legacyBound` is an opaque constant that no hypothesis relates to the code. The
+translated), so `legacyBound` is an opaque constant that no hypothesis relates to the code; the
+state of a candidate key at its parameter read is the opaque constant `liveAtRead`. The
 database part alone is `get_app_uids_closure_db_result`, which also states a run in which a
 parameter read fails.
 Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
@@ -61,7 +62,7 @@ Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); 
 `candidates`, `bound` and `storedBound`); the connection of `kd` is one of keystore2 of the class
 `sqlOwn`, its database file is intact and the candidate rows have distinct ids, at most
 `usize::MAX` of them; the candidates have namespaces that are not negative; every candidate whose
-parameter read finds `sid` is still live at that read (`live`); `format` and `from_str_nonconst`
+parameter read finds `sid` is still live at that read (`liveAtRead`); `format` and `from_str_nonconst`
 do not fail; the assumptions about `context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep
 an `Ok`.
 Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
@@ -107,11 +108,10 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (live : database.KeystoreDB → Std.I64 → Prop)
-    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live kd id) :
+    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (live kd) (fun id => storedBound kd id sid) (legacyBound sid) u) ∧
+        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u) ∧
       ∀ u ∈ uids.val, u.val / 100000 = user.val := by
   sorry
 
@@ -218,7 +218,8 @@ The closure only calls the database method (maintenance.rs:399), which reads onl
 returned; and the method leaves out a candidate whose parameter read returns an error
 (database.rs:3101-3118), a live key included. `legacyBound` is an opaque constant for the legacy
 store that no hypothesis relates to the code (the translation has no handle on that store at this
-call). The database part alone is `get_app_uids_closure_db_result`.
+call), and `liveAtRead` one for the state of a candidate key at its parameter read. The database
+part alone is `get_app_uids_closure_db_result`.
 Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that the
 query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the observations
 `stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and `walks` and `root` of its
@@ -228,7 +229,7 @@ callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install)
 functions), its database file is intact and the candidate rows have distinct ids, as keystore2's
 schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the candidates have namespaces that
 are not negative; every candidate whose parameter read finds `sid` is still live at that read
-(`live`).
+(`liveAtRead`).
 Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
 to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
 904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
@@ -262,11 +263,10 @@ theorem get_app_uids_closure_ok
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (live : database.KeystoreDB → Std.I64 → Prop)
-    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live kd id) :
+    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (live kd) (fun id => storedBound kd id sid) (legacyBound sid) u := by
+        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
