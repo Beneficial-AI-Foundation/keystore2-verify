@@ -47,7 +47,12 @@ imported yet and is bound to `sid` (`legacyBound sid`); and holds only app uids 
 `user` (`u / 100000 = user`, the user offset of Android uids, as the AIDL text gives the form
 `AID + userId*AID_USER_OFFSET`).
 The claim assumes that each candidate stays in its enumerated APP domain and namespace through
-its parameter read while its row exists. Both stores exclude uid 1017 from the intended app UIDs.
+its parameter read while it is live. Deletion or retirement may occur. The enumerated id must remain
+free of replacement through the read. The live-match premise excludes a retired key whose
+surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
+The first transaction fixes the database candidates. Keys created or migrated into the user's APP
+domain after enumeration are outside that set. A legacy SID binding counts even when the user is
+locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
 open: verification of this intended behaviour is incomplete
 A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
 (super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
@@ -114,6 +119,7 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
+    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
@@ -219,7 +225,12 @@ the user with a key of the legacy (Keystore 1.0) store that is not imported yet 
 queried; the database that the call returns and the write-back of the borrow are discarded
 (idealisation I2).
 The claim assumes that each candidate stays in its enumerated APP domain and namespace through
-its parameter read while its row exists. Both stores exclude uid 1017 from the intended app UIDs.
+its parameter read while it is live. Deletion or retirement may occur. The enumerated id must remain
+free of replacement through the read. The live-match premise excludes a retired key whose
+surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
+The first transaction fixes the database candidates. Keys created or migrated into the user's APP
+domain after enumeration are outside that set. A legacy SID binding counts even when the user is
+locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
 open: verification of this intended behaviour is incomplete
 A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
 (super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
@@ -273,6 +284,7 @@ theorem get_app_uids_closure_ok
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
+    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔

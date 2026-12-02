@@ -182,8 +182,16 @@ observation `storedBound` of `GetAppUidsAffectedBySidContract`, which relates it
 that succeeds. -/
 opaque storedSidBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop
 
+/-- From enumeration through the parameter read in this query, no new key takes the enumerated
+key's id, including a key of the same owner. Deletion without reuse satisfies this condition.
+The database chooses a random id and tests uniqueness among current rows (database.rs:2463-2468,
+2995-3016). The translation omits this row history (I3). -/
+opaque candidateIdUnreused : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
+  Std.I64 → Prop
+
 /-- For the query on `kd` for `user` and `sid`, the candidate key `id` stays in domain
-`APP` and namespace `u` while its row exists, from enumeration through its parameter read.
+`APP` and namespace `u` while the key is live, from enumeration through its parameter read.
+Retiring a key clears its domain and namespace and preserves this condition (database.rs:1826-1833).
 An alias change preserves this property. A migration to another domain or namespace violates it
 even if another migration restores the original owner before the read (database.rs:1906-1913).
 The translation omits the row history, so this is an opaque observation of the call (I3). -/

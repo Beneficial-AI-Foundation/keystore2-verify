@@ -50,6 +50,7 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
+    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
@@ -128,6 +129,7 @@ recall get_app_uids_closure_ok
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
+    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
