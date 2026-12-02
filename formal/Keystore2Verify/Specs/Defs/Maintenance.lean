@@ -149,14 +149,16 @@ def GetAppUidsAffectedBySidContract
     bound storedBound
     database.KeystoreDB.get_app_uids_affected_by_sid
 
-/-- `legacyBound sid u`: the legacy (Keystore 1.0) store, as it is at a call of
-`getAppUidsAffectedBySid`, holds a key of the app uid `u` that is not imported into the database yet
-and is bound to the secure user id `sid` (IKeystoreMaintenance.aidl:122-138). The translation has
-no handle on keystore2's legacy store at this call: the statics that name it (`DB_PATH`,
-`LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So this is an
-opaque constant: no hypothesis relates it to the translated code, and a statement that uses it
-does not choose it. -/
-opaque legacyBound : utils.SecureUserId → utils.AppUid → Prop
+/-- At the successful candidate enumeration on `kd` for `user`, the legacy store holds a key
+of app uid `u` bound to `sid` whose import has not committed in that snapshot. Import commits the
+database entry before removing the legacy file (legacy_importer.rs:674-708). An import after
+enumeration therefore leaves this binding in the legacy part of the intended result.
+A genuine key's stored binding counts even if its metadata cannot be read. Malformed bytes
+that encode no bound key supply no witness (legacy_blob/tests.rs:137-145, 349-371).
+The translated call has no handle on the legacy store (globals.rs:149-171). This opaque
+observation of the store at enumeration is fixed for the call (I3). -/
+opaque legacyBound : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
+  utils.AppUid → Prop
 
 /-- `liveAtRead kd id`: in the call of `get_app_uids_affected_by_sid` on the database `kd`, the row
 of the key `id` in `persistent.keyentry` has the state `Live` when the per-key transaction reads the
@@ -208,7 +210,9 @@ database at the parameter read of a key, and one observation of the legacy store
   (`live id`: its row of `persistent.keyentry` has the state `Live`) and whose stored parameter rows
   hold `UserSecureID(sid)` (`storedBound id`). A key retired after the first transaction keeps its
   parameter rows until the garbage collector removes them (database.rs:2592-2640); it is not a key
-  that would be invalidated, and it is not in this part;
+  that would be invalidated, and it is not in this part. A creation after enumeration is outside
+  the candidate set. If one app creates a bound key and another app loses its enumerated key before
+  its read, neither key qualifies, even if a bound key existed throughout the interval;
 * the legacy part: `legacyBound u`, the legacy store holds a key of the app uid `u`, not imported
   into the database yet, bound to `sid`, for an app uid of the user (`u / 100000 = user`, the user
   offset of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`) that is
@@ -216,7 +220,7 @@ database at the parameter read of a key, and one observation of the legacy store
   legacy_blob.rs:1047, and Android uids are not negative). The
   translation has no handle on keystore2's legacy store at this call: the statics that name it
   (`DB_PATH`, `LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So
-  `legacyBound` is an observation of the store as it is at the call (one observed result,
+  `legacyBound` is an observation of the store at the successful enumeration (one observed result,
   idealisation I3) that no hypothesis relates to the translated code. -/
 def AffectedApp (user : utils.AndroidUserId) (ks : List (Std.I64 × utils.AppUid))
     (live storedBound : Std.I64 → Prop) (legacyBound : utils.AppUid → Prop)

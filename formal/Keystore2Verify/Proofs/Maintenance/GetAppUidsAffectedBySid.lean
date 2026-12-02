@@ -43,7 +43,7 @@ where `uids` has no duplicates, holds exactly the apps that the AIDL method inte
 the app uids of the candidates that are still live when their parameters are read and whose
 parameter rows stored in the database hold `UserSecureID(sid)`, whatever their parameter read
 returns, and the app uids of the user with a key of the legacy (Keystore 1.0) store that is not
-imported yet and is bound to `sid` (`legacyBound sid`); and holds only app uids of the user
+imported yet and is bound to `sid` (`legacyBound kd user sid`); and holds only app uids of the user
 `user` (`u / 100000 = user`, the user offset of Android uids, as the AIDL text gives the form
 `AID + userId*AID_USER_OFFSET`).
 The claim assumes that each candidate stays in its enumerated APP domain and namespace through
@@ -51,7 +51,7 @@ its parameter read while it is live. Deletion or retirement may occur. The enume
 free of replacement through the read. The live-match premise excludes a retired key whose
 surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
 The first transaction fixes the database candidates. Keys created or migrated into the user's APP
-domain after enumeration are outside that set. A legacy SID binding counts even when the user is
+domain after enumeration are outside that set. Legacy membership is observed at enumeration. A stored binding counts even when the user is
 locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
 open: verification of this intended behaviour is incomplete
 A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
@@ -123,7 +123,7 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u) ∧
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u) ∧
       ∀ u ∈ uids.val, u.val / 100000 = user.val := by
   sorry
 
@@ -221,7 +221,7 @@ has no duplicates and holds exactly the apps that the AIDL method intends (`Affe
 uids of the candidates that are still live when their parameters are read and whose stored
 parameter rows hold `UserSecureID(sid)`, whatever their parameter read returns, and the app uids of
 the user with a key of the legacy (Keystore 1.0) store that is not imported yet and is bound to
-`sid` (`legacyBound sid`). The database `kd` behind the borrow of `c` is the one
+`sid` (`legacyBound kd user sid`). The database `kd` behind the borrow of `c` is the one
 queried; the database that the call returns and the write-back of the borrow are discarded
 (idealisation I2).
 The claim assumes that each candidate stays in its enumerated APP domain and namespace through
@@ -229,7 +229,7 @@ its parameter read while it is live. Deletion or retirement may occur. The enume
 free of replacement through the read. The live-match premise excludes a retired key whose
 surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
 The first transaction fixes the database candidates. Keys created or migrated into the user's APP
-domain after enumeration are outside that set. A legacy SID binding counts even when the user is
+domain after enumeration are outside that set. Legacy membership is observed at enumeration. A stored binding counts even when the user is
 locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
 open: verification of this intended behaviour is incomplete
 A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
@@ -288,7 +288,7 @@ theorem get_app_uids_closure_ok
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u := by
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the

@@ -54,7 +54,7 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u) ∧
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u) ∧
       ∀ u ∈ uids.val, u.val / 100000 = user.val
 
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
@@ -133,7 +133,7 @@ recall get_app_uids_closure_ok
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u
 
 recall get_app_uids_closure_db_result
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
