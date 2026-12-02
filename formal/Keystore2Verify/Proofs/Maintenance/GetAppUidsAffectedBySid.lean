@@ -46,7 +46,11 @@ returns, and the app uids of the user with a key of the legacy (Keystore 1.0) st
 imported yet and is bound to `sid` (`legacyBound sid`); and holds only app uids of the user
 `user` (`u / 100000 = user`, the user offset of Android uids, as the AIDL text gives the form
 `AID + userId*AID_USER_OFFSET`).
+The claim assumes that each candidate stays in its enumerated APP domain and namespace through
+its parameter read while its row exists. Both stores exclude uid 1017 from the intended app UIDs.
 open: verification of this intended behaviour is incomplete
+A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
+(super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
 The method reads only the database (maintenance.rs:399; database.rs:3056-3059), so an app whose
 only key bound to `sid` is still in the legacy store is not returned; and it leaves out a candidate
 whose parameter read returns an error (database.rs:3101-3118), a live key included. The translation
@@ -109,6 +113,7 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
+    (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
@@ -213,7 +218,11 @@ the user with a key of the legacy (Keystore 1.0) store that is not imported yet 
 `sid` (`legacyBound sid`). The database `kd` behind the borrow of `c` is the one
 queried; the database that the call returns and the write-back of the borrow are discarded
 (idealisation I2).
+The claim assumes that each candidate stays in its enumerated APP domain and namespace through
+its parameter read while its row exists. Both stores exclude uid 1017 from the intended app UIDs.
 open: verification of this intended behaviour is incomplete
+A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
+(super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
 The closure only calls the database method (maintenance.rs:399), which reads only the database
 (database.rs:3056-3059), so an app whose only key bound to `sid` is still in the legacy store is not
 returned; and the method leaves out a candidate whose parameter read returns an error
@@ -263,6 +272,7 @@ theorem get_app_uids_closure_ok
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
+    (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔

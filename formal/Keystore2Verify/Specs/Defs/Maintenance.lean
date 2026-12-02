@@ -182,9 +182,18 @@ observation `storedBound` of `GetAppUidsAffectedBySidContract`, which relates it
 that succeeds. -/
 opaque storedSidBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop
 
+/-- For the query on `kd` for `user` and `sid`, the candidate key `id` stays in domain
+`APP` and namespace `u` while its row exists, from enumeration through its parameter read.
+An alias change preserves this property. A migration to another domain or namespace violates it
+even if another migration restores the original owner before the read (database.rs:1906-1913).
+The translation omits the row history, so this is an opaque observation of the call (I3). -/
+opaque appOwnerStable : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
+  Std.I64 → utils.AppUid → Prop
+
 /-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
 of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy
-(Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), over
+(Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), with
+both stores excluding the keystore daemon’s own uid (`AID_KEYSTORE`, 1017). The predicate uses
 the candidate keys `ks` of the first transaction of the database query, two observations of the
 database at the parameter read of a key, and one observation of the legacy store:
 * the database part: a candidate key `(id, u)` that is still live when its parameters are read
@@ -204,7 +213,8 @@ database at the parameter read of a key, and one observation of the legacy store
 def AffectedApp (user : utils.AndroidUserId) (ks : List (Std.I64 × utils.AppUid))
     (live storedBound : Std.I64 → Prop) (legacyBound : utils.AppUid → Prop)
     (u : utils.AppUid) : Prop :=
-  (∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨
-    (legacyBound u ∧ 0 ≤ u.val ∧ u.val / 100000 = user.val)
+  u.val ≠ 1017 ∧
+    ((∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨
+      (legacyBound u ∧ 0 ≤ u.val ∧ u.val / 100000 = user.val))
 
 end Keystore2Verify.Maintenance
