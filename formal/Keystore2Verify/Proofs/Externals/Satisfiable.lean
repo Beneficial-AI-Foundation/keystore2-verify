@@ -1922,7 +1922,7 @@ private theorem extractModel_spec (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKe
       · cases hk
         exact ⟨hpb, rfl⟩
       · obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq pwb blob salt iv tag h1 h2
-        refine ⟨fun k hk => ?_, fun e he => by simp at he⟩
+        refine ⟨fun k hk => ?_, fun e he _ => by simp at he⟩
         cases hk
         exact hd
     | Err c =>
@@ -1932,7 +1932,7 @@ private theorem extractModel_spec (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKe
       · cases he
         exact ⟨trivial, fun hn => absurd hpb hn, fun _ => ⟨c, rfl⟩⟩
       · obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := huniq pwb blob salt iv tag h1 h2
-        refine ⟨fun k hk => by simp at hk, fun e he => ?_⟩
+        refine ⟨fun k hk => by simp at hk, fun e he _ => ?_⟩
         cases he
         exact ⟨c, hd, rfl⟩
   · rw [dite_eq_right h] at hr
@@ -3890,7 +3890,7 @@ theorem aes_gcm_open_satisfiable
     ∃ dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error),
       LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec := by
-  refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he => ?_⟩,
+  refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => ?_⟩,
     fun data iv tag key p hp => ?_⟩
   · unfold gcmModel at hp
     split at hp
@@ -3967,7 +3967,7 @@ theorem password_crypto_satisfiable :
       alloc.vec.Vec.from (List.replicate 16 0#u8)
         (by simp only [List.length_replicate]; scalar_tac))),
     fun data _ _ _ => ok (.Ok data), hzeros, ⟨hzeros, fun _ _ _ _ _ _ h => by simp [zeros] at h⟩,
-    ?_, ?_, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he => by simp at he⟩, ?_,
+    ?_, ?_, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => by simp at he⟩, ?_,
     fun _ _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩, fun data _ _ _ => ⟨data, rfl⟩⟩
   · intro m key ct iv tag h
     simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h

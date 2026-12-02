@@ -1830,12 +1830,14 @@ and the function `gcmOpen` (authenticated AES-GCM decryption: the key, the 12-by
 ciphertext and the tag give the plaintext, or `none` when the tag does not authenticate them). For
 an IV of 12 or 16 bytes, a tag of 16 bytes and a key of 16 or 32 bytes: when the call returns
 `Ok p`, the slice view of `p` is `gcmOpen` of the key, the first 12 bytes of the IV, the ciphertext
-and the tag; when it returns an error, the error is `DecryptionFailed` and the tag does not
-authenticate (`gcmOpen` gives `none`), or a `ZVec` error (the `mlock` of the plaintext buffer
-fails). Nothing is said when the call panics. `gcmOpen` stands for AES-128-GCM or AES-256-GCM
-decryption with a 16-byte tag and no additional data; the model does not compute it.
-Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; call sites:
-legacy_blob.rs:1325 (through `AesGcmOpenSpec`). -/
+and the tag; when it returns an error for a ciphertext of fewer than 2^31 bytes, the error is
+`DecryptionFailed` and the tag does not authenticate (`gcmOpen` gives `none`), or a `ZVec` error
+(the `mlock` of the plaintext buffer fails). Nothing is said when the call panics. `gcmOpen` stands
+for AES-128-GCM or AES-256-GCM decryption with a 16-byte tag and no additional data; the model does
+not compute it. The error is stated for a ciphertext of fewer than 2^31 bytes, which the helper
+decrypts in one `EVP_DecryptUpdate` call (crypto/crypto.cpp:136-153).
+Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; for an error, ciphertexts
+of fewer than 2^31 bytes; call sites: legacy_blob.rs:1325 (through `AesGcmOpenSpec`). -/
 def AesGcmOpenAssumption {Z : Type} (slice : Z → Result (Slice Std.U8))
     (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
     (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
@@ -1844,7 +1846,7 @@ def AesGcmOpenAssumption {Z : Type} (slice : Z → Result (Slice Std.U8))
     (key.length = 16 ∨ key.length = 32) →
     (∀ p, dec data iv tag key = ok (.Ok p) →
       ∃ s, slice p = ok s ∧ gcmOpen key.val (iv.val.take 12) data.val tag.val = some s.val) ∧
-    (∀ e, dec data iv tag key = ok (.Err e) →
+    (∀ e, dec data iv tag key = ok (.Err e) → data.length < 2 ^ 31 →
       (e = .DecryptionFailed ∧ gcmOpen key.val (iv.val.take 12) data.val tag.val = none) ∨
         ∃ ze, e = .ZVec ze)
 
@@ -1856,9 +1858,10 @@ of the plaintext and the kinds of error to the length of the plaintext that
 cut to its first 12, `LEGACY_IV_LENGTH`; the lengths are checked; the plaintext buffer is
 `ZVec::new(data.len())?`; `AES_gcm_decrypt` returning false gives `DecryptionFailed`), and
 crypto/crypto.cpp:124-158 (`AES_gcm_decrypt`: BoringSSL's AES-GCM with the 12-byte IV and the
-16-byte tag, false when the tag does not authenticate).
-Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; call sites:
-legacy_blob.rs:1325. -/
+16-byte tag, false when the tag does not authenticate; the error is stated for a ciphertext of
+fewer than 2^31 bytes, which it decrypts in one `EVP_DecryptUpdate` call, 136-153).
+Domain: IVs of 12 or 16 bytes, tags of 16 bytes, keys of 16 or 32 bytes; for an error, ciphertexts
+of fewer than 2^31 bytes; call sites: legacy_blob.rs:1325. -/
 def AesGcmOpenSpec
     (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8)) :
     Prop :=

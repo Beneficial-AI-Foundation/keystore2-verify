@@ -189,6 +189,9 @@ the encrypted key under `ks` with the first 12 bytes of the IV (`gcmOpen` gives 
 a wrong password) and `e` is `DecryptionFailed`, or `e` is a `ZVec` error (the `mlock` of the
 plaintext buffer fails). Hypotheses: those of `load_super_key_decrypted` without the length of the
 plaintext, with the outcome `Err e` of the decryption.
+open: verification of this intended behaviour is incomplete
+The assumption about `aes_gcm_decrypt` (`AesGcmOpenSpec`) states its error for an encrypted key of
+fewer than 2^31 bytes only.
 Intent: the code legacy_blob.rs:1325-1326 ("while trying to decrypt legacy super key blob.") and
 crypto/lib.rs:105-139 (`DecryptionFailed` when `AES_gcm_decrypt` returns false, after
 `ZVec::new(data.len())?`). -/

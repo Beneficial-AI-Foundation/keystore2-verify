@@ -83,9 +83,9 @@ such a connection); a successful parameter read of a candidate agrees with the s
 (`storedBound`); and when moreover the candidate rows have distinct ids and there are at most
 `usize::MAX` of them, `r` is `Ok uids`, where `uids` has no duplicates and holds exactly the app
 uids of the candidate keys whose parameter read succeeded and found `sid`. A candidate whose
-parameter read fails is left out and the call still succeeds: the method ignores that error,
-because the key may have been deleted after the first transaction (the comment
-database.rs:3097-3100, `if let Ok(..)` at 3101-3118). The order of `uids` is not specified (it
+parameter read fails is left out and the call still succeeds: the method ignores that error
+(the comment database.rs:3097-3100, `if let Ok(..)` at 3101-3118). The order of `uids` is not
+specified (it
 comes from a `HashSet`).
 Distinct ids: the method collects the candidate rows into a map keyed by the id
 (database.rs:3085-3092), so of two rows with the same id it keeps one app uid. keystore2's schema
@@ -148,6 +148,15 @@ def GetAppUidsAffectedBySidContract
   GetAppUidsAffectedBySidAssumption (Err := anyhow.Error) stock sqlOwn intact walks root candidates
     bound storedBound
     database.KeystoreDB.get_app_uids_affected_by_sid
+
+/-- `legacyBound sid u`: the legacy (Keystore 1.0) store, as it is at a call of
+`getAppUidsAffectedBySid`, holds a key of the app uid `u` that is not imported into the database yet
+and is bound to the secure user id `sid` (IKeystoreMaintenance.aidl:122-138). The translation has
+no handle on keystore2's legacy store at this call: the statics that name it (`DB_PATH`,
+`LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So this is an
+opaque constant: no hypothesis relates it to the translated code, and a statement that uses it
+does not choose it. -/
+opaque legacyBound : utils.SecureUserId → utils.AppUid → Prop
 
 /-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
 of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy

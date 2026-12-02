@@ -325,11 +325,12 @@ reencrypt_with)` returns:
   `pwb` of the password (`LegacyBlob.PasswordBytes`) and the blob, salt, IV and tag of the entry
   (`PasswordParts`): the result is that of `passwordDecrypt`. A key `k` has the key bytes
   `material k` that it gives, the plaintext of the blob under the HKDF key, or, only when that
-  decryption fails, under the PBKDF2 key; an error has the root cause `keystore2_crypto` error that
-  it gives.
-`ops algorithm entry pw rw` observes that the call meets no operational failure: every
-`ZVec::new` that it makes locks its memory (zvec.rs:46-54), and the BoringSSL calls `HKDFExtract`,
-`HKDFExpand` and `PKCS5_PBKDF2_HMAC` succeed (crypto/lib.rs:249-291; crypto/crypto.cpp:195-220,
+  decryption fails, under the PBKDF2 key; an error, for a blob of fewer than 2^31 bytes, has the
+  root cause `keystore2_crypto` error that it gives (as `LegacyBlob.AesGcmOpenAssumption`, whose
+  error is stated for a ciphertext of fewer than 2^31 bytes).
+`ops algorithm entry pw rw` observes that the call meets no operational failure: the `mlock` call
+of every `ZVec::new` that it makes returns success (zvec.rs:46-54), and the BoringSSL calls
+`HKDFExtract`, `HKDFExpand` and `PKCS5_PBKDF2_HMAC` succeed (crypto/lib.rs:249-291; crypto/crypto.cpp:195-220,
 where the result of `PKCS5_PBKDF2_HMAC` is not checked). In a run with such a failure the call can
 return an error of that call, or, after a failed decryption with the HKDF key, the result of the
 fallback; that run is stated only by the first two clauses (operational failures are allowed).
@@ -344,8 +345,8 @@ the one used to write re-encrypted blobs back), the code super_key.rs:576-580, a
 `test_store_super_key` (database/tests.rs:2294-2325: a key encrypted with the password by
 `encrypt_with_password` and loaded back is extracted with the same password and decrypts a secret
 encrypted with the original key).
-Domain: runs that return; the third clause: runs without operational failure; call sites:
-super_key.rs:526, 808. -/
+Domain: runs that return; the third clause: runs without operational failure, and for an error,
+blobs of fewer than 2^31 bytes; call sites: super_key.rs:526, 808. -/
 def ExtractSuperKeyAssumption {K Err : Type} (view : K → SuperKeyFields K)
     (material : K → List Std.U8) (walks : Err → Prop) (root : Err → ErrRoot)
     (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
@@ -361,8 +362,9 @@ def ExtractSuperKeyAssumption {K Err : Type} (view : K → SuperKeyFields K)
     (ops algorithm entry pw rw → ∀ pwb blob salt iv tag, LegacyBlob.PasswordBytes pw pwb →
       PasswordParts entry blob salt iv tag →
       (∀ k, r = .Ok k → passwordDecrypt hkdf kdf gcmOpen pwb blob salt iv tag = .Ok (material k)) ∧
-      (∀ e, r = .Err e → ∃ c, passwordDecrypt hkdf kdf gcmOpen pwb blob salt iv tag = .Err c ∧
-        root e = ErrRoot.crypto c))
+      (∀ e, r = .Err e → blob.length < 2 ^ 31 →
+        ∃ c, passwordDecrypt hkdf kdf gcmOpen pwb blob salt iv tag = .Err c ∧
+          root e = ErrRoot.crypto c))
 
 /-- The observation `ops` of `ExtractSuperKeyAssumption` at the closed instance: `ops algorithm
 entry pw rw` holds when the call `extract_super_key_from_key_entry(algorithm, entry, pw, rw)` meets
@@ -380,8 +382,8 @@ key bytes of a super key) and `ops` (no operational failure in the call) and the
 (`LegacyBlob.AesGcmOpenSpec`).
 Intent: super_key.rs:533, 554, 563-571, 582, 169-179, 576-580; test `test_store_super_key`
 (database/tests.rs:2294-2325).
-Domain: runs that return; the key bytes and the error class: runs without operational failure;
-call sites: super_key.rs:526, 808. -/
+Domain: runs that return; the key bytes and the error class: runs without operational failure,
+and for the error class, blobs of fewer than 2^31 bytes; call sites: super_key.rs:526, 808. -/
 def ExtractSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (material : SuperKeyArc → List Std.U8) (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps) :
