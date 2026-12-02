@@ -33,12 +33,9 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
-    (candidates : database.KeystoreDB → utils.AndroidUserId →
-      Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
-      storedBound)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
+      storedSidBound)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
@@ -48,14 +45,14 @@ recall get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u) ∧
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u) ∧
       ∀ u ∈ uids.val, u.val / 100000 = user.val
 
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
@@ -111,12 +108,9 @@ recall get_app_uids_closure_ok
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (candidates : database.KeystoreDB → utils.AndroidUserId →
-      Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
-      storedBound)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
+      storedSidBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -128,14 +122,14 @@ recall get_app_uids_closure_ok
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u
 
 recall get_app_uids_closure_db_result
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)

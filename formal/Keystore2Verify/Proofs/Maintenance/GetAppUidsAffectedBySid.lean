@@ -51,15 +51,19 @@ The method reads only the database (maintenance.rs:399; database.rs:3056-3059), 
 only key bound to `sid` is still in the legacy store is not returned; and it leaves out a candidate
 whose parameter read returns an error (database.rs:3101-3118), a live key included. The translation
 has no handle on keystore2's legacy store at this call (the statics that name it are not
-translated), so `legacyBound` is an opaque constant that no hypothesis relates to the code; the
-state of a candidate key at its parameter read is the opaque constant `liveAtRead`. The
+translated), so `legacyBound` is an opaque constant that no hypothesis relates to the code. The
+candidates, the stored parameter rows and the state of a candidate key at its parameter read are
+the opaque constants `appCandidates`, `storedSidBound` and `liveAtRead`: only the hypotheses
+constrain them, so that a statement does not choose them for a key whose read fails. The
 database part alone is `get_app_uids_closure_db_result`, which also states a run in which a
 parameter read fails.
 Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
 `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcomes of `borrow_mut` on `c` and of
 `deref_mut` of the borrow (`kd`); that the query returns; the contract for the query
-(`GetAppUidsAffectedBySidContract`, with the observations `stock`, `sqlOwn`, `intact`,
-`candidates`, `bound` and `storedBound`); the connection of `kd` is one of keystore2 of the class
+(`GetAppUidsAffectedBySidContract`, with the classes `stock`, `sqlOwn` and `intact`, the outcome
+`bound` of each parameter read, and the opaque constants `appCandidates` and `storedSidBound` for
+the candidates of the first transaction and the stored parameter rows); the connection of `kd` is
+one of keystore2 of the class
 `sqlOwn`, its database file is intact and the candidate rows have distinct ids, at most
 `usize::MAX` of them; the candidates have namespaces that are not negative; every candidate whose
 parameter read finds `sid` is still live at that read (`liveAtRead`); `format` and `from_str_nonconst`
@@ -89,12 +93,9 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
-    (candidates : database.KeystoreDB → utils.AndroidUserId →
-      Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
-      storedBound)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
+      storedSidBound)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
@@ -104,14 +105,14 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u) ∧
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u) ∧
       ∀ u ∈ uids.val, u.val / 100000 = user.val := by
   sorry
 
@@ -218,13 +219,15 @@ The closure only calls the database method (maintenance.rs:399), which reads onl
 returned; and the method leaves out a candidate whose parameter read returns an error
 (database.rs:3101-3118), a live key included. `legacyBound` is an opaque constant for the legacy
 store that no hypothesis relates to the code (the translation has no handle on that store at this
-call), and `liveAtRead` one for the state of a candidate key at its parameter read. The database
-part alone is `get_app_uids_closure_db_result`.
+call); the candidates, the stored parameter rows and the state of a candidate key at its parameter
+read are the opaque constants `appCandidates`, `storedSidBound` and `liveAtRead`, which only the
+hypotheses constrain. The database part alone is `get_app_uids_closure_db_result`.
 Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that the
-query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the observations
-`stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and `walks` and `root` of its
-errors); the connection of `kd` is one of keystore2 (`KeystoreConn`: no authorizer or other
-callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install) of the class
+query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the classes
+`stock`, `sqlOwn` and `intact`, the outcome `bound` of each parameter read, the opaque constants
+`appCandidates` and `storedSidBound` for the candidates of the first transaction and the stored
+parameter rows, and `walks` and `root` of its errors); the connection of `kd` is one of keystore2
+(`KeystoreConn`: no authorizer or other callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install) of the class
 `sqlOwn` (SQLite evaluates the two queries through the file's current schema and with its own
 functions), its database file is intact and the candidate rows have distinct ids, as keystore2's
 schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the candidates have namespaces that
@@ -242,12 +245,9 @@ theorem get_app_uids_closure_ok
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
     (intact : database.KeystoreDB → Prop)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (candidates : database.KeystoreDB → utils.AndroidUserId →
-      Option (List (Std.I64 × utils.AppUid)))
     (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root candidates bound
-      storedBound)
+    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
+      storedSidBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -259,14 +259,14 @@ theorem get_app_uids_closure_ok
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
+    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
     (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
     (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
     (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedBound kd id sid) (legacyBound sid) u := by
+        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound sid) u := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the

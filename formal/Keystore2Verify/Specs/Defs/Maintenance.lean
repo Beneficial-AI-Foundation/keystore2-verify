@@ -165,6 +165,23 @@ rows of the database file (ambient state, idealisation I3), so this is an opaque
 premises of a statement constrain it, and a statement that uses it does not choose it. -/
 opaque liveAtRead : database.KeystoreDB → Std.I64 → Prop
 
+/-- `appCandidates kd user`: the outcome of the first transaction of `get_app_uids_affected_by_sid`
+on the database `kd` for the user `user` (database.rs:3067-3094): the key ids and app uids of the
+live client `APP` keys of the user, after the retries of `with_transaction`, or `none` when that
+transaction fails. The translation's database value does not hold the rows of the database file
+(ambient state, idealisation I3), so this is an opaque constant: only the premises of a statement
+constrain it (with the contract `GetAppUidsAffectedBySidContract`, of which it is the observation
+`candidates`), and a statement that uses it does not choose it. -/
+opaque appCandidates : database.KeystoreDB → utils.AndroidUserId →
+  Option (List (Std.I64 × utils.AppUid))
+
+/-- `storedSidBound kd id sid`: the parameter rows that the database file of `kd` stores for the key
+`id` at the call of `get_app_uids_affected_by_sid` hold `UserSecureID(sid)` (database.rs:3103,
+`load_key_parameters`). An opaque constant for the same reason as `appCandidates`; it is the
+observation `storedBound` of `GetAppUidsAffectedBySidContract`, which relates it to a parameter read
+that succeeds. -/
+opaque storedSidBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop
+
 /-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
 of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy
 (Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), over
