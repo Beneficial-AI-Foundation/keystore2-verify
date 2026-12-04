@@ -176,6 +176,8 @@ theorem usage_count_commit_accounted (run : UsageCountObservation database.Keyst
 /-- boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
 The returned database records consumption of one unit of the key's unsigned usage allowance.
 The final use also removes the key and signals an installed collector after deletion.
+dropped write: the transaction returns the updated database. The translation discards the
+guard's write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
 Intent: enforcements.rs:316-329, database.rs:2299-2302, database/tests.rs:736.
 open: verification of this intended behaviour is incomplete
 -/
