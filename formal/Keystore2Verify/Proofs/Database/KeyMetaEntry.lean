@@ -8,16 +8,6 @@ open database.KeyMetaEntry renaming new_from_sql → keyMetaEntryNewFromSql
 open database.utils.SqlField renaming get → sqlFieldGet
 open database.DateTime.Insts renaming RusqliteTypesFrom_sqlFromSql → dateTimeFromSql
 open alloc.vec.VecU8.Insts renaming RusqliteTypesFrom_sqlFromSql → vecU8FromSql
-open database.KeyMetaEntry.new_from_sql.closure.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce0
-open database.KeyMetaEntry.new_from_sql.closure_1.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce1
-open database.KeyMetaEntry.new_from_sql.closure_2.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce2
-open database.KeyMetaEntry.new_from_sql.closure_3.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce3
-open database.KeyMetaEntry.new_from_sql.closure_4.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce4
 open database.KeyMetaEntry.Insts
 open CoreCmpPartialEqKeyMetaEntry renaming eq → keyMetaEntryEq
 open CoreCmpOrd renaming cmp → keyMetaEntryCmpFn
@@ -53,7 +43,7 @@ theorem key_meta_entry_new_from_sql_creation_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
-      fnOnce0)
+      .creationDate)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -92,7 +82,7 @@ theorem key_meta_entry_new_from_sql_attestation_expiration_date
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
-      fnOnce1)
+      .attestationExpirationDate)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -131,7 +121,7 @@ theorem key_meta_entry_new_from_sql_attestation_maced_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce2)
+      .attestationMacedPublicKey)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -171,7 +161,7 @@ theorem key_meta_entry_new_from_sql_attestation_raw_pub_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce3)
+      .attestationRawPubKey)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -210,7 +200,7 @@ theorem key_meta_entry_new_from_sql_sec1_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce4)
+      .sec1PublicKey)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)

@@ -376,18 +376,16 @@ theorem system_time_laws_satisfiable (lo hi : Int) :
     · exact absurd ‹_› this
     · rfl
 
-theorem with_context_satisfiable (T E F C : Type) (walksE : E → Prop) (rootE : E → ErrRoot)
-    (callOnce : F → Result C) :
+theorem with_context_satisfiable (T E C : Type) (ready : E → Prop) (rootE : E → ErrRoot)
+    (message : Result C) :
     ∃ (Err : Type) (root : Err → ErrRoot)
-      (ctx : core.result.Result T E → F → Result (core.result.Result T Err)),
-      Database.WithContextAssumption walksE rootE root ctx callOnce := by
-  refine ⟨ErrRoot, id, fun r f => match r with
+      (ctx : core.result.Result T E → Result (core.result.Result T Err)),
+      Database.WithContextAssumption ready rootE root ctx message := by
+  refine ⟨ErrRoot, id, fun r => match r with
       | .Ok v => ok (.Ok v)
-      | .Err x => do let _ ← callOnce f; ok (.Err (rootE x)), fun _ _ _ => rfl, ?_, ?_⟩
-  · intro x f c _ hc
-    exact ⟨_, by simp [hc], rfl⟩
-  · intro x f err hc
-    simp [hc]
+      | .Err x => do let _ ← message; ok (.Err (rootE x)), fun _ => rfl, ?_⟩
+  intro x c _ hc
+  exact ⟨_, by simp [hc], rfl⟩
 
 theorem iterator_adapters_satisfiable (A B F : Type) (call : F → A → Result (B × F)) :
     ∃ next, Utils.MapNextAssumption (fun m : core.iter.adapters.map.Map
@@ -3653,7 +3651,7 @@ hold for every observation of a duration.
 /-- The assumptions that `KeyMetaEntry::new_from_sql` and `BlobMetaEntry::new_from_sql` take hold
 together: `Row::get` (with its panic for a column name that is not valid UTF-8), the five
 `column_result` functions over one observation of the column values, and `with_context` at every
-result type and closure, with the same `walksSql` and `rootSql` (the model of
+result type and metadata message, with the same `walksSql` and `rootSql` (the model of
 `WitnessB3.sql_column_laws_satisfiable`, where every error can be walked and is its own root cause
 of class `other`, and the `with_context` of `WitnessB2.with_context_satisfiable`). -/
 theorem metadata_read_laws_satisfiable :
@@ -3666,13 +3664,13 @@ theorem metadata_read_laws_satisfiable :
       (∃ cr, Database.DateTimeFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.EncryptedByFromSqlAssumption vref fsk cr) ∧
       (∃ cr, Database.UuidFromSqlAssumption vref fsk cr) ∧
-      (∀ (T F C : Type) (callOnce : F → Result C), ∃ (Err : Type) (root : Err → ErrRoot)
-        (ctx : core.result.Result T Er → F → Result (core.result.Result T Err)),
-        Database.WithContextAssumption walksSql rootSql root ctx callOnce) := by
+      (∀ (T C : Type) (message : Result C), ∃ (Err : Type) (root : Err → ErrRoot)
+        (ctx : core.result.Result T Er → Result (core.result.Result T Err)),
+        Database.WithContextAssumption walksSql rootSql root ctx message) := by
   obtain ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid⟩ :=
     WitnessB3.sql_column_laws_satisfiable
   exact ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid,
-    fun T F C callOnce => WitnessB2.with_context_satisfiable T Er F C walksSql rootSql callOnce⟩
+    fun T C message => WitnessB2.with_context_satisfiable T Er C walksSql rootSql message⟩
 
 private theorem u128_fits {n : Nat} (h : n ≤ Std.U128.max) :
     n < 2 ^ UScalarTy.U128.numBits := by

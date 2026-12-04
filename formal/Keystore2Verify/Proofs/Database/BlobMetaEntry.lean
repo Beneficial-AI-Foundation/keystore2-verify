@@ -10,20 +10,6 @@ open database.EncryptedBy.Insts renaming RusqliteTypesFrom_sqlFromSql → encryp
 open I32.Insts renaming RusqliteTypesFrom_sqlFromSql → i32FromSql
 open database.Uuid.Insts renaming RusqliteTypesFrom_sqlFromSql → uuidFromSql
 open alloc.vec.VecU8.Insts renaming RusqliteTypesFrom_sqlFromSql → vecU8FromSql
-open database.BlobMetaEntry.new_from_sql.closure.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce0
-open database.BlobMetaEntry.new_from_sql.closure_1.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce1
-open database.BlobMetaEntry.new_from_sql.closure_2.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce2
-open database.BlobMetaEntry.new_from_sql.closure_3.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce3
-open database.BlobMetaEntry.new_from_sql.closure_4.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce4
-open database.BlobMetaEntry.new_from_sql.closure_5.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce5
-open database.BlobMetaEntry.new_from_sql.closure_6.Insts renaming
-  CoreOpsFunctionFnOnceTupleString → fnOnce6
 open database.BlobMetaEntry.Insts
 open CoreCmpPartialEqBlobMetaEntry renaming eq → blobMetaEntryEq
 open CoreCmpOrd renaming cmp → blobMetaEntryCmpFn
@@ -62,7 +48,7 @@ theorem blob_meta_entry_new_from_sql_encrypted_by
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root
-      fnOnce0)
+      .encryptedBy)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -104,7 +90,7 @@ theorem blob_meta_entry_new_from_sql_salt
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce1)
+      .salt)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -144,7 +130,7 @@ theorem blob_meta_entry_new_from_sql_iv
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce2)
+      .iv)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -184,7 +170,7 @@ theorem blob_meta_entry_new_from_sql_aead_tag
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce3)
+      .aeadTag)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -224,7 +210,7 @@ theorem blob_meta_entry_new_from_sql_km_uuid
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root
-      fnOnce4)
+      .kmUuid)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -266,7 +252,7 @@ theorem blob_meta_entry_new_from_sql_public_key
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      fnOnce5)
+      .publicKey)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
@@ -304,7 +290,7 @@ theorem blob_meta_entry_new_from_sql_max_boot_level
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root
-      fnOnce6)
+      .maxBootLevel)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)

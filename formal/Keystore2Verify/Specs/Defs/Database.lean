@@ -343,32 +343,18 @@ end HashMap
 
 /-! ### Error context -/
 
-/-- Assumption about the `with_context` of a `Result`, over the observation `walksE` of the input
-error. It keeps an `Ok` value. For an `Err x`, it calls the closure to build the context. If the
-closure call returns and the cause chain of `x` can be walked (`walksE x`: the walk with `source`
-ends in finitely many normally returning steps and gives the same causes on every walk), then
-`with_context` never panics and returns an error `e` whose root cause is that of `x`: its class is
-`rootE x`. An error whose `source` never ends or answers differently between walks (a boxed cause
-inside a `rusqlite::Error` can do both) has no root cause that one value names: it is outside the
-domain, and in the model an external call is a function of its arguments (idealisation I3). If the
-closure call fails, `with_context` fails with the same error. The `Ok` case drops the closure
-without calling it, so it is stated only for a closure type in `ExternalsMore.DropSafe`.
-A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
-another thread never releases) does not return: nothing is stated about it (idealisation I7).
-Idealisation: allocation never fails.
-Source: `anyhow` 1.0.102, `src/context.rs`, `impl Context for Result`, `with_context`.
-Domain: the `Ok` case at closure types in `DropSafe`, the `Err` case for errors whose cause chain
-can be walked, at the one `with_context` of the macro `impl_metadata!`, expanded for `KeyMetaEntry`
-(database.rs:139-162) and `BlobMetaEntry` (database.rs:210-238), whose closures capture nothing;
-call sites: database/utils.rs:188. -/
-def WithContextAssumption {T E F C Err : Type} (walksE : E → Prop) (rootE : E → ErrRoot)
-    (root : Err → ErrRoot)
-    (ctx : core.result.Result T E → F → Result (core.result.Result T Err))
-    (callOnce : F → Result C) : Prop :=
-  (ExternalsMore.DropSafe F → ∀ v f, ctx (.Ok v) f = ok (.Ok v)) ∧
-  (∀ x f c, walksE x → callOnce f = ok c →
-    ∃ e, ctx (.Err x) f = ok (.Err e) ∧ root e = rootE x) ∧
-  (∀ x f err, callOnce f = fail err → ctx (.Err x) f = fail err)
+/-- The shape of `Result::with_context` at a captureless metadata message closure.
+An `Ok` keeps its value. When the closure returns a message on `Err x`, the result
+is an error with the same root class. `ready x` observes a finite, stable cause walk
+and normal return from any error provider used when attaching the context.
+Source: anyhow 1.0.102, src/context.rs:19-30, 58-67.
+Domain: the metadata closures, whose unused drop returns normally, with allocation under
+I5 and returning library calls under I7; call sites: database/utils.rs:188-192. -/
+def WithContextAssumption {T E C Err : Type} (ready : E → Prop) (rootE : E → ErrRoot)
+    (root : Err → ErrRoot) (ctx : core.result.Result T E → Result (core.result.Result T Err))
+    (message : Result C) : Prop :=
+  (∀ v, ctx (.Ok v) = ok (.Ok v)) ∧
+  (∀ x c, ready x → message = ok c → ∃ e, ctx (.Err x) = ok (.Err e) ∧ root e = rootE x)
 
 /-! ### Slice iterators -/
 
@@ -610,33 +596,54 @@ def OptionAndThenSpec {T U F : Type} (inst : FnOnce F T (Option U)) :
 open alloc.string.String.Insts renaming CoreFmtDisplay → stringDisplay
 open alloc.string.String.Insts renaming CoreFmtDebug → stringDebug
 
-/-- `Result::with_context` at a `rusqlite` error, with a closure that builds a `String`. -/
-noncomputable abbrev rusqliteWithContext {T F : Type}
-    (inst : FnOnce F Unit String) :
-    core.result.Result T rusqlite.error.Error → F →
-      Result (core.result.Result T anyhow.Error) :=
-  withContext (StdError.Blanket rusqliteErrorError) stringDisplay inst
+/-- The field whose `impl_metadata!` arm formats a context message for `new_from_sql`
+(database/utils.rs:182-195, database.rs:139-162, 210-238). -/
+inductive MetadataMessage where
+  | creationDate | attestationExpirationDate | attestationMacedPublicKey | attestationRawPubKey
+  | sec1PublicKey | encryptedBy | salt | iv | aeadTag | kmUuid | publicKey | maxBootLevel
+
+/-- The actual captureless formatter of each metadata arm (database/utils.rs:188-192). -/
+noncomputable def MetadataMessage.inst : MetadataMessage → FnOnce Unit Unit String
+  | .creationDate =>
+    database.KeyMetaEntry.new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString
+  | .attestationExpirationDate =>
+    database.KeyMetaEntry.new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString
+  | .attestationMacedPublicKey =>
+    database.KeyMetaEntry.new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString
+  | .attestationRawPubKey =>
+    database.KeyMetaEntry.new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString
+  | .sec1PublicKey =>
+    database.KeyMetaEntry.new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString
+  | .encryptedBy =>
+    database.BlobMetaEntry.new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString
+  | .salt =>
+    database.BlobMetaEntry.new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString
+  | .iv =>
+    database.BlobMetaEntry.new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString
+  | .aeadTag =>
+    database.BlobMetaEntry.new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString
+  | .kmUuid =>
+    database.BlobMetaEntry.new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString
+  | .publicKey =>
+    database.BlobMetaEntry.new_from_sql.closure_5.Insts.CoreOpsFunctionFnOnceTupleString
+  | .maxBootLevel =>
+    database.BlobMetaEntry.new_from_sql.closure_6.Insts.CoreOpsFunctionFnOnceTupleString
 
 /-- Assumption about `Result::with_context` (record
-`ks2-ext-core-result-result-insts-anyhowcontext-with-context`) at `rusqliteWithContext`: it is
-`WithContextAssumption` at that call. The root cause of the new error is the root cause of the
-`rusqlite` error: `rootSql` classifies the root cause of a `rusqlite` error (an observation, since
-a `rusqlite` error can wrap another error), and the `Err` case is stated for the errors whose cause
-chain can be walked (`walksSql`), the finite walk that gives the same causes every time.
-A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
-another thread never releases) does not return: nothing is stated about it (idealisation I7).
-It names the extracted `with_context` with the instances of the call (the `StdError` blanket
-instance of `rusqlite::Error` and the `Display` of `String`), and it is the invocation assumption
-for the closures that the call takes: `with_context` calls the closure `inst` once, on an error.
-Domain: `rusqlite` errors whose cause chain can be walked, the closures of `new_from_sql` (the
-expansions of `impl_metadata!` at database.rs:139-162 and 210-238, twelve closures that capture
-nothing); call sites: database/utils.rs:188. -/
-def RusqliteWithContextAssumption {T F : Type} (walksSql : rusqlite.error.Error → Prop)
-    (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) (inst : FnOnce F Unit String) : Prop :=
+`ks2-ext-core-result-result-insts-anyhowcontext-with-context`) at the formatter of one
+metadata field. On an error the formatter builds a string from two static names.
+`rusqlite::Error` uses the default error provider, so its provider returns normally.
+The root observation requires a finite cause walk with the same causes on every walk.
+Source: anyhow 1.0.102, src/context.rs:19-30, 58-67; rusqlite 0.32.1, src/error.rs:339-389.
+Domain: the twelve captureless metadata closures, errors with a stable returning cause walk,
+allocation under I5 and returning library calls under I7; call sites: database/utils.rs:188-192
+in the expansions at database.rs:139-162 and 210-238. -/
+def RusqliteWithContextAssumption {T : Type} (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
+    (field : MetadataMessage) : Prop :=
   WithContextAssumption (T := T) walksSql rootSql root
-    (withContext (StdError.Blanket rusqliteErrorError) stringDisplay inst)
-    (fun f => inst.call_once f ())
+    (fun r => withContext (StdError.Blanket rusqliteErrorError) stringDisplay field.inst r ())
+    (field.inst.call_once () ())
 
 /-- The shape of the assumption about the `new` of `anyhow::kind::Adhoc`, over the types `A` of the
 kind marker and `Err` of the error: `new` of a `String` message never panics, and the error it
