@@ -51,7 +51,10 @@ theorem km_uuid_row_bad_column (cell : ExternalsMore.RowCells) (colName : Extern
     ∃ x, kmUuidRow.call_once () row = ok (.Err x) ∧ rootSql x = ErrRoot.other := by
   sorry
 
-/-- conditional: if the query for the key entry `key_id` gives a first row whose column 0 holds a blob
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `km_uuid` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: if the query for the key entry `key_id` gives a first row whose column 0 holds a blob
 of 16 bytes, the result is `Ok u` where `u` holds those bytes. Hypotheses: `TxDerefSpec conn`;
 `QueryRowSpec`, and `conn tx` is a connection of keystore2 (`KeystoreConn stock`); `RowGetSpec`;
 the contract for `FromSql` of `Uuid`; for the query
@@ -85,7 +88,10 @@ theorem get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
     ∃ u, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧ u.val = bs := by
   sorry
 
-/-- conditional: if the query for the key entry `key_id` gives no row (no key entry has this id), the
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `km_uuid` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: if the query for the key entry `key_id` gives no row (no key entry has this id), the
 result is an `Err e` of root class `other` (the error `QueryReturnedNoRows`). Hypotheses as in
 `get_key_km_uuid_found`, except that SQLite gives no row; the cause chain of `QueryReturnedNoRows`
 can be walked (`walksSql noRows`: it has no source).
@@ -110,7 +116,10 @@ theorem get_key_km_uuid_no_row (rootSql : rusqlite.error.Error → ErrRoot)
       root e = ErrRoot.other := by
   sorry
 
-/-- conditional: if SQLite gives an error `x` for the query (it does not prepare, or the step fails),
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `km_uuid` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: if SQLite gives an error `x` for the query (it does not prepare, or the step fails),
 the result is an `Err e` whose root cause is the root cause of `x` (`rootSql x`). Hypotheses as in
 `get_key_km_uuid_found`, except that SQLite gives the error `x`, whose cause chain can be walked
 (`walksSql x`: the walk ends and gives the same causes every time, idealisation I3).
@@ -135,7 +144,10 @@ theorem get_key_km_uuid_error (rootSql : rusqlite.error.Error → ErrRoot)
       root e = rootSql x := by
   sorry
 
-/-- conditional: if the query gives a first row whose column 0 is missing or is not a blob of 16
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `km_uuid` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: if the query gives a first row whose column 0 is missing or is not a blob of 16
 bytes, the result is an `Err e` of root class `other`. Hypotheses as in `get_key_km_uuid_found`,
 except that column 0 of the row, if present, is not a blob of 16 bytes (and its name is valid UTF-8
 if it is not a blob); `RowGetSpec` gives that the cause chain of the error of the reader can be

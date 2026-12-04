@@ -125,7 +125,10 @@ theorem descriptor_row_alias_error
       ((¬ ∃ v bs, cell row 2#usize = some v ∧ vref v = .text bs) → rootSql x = ErrRoot.other) := by
   sorry
 
-/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
 `key_id` gives a first row on which the row reader returns `Ok k`, returns `Ok (false, some k)`: the
 descriptor, and no garbage collection. Hypotheses: `TxDerefSpec conn`; `QueryRowSpec`, and
 `conn tx` is a connection of keystore2 (`KeystoreConn stock`); `OptionalSpec`; for the query
@@ -154,7 +157,10 @@ theorem load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → Er
     descriptorFn.call key_id tx = ok (.Ok (false, some k)) := by
   sorry
 
-/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
 `key_id` gives no row, returns `Ok (false, none)`: no descriptor, and no garbage collection.
 Hypotheses as in `load_key_descriptor_closure_found`, except that SQLite gives no row.
 Intent: the test `test_load_key_descriptor` (database/tests.rs:2841: `None` for an id with no key)
@@ -177,7 +183,10 @@ theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → E
     descriptorFn.call key_id tx = ok (.Ok (false, none)) := by
   sorry
 
-/-- conditional: the transaction closure of `load_key_descriptor`, when SQLite gives an error `x`
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: the transaction closure of `load_key_descriptor`, when SQLite gives an error `x`
 other than `QueryReturnedNoRows` for the query, returns an `Err e` whose root cause is the root cause
 of `x` (`rootSql x`). Hypotheses as in `load_key_descriptor_closure_found`, except that SQLite gives
 the error `x`, which is not `noRows`, and the cause chain of `x` can be walked (`walksSql x`).
@@ -202,7 +211,10 @@ theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → Er
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
   sorry
 
-/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
 `key_id` gives a first row on which the row reader returns an error `x` (a domain or namespace that
 is `NULL` or out of range, as in the row of a key that was unbound and not yet collected, or an
 alias that is not UTF-8), returns an `Err e` whose root cause is the root cause of `x`: the error is
@@ -234,7 +246,10 @@ theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error �
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
   sorry
 
-/-- conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
+/-- boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
+The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The table contents
+are outside the model.
+conditional: the transaction closure of `load_key_descriptor`, when the query for the key entry
 `key_id` gives a first row whose domain is `NULL`, or whose domain is an integer in the range of
 `i32` and whose namespace is `NULL` (the row of a key that `rebind_alias` unbound and the garbage
 collector has not yet removed), returns an `Err e` whose root cause is of class `other` (the
