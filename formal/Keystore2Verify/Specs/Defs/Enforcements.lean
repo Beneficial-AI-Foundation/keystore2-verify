@@ -324,6 +324,8 @@ structure UsageCountCommit where
   rows : Option (List Std.U32)
   member : ∀ values, rows = some values → selected ∈ values
   deleted : Nat
+  /-- All matching SQLite INTEGER values before the update, in row-ID order, when available. -/
+  sqlRows : Option (List Int)
 
 inductive UsageCountAttempt where
   | noLimit | exhausted
@@ -348,13 +350,18 @@ structure UsageCountEffects where
   keyRemoved : Bool
   markedBlobsOrphaned : Bool
   notifiedGc : Bool
+  /-- The same SQL projection on the committed database. -/
+  sqlRows : Option (List Int)
 
 /-- Removal and notification after a successful transaction on the keystore schema. -/
 def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
   if input.selected.val = 1 then
     out.remaining = none ∧ out.rows = some [] ∧ out.keyRemoved = decide (0 < input.deleted) ∧
-      out.markedBlobsOrphaned = true ∧ out.notifiedGc = (decide (0 < input.deleted) && hasGc)
-  else out.keyRemoved = false ∧ out.markedBlobsOrphaned = false ∧ out.notifiedGc = false
+      out.markedBlobsOrphaned = true ∧ out.notifiedGc = (decide (0 < input.deleted) && hasGc) ∧
+      out.sqlRows = some []
+  else out.keyRemoved = false ∧ out.markedBlobsOrphaned = false ∧ out.notifiedGc = false ∧
+    ∀ values, input.sqlRows = some values →
+      out.sqlRows = some (values.map fun n => if n > 0 then n - 1 else n)
 
 /-- A committed use consumes one unit of the unsigned KeyMint allowance. The row just used
 remains observable even when the complete group of parameter values is unavailable.

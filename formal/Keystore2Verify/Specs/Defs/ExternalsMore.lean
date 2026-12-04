@@ -355,9 +355,9 @@ def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err 
 /-- The shape of an assumption about a `context` call on a `Result` that holds an error, over the
 observation `walksE`, the observation `rootE` of the root cause of that error and `root` of the new
 error (the class `ErrRoot`, the finer `ErrDetail`, or the class paired with the first rusqlite error
-in the chain): an `Ok v` stays `Ok v`, and an `Err x` whose
+in the chain): for a `String` or borrowed `str` message, an `Ok v` stays `Ok v`. An `Err x` whose
 cause chain can be walked (`walksE x`) becomes an `Err e` whose root cause is observed as
-`rootE x`. The call never panics.
+`rootE x`.
 `walksE x` says that walking the cause chain of `x` with `source`, from `x` to its last cause,
 returns normally in finitely many steps and gives the same causes on every walk. A `source` can
 return its own error (the walk never ends) or answer differently from one call to the next (a boxed
@@ -369,7 +369,7 @@ borrowed string) or `String`, whose drop runs no code that can panic.
 A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
 another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Idealisation: allocation never fails.
-Domain: errors whose cause chain can be walked, at the closed instances; call sites:
+Domain: the success clause at String and borrowed str, the error clause for stable returning cause chains; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
 `DatabaseVersioning.RusqliteCtxLaw`); database.rs:2779 (through
@@ -378,7 +378,7 @@ database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
-  (∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
+  (C = String ∨ C = Str → ∀ v c, context (.Ok v) c = ok (.Ok v)) ∧
   (∀ x c, walksE x → ∃ e, context (.Err x) c = ok (.Err e) ∧ root e = rootE x)
 
 /-! ## Constants of the AIDL stand-ins
@@ -1266,15 +1266,14 @@ open core.result.Result.Insts.AnyhowContext in
 `T`: `WalkedContextAssumption` at the extracted `context`, with the class `root` for both errors.
 The new error has the root cause of the old one when the cause chain of the old one can be walked
 (`walks`).
-The sites are the calls where statements take it, at the result type `T` of each call
-(`get_level_zero_key_km_and_strategy`, `AuthInfo::after_finish`, `get_app_uids_affected_by_sid`,
-`get_rkpd_attestation_key`, `populate_cache_from_super_key_blob`, and the readers of legacy blob
-files `read_characteristics_file`, `read_legacy_keystore_entry` and `load_super_key`), as well as
-the final context of `had_factory_reset_since_id_rotation` and `unbind_key`.
-Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context, every `T`;
-call sites: database.rs:2521; id_rotation.rs:89; boot_level_keys.rs:94, 99, 104; enforcements.rs:329;
-legacy_blob.rs:699, 707, 723, 731,
-821, 1316; maintenance.rs:398, 400; remote_provisioning.rs:156; super_key.rs:527, 529. -/
+At a successful load, the error predicate may be `fun _ => False`; the String context still
+preserves every successful value. Error branches use the returning stable walk of the error
+received by the context, including the error returned by `with_transaction` at an outer wrap.
+Domain: `String` context at every success type `T`, and errors with a stable returning cause walk;
+call sites: attestation_key_utils.rs:89, 114; boot_level_keys.rs:94, 99, 104;
+database.rs:1700, 2006, 2055, 2368, 2521, 3053; enforcements.rs:329; id_rotation.rs:89;
+legacy_blob.rs:699, 707, 723, 731, 821, 848, 1231, 1316; maintenance.rs:398, 400;
+raw_device.rs:157; remote_provisioning.rs:156; super_key.rs:527, 529. -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root

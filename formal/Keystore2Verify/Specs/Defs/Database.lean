@@ -866,7 +866,7 @@ structure BootClockRead where
 deriving Inhabited
 
 /-- The native sample observed during this invocation of `BootTime::now` (idealisation I3). -/
-opaque bootClockObservation : BootClockRead
+noncomputable opaque bootClockObservation : BootClockRead := Classical.choice inferInstance
 
 /-- Convert a successful observation to milliseconds using checked signed arithmetic. -/
 def bootClockMillis (clock : BootClockRead) (_ : clock.status.val = 0) : Result Std.I64 :=

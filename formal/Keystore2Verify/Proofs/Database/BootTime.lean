@@ -70,10 +70,11 @@ theorem boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseco
 conditional: every time returned by `BootTime::now` equals the successful reading in milliseconds.
 open: verification of this intended behaviour is incomplete
 Intent: utils.rs:512-521 and database.rs:835-837. -/
-theorem boot_time_now_clock (t : Std.I64)
-    (h : BootClockAssumption bootClockObservation utils.get_current_time_in_milliseconds)
+theorem boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
+    (hsample : bootClockObservation = clock)
+    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
     (returned : bootTimeNow = ok t) :
-    ∃ success : bootClockObservation.status.val = 0, bootClockMillis bootClockObservation success = ok t := by
+    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t := by
   sorry
 
 /-- exact: `milliseconds` never fails and returns the stored number. -/

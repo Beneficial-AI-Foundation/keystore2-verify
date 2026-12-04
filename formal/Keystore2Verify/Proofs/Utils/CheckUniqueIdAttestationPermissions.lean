@@ -18,8 +18,8 @@ of the constant; the call returns (a returning path); the answer is `granted`.
 Intent: the doc comment utils.rs:195-197 (an error if the permission cannot be verified or the
 caller lacks it, otherwise silent success) and utils.rs:198-203. -/
 theorem check_unique_id_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
@@ -33,7 +33,7 @@ ambient state that the model does not represent.
 conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c`, `check_android_permission`
 returns for the permission `android.permission.REQUEST_UNIQUE_ID_ATTESTATION` and the error `Km(c)`,
 and the permission is not granted, then `check_unique_id_attestation_permissions` returns an error
-whose root class is `permOutcome (Km c) (answer perm)`: `Km(c)` when the permission is denied, the
+whose root class is `permOutcome reads (Km c) (answer perm)`: `Km(c)` when the permission is denied, the
 Binder status code (`other`) when the permission controller cannot be looked up, and the mapped
 Binder error when `checkPermission` fails. Hypotheses: the contract for `check_android_permission`
 with the observation `answer`; the outcome of the constant; the call returns (a returning path); the
@@ -41,13 +41,13 @@ answer gives the error class `cl`.
 Intent: the doc comment utils.rs:195-197 (an error if the permission cannot be verified or the
 caller lacks it); utils.rs:198-203. -/
 theorem check_unique_id_attestation_permissions_err (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
     (cl : ErrRoot)
-    (hans : permOutcome (error.Error.Km c)
+    (hans : permOutcome reads (error.Error.Km c)
       (answer (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION")) = some cl) :
     ∃ e, utils.check_unique_id_attestation_permissions = ok (RErr e) ∧ root e = cl := by
   sorry

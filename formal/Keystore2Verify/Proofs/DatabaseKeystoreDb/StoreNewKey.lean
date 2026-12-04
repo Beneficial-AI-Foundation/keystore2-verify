@@ -455,7 +455,9 @@ first attempt with that closure and the observations `begin`, `commit` (after th
 `drops` (the drop of the watch point returns); the method returns `r1` (the contract for
 `with_transaction` is stated on its returning path: a run in which the drop of a guard panics on a
 poisoned key id mutex, database.rs:629-636, does not return); `format` and `from_str_nonconst` do
-not panic; the `context` assumption for `anyhow::Error`. With the statements about the closure, `r0`
+not panic. If this call to `with_transaction` returns an error, its cause chain is stable and
+terminates, and the outer String context preserves its root. With the statements about the
+closure, `r0`
 is `Ok g` for the guard `g` of the new key exactly when every step ran and the transaction was
 committed.
 Intent: doc comment database.rs:1924-1928, the struct database.rs:823-827 (no method assigns `gc`
@@ -482,7 +484,12 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
       (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root database.KeyIdGuard)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newKeyFn self
+        (.Immediate (toStr "TX_store_new_key"))
+        (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = ok (r1, self1)) :

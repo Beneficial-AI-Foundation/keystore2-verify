@@ -780,7 +780,7 @@ theorem walked_context_satisfiable (T E C : Type) (walksE : E → Prop) (rootE :
   ⟨ErrRoot, id, fun r _ => match r with
       | .Ok v => ok (.Ok v)
       | .Err x => ok (.Err (rootE x)),
-    fun _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩
+    fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩
 
 theorem find_auth_token_entry_satisfiable (P : Type)
     (inst : core.ops.function.Fn P database.AuthTokenEntry Bool)
@@ -1288,10 +1288,11 @@ theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBit
     | some .failed => ok (.Err (.other, .unknown))
     | some (.bytes bs) => blobReadWith zconv inst f bs
     | none => ok (.Ok none),
-    fun _ p f => ⟨fun _ => ⟨fun h => ?_, fun h => ?_,
+    fun _ p f => ⟨fun observed ho => ?_, fun _ => ⟨fun h => ?_, fun h => ?_,
       fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_, fun hk => ?_⟩⟩,
       fun bs iv tag d h hh hv => ?_, fun bs iv tag d h hh hv => ?_,
       fun bs iv tag d salt n h hh hv => ?_⟩⟩
+  · cases observed <;> simp [ho, modelDecryptCalled]
   · simp only [h]
   · simp only [h]
     exact ⟨_, rfl, rfl, hw _⟩
@@ -1575,7 +1576,7 @@ satisfies it. -/
 theorem same_obs_context_satisfiable (T E C O : Type) (walks : E → Prop) (obs : E → O) :
     ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
       WalkedContextAssumption walks obs obs ctx :=
-  ⟨fun r _ => ok r, fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩
+  ⟨fun r _ => ok r, fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩
 
 /-- The four contracts of the legacy blob reader and the `context` assumptions seen through `root`
 and `detail` hold together, with one type of errors, one pair of classifiers and one observation
@@ -1608,7 +1609,13 @@ theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pvi
       (read_generic_blob_decrypt_with_satisfiable h64 pview file zconv walks hw F inst), dir, rkp,
     fun r _ => ok r, h1, fun F inst => Classical.choose_spec
       (read_generic_blob_decrypt_with_satisfiable h64 pview file zconv walks hw F inst), h3, h4,
-    ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩, ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩⟩
+    ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩⟩
+
+/-- Observations of one final rename, including its native error, agree on source presence. -/
+theorem rename_source_observations_agree (src dest : std.path.PathBuf) (e : LegacyBlob.IoError)
+    (a b : Bool) (ha : LegacyBlob.sourcePresentAtRename src dest e = some a)
+    (hb : LegacyBlob.sourcePresentAtRename src dest e = some b) : a = b :=
+  Option.some.inj (ha.symm.trans hb)
 
 end Keystore2Verify.WitnessB5
 
@@ -1746,11 +1753,13 @@ private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
 Its size fits at either pointer width because the successful query already returned a vector.
 The SQL row invariant is required only on the supported store. -/
 theorem pull_keys_per_uid_satisfiable {E : Type}
-    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E) (supported : Prop)
+    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
+    (table : MetricsStore.KeyEntryDomains) (supported : Prop)
     (threshold : ∀ row ∈ MetricsStore.keysPerUidRowsOf outcome, 5 < row.2.val)
-    (valid : supported → MetricsStore.KeysPerUidRows (MetricsStore.keysPerUidRowsOf outcome)) :
+    (valid : ∀ queried, outcome = .Ok queried → supported →
+      MetricsStore.KeysPerUidRows table queried.val) :
     ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
-      MetricsStore.PullKeysPerUidAssumption outcome supported f := by
+      MetricsStore.PullKeysPerUidAssumption outcome table supported f := by
   have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
     cases outcome with
@@ -1759,10 +1768,13 @@ theorem pull_keys_per_uid_satisfiable {E : Type}
   refine ⟨ok (.Ok (alloc.vec.Vec.from _ fits)), ?_⟩
   intro r hr
   simp only [Result.ok.injEq] at hr
-  refine ⟨_, hr.symm, threshold, valid, ?_⟩
-  rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
-  refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
-  rw [keysPerUidCount, Std.I32.ofInt_val_eq]
+  refine ⟨_, hr.symm, threshold, ?_, valid, ?_⟩
+  · intro e he
+    rw [alloc.vec.Vec.from_val]
+    simp [he, MetricsStore.keysPerUidRowsOf]
+  · rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
+    refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
+    rw [keysPerUidCount, Std.I32.ofInt_val_eq]
 
 /-! ## Utilities and entropy -/
 
@@ -1772,12 +1784,27 @@ theorem multiuser_get_user_id_satisfiable :
   ⟨fun uid => ok (Std.U32.ofNatCore (uid.val / 100000) (by scalar_tac)), fun uid =>
     ⟨_, rfl, by rw [Std.U32.ofNatCore_val_eq]⟩⟩
 
+/-- The weak and strong tokens name the same allocation. This model returns None at count
+zero and can exhibit a live or expired slot for any supplied count observation. -/
+theorem weak_upgrade_satisfiable (count : Nat → Nat) :
+    ∃ upgrade, ∀ w, Operation.WeakUpgradeAssumption ⟨count, id, id⟩ upgrade w := by
+  refine ⟨fun w => if count w = 0 then ok none else ok (some w), ?_⟩
+  intro w _
+  by_cases h : count w = 0 <;> simp [Operation.UpgradeObservation.outcome, h]
+
+/-- The model reads the observed exception and uses the matching payload of this status. -/
+theorem map_binder_status_satisfiable (reads : Utils.BinderStatusReads) :
+    ∃ mapStatus, Utils.MapBinderStatusAssumption reads mapStatus :=
+  ⟨fun r => match r with
+    | .Ok b => ok (.Ok b)
+    | .Err s => ok (.Err (reads.failure s)), fun _ => rfl⟩
+
 /-- For every observation `answer` of the permission controller, the model returns the outcome
 that `permOutcome` gives (the classifier is the identity on `ErrRoot`). -/
-theorem check_android_permission_satisfiable (answer : Str → Utils.PermAnswer) :
+theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads) (answer : Str → Utils.PermAnswer) :
     ∃ check : Str → error.Error → Result (core.result.Result Unit ErrRoot),
-      Utils.CheckAndroidPermissionAssumption id answer check := by
-  refine ⟨fun perm err => ok (match Utils.permOutcome err (answer perm) with
+      Utils.CheckAndroidPermissionAssumption id reads answer check := by
+  refine ⟨fun perm err => ok (match Utils.permOutcome reads err (answer perm) with
       | none => .Ok ()
       | some c => .Err c), ?_⟩
   intro perm err r hr
@@ -2053,7 +2080,7 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
         rest restEmpty kiEnts weakTo weak drops install ∧
       SuperKey.CreateSuperKeyAssumption view create ∧
-      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred kiEnts weakTo held live lookup := by
+      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live lookup := by
   classical
   let live := fun (s : WState) (_ : Std.I64) (k : WKey) =>
     ∃ user, (user, some k) ∈ s.1.val
@@ -2091,7 +2118,8 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     subst hr
     refine ⟨?_, ?_, ?_⟩
     · rintro k (⟨u, v, hu, hv⟩ | he)
-      · change v = some k at hv
+      · change v = some k ∨ v = some k ∨ v = some k at hv
+        have h : v = some k := by simpa only [or_self] using hv
         subst v
         exact ⟨u, hu⟩
       · exact he.elim
@@ -3189,6 +3217,7 @@ private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost
     {self : database.KeystoreDB} {key : Keystore2Verify.Permission.KeyDesc}
     {kt : database.KeyType} {lb : database.KeyEntryLoadBits} {uid : utils.AppUid}
     {acc : database.KeyAccessInfo} {r : LRes}
+    (hacc : access self key kt uid = .Ok acc)
     (h : afterCheck post commitTx self key kt lb uid acc = ok r) :
     (∃ e, post self key kt uid = .restartFailed e ∧ r = .Err e) ∨
     (∃ tx e, post self key kt uid = .restarted tx ∧ txConn tx = ok self.conn ∧
@@ -3206,7 +3235,7 @@ private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost
     exact Or.inl ⟨e, rfl, rfl⟩
   | first tx =>
     intro h
-    exact Or.inr (Or.inr ⟨tx, Or.inl hp, h⟩)
+    exact Or.inr (Or.inr ⟨tx, ⟨hacc, Or.inl hp⟩, h⟩)
   | restarted tx =>
     simp only
     cases ha : database.KeystoreDB.load_access_tuple tx (keyIdDescriptor acc.key_id) kt uid with
@@ -3214,7 +3243,7 @@ private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost
       rcases a with acc' | e
       · simp only [bind_ok]
         intro h
-        exact Or.inr (Or.inr ⟨tx, Or.inr ⟨hp, acc', ha⟩, h⟩)
+        exact Or.inr (Or.inr ⟨tx, ⟨hacc, Or.inr ⟨hp, acc', ha⟩⟩, h⟩)
       · by_cases hd : txConn tx = ok self.conn
         · simp only [bind_ok, ite_eq_left hd, Result.ok.injEq]
           rintro rfl
@@ -3228,7 +3257,7 @@ private theorem readTx_unique {access : LoadEntryAccess} {post : LoadEntryPost a
     {acc : database.KeyAccessInfo} {tx tx' : rusqlite.transaction.Transaction}
     (h : LoadEntryReadTx post self key kt uid acc tx)
     (h' : LoadEntryReadTx post self key kt uid acc tx') : tx = tx' := by
-  rcases h with h | ⟨h, -⟩ <;> rcases h' with h' | ⟨h', -⟩ <;> rw [h] at h' <;> simp at h' <;>
+  rcases h.2 with h | ⟨h, -⟩ <;> rcases h'.2 with h' | ⟨h', -⟩ <;> rw [h] at h' <;> simp at h' <;>
     exact h'
 
 theorem load_key_entry_internal_satisfiable (T0 : Type)
@@ -3283,7 +3312,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
     rcases hX with ⟨e, -, he⟩ | ⟨acc, ha, ⟨e, -, he⟩ | ⟨hc, haf⟩⟩
     · cases he
     · cases he
-    rcases afterCheck_spec haf with ⟨e, -, he⟩ | ⟨tx, e, -, -, -, he⟩ | ⟨tx, hrt, hrc⟩
+    rcases afterCheck_spec ha haf with ⟨e, -, he⟩ | ⟨tx, e, -, -, -, he⟩ | ⟨tx, hrt, hrc⟩
     · cases he
     · cases he
     obtain ⟨hd, ⟨e, -, he⟩ | ⟨ent, hcomp, ⟨e, -, he⟩ | ⟨hcm, hid, he⟩⟩⟩ := readCommit_spec hrc
@@ -3300,7 +3329,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
     · simp only [core.result.Result.Err.injEq] at he; subst he
       exact Or.inr ⟨acc, ha, Or.inl ⟨e, hc, rfl⟩⟩
     refine Or.inr ⟨acc, ha, Or.inr ⟨hc, ?_⟩⟩
-    rcases afterCheck_spec haf with ⟨e0, hp, he⟩ | ⟨tx, e0, hp, hd, hl, he⟩ | ⟨tx, hrt, hrc⟩
+    rcases afterCheck_spec ha haf with ⟨e0, hp, he⟩ | ⟨tx, e0, hp, hd, hl, he⟩ | ⟨tx, hrt, hrc⟩
     · simp only [core.result.Result.Err.injEq] at he; subst he
       exact Or.inl ⟨e, hp, rfl⟩
     · simp only [core.result.Result.Err.injEq] at he; subst he
@@ -3347,7 +3376,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
         simp only [core.result.Result.Ok.injEq] at ha'
         subst ha'
         exact haf
-    have hs := afterCheck_spec haf
+    have hs := afterCheck_spec ha haf
     refine ⟨fun e hp => ?_, fun tx e hp hl => ?_, fun tx hrt => ⟨fun e hcomp => ?_, fun ent hcomp =>
       ⟨fun e hcm => ?_, fun hcm => ?_⟩⟩⟩
     · rcases hs with ⟨e0, hp', hr⟩ | ⟨tx, e0, hp', -⟩ | ⟨tx, hrt, -⟩
@@ -3356,7 +3385,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
         subst hp'
         exact ⟨e, hr, rfl⟩
       · rw [hp] at hp'; cases hp'
-      · rcases hrt with hp' | ⟨hp', -⟩ <;> rw [hp] at hp' <;> cases hp'
+      · rcases hrt.2 with hp' | ⟨hp', -⟩ <;> rw [hp] at hp' <;> cases hp'
     · rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', hr⟩ | ⟨tx', hrt, -⟩
       · rw [hp] at hp'; cases hp'
       · rw [hp] at hp'
@@ -3366,7 +3395,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
         simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hl'
         subst hl'
         exact ⟨e, hr, rfl⟩
-      · rcases hrt with hp' | ⟨hp', acc', hl'⟩
+      · rcases hrt.2 with hp' | ⟨hp', acc', hl'⟩
         · rw [hp] at hp'; cases hp'
         · rw [hp] at hp'
           simp only [LoadEntryTx.restarted.injEq] at hp'
@@ -3375,8 +3404,8 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
           simp at hl'
     all_goals
       rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', -⟩ | ⟨tx', hrt', hrc⟩
-      · rcases hrt with hp | ⟨hp, -⟩ <;> rw [hp] at hp' <;> cases hp'
-      · rcases hrt with hp | ⟨hp, acc', hl⟩
+      · rcases hrt.2 with hp | ⟨hp, -⟩ <;> rw [hp] at hp' <;> cases hp'
+      · rcases hrt.2 with hp | ⟨hp, acc', hl⟩
         · rw [hp] at hp'; cases hp'
         · rw [hp] at hp'
           simp only [LoadEntryTx.restarted.injEq] at hp'
@@ -3397,13 +3426,17 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
           | (rw [hcm] at hcm'; exact absurd hcm' (by simp))
 
 theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
-    (code : anyhow.Error → SqliteRootCode)
-    (first : TableSizeFirst)
-    (root : anyhow.Error → ErrRoot) :
+    (code : anyhow.Error → SqliteRootCode) (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+    (wrap : rusqlite.error.Error → anyhow.Error)
+    (faithful : ∀ sql, first.walksSql sql → walks (wrap sql) ∧ first.cause (wrap sql) = some sql ∧
+      root (wrap sql) = first.rootSql sql ∧ code (wrap sql) = first.codeSql sql) :
     ∃ dtsq, DoTableSizeQueryAssumption walks code first root dtsq := by
+  let contextual : TableSizeFailure → anyhow.Error
+    | .column sql => wrap sql
+    | .transaction e => e
   refine ⟨fun self st q ps => match (first self q ps).outcome with
     | .Ok (a, b) => ok (.Ok { storage_type := st, size := a, unused_size := b }, self)
-    | .Err e => ok (.Err e, self), ?_⟩
+    | .Err failure => ok (.Err (contextual failure), self), ?_⟩
   intro self st q ps r self1 h
   cases hf : (first self q ps).outcome with
   | Ok p =>
@@ -3411,12 +3444,16 @@ theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
     simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp_all, fun e hf' _ => by simp at hf'⟩
-  | Err e =>
+  | Err failure =>
     simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    refine ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp at hf', fun e' hf' _ => ?_⟩
+    refine ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp at hf', fun failure' hf' fin => ?_⟩
     simp only [core.result.Result.Err.injEq] at hf'
-    exact ⟨e, rfl, by rw [hf']⟩
+    subst failure'
+    refine ⟨contextual failure, rfl, ?_⟩
+    cases failure with
+    | column sql => exact faithful sql fin.1
+    | transaction e => rfl
 
 open Keystore2Verify.WitnessB4 in
 private theorem blob_component_rows_satisfiable (stock : rusqlite.Connection → Prop)
@@ -3627,7 +3664,7 @@ theorem blob_error_context_satisfiable (T E C : Type) (walks : E → Prop)
     ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
       ExternalsMore.WalkedContextAssumption walks (fun e => (root e, cause e))
         (fun e => (root e, cause e)) ctx :=
-  ⟨fun r _ => ok r, fun _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩
+  ⟨fun r _ => ok r, fun _ _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩
 
 theorem row_change_flag_satisfiable (n : Nat) :
     ∃ r : Result (core.result.Result Bool ErrRoot), RowChangeFlagAssumption n r ∧
@@ -3728,9 +3765,9 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
   dsimp only
   let post (input : Enforcements.UsageCountCommit) (gc : Bool) : Enforcements.UsageCountEffects :=
     if input.selected.val = 1 then ⟨none, some [], decide (0 < input.deleted), true,
-      decide (0 < input.deleted) && gc⟩
+      decide (0 < input.deleted) && gc, some []⟩
     else ⟨some (input.selected.val - 1), input.rows.map (List.map fun v => v.val - 1),
-      false, false, false⟩
+      false, false, false, input.sqlRows.map (List.map fun n => if n > 0 then n - 1 else n)⟩
   let state (db : B × (Std.I64 → Enforcements.UsageCountEffects)) (k : Std.I64) :=
     match first db.1 k with
     | .committed input => (db.1, fun j => if j = k then post input (hasGc db.1) else db.2 j)
@@ -3738,7 +3775,7 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
   refine ⟨fun r _ => ok r, fun db k => match (first db.1 k).branch with
     | .noLimit | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), state db k)
     | .failed c => ok (.Err c, state db k)
-    | _ => ok (.Ok (), state db k), ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
+    | _ => ok (.Ok (), state db k), ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
     fun _ _ _ _ _ => trivial, ?_⟩
   intro db k r db' h
   dsimp only at *
@@ -3752,6 +3789,8 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
   · by_cases last : input.selected.val = 1 <;>
       simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
       rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, post, last]
+    intro values hv
+    simp [hv]
 
 /-- For every observation of the connection, its class, the database file, the candidates (rows of
 the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query

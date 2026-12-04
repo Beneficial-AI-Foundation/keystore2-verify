@@ -1306,7 +1306,8 @@ has no outcome (`file` gives `none`, I7). For a path `p` and a closure `f`:
   walked; or its panic.
 For a plaintext Keymaster file, `zconv` observes the payload conversion (legacy_blob.rs:457-460).
 The callback stays unused. Success gives `Decrypted` and conversion failure gives a walkable
-error of class `other`. The observation `called p f` records invocation of this reader’s closure.
+error of class `other`. For every observed file outcome, `called p f` records whether the reader
+invoked its closure, even when dropping the unused closure fails.
 Intent: the doc comment of `new_from_stream_decrypt_with` (legacy_blob.rs:473-484: "The callback
 is only called if the to-be-read blob is encrypted", and the arguments of the callback), its code
 (485-511), and the tests `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that
@@ -1326,6 +1327,10 @@ def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.
     (rgbd : std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) Err)) :
     Prop :=
   ∀ p f,
+    (∀ observed, file (pview p) = some observed → (called p f = true ↔
+      match observed with
+      | .bytes bs => BlobHeaderOk bs ∧ ∃ v a, BlobValueOf bs v ∧ CallbackArgs v a
+      | .absent | .failed => False)) ∧
     (drops f →
       (file (pview p) = some .absent → rgbd p f = ok (.Ok none)) ∧
       (file (pview p) = some .failed →
@@ -1916,10 +1921,10 @@ Domain: the one constant; call sites: all translated uses (not restricted). -/
 def KeystoreSecurityLevelSpec : Prop :=
   ExternalsMore.AidlConstAssumption SecurityLevel.KEYSTORE 100#i32
 
-/-- Whether the source directory entry exists when the native rename from `src` to `dest`
-resolves its source name (legacy_blob.rs:1168-1172). The filesystem supplies this observation.
-Under I3 the paths identify the single final attempt whose outcome is `renameCall src dest`.
-The translation omits the directory state. -/
-opaque sourcePresentAtRename (src dest : std.path.PathBuf) : Bool
+/-- The filesystem observation at the final native rename of `src` to `dest` that returned
+error `e`. A sample records whether the source entry existed at name resolution. The caller
+binds that sample for the same attempt as its `renameCall` observation (I3). -/
+noncomputable opaque sourcePresentAtRename : std.path.PathBuf → std.path.PathBuf → IoError → Option Bool :=
+  Classical.choice inferInstance
 
 end Keystore2Verify.LegacyBlob

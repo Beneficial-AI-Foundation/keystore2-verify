@@ -50,7 +50,9 @@ first attempt with the closure on (`blob`, `blob_metadata`), the immediate behav
 `TX_set_deleted_blob` and the observations `begin`, `commit` (after the closure) and `drops` (the
 drop of the watch point returns; `dropsTx`, the drop of the transaction, is not needed on this
 path); the method returns `r1` (the contract for `with_transaction` is stated on its returning
-path); `format` and `from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`.
+path); `format` and `from_str_nonconst` do not panic. If this call to `with_transaction` returns
+an error, its cause chain is stable and
+terminates, and the outer String context preserves its root.
 With the statements about the closure, `r0` is `Ok ()` exactly when the blob was stored and
 committed.
 Intent: doc comment database.rs:1683-1686; the struct database.rs:823-827 (no method assigns `gc`
@@ -71,7 +73,11 @@ theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
       (blob, blob_metadata) self
       (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction deletedBlobFn self
+        (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by

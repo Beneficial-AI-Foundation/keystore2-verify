@@ -177,16 +177,16 @@ and the unimported legacy keys contribute live keys (maintenance.rs:147-157). A 
 legacy binding survives a lock that prevents reading its metadata. An obsolete entry for
 which the user has no super key contributes no live key (legacy_importer.rs:462-474).
 The translation omits concurrent changes and the legacy store, so the history is opaque (I3). -/
-opaque sidCallHistory : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
-  SidCallInterval
+noncomputable opaque sidCallHistory : SidQueryScope → core.cell.RefCell database.KeystoreDB →
+    database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId → SidCallInterval :=
+  Classical.choice inferInstance
 
 /-- The app's interval guarantees. A continuously eligible app can rotate keys. Each
 key witnessing continuity retains its APP owner whenever live during the call. A returned
 app needs a live bound key at one instant. UID 1017 belongs to keystore itself.
 Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:395-399. -/
-def AffectedApp (scope : SidQueryScope) (kd : database.KeystoreDB) (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+def AffectedApp (scope : SidQueryScope) (history : SidCallInterval) (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (uids : List utils.AppUid) : Prop :=
-  let history := sidCallHistory kd user sid
   let inside := history.atClosureEntry :: history.duringClosure
   let states := match scope with
     | .closure => inside

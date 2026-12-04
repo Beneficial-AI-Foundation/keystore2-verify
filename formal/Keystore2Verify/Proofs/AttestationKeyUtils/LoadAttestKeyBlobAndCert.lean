@@ -32,13 +32,14 @@ the load bits `BOTH` and the permission check `Use`) returns an error `e`, the r
 with the same root cause, and the database that `load_key_entry` returned. The context message is
 not stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of `load_key_entry` (a database read that may sleep and retry);
-`format` and `from_str_nonconst` do not fail; the assumption about `context` for an `anyhow::Error`
-(`AnyCtxLaw`). -/
+`format` and `from_str_nonconst` do not fail. The cause chain of `e` is stable and terminates, and
+String context preserves its root. -/
 theorem load_attest_key_blob_and_cert_load_err (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
-    (hd : key.domain ≠ 3#i32) (e : anyhow.Error)
+    (hd : key.domain ≠ 3#i32) (e : anyhow.Error) (hwalk : walks e)
     (hload : loadKeyEntry loadCheck db key database.KeyType.Client
       database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Err e, db1)) :
     ∃ e', attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db =
@@ -68,14 +69,14 @@ conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entr
 blob (`key_blob_info = none`), the result is an error whose root cause is the keystore2 error
 `Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned. The context message is not
 stated (message text not specified, idealisation I6).
-Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail; the
-assumptions of `context` for an `anyhow::Error` (`AnyCtxLaw`) and for a keystore2 error
-(`KsCtxAssumption`); `dropsGuard g`.
+Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail. String
+context preserves the successful load, and `KsCtxAssumption` covers context on a keystore2 result;
+`dropsGuard g`.
 Intent: attestation_key_utils.rs:116-119 (an attestation key entry without a KeyMint blob is
 rejected with `Rc(INVALID_ARGUMENT)`, "KM blob was missing"). -/
 theorem load_attest_key_blob_and_cert_no_blob (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (hd : key.domain ≠ 3#i32) (g : database.KeyIdGuard) (entry : database.KeyEntry)
@@ -96,14 +97,14 @@ conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entr
 blob and no certificate (`cert = none`), the result is an error whose root cause is the keystore2
 error `Rc(INVALID_ARGUMENT)`, and the database that `load_key_entry` returned. The context message
 is not stated (message text not specified, idealisation I6).
-Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail; the
-assumptions of `context` for an `anyhow::Error` (`AnyCtxLaw`) and for a keystore2 error
-(`KsCtxAssumption`); `dropsGuard g`.
+Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail. String
+context preserves the successful load, and `KsCtxAssumption` covers context on a keystore2 result;
+`dropsGuard g`.
 Intent: attestation_key_utils.rs:120-123 (an attestation key entry without a certificate is
 rejected with `Rc(INVALID_ARGUMENT)`, "cert was missing"). -/
 theorem load_attest_key_blob_and_cert_no_cert (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
@@ -120,13 +121,12 @@ theorem load_attest_key_blob_and_cert_no_cert (root : anyhow.Error → ErrRoot)
 /-- conditional: for a domain other than `BLOB`, if `load_key_entry` returns an entry with a key
 blob `(blob, bmeta)` and a certificate `cert`, the result is `Ok (g, blob, cert, bmeta)`, with the
 guard `g` of the entry, and the database that `load_key_entry` returned. The entry is consumed.
-Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail; the
-assumptions of `context` for an `anyhow::Error` (`AnyCtxLaw`) and for a keystore2 error
-(`KsCtxAssumption`),
-at the three success types of the three calls. -/
+Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail. String
+context preserves the successful load, and `KsCtxAssumption` covers context on a keystore2 result
+at each success type. -/
 theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)

@@ -22,7 +22,7 @@ Intent: the doc comment of the caller `remove_keystore_entry` (legacy_blob.rs:10
 removes the user_<uid> directory on the last migration"): an empty directory of the user is
 removed, and a failed removal is not an error of the caller. -/
 theorem remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (pview : std.path.Path → List Std.U8)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok true))
@@ -36,19 +36,18 @@ the Rust source this path returns before the directory is removed. Hypotheses: `
 returns `Ok false`; the `context` assumption for an `anyhow::Error`; and the message
 assumptions. -/
 theorem remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok false)) :
     remove_user_dir_if_empty self user = ok (.Ok ()) := by
   sorry
 
 /-- conditional: if `is_empty_user` returns an error `e`, `remove_user_dir_if_empty` returns an
 error with the same root cause. In the Rust source this path returns before the directory is
-removed. Hypotheses: the outcome of `is_empty_user`; the `context` assumption for an
-`anyhow::Error`; and the message assumptions. -/
+removed. The cause chain of the observed error `e` returns the same root on every walk. -/
 theorem remove_user_dir_if_empty_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (e : anyhow.Error)
-    (his : is_empty_user self user = ok (.Err e)) :
+    (hwalk : walks e) (his : is_empty_user self user = ok (.Err e)) :
     ∃ e', remove_user_dir_if_empty self user = ok (.Err e') ∧ root e' = root e := by
   sorry
 

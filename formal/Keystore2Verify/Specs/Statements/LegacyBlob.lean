@@ -934,7 +934,7 @@ recall remove_legacy_keystore_entry_prefixed (hlog : LogSpecs) (hik : IsKeystore
     remove_legacy_keystore_entry self uid al = ok (.Ok false)
 
 recall remove_legacy_keystore_entry_removed (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -948,7 +948,7 @@ recall remove_legacy_keystore_entry_removed (root : anyhow.Error → ErrRoot)
     remove_legacy_keystore_entry self uid al = ok (.Ok true)
 
 recall remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -958,7 +958,7 @@ recall remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
     (r : Unit)
     (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
       removeFileCall q = ok (.Ok r))
-    (e : anyhow.Error) (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
+    (e : anyhow.Error) (hwalk : walks e) (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧ root e' = root e
 
 recall remove_legacy_keystore_entry_not_found (pview : std.path.Path → List Std.U8)
@@ -1225,7 +1225,9 @@ recall move_keystore_file_if_exists_ok (root : anyhow.Error → ErrRoot)
     move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
       ok (.Ok ())
 
-recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
+recall move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root Unit)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
@@ -1233,9 +1235,16 @@ recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
-    (hk : ioErrorKind e = ok ioNotFound) :
-    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
-      ok (.Ok ()) ↔ sourcePresentAtRename src dest = false
+    (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
+    (hsource : sourcePresentAtRename src dest e = some present) :
+    let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
+    match present with
+    | false => moved = ok (.Ok ())
+    | true => ∃ (msg : String) (wrapped : anyhow.Error),
+        core.result.Result.Insts.AnyhowContext.context (T := Unit)
+          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay (.Err e) msg = ok (.Err wrapped) ∧
+        moved = ok (.Err wrapped) ∧ root wrapped = ErrRoot.other
 
 recall move_keystore_file_if_exists_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
@@ -1260,7 +1269,7 @@ open legacy_blob.LegacyBlobLoader
 open std.path.PathBuf renaming as_path → pathBufAsPath
 
 recall remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (pview : std.path.Path → List Std.U8)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok true))
@@ -1269,14 +1278,14 @@ recall remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : 
     remove_user_dir_if_empty self user = ok (.Ok ())
 
 recall remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok false)) :
     remove_user_dir_if_empty self user = ok (.Ok ())
 
 recall remove_user_dir_if_empty_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (hctx : AnyCtxLaw root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (e : anyhow.Error)
-    (his : is_empty_user self user = ok (.Err e)) :
+    (hwalk : walks e) (his : is_empty_user self user = ok (.Err e)) :
     ∃ e', remove_user_dir_if_empty self user = ok (.Err e') ∧ root e' = root e
 
 end RemoveUserDirIfEmpty

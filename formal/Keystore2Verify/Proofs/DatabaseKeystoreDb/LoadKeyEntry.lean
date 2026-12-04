@@ -126,8 +126,8 @@ Hypotheses: `watch` returns, and so does the drop of its watch point when the me
 (`WatchDropReturns drops w`); the callback is one that keystore2 passes (`PermCheckCallback`); the
 contract for `load_key_entry_internal` with the observations `access`, `post` and `commitTx`; the
 call returns `(Err e, self1)`; the contract for `is_locked_error`, and `e` is a final error for it
-(`FinalError`); `format` and `from_str_nonconst` do not panic; the `context` assumption for
-`anyhow::Error`.
+(`FinalError`); `format` and `from_str_nonconst` do not panic. `FinalError` supplies the stable
+returning walk on `e` used by the String context.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2363-2369 (`return Err(e).context(ks_err!())`), the doc comment
 database.rs:1576-1578 (only busy and locked errors are retried), and the test
@@ -152,7 +152,7 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
@@ -218,7 +218,8 @@ when the method returns (`WatchDropReturns drops w`); the callback is one that k
 `post` and `commitTx`; `load_key_entry_internal` returns an error `e'` (the contract gives its root
 cause) whose root cause is not an SQLite busy or locked error (`FinalError`, with the contract for
 `is_locked_error`); the outcomes of the resolution and of the callback; `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`.
+`from_str_nonconst` do not panic. `FinalError` supplies the stable returning walk on `e'` used by
+the String context.
 message text not specified (idealisation I6)
 Intent: the comment database.rs:2399-2400 ("It is vital that we return here if the permission is
 denied") and the integration test keystore2/tests/grant_key.rs:135-147 (a denied load returns
@@ -243,7 +244,7 @@ theorem load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 :
     (hacc : access self key key_type caller_uid = .Ok acc)
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     ∃ e'', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e'', self1) ∧ root e'' = root e ∧ DbFrame self self1 := by
   sorry
@@ -326,8 +327,8 @@ root cause as `e`, and the database `self1`; and `e` comes from one of the steps
 of `self` (`DbFrame`, by the contract). Hypotheses: the callback is one that keystore2 passes
 (`PermCheckCallback`); the contract for `load_key_entry_internal` with the observations `access`,
 `post` and `commitTx`; the call returns `(Err e, self1)`; the contract for `is_locked_error`, and
-`e` is final (`FinalError`); `format` and `from_str_nonconst` do not panic; the `context` assumption
-for `anyhow::Error`.
+`e` is final (`FinalError`); `format` and `from_str_nonconst` do not panic. `FinalError` supplies
+the stable returning walk on `e` used by the String context.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2363-2369, the doc comment database.rs:1576-1578, and the test
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:531-534); the struct
@@ -347,7 +348,7 @@ theorem load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type
         load_bits caller_uid = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid

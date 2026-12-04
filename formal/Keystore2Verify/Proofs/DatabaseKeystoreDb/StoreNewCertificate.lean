@@ -311,8 +311,9 @@ connection of `self` is one of keystore2 (`KeystoreConn stock`); the first attem
 and the observations `begin`, `commit` (after the closure) and `drops` (the drop of the watch point
 returns); the method returns `r1` (the contract for `with_transaction` is stated on its returning
 path: a run in which the drop of a guard panics on a poisoned key id mutex, database.rs:629-636,
-does not return); `format` and `from_str_nonconst` do not panic; the `context` assumption for
-`anyhow::Error`.
+does not return); `format` and `from_str_nonconst` do not panic. If this call to
+`with_transaction` returns an error, its cause chain is stable and
+terminates, and the outer String context preserves its root.
 Intent: doc comment database.rs:2009-2011, the struct database.rs:823-827 (no method assigns `gc`
 or `perboot`) and the test `test_insert_and_load_certificate_entry_domain_app`
 (database/tests.rs:565-598). -/
@@ -335,7 +336,11 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root database.KeyIdGuard)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newCertFn self
+        (.Immediate (toStr "TX_store_new_certificate")) (key.domain, key.nspace, key_type, km_uuid, cert, a) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
       ok (r1, self1)) :

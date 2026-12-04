@@ -11,13 +11,14 @@ open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
 that the load returned. In the Rust source this path returns before the certificate is parsed.
 The context messages that the error carries are not stated (message text not specified,
 idealisation I6). Hypotheses: the outcome of the load; `format` and `from_str_nonconst` do not
-fail; the assumption about `context` for an `anyhow::Error` (`AnyCtxLaw`). -/
+fail. The cause chain of `e` is stable and terminates, and String context preserves its root. -/
 theorem get_user_generated_attestation_key_load_err (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
-    (e : anyhow.Error) (hload : loadAttest key caller_uid db = ok (.Err e, db1)) :
+    (e : anyhow.Error) (hwalk : walks e) (hload : loadAttest key caller_uid db = ok (.Err e, db1)) :
     ∃ e', attestation_key_utils.get_user_generated_attestation_key key caller_uid db =
         ok (.Err e', db1) ∧ root e' = root e := by
   sorry
@@ -45,14 +46,14 @@ error `ExtractSubjectFailed`, and the database that the load returned. The conte
 stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of the load; the assumption about `parse_subject_from_certificate`
 (`ParseSubjectSpec subject`) and `subject` of the bytes of `cert` is `none`; `format` and
-`from_str_nonconst` do not fail; the assumptions about `context` for an `anyhow::Error`
-(`AnyCtxLaw`) and for a crypto error (`CryptoCtxLaw`); `dropsGuard g`.
+`from_str_nonconst` do not fail. String context preserves the successful load, and `CryptoCtxLaw`
+describes context on a crypto error; `dropsGuard g`.
 Intent: the body attestation_key_utils.rs:91-92 and the doc comment of
 `parse_subject_from_certificate` (crypto/lib.rs:458): a certificate that cannot be parsed fails
 the attestation key load with `ExtractSubjectFailed`. -/
 theorem get_user_generated_attestation_key_parse_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)
@@ -73,14 +74,14 @@ and the blob metadata `bmeta`, and BoringSSL accepts `cert` as a certificate who
 the database that the load returned. The blob and the certificate are moved, not changed.
 Hypotheses: the outcome of the load; the assumption about `parse_subject_from_certificate`
 (`ParseSubjectSpec subject`) and `subject` of the bytes of `cert` is `some s`; `format` and
-`from_str_nonconst` do not fail; the assumptions about `context` for an `anyhow::Error`
-(`AnyCtxLaw`) and for a crypto error (`CryptoCtxLaw`).
+`from_str_nonconst` do not fail. String context preserves the successful load, and `CryptoCtxLaw`
+describes context on a crypto error.
 Intent: the body attestation_key_utils.rs:81-96 and the doc comment of
 `parse_subject_from_certificate` (crypto/lib.rs:458, "extract the DER-encoded subject"); the caller
 passes these bytes to KeyMint as `issuerSubjectName` (security_level.rs:732-750). -/
 theorem get_user_generated_attestation_key_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)

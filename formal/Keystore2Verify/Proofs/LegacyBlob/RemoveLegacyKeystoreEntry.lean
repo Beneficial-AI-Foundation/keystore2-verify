@@ -29,7 +29,7 @@ theorem remove_legacy_keystore_entry_prefixed (hlog : LogSpecs) (hik : IsKeystor
 of `remove_file`.
 conditional: if the file is removed and the empty-directory step succeeds,
 `remove_legacy_keystore_entry` returns `Ok true`. Hypotheses: the outcome of `fs::remove_file`; the
-outcome of `remove_user_dir_if_empty`; the `context` assumption for an `anyhow::Error`; and the
+outcome of `remove_user_dir_if_empty`; the string-context law; and the
 assumption about `format`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:839.
@@ -37,7 +37,7 @@ Intent: the doc comment legacy_blob.rs:832 ("Remove a legacy keystore entry by t
 owner uid") and the caller legacykeystore/lib.rs:528-533, which deletes the entry after importing
 it. -/
 theorem remove_legacy_keystore_entry_removed (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -59,11 +59,12 @@ already removed. Hypotheses: those of `remove_legacy_keystore_entry_removed`, wi
 `Err e` of `remove_user_dir_if_empty`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:839.
+The cause chain of the observed error `e` returns the same root on every walk.
 Intent: the code legacy_blob.rs:846-848 (the error of the clean-up is returned with a context) and
 the doc comment of `remove_keystore_entry` (legacy_blob.rs:1099-1100), which counts the removal
 of the user directory as part of the deletion. -/
 theorem remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : AnyCtxLaw root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -73,7 +74,7 @@ theorem remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
     (r : Unit)
     (hrm : ∀ q, pview q = entryFileBytes (view self.path) user uid al.val →
       removeFileCall q = ok (.Ok r))
-    (e : anyhow.Error) (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
+    (e : anyhow.Error) (hwalk : walks e) (hdir : remove_user_dir_if_empty self user = ok (.Err e)) :
     ∃ e', remove_legacy_keystore_entry self uid al = ok (.Err e') ∧ root e' = root e := by
   sorry
 

@@ -78,12 +78,16 @@ recall MetricsStore_get_atoms_keys_per_uid_ok
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
-    (intact : database.KeystoreDB → Prop) (hdb : q.supported stock sqlOwn intact)
-    (hpc : PullKeysPerUidContract q stock sqlOwn intact)
+    (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains)
+    (hpc : PullKeysPerUidContract q stock sqlOwn intact keyEntries)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      KeysPerUidRows (keysPerUidRowsOf q.outcome) ∧ List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val
+      List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val ∧
+      (∀ row ∈ keysPerUidRowsOf q.outcome, 5 < row.2.val) ∧
+      (∀ e, q.outcome = .Err e → v.val = []) ∧
+      (∀ queried, q.outcome = .Ok queried → q.supported stock sqlOwn intact →
+        KeysPerUidRows (keyEntries q.db.conn) queried.val)
 
 recall MetricsStore_get_atoms_keys_per_uid_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)

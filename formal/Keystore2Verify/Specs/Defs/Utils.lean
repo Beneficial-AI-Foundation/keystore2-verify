@@ -82,25 +82,36 @@ def MultiuserGetUserIdSpec : Prop :=
 
 /-! ## Android permission checks -/
 
-/-- The three keystore2 errors constructed at error.rs:204-216. -/
-inductive BinderFailureClass where
-  | serviceSpecific (code : binder.ExceptionCode) (detail : Std.I32)
-  | transactionFailed (status : binder.StatusCode)
-  | exception (code : binder.ExceptionCode)
+/-- Observations of the immutable Binder status accessors and the signed discriminant of the
+exception code. These accessors and enum constructors are opaque in the extraction
+(fvs-harness/binder/src/lib.rs:55-72, error.rs:204-216). -/
+structure BinderStatusReads where
+  exceptionCode : binder.Status → binder.ExceptionCode
+  discriminant : binder.ExceptionCode → Int
+  serviceSpecificError : binder.Status → Std.I32
+  transactionError : binder.Status → binder.StatusCode
 
-def BinderFailureClass.toError : BinderFailureClass → error.Error
-  | .serviceSpecific code detail => .Binder code detail
-  | .transactionFailed status => .BinderTransaction status
-  | .exception code => .Binder code 0#i32
+/-- Keystore2's projection of one failed Binder status. SERVICE_SPECIFIC is -8 and
+TRANSACTION_FAILED is -129. Each branch reads its payload from this same status. -/
+def BinderStatusReads.failure (reads : BinderStatusReads) (s : binder.Status) : error.Error :=
+  let code := reads.exceptionCode s
+  if reads.discriminant code = -8 then .Binder code (reads.serviceSpecificError s)
+  else if reads.discriminant code = -129 then .BinderTransaction (reads.transactionError s)
+  else .Binder code 0#i32
 
-/-- Observations of a failed `checkPermission` Binder transaction and the error returned by
-`map_binder_status` for that status. The three arms at error.rs:204-216 preserve the service
-detail for SERVICE_SPECIFIC, return the transaction status for TRANSACTION_FAILED, and attach
-zero to any other exception code. The equality binds the classification to this call. -/
-structure BinderFailure where
-  status : binder.Status
-  classification : BinderFailureClass
-  mapped : error.map_binder_status (T := Bool) (.Err status) = ok (.Err classification.toError)
+/-- The shape of the keystore2 contract for the failed Boolean Binder result at utils.rs:236.
+Domain: every failed status of this result type; call sites: utils.rs:236. -/
+def MapBinderStatusAssumption (reads : BinderStatusReads)
+    (mapStatus : core.result.Result Bool binder.Status → Result (core.result.Result Bool error.Error)) :
+    Prop := ∀ s, mapStatus (.Err s) = ok (.Err (reads.failure s))
+
+/-- Unproved assumption about keystore2 code: `error::map_binder_status` (error.rs:204-216,
+record `ks2-ext-error-map-binder-status`). It observes the exception code of the failed status
+before choosing which status accessor supplies its detail.
+Intent: the doc comment at error.rs:201-203 requires preservation of the exception and service detail.
+Domain: every failed Boolean permission check; call sites: utils.rs:236. -/
+def MapBinderStatusContract (reads : BinderStatusReads) : Prop :=
+  MapBinderStatusAssumption reads (error.map_binder_status (T := Bool))
 
 /-- The outcome of the permission check that `check_android_permission` makes for the calling app
 (one observation per call, idealisation I3): the lookup of the service `permission` failed
@@ -110,24 +121,24 @@ inductive PermAnswer where
   | noController
   | granted
   | denied
-  | failed (s : BinderFailure)
+  | failed (s : binder.Status)
 
 /-- The root class of the error that `check_android_permission perm err` returns for an answer, or
 `none` when it returns `Ok(())`: a granted permission passes; a denied one gives the caller's
 error `err`; a failed lookup gives the Binder status code (`other`); a failed `checkPermission`
 gives the keystore2 error that `map_binder_status` makes of its status, a `Binder` or
-`BinderTransaction` error and so never the caller's error. -/
-def permOutcome (err : error.Error) : PermAnswer → Option ErrRoot
+`BinderTransaction` error. -/
+def permOutcome (reads : BinderStatusReads) (err : error.Error) : PermAnswer → Option ErrRoot
   | .granted => none
   | .denied => some (.ks err)
   | .noController => some .other
-  | .failed s => some (.ks s.classification.toError)
+  | .failed s => some (.ks (reads.failure s))
 
 /-- Unproved assumption about keystore2 code: `check_android_permission` (utils.rs:223-241) (the
 shape of the contract, over a function parameter), over the classifier `root`, the observation
 `answer` of the permission check for a permission and the function `check`: when the call returns
 `r`, `r` is `Ok(())` for a granted permission, and otherwise an error whose root class is
-`permOutcome err (answer perm)`: the caller's error on denial, the mapped Binder error when
+`permOutcome reads err (answer perm)`: the caller's error on denial, the mapped Binder error when
 `checkPermission` fails (error.rs:204-216). The contract says nothing about a run that fails: after
 the lookup the call arms a watch point around `checkPermission`, which panics when the lock of the
 watchdog state is poisoned (keystore2/watchdog/src/lib.rs:303-320); the lookup and the Binder call
@@ -139,10 +150,10 @@ cause `Km(CANNOT_ATTEST_IDS)` on denial; `map_binder_status` (error.rs:201-216),
 exception code of a failed call.
 Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
 def CheckAndroidPermissionAssumption {Err : Type} (root : Err → ErrRoot)
-    (answer : Str → PermAnswer)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
     (check : Str → error.Error → Result (core.result.Result Unit Err)) : Prop :=
   ∀ perm err r, check perm err = ok r →
-    match permOutcome err (answer perm) with
+    match permOutcome reads err (answer perm) with
     | none => r = .Ok ()
     | some c => ∃ e, r = .Err e ∧ root e = c
 
@@ -151,9 +162,9 @@ def CheckAndroidPermissionAssumption {Err : Type} (root : Err → ErrRoot)
 opaque function.
 Intent: utils.rs:185-187, 195-197, 205-209, 217-218; utils/tests.rs:20-29.
 Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
-def CheckAndroidPermissionContract (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer) :
-    Prop :=
-  CheckAndroidPermissionAssumption root answer utils.check_android_permission
+def CheckAndroidPermissionContract (root : anyhow.Error → ErrRoot) (reads : BinderStatusReads)
+    (answer : Str → PermAnswer) : Prop :=
+  MapBinderStatusContract reads ∧ CheckAndroidPermissionAssumption root reads answer utils.check_android_permission
 
 /-! ## Iterator adapters
 

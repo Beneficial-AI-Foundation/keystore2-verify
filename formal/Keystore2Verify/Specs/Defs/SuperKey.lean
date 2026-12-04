@@ -522,19 +522,20 @@ def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKey
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (super_key.rs:391-413),
 the parameterised shape for database identifiers. Lookup observes the strong holders at the instant of the weak upgrade.
 `weakTo w k` identifies the indexed allocation and `live s id k` says its strong count is
-positive during that upgrade. A credential-encrypted key in the borrowed manager and an
-observed external holder each imply liveness. An indexed weak reference can outlast the last
+positive during that upgrade. A key held in any of the manager’s credential-encrypted,
+unlocked-device-required symmetric or private fields, or by an external holder, is live. An indexed weak reference can outlast the last
 strong holder when a user is forgotten.
 Intent: super_key.rs:375-395 and 439-444, alloc/src/sync.rs (`Weak::upgrade`).
 Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyAssumption {S UK KI V W K Err : Type} (userKeys : S → UK) (keyIndex : S → KI)
-    (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
+    (ukEnts : UK → List (utils.AndroidUserId × V)) (cred symmetric privateKey : V → Option K)
     (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop)
     (held live : S → Std.I64 → K → Prop)
     (lookup : S → super_key.SuperKeyIdentifier → Result (core.result.Result (Option K) Err)) :
     Prop :=
   ∀ s id r, lookup s (.DatabaseId id) = ok r →
-    (∀ k, ((∃ u v, (u, v) ∈ ukEnts (userKeys s) ∧ cred v = some k) ∨ held s id k) →
+    (∀ k, ((∃ u v, (u, v) ∈ ukEnts (userKeys s) ∧
+      (cred v = some k ∨ symmetric v = some k ∨ privateKey v = some k)) ∨ held s id k) →
       live s id k) ∧
     (∀ k, r = .Ok (some k) ↔ ∃ w, (id, w) ∈ kiEnts (keyIndex s) ∧ weakTo w k ∧ live s id k) ∧
     (r = .Ok none ↔ ¬ ∃ w k, (id, w) ∈ kiEnts (keyIndex s) ∧ weakTo w k ∧ live s id k)
@@ -547,7 +548,9 @@ Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyContract (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (weakTo : WeakToArc)
     (held live : super_key.SuperKeyManager → Std.I64 → SuperKeyArc → Prop) : Prop :=
   LookupKeyAssumption (fun s : super_key.SuperKeyManager => s.data.user_keys)
-    (fun s => s.data.key_index) ukEnts super_key.UserSuperKeys.credential_encrypted kiEnts weakTo
+    (fun s => s.data.key_index) ukEnts super_key.UserSuperKeys.credential_encrypted
+    super_key.UserSuperKeys.unlocked_device_required_symmetric
+    super_key.UserSuperKeys.unlocked_device_required_private kiEnts weakTo
     held live super_key.SuperKeyManager.lookup_key
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`

@@ -55,4 +55,34 @@ Domain: the closure of `OperationDb::get`; call sites: operation.rs:596. -/
 def OptionAndThenSpec : Prop :=
   ExternalsMore.OptionAndThenAssumption getClosure (core.option.Option.and_then getClosure)
 
+/-- The linearization point of one `Weak::upgrade`. A weak pointer without an allocation has
+count zero. For an allocated pointer the two identity observations name the allocation itself. -/
+structure UpgradeObservation (W A I : Type) where
+  strongCount : W → Nat
+  weakId : W → I
+  strongId : A → I
+
+/-- A zero count yields no reference. A positive count yields a strong reference to exactly
+the indexed allocation. -/
+def UpgradeObservation.outcome {W A I : Type} (obs : UpgradeObservation W A I)
+    (w : W) (out : Result (Option A)) : Prop :=
+  if obs.strongCount w = 0 then out = ok none
+  else ∃ a, out = ok (some a) ∧ obs.strongId a = obs.weakId w
+
+/-- The shape of the external upgrade contract at one observed slot. The count used by
+the atomic increment is bounded by the library's MAX_REFCOUNT (alloc/src/sync.rs:3436-3466).
+Domain: this upgrade with a count at most isize::MAX; call sites: operation.rs:595-596. -/
+def WeakUpgradeAssumption {W A I : Type} (obs : UpgradeObservation W A I)
+    (upgrade : W → Result (Option A)) (w : W) : Prop :=
+  (obs.strongCount w : Int) ≤ Std.Isize.max → obs.outcome w (upgrade w)
+
+/-- Assumption about an external function: the atomic `Weak::upgrade` in the occupied-slot
+callback (record `ks2-ext-alloc-sync-weak-upgrade`). It returns the strong pointer created from the same inner allocation if the count
+can be incremented, or None for an empty or expired weak reference.
+Domain: the observed upgrade with a count at most isize::MAX; call sites: operation.rs:595-596. -/
+def WeakUpgradeSpec {I : Type}
+    (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
+      (alloc.sync.Arc operation.Operation) I) (w : alloc.sync.Weak operation.Operation alloc.alloc.Global) : Prop :=
+  WeakUpgradeAssumption obs (alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone) w
+
 end Keystore2Verify.Operation

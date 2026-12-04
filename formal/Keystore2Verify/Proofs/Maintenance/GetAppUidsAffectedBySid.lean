@@ -21,12 +21,13 @@ query returns and the write-back of its `RefCell` borrow (a dropped write, ideal
 `get_app_uids_affected_by_sid` returns an error with the same root cause. In the Rust source the
 database is not touched on this path. Hypotheses: the outcome of the permission check (an item of
 keystore2 that the extraction could not translate, and a binder call); `format` and
-`from_str_nonconst` do not fail; the assumption about `context` for an `anyhow::Error`
-(`AnyCtxLaw`). -/
+`from_str_nonconst` do not fail. The cause chain of `e` is stable and terminates, and String
+context preserves its root. -/
 theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root Unit)
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error) (hwalk : walks e)
     (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Err e)) :
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e := by
   sorry
@@ -43,6 +44,7 @@ The separate database-result statement characterizes enumeration and per-key rea
 A genuine legacy binding counts on success even while the user is locked. When eligibility
 cannot be determined, the call may return an error (legacy_importer.rs:609-627).
 Hypotheses: the cell and borrow identify the database used during the successful call.
+One read supplies the history of the database and legacy store for that invocation.
 Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
 security_level.rs:696-701, 829-834).
 Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
@@ -62,8 +64,10 @@ theorem get_app_uids_affected_by_sid_ok
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (history : SidCallInterval)
+    (hread : sidCallHistory .service c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .service kd user sid uids.val := by
+    uids.val.Nodup ∧ AffectedApp .service history user sid uids.val := by
   sorry
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
@@ -163,6 +167,7 @@ The separate database-result statement characterizes enumeration and per-key rea
 A genuine legacy binding counts on success even while the user is locked. When eligibility
 cannot be determined, the call may return an error (legacy_importer.rs:609-627).
 Hypotheses: the cell and borrow identify the database used during the successful call.
+One read supplies the history of the database and legacy store for that invocation.
 Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
 security_level.rs:696-701, 829-834).
 Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
@@ -176,8 +181,10 @@ theorem get_app_uids_closure_ok
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (history : SidCallInterval)
+    (hread : sidCallHistory .closure c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .closure kd user sid uids.val := by
+    uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the

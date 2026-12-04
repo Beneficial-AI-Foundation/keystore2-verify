@@ -306,7 +306,9 @@ the connection of `self` is one of keystore2 (`KeystoreConn stock`); the first a
 closure on `key_id`, the deferred behaviour and the observations `begin`, `commit` (after the
 closure) and `drops` (no watch point is armed for the deferred behaviour); the method returns `r1`
 (the contract for `with_transaction` is stated on its returning path); `format` and
-`from_str_nonconst` do not panic; the `context` assumption for `anyhow::Error`. With the statements
+`from_str_nonconst` do not panic. If this call to `with_transaction` returns an error, its cause
+chain is stable and
+terminates, and the outer String context preserves its root. With the statements
 about the closure, `r0` is `Ok (some k)`, `Ok none`, or an error.
 Intent: doc comment database.rs:3032, the struct database.rs:823-827 (no method assigns `gc` or
 `perboot`) and the test `test_load_key_descriptor` (database/tests.rs:2830-2843). -/
@@ -325,7 +327,10 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
       self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (Option KeyDesc))
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (Option KeyDesc))
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction descriptorFn self .Deferred key_id =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result (Option KeyDesc) anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by

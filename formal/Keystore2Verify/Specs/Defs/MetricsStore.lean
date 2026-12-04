@@ -527,19 +527,32 @@ def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
       KeystoreAtomPayload.KeystoreAtomPayload.KeysPerUid { uid := row.1, key_count := k } ∧
     k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
 
-/-- SQLite groups APP entries by namespace, sorts by decreasing count, and selects ten groups.
-The query caller retains counts strictly greater than five (database.rs:1320-1342,
-metrics_store.rs:73-79, 637). Equal counts have no specified UID order. -/
-def KeysPerUidRows (rows : List (Std.I32 × Std.Usize)) : Prop :=
-  rows.length ≤ 10 ∧ (∀ row ∈ rows, 5 < row.2.val) ∧
-    rows.Pairwise (fun a b => b.2.val ≤ a.2.val) ∧ (rows.map Prod.fst).Nodup
+/-- The stored domain and namespace of each keyentry at the query snapshot. Each list
+element represents one table row, including rows in any lifecycle state. An integer cell
+gives its signed value; a noninteger cell gives `none`. -/
+abbrev KeyEntryDomains := List (Option Int × Option Int)
+
+/-- Count the APP rows of this namespace before grouping, limiting, or decoding the results
+(database.rs:1320-1339). APP has domain number zero. -/
+def appKeyCount (table : KeyEntryDomains) (uid : Std.I32) : Nat :=
+  table.count (some 0, some uid.val)
+
+/-- At most ten distinct APP namespaces with more than five keys, in nonincreasing count
+order. Each count comes from the table. An eligible UID can be missing only when ten UIDs
+with counts at least as large were selected. SQLite leaves ties at the cutoff unordered. -/
+def KeysPerUidRows (table : KeyEntryDomains) (rows : List (Std.I32 × Std.Usize)) : Prop :=
+  rows.length ≤ 10 ∧ (∀ row ∈ rows, 5 < row.2.val ∧ row.2.val = appKeyCount table row.1) ∧
+    rows.Pairwise (fun a b => b.2.val ≤ a.2.val) ∧ (rows.map Prod.fst).Nodup ∧
+    ∀ uid, 5 < appKeyCount table uid → uid ∉ rows.map Prod.fst →
+      rows.length = 10 ∧ ∀ row ∈ rows, appKeyCount table uid ≤ row.2.val
 
 /-- The database borrowed in this pull's access to the thread-local cell, and the result of
-its call to `per_uid_counts(10, 5)` (metrics_store.rs:635-641). The cell observation is for
-this access (idealisation I3). The query result includes any error of the transaction. -/
+its call to `per_uid_counts(10, 5)` (metrics_store.rs:635-641). `withCell` binds the
+cell observation to dispatch on the thread-local database key for this access (idealisation I3). The query result includes any error of the transaction. -/
 structure KeysPerUidQuery where
   cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
     Option (core.cell.RefCell database.KeystoreDB)
+  withCell : ExternalsMore.DbWithSpec cell
   db : database.KeystoreDB
   borrowed : ∃ lk c rm back f₁ f₂, globals.DB = ok lk ∧ cell lk = some c ∧
     core.cell.RefCell.borrow_mut c = ok (rm, back) ∧
@@ -568,27 +581,34 @@ def keysPerUidRowsOf {E : Type} :
 
 /-- Unproved assumption about keystore2 code: the contract shape for `pull_keys_per_uid`.
 Every returning pull maps its query rows to atoms in order. The query keeps counts strictly
-above five. On the supported store its rows also satisfy the SQL grouping, order and limit.
+above five. A failed query returns no atoms. On a successful query over the supported store,
+the counts and the ten highest eligible groups are determined by the independently observed
+keyentry table before the read.
 Intent: database.rs:1311-1343, metrics_store.rs:73-79, 139-142, 634-653.
 Domain: returning pulls, with the SQL row invariant when the query uses the current keystore
 schema on an intact file; call sites: metrics_store.rs:141. -/
 def PullKeysPerUidAssumption {E Err : Type}
-    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E) (supported : Prop)
+    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
+    (table : KeyEntryDomains) (supported : Prop)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧
     (∀ row ∈ keysPerUidRowsOf outcome, 5 < row.2.val) ∧
-    (supported → KeysPerUidRows (keysPerUidRowsOf outcome)) ∧
+    (∀ e, outcome = .Err e → v.val = []) ∧
+    (∀ queried, outcome = .Ok queried → supported → KeysPerUidRows table queried.val) ∧
     List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf outcome) v.val
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
 `ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
-the observed query. A query error gives an empty vector.
+the observed query. `keyEntries` observes the domain and namespace of every stored keyentry
+on the borrowed connection in the same transaction snapshot as that query, before SQL selects
+its groups. A query error gives an empty vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
 Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates
 this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
 def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
-    (intact : database.KeystoreDB → Prop) : Prop :=
-  PullKeysPerUidAssumption q.outcome (q.supported stock sqlOwn intact) metrics_store.pull_keys_per_uid
+    (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
+  PullKeysPerUidAssumption q.outcome (keyEntries q.db.conn) (q.supported stock sqlOwn intact)
+    metrics_store.pull_keys_per_uid
 
 end Contracts
 

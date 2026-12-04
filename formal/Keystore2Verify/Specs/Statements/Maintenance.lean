@@ -12,9 +12,10 @@ open maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
 recall get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root Unit)
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error) (hwalk : walks e)
     (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Err e)) :
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e
 
@@ -34,8 +35,10 @@ recall get_app_uids_affected_by_sid_ok
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (history : SidCallInterval)
+    (hread : sidCallHistory .service c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .service kd user sid uids.val
+    uids.val.Nodup ∧ AffectedApp .service history user sid uids.val
 
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -96,8 +99,10 @@ recall get_app_uids_closure_ok
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (history : SidCallInterval)
+    (hread : sidCallHistory .closure c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .closure kd user sid uids.val
+    uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val
 
 recall get_app_uids_closure_db_result
     (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)

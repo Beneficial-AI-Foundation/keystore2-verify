@@ -23,7 +23,7 @@ recall internal_descriptor_value (h : ExternalsMore.DomainAppAidKeystoreSpec) (a
 
 recall lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (db db1 : database.KeystoreDB) (key_desc : KeyDescriptor.KeyDescriptor)
     (key_type : database.KeyType) (k : Std.U32)
     (hk : rustutils.android.users.AID_KEYSTORE = ok k)
@@ -34,12 +34,13 @@ recall lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
     lookupFromDesc db key_desc key_type = ok (.Ok v, db1)
 
 recall lookup_from_desc_err (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry))
     (db db1 : database.KeystoreDB) (key_desc : KeyDescriptor.KeyDescriptor)
     (key_type : database.KeyType) (k : Std.U32)
     (hk : rustutils.android.users.AID_KEYSTORE = ok k)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwalk : walks e)
     (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
       (UScalar.hcast .I64 k) () =
       ok (.Err e, db1)) :

@@ -86,7 +86,7 @@ recall get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Stor
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
-    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
+    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (failure : TableSizeFailure)
     (hdb : Storage.Storage.DATABASE = ok s)
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : (first self (toStr
@@ -94,9 +94,9 @@ recall get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Stor
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str))).outcome = .Err e) (hfinal : FinalError walks code e)
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure) (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
-    (∃ e', r = .Err e' ∧ root e' = root e) ∧ DbFrame self self1
+    (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1
 
 end GetTotalSize
 
@@ -129,14 +129,14 @@ recall get_table_size_error (self self1 : database.KeystoreDB) (storage_type : S
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
-    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
+    (r : core.result.Result StorageStats.StorageStats anyhow.Error) (failure : TableSizeFailure)
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : (first self (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err e)
-    (hfinal : FinalError walks code e)
+        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err failure)
+    (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
-    (∃ e', r = .Err e' ∧ root e' = root e) ∧ DbFrame self self1
+    (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1
 
 end GetTableSize
 
@@ -259,7 +259,11 @@ recall set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
       (blob, blob_metadata) self
       (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction deletedBlobFn self
+        (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1
@@ -551,7 +555,12 @@ recall store_new_key_transaction (root : anyhow.Error → ErrRoot)
       (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root database.KeyIdGuard)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newKeyFn self
+        (.Immediate (toStr "TX_store_new_key"))
+        (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = ok (r1, self1)) :
@@ -767,7 +776,11 @@ recall store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root database.KeyIdGuard)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newCertFn self
+        (.Immediate (toStr "TX_store_new_certificate")) (key.domain, key.nspace, key_type, km_uuid, cert, a) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
       ok (r1, self1)) :
@@ -867,7 +880,7 @@ recall load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
@@ -919,7 +932,7 @@ recall load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 : 
     (hacc : access self key key_type caller_uid = .Ok acc)
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     ∃ e'', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e'', self1) ∧ root e'' = root e ∧ DbFrame self self1
 
@@ -971,7 +984,7 @@ recall load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : T
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type
         load_bits caller_uid = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
@@ -1787,7 +1800,10 @@ recall load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
       self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root (Option KeyDesc))
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (Option KeyDesc))
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction descriptorFn self .Deferred key_id =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result (Option KeyDesc) anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1

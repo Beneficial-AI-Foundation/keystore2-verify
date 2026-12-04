@@ -118,8 +118,8 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
 recall check_device_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = ok r)
@@ -127,13 +127,13 @@ recall check_device_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
     utils.check_device_attestation_permissions = ok (ROk ())
 
 recall check_device_attestation_permissions_err (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = ok r)
     (cl : ErrRoot)
-    (hans : permOutcome (error.Error.Km c)
+    (hans : permOutcome reads (error.Error.Km c)
       (answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE")) = some cl) :
     ∃ e, utils.check_device_attestation_permissions = ok (RErr e) ∧ root e = cl
 recall check_device_attestation_permissions_fail (c : ErrorCode.ErrorCode)
@@ -149,8 +149,8 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
 recall check_unique_id_attestation_permissions_ok (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
@@ -158,13 +158,13 @@ recall check_unique_id_attestation_permissions_ok (root : anyhow.Error → ErrRo
     utils.check_unique_id_attestation_permissions = ok (ROk ())
 
 recall check_unique_id_attestation_permissions_err (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION") (error.Error.Km c) = ok r)
     (cl : ErrRoot)
-    (hans : permOutcome (error.Error.Km c)
+    (hans : permOutcome reads (error.Error.Km c)
       (answer (toStr "android.permission.REQUEST_UNIQUE_ID_ATTESTATION")) = some cl) :
     ∃ e, utils.check_unique_id_attestation_permissions = ok (RErr e) ∧ root e = cl
 recall check_unique_id_attestation_permissions_fail (c : ErrorCode.ErrorCode)
@@ -180,8 +180,8 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
 
 recall check_get_app_uids_affected_by_sid_permissions_ok (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
@@ -189,13 +189,13 @@ recall check_get_app_uids_affected_by_sid_permissions_ok (root : anyhow.Error �
     utils.check_get_app_uids_affected_by_sid_permissions = ok (ROk ())
 
 recall check_get_app_uids_affected_by_sid_permissions_err (root : anyhow.Error → ErrRoot)
-    (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ErrorCode.ErrorCode)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
     (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
     (cl : ErrRoot)
-    (hans : permOutcome (error.Error.Km c)
+    (hans : permOutcome reads (error.Error.Km c)
       (answer (toStr "android.permission.MANAGE_USERS")) = some cl) :
     ∃ e, utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e) ∧ root e = cl
 recall check_get_app_uids_affected_by_sid_permissions_fail (c : ErrorCode.ErrorCode)
@@ -210,21 +210,21 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_system_keystore2.aidl.android.system.keystore2
 open ResponseCode.ResponseCode renaming PERMISSION_DENIED → permissionDenied
 
-recall check_dump_permission_ok (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ResponseCode.ResponseCode)
+recall check_dump_permission_ok (root : anyhow.Error → ErrRoot) (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ResponseCode.ResponseCode)
     (hc : permissionDenied = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.DUMP") (error.Error.Rc c) = ok r)
     (hans : answer (toStr "android.permission.DUMP") = .granted) :
     utils.check_dump_permission = ok (ROk ())
 
-recall check_dump_permission_err (root : anyhow.Error → ErrRoot) (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root answer) (c : ResponseCode.ResponseCode)
+recall check_dump_permission_err (root : anyhow.Error → ErrRoot) (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ResponseCode.ResponseCode)
     (hc : permissionDenied = ok c) (r : core.result.Result Unit anyhow.Error)
     (hcall : utils.check_android_permission
       (toStr "android.permission.DUMP") (error.Error.Rc c) = ok r)
     (cl : ErrRoot)
-    (hans : permOutcome (error.Error.Rc c)
+    (hans : permOutcome reads (error.Error.Rc c)
       (answer (toStr "android.permission.DUMP")) = some cl) :
     ∃ e, utils.check_dump_permission = ok (RErr e) ∧ root e = cl
 recall check_dump_permission_fail (c : ResponseCode.ResponseCode)
@@ -380,6 +380,10 @@ recall AesGcm_decrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hk : inst.key self = ok k)
     (hdec : keystore2_crypto.aes_gcm_decrypt data iv tag k = ok (RErr x)) :
     ∃ e, aesGcmDecrypt inst self data iv tag = ok (RErr e) ∧ root e = ErrRoot.crypto x
+
+recall AesGcm_encrypt_key_fails {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext : Slice Std.U8) (e : Error) (hk : inst.key self = fail e) :
+    aesGcmEncrypt inst self plaintext = fail e
 
 recall AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8)

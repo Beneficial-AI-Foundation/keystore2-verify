@@ -877,10 +877,11 @@ abbrev LoadEntryCommit : Type :=
 def LoadEntryReadTx (post : LoadEntryPost access) (self : database.KeystoreDB)
     (key : Keystore2Verify.Permission.KeyDesc) (kt : database.KeyType) (uid : utils.AppUid)
     (acc : database.KeyAccessInfo) (tx : rusqlite.transaction.Transaction) : Prop :=
-  post self key kt uid = .first tx ∨
-    (post self key kt uid = .restarted tx ∧
-      ∃ acc', database.KeystoreDB.load_access_tuple tx (keyIdDescriptor acc.key_id) kt uid =
-        ok (.Ok acc'))
+  access self key kt uid = .Ok acc ∧
+    (post self key kt uid = .first tx ∨
+      (post self key kt uid = .restarted tx ∧
+        ∃ acc', database.KeystoreDB.load_access_tuple tx (keyIdDescriptor acc.key_id) kt uid =
+          ok (.Ok acc')))
 
 /-- What a guard and an entry `x` returned by `load_key_entry_internal` come from, with the
 observations `access`, `post` and `commitTx` (see `LoadKeyEntryInternalAssumption`): the access
@@ -1342,32 +1343,67 @@ inductive TableSizeRowRun (row : rusqlite.row.Row) where
       (unused : sizeColumn row 1#usize = ok (.Ok b))
       (commit : core.result.Result Unit anyhow.Error)
 
-/-- The selected row belongs to this query attempt. `wrap` observes the context added to its SQL
-error. An error before a row is read includes transaction start, query failure and no first row. -/
+/-- The selected first row belongs to this query attempt. An error before a row is read
+includes transaction start, query failure and no first row. -/
 inductive TableSizeAttempt where
   | beforeRow (e : anyhow.Error)
   | selected (row : rusqlite.row.Row) (run : TableSizeRowRun row)
-      (wrap : rusqlite.error.Error → anyhow.Error)
 
-def TableSizeAttempt.outcome : TableSizeAttempt → core.result.Result (Std.I32 × Std.I32) anyhow.Error
-  | .beforeRow e => .Err e
-  | .selected _ (.firstFailed e _) wrap | .selected _ (.secondFailed _ e _ _) wrap => .Err (wrap e)
-  | .selected _ (.decoded a b _ _ (.Ok ())) _ => .Ok (a, b)
-  | .selected _ (.decoded _ _ _ _ (.Err e)) _ => .Err e
+/-- A column failure retains the actual `Row::get` error before the string context is
+added. Errors at begin, query or commit already have their transaction contexts. -/
+inductive TableSizeFailure where
+  | column (sql : rusqlite.error.Error)
+  | transaction (e : anyhow.Error)
 
-abbrev TableSizeFirst := database.KeystoreDB → Str → Slice Str → TableSizeAttempt
+def TableSizeAttempt.outcome : TableSizeAttempt → core.result.Result (Std.I32 × Std.I32) TableSizeFailure
+  | .beforeRow e => .Err (.transaction e)
+  | .selected _ (.firstFailed e _) | .selected _ (.secondFailed _ e _ _) => .Err (.column e)
+  | .selected _ (.decoded a b _ _ (.Ok ())) => .Ok (a, b)
+  | .selected _ (.decoded _ _ _ _ (.Err e)) => .Err (.transaction e)
+
+/-- The first attempt on the database and the given SQL arguments. The SQL observations
+classify the source error on a stable cause walk. `cause` reads the first rusqlite error
+in the contextual error's cause chain. -/
+structure TableSizeFirst where
+  attempt : database.KeystoreDB → Str → Slice Str → TableSizeAttempt
+  walksSql : rusqlite.error.Error → Prop
+  rootSql : rusqlite.error.Error → ErrRoot
+  codeSql : rusqlite.error.Error → SqliteRootCode
+  cause : anyhow.Error → Option rusqlite.error.Error
+
+instance : CoeFun TableSizeFirst (fun _ => database.KeystoreDB → Str → Slice Str → TableSizeAttempt) :=
+  ⟨TableSizeFirst.attempt⟩
+
+/-- A column error determines the retry decision from its own root code. The string
+context preserves that root (database.rs:1220-1223, 1597-1606, 1619-1625). -/
+def TableSizeFailure.isFinal (failure : TableSizeFailure) (first : TableSizeFirst)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode) : Prop :=
+  match failure with
+  | .column sql => first.walksSql sql ∧ (first.codeSql sql).isBusyOrLocked = false
+  | .transaction e => FinalError walks code e
+
+/-- Across the added context, a final column failure retains its SQL cause, root class
+and SQLite code. A final error of another transaction stage retains its root class. -/
+def TableSizeFailure.returnedAs (failure : TableSizeFailure) (first : TableSizeFirst)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (root : anyhow.Error → ErrRoot) (returned : anyhow.Error) : Prop :=
+  match failure with
+  | .column sql => walks returned ∧ first.cause returned = some sql ∧
+      root returned = first.rootSql sql ∧ code returned = first.codeSql sql
+  | .transaction e => root returned = root e
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::do_table_size_query`
 (database.rs:1213-1227), over the observations `walks`, `code` and `first`, the root classifier
 `root` and the function `dtsq`. The call runs the query in `with_transaction` with the deferred
 behaviour, which retries an attempt that ends in a busy or locked error. `first self q ps` is the
 outcome of the first attempt: starting the transaction, the query `q` with the parameters `ps`,
-reading columns 0 and 1 of its first row as `i32`, and the commit, each with its context; it is
+reading columns 0 and 1 of its first row as `i32`, and the commit. It is
 `Ok (a, b)` when they all succeed and the columns read as `a` and `b`. When the call returns:
 * if the first attempt gives `Ok (a, b)`, the result is `Ok` of the stats with the requested storage
   type, `size` `a` and `unused_size` `b`;
-* if it gives an error `e` that is final (`FinalError`), the result is an error with the root cause
-  of `e`;
+* if an ordered column read fails, its rusqlite error supplies the stable-walk and retry
+  observations. On a final error the contextual result retains that SQL cause, its root class
+  and SQLite code. A final error of another stage keeps its root class;
 * in every case, the database it returns keeps the `gc` and `perboot` of `self` (`DbFrame`).
 When the first attempt ends in a busy or locked error, a later attempt can read another state of the
 database, which is not modelled: nothing is stated (idealisation I4). The rows are SQLite state.
@@ -1389,8 +1425,8 @@ def DoTableSizeQueryAssumption (walks : anyhow.Error → Prop)
     DbFrame self self1 ∧
     (∀ a b, (first self q ps).outcome = .Ok (a, b) →
       r = .Ok { storage_type := st, size := a, unused_size := b }) ∧
-    (∀ e, (first self q ps).outcome = .Err e → FinalError walks code e →
-      ∃ e', r = .Err e' ∧ root e' = root e)
+    (∀ failure, (first self q ps).outcome = .Err failure → failure.isFinal first walks code →
+      ∃ e, r = .Err e ∧ failure.returnedAs first walks code root e)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::do_table_size_query` (record
 `ks2-ext-database-keystoredb-do-table-size-query`), the contract `DoTableSizeQueryAssumption` at

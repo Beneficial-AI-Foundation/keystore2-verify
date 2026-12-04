@@ -39,14 +39,16 @@ theorem move_keystore_file_if_exists_ok (root : anyhow.Error → ErrRoot)
 
 /-- boundary(std::fs::rename): observe the source directory entry and the native result at the
 rename of the two names returned by the production filename callback.
-conditional: on a final `NotFound` result, the move returns success exactly when the source
-entry was absent.
+conditional: on a final `NotFound` result, an absent source gives success. With a present
+source the caller receives the native I/O error with context.
 open: verification of this intended behaviour is incomplete
 Domain: first attempts that are final (`CallReturns`, idealisation I4), at legacy_blob.rs:1170.
 Intent: legacy_blob.rs:1153-1156 specifies moving the file if it exists and successful completion
 when the source is absent. The test at legacy_blob/tests.rs:653-670 exercises the absent-source
 case with a temporary-directory callback. The production callbacks are at legacy_blob.rs:1202, 1216. -/
-theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
+theorem move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root Unit)
+    (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
@@ -54,9 +56,16 @@ theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
-    (hk : ioErrorKind e = ok ioNotFound) :
-    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
-      ok (.Ok ()) ↔ sourcePresentAtRename src dest = false := by
+    (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
+    (hsource : sourcePresentAtRename src dest e = some present) :
+    let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
+    match present with
+    | false => moved = ok (.Ok ())
+    | true => ∃ (msg : String) (wrapped : anyhow.Error),
+        core.result.Result.Insts.AnyhowContext.context (T := Unit)
+          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay (.Err e) msg = ok (.Err wrapped) ∧
+        moved = ok (.Err wrapped) ∧ root wrapped = ErrRoot.other := by
   sorry
 
 /-- boundary(std::fs::rename): the statement pins the source, the destination and the error `e` of

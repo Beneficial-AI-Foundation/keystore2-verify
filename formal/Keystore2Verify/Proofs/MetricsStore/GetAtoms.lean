@@ -77,8 +77,9 @@ theorem MetricsStore_get_atoms_storage_stats_watch_fail
 
 /-- boundary(pull_keys_per_uid): the pull reads the per-UID query from the thread-local database.
 dropped write: the model omits write-back of the returned database to its thread-local cell (I2).
-First access on a thread opens its connection. If this access runs the process-wide `DB_INIT`
-closure, startup cleanup can update blob and key entries before the query (globals.rs:68-99).
+First access on a thread opens its connection and runs database upgrade and table initialization
+in a transaction. The process-first cleanup requests GC after each of its two successful commits
+(globals.rs:68-99, database.rs:941-954, 1434-1467; BD-116).
 dropped effect: each successful transaction begin calls `watch("TX_per_uid_counts")` around
 the query closure. Any registered inner or outer watch point disarms on drop. After a closure or commit error, dropping a still-active transaction attempts rollback
 (database.rs:1318, 1583-1605, idealisation I1).
@@ -87,9 +88,10 @@ conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid
 `(uid, count)` of the query of the pull, in the order of the rows, with `key_count` the count or
 `i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
 Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the outer `watch`
-returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. The connection borrowed
-in `q` evaluates the query through the current keystore schema of the intact file. It gives at
-most ten distinct APP UIDs in nonincreasing count order, all above five.
+returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. A query error gives an empty vector on any connection.
+On a successful query through the current keystore schema of the intact file, each count is
+the number of APP keyentry rows for that UID at the read. The pull selects the highest ten
+counts above five in nonincreasing order, allowing either UID at a cutoff tie.
 open: verification of this intended behaviour is incomplete
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
@@ -101,12 +103,16 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
     (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
-    (intact : database.KeystoreDB → Prop) (hdb : q.supported stock sqlOwn intact)
-    (hpc : PullKeysPerUidContract q stock sqlOwn intact)
+    (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains)
+    (hpc : PullKeysPerUidContract q stock sqlOwn intact keyEntries)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      KeysPerUidRows (keysPerUidRowsOf q.outcome) ∧ List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val := by
+      List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val ∧
+      (∀ row ∈ keysPerUidRowsOf q.outcome, 5 < row.2.val) ∧
+      (∀ e, q.outcome = .Err e → v.val = []) ∧
+      (∀ queried, q.outcome = .Ok queried → q.supported stock sqlOwn intact →
+        KeysPerUidRows (keyEntries q.db.conn) queried.val) := by
   sorry
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`

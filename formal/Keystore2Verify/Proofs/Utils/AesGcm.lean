@@ -46,6 +46,13 @@ theorem AesGcm_decrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
     ∃ e, aesGcmDecrypt inst self data iv tag = ok (RErr e) ∧ root e = ErrRoot.crypto x := by
   sorry
 
+/-- conditional: failure of the key accessor propagates before IV generation or encryption.
+Intent: the blanket implementation evaluates `self.key()` at utils.rs:709. -/
+theorem AesGcm_encrypt_key_fails {T : Type} (inst : utils.AesGcmKey T) (self : T)
+    (plaintext : Slice Std.U8) (e : Error) (hk : inst.key self = fail e) :
+    aesGcmEncrypt inst self plaintext = fail e := by
+  simp [aesGcmEncrypt, hk]
+
 /-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, and
 the outcome of the call; the IV comes from the random number generator, whose state the model does
 not represent (one call per statement, idealisation I3).
