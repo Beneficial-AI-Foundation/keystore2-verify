@@ -75,7 +75,9 @@ theorem MetricsStore_get_atoms_storage_stats_watch_fail
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
   sorry
 
-/-- dropped effect: the watch point is disarmed when it drops at the end of the arm; the model
+/-- boundary(pull_keys_per_uid): the pull reads the per-UID query from the thread-local database.
+dropped write: the query returns the borrowed database state; the model omits its write-back to the cell (I2).
+dropped effect: the watch point is disarmed when it drops at the end of the arm; the model
 does not represent the disarm (idealisation I1).
 conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid` returns,
 `get_atoms` returns `Ok v`, where `v` has one `KeysPerUid` atom with the count 0 for each row

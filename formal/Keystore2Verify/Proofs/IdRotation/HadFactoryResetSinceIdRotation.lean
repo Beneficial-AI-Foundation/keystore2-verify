@@ -87,7 +87,8 @@ theorem had_factory_reset_too_many_periods (root : anyhow.Error → ErrRoot)
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
-/-- conditional: if the timestamp file exists but its modification time is not available
+/-- boundary(std::fs::Metadata::modified): the stat succeeds and its modification-time query returns the observed error.
+conditional: if the timestamp file exists but its modification time is not available
 (`Metadata::modified` returns an error), the result is an error. Hypotheses: the outcomes of
 `fs::metadata` and of `Metadata::modified`; the creation time is at or after the epoch and the
 index of its period fits in a `u32`; `format` and `from_str_nonconst` do not fail; the assumptions
@@ -143,7 +144,8 @@ theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
     hadReset self creation = ok (.Ok true) := by
   sorry
 
-/-- conditional: if the stat fails with the kind `NotFound` and `File::create` fails, the result is
+/-- boundary(std::fs::File::create): creation at the timestamp path returns the observed error after the stat reports absence.
+conditional: if the stat fails with the kind `NotFound` and `File::create` fails, the result is
 an error. Hypotheses: the outcomes of `fs::metadata`, of `io::Error::kind` and of `File::create`;
 `format` and `from_str_nonconst` do not fail; the assumption about `context` for an `io::Error`.
 Premise `IoRootSpec rootIo`: the `io::Error` `ce` is returned by a `std::fs` call (`IoFromFs`,
@@ -164,7 +166,8 @@ theorem had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
-/-- conditional: if the stat fails with any kind other than `NotFound`, the result is an error with
+/-- boundary(std::fs::metadata): the stat of the timestamp path returns the observed I/O error.
+conditional: if the stat fails with any kind other than `NotFound`, the result is an error with
 root class `ErrRoot.other`. In the Rust source this branch does not call `File::create`.
 Hypotheses: the outcomes of `fs::metadata` and of `io::Error::kind`; `format` and
 `from_str_nonconst` do not fail; the assumptions about `context` for an `io::Error` and an
