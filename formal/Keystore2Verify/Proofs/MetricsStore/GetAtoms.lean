@@ -90,6 +90,7 @@ Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the ou
 returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. The connection borrowed
 in `q` evaluates the query through the current keystore schema of the intact file. It gives at
 most ten distinct APP UIDs in nonincreasing count order, all above five.
+open: verification of this intended behaviour is incomplete
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
 logged and becomes `i32::MAX`); the doc comments metrics_store.rs:73-79. -/
