@@ -1134,10 +1134,10 @@ recall boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds =
 recall boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseconds = fail e) :
     bootTimeNow = fail e
 
-recall boot_time_now_clock (clock : BootClockRead) (t : Std.I64)
-    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
+recall boot_time_now_clock (t : Std.I64)
+    (h : BootClockAssumption bootClockObservation utils.get_current_time_in_milliseconds)
     (returned : bootTimeNow = ok t) :
-    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t
+    ∃ success : bootClockObservation.status.val = 0, bootClockMillis bootClockObservation success = ok t
 
 recall boot_time_milliseconds (x : database.BootTime) : bootTimeMilliseconds x = ok x
 

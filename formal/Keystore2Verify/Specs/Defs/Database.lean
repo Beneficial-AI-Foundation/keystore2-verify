@@ -856,6 +856,10 @@ structure BootClockRead where
   status : Std.I32
   seconds : Std.I64
   nanoseconds : Std.I64
+deriving Inhabited
+
+/-- The native sample observed during this invocation of `BootTime::now` (idealisation I3). -/
+opaque bootClockObservation : BootClockRead
 
 /-- Convert a successful observation to milliseconds using checked signed arithmetic. -/
 def bootClockMillis (clock : BootClockRead) (_ : clock.status.val = 0) : Result Std.I64 :=
@@ -867,12 +871,11 @@ def bootClockMillis (clock : BootClockRead) (_ : clock.status.val = 0) : Result 
   else fail .integerOverflow
 
 /-- Unproved assumption about keystore2 code: `utils::get_current_time_in_milliseconds` (record
-`ks2-ext-utils-get-current-time-in-milliseconds`). A returned time comes from this clock sample.
+`ks2-ext-utils-get-current-time-in-milliseconds`). A successful sample determines the signed millisecond conversion.
 Intent: utils.rs:512-521 and database.rs:835-837.
 Domain: one CLOCK_BOOTTIME observation per call; call sites: database.rs:835-837. -/
 def BootClockAssumption (clock : BootClockRead) (read : Result Std.I64) : Prop :=
-  (∀ success : clock.status.val = 0, read = bootClockMillis clock success) ∧
-    (∀ t, read = ok t → clock.status.val = 0)
+  ∀ success : clock.status.val = 0, read = bootClockMillis clock success
 
 /-- The RandomState constructor attempted by this HashMap default. Entropy failure panics in
 std/src/hash/random.rs and std/src/sys/random; HashMap::with_hasher receives no seed.

@@ -3603,7 +3603,7 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
 /-- The checked conversion of a successful sample satisfies the clock contract. -/
 theorem boot_clock_satisfiable (clock : Database.BootClockRead) (success : clock.status.val = 0) :
     Database.BootClockAssumption clock (Database.bootClockMillis clock success) :=
-  ⟨fun _ => rfl, fun _ _ => success⟩
+  fun _ => rfl
 
 /-- A model propagates the seed panic and constructs its empty map on successful seeding. -/
 theorem map_seed_panic_satisfiable {S : Type} (seed : Result S) :
