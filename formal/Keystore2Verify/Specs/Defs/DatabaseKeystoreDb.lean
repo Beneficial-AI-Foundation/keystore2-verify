@@ -760,7 +760,7 @@ def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error
 /-- The successful helper returns a GC hint exactly when its keyentry change affected a row.
 `changed` counts the rebind's first UPDATE or the removal's first DELETE (database.rs:1827-1858,
 2461-2482). Later statements must succeed for the flag to be returned.
-Domain: successful updates of keyentry rows; call sites: database.rs:2001, 2051, 2517. -/
+Domain: successful updates of keyentry rows; call sites: database.rs:2001, 2051, 2329, 2517, 2699, 2759. -/
 def RowChangeFlagAssumption {Err : Type} (changed : Nat)
     (result : Result (core.result.Result Bool Err)) : Prop :=
   ∀ b, result = ok (.Ok b) → b = decide (0 < changed)
@@ -1196,8 +1196,8 @@ and `load_public` are `km` and `pub`, when the call returns:
   (with the load bits `NONE` and no blob row, nothing is read at all);
 * if a type cell fails (`typeFails`), the result is an error: the read of that type fails before
   the load bits are looked at (database.rs:2236-2237), and every other failure is an error too;
-  the actual failing stage depends on which groups SQLite returned first. When the type read is
-  the first reached failure, the result retains its exact rusqlite conversion error;
+  the actual failing stage depends on the order of the groups. The enclosing
+  `LoadBlobComponentsAssumption` also retains the exact conversion error of a reached type read;
 * if a row has a type that is not known (`KnownSubcomponent`), the result is an error; when SQLite
   gives the rows without an error, every row of the key decodes, and the blobs that are loaded are
   present (`LoadedBlobsPresent`), its root cause is the keystore2 error `SYSTEM_ERROR`
