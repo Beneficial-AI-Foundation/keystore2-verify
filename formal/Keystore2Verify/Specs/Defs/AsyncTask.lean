@@ -33,17 +33,19 @@ with each locked input and returned value. A lock failure has an empty trace. -/
 abbrev QueueCalls (F : Type) := async_task.AsyncTask → async_task.AsyncTask.queue.closure F →
   F → Bool → List (async_task.AsyncTaskState × Bool)
 
-/-- The disposition of the owned job during this invocation of `queue_if`. From the move into
-the queue onward the queue owns it (async_task.rs:192-196). If the lock fails beforehand, the
-other two cases distinguish completion of its destructor during this unwind. -/
+/-- The disposition of the owned job during this invocation of `queue_if` (async_task.rs:185-199).
+A lock failure unwinds with the original job. After the condition returns true, the box owns
+the job until insertion transfers it to the queue. -/
 inductive QueueJobDisposition where
   | movedToQueue
   | unwindDropReturned
+  | boxedUnwindDropReturned
   | unwindDropDidNotReturn
 
-/-- The job has moved into the queue or its destructor returned in the active unwind of this call. -/
+/-- The job entered the queue, or cleanup of the original job or its box returned in this unwind. -/
 def QueueUnwindDropReturns (disposition : QueueJobDisposition) : Prop :=
-  disposition = .movedToQueue ∨ disposition = .unwindDropReturned
+  disposition = .movedToQueue ∨ disposition = .unwindDropReturned ∨
+    disposition = .boxedUnwindDropReturned
 
 /-- The shape of the contract of `queue_if` at the condition `|_state| true` of `AsyncTask::queue`,
 over the job instance `inst`, the observation `locked` of the lock of the call (`QueueLock`) and the
@@ -56,11 +58,11 @@ owned job is an observation of this invocation, on these arguments and in its cl
   `e` is a panic, and the failure is one of two kinds: before the
   lock gave a state (`locked self = none`: the mutex is poisoned and `unwrap` panics; the condition
   is not called), or after the condition, called on the state `st` of the lock, returned `true`
-  (in `spawn_thread`, async_task.rs:223-232: the `expect` on the join of a worker that panicked, or
-  a failed thread spawn). This condition does not fail, so no failure comes from it.
-Whether the call returns is not stated (idealisation I7). Where the job goes (the back of the
-selected queue), the start of a worker and the wake-up of the waiting worker are writes to the
-state behind the lock, not stated (idealisation I2).
+  (the box was dropped before insertion completed, or the job entered the queue before the failure).
+  This condition always succeeds.
+The model idealises allocation and capacity limits (I5) and describes only returning calls (I7).
+Appending to the selected queue, starting a worker and waking a waiting worker affect the state
+behind the lock (idealisation I2).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174 (through
 `QueueIfContract`). -/
 def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
@@ -73,16 +75,18 @@ def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.S
         (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
     (∀ e, QueueUnwindDropReturns disposition → queue_if self c f hi_prio = fail e → e = Error.panic ∧
       ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self c f hi_prio = []) ∨
-        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
-        (alwaysTrueCond inst).call_once c st = ok true))
+        (disposition = .boxedUnwindDropReturned ∨ disposition = .movedToQueue) ∧
+          ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+            (alwaysTrueCond inst).call_once c st = ok true))
 
 /-- Unproved assumption about keystore2 code: `AsyncTask::queue_if` (async_task.rs:177-205, record
 `ks2-ext-async-task-asynctask-queue-if`; opaque in the translation), at the condition
 `|_state| true` that `AsyncTask::queue` passes (async_task.rs:174), with the observation `locked` of
 the lock of the call. It is `QueueIfAssumption` at the opaque function: a returned result is
 `true`, after one call of the condition on the state of the lock, which returned `true`; a failure
-with a completed unwind of any unqueued job is a panic, either before the lock gave a state (a poisoned mutex) or after the condition returned
-`true` (the join of a worker that panicked, a failed spawn).
+with a completed unwind of any unqueued job is a panic, either before the lock gave a state or
+after the condition returned `true`. In the latter case the box was dropped before insertion
+completed or the job had already moved into the queue.
 Intent: doc comment async_task.rs:177-179 (the job is added when the condition returns `true`, and
 the result says whether it was); the code async_task.rs:185-187 (the condition is called on the
 locked state); test `test_async_task_panic` (async_task/tests.rs:129-142: queueing after a job

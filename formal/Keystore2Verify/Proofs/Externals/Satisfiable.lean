@@ -3977,38 +3977,50 @@ theorem pull_storage_stats_satisfiable (stat : Storage.Storage → Option (Std.I
   simp only [Result.ok.injEq] at hr
   exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
 
-/-- The witness models a call whose predicate runs once after a successful lock and whose job
-moves into the queue. For a poisoned lock it models a job whose destructor returns in that
-call's unwind, and the predicate trace is empty. The disposition is supplied at each call,
-independently of the job's translated type. -/
+/-- The witness records one predicate call after acquiring the lock. The observation `inserted`
+selects a completed insertion or an unwind that drops the box before transfer. A lock failure
+drops the original job and leaves the predicate trace empty. -/
 theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : AsyncTask.QueueLock) :
+    (locked : AsyncTask.QueueLock) (inserted : async_task.AsyncTask → F → Bool → Bool) :
     ∃ calls q, (∀ self c f hi_prio, AsyncTask.QueueIfAssumption inst locked calls q self c f hi_prio
-      (match locked self with | some _ => .movedToQueue | none => .unwindDropReturned)) ∧
-      ∀ self c f hi_prio st, locked self = some st → q self c f hi_prio = ok true := by
-  refine ⟨fun self _ _ _ => ((locked self).map (fun st => (st, true))).toList,
-    fun self c _ _ => match locked self with
-    | some st => (AsyncTask.alwaysTrueCond inst).call_once c st
-    | none => fail .panic, fun self c f hi_prio => ⟨?_, ?_⟩, ?_⟩
+      (match locked self with
+       | some _ => if inserted self f hi_prio then .movedToQueue else .boxedUnwindDropReturned
+       | none => .unwindDropReturned)) ∧
+      ∀ self c f hi_prio st, locked self = some st →
+        q self c f hi_prio = (if inserted self f hi_prio then ok true else fail .panic) := by
+  let q : async_task.AsyncTask → async_task.AsyncTask.queue.closure F → F → Bool → Result Bool :=
+    fun self c f hi_prio => match locked self with
+      | none => fail .panic
+      | some st => do
+        let r ← (AsyncTask.alwaysTrueCond inst).call_once c st
+        if inserted self f hi_prio then ok r else fail .panic
+  have hlocked (self c f hi_prio st) (hl : locked self = some st) :
+      q self c f hi_prio = (if inserted self f hi_prio then ok true else fail .panic) := by
+    simp only [q, hl] <;> rfl
+  refine ⟨fun self _ _ _ => ((locked self).map (fun st => (st, true))).toList, q,
+    fun self c f hi_prio => ⟨?_, ?_⟩, hlocked⟩
   · intro r h
     cases hl : locked self with
-    | none => simp [hl] at h
+    | none => simp [q, hl] at h
     | some st =>
-      simp only [hl] at h
-      have h' : (ok true : Result Bool) = ok r := h
-      exact ⟨rfl, st, rfl, by simp [hl], rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
+      rw [hlocked self c f hi_prio st hl] at h
+      cases hi : inserted self f hi_prio with
+      | false => simp [hi] at h
+      | true =>
+        have hr : (ok true : Result Bool) = ok r := by simpa only [hi] using h
+        exact ⟨rfl, st, rfl, by simp [hl], rfl, (ok.inj hr).symm⟩
   · intro e _ h
     cases hl : locked self with
     | none =>
-      simp only [hl, fail.injEq] at h
-      exact ⟨h.symm, Or.inl ⟨rfl, rfl, by simp [hl]⟩⟩
+      have he : (fail .panic : Result Bool) = fail e := by simpa only [q, hl] using h
+      exact ⟨(fail.inj he).symm, Or.inl ⟨rfl, rfl, by simp [hl]⟩⟩
     | some st =>
-      simp only [hl] at h
-      have h' : (ok true : Result Bool) = fail e := h
-      exact (ok_not_fail h').elim
-  · intro self c f hi_prio st hl
-    simp only [hl]
-    rfl
+      rw [hlocked self c f hi_prio st hl] at h
+      cases hi : inserted self f hi_prio with
+      | false =>
+        have he : (fail .panic : Result Bool) = fail e := by simpa only [hi] using h
+        exact ⟨(fail.inj he).symm, Or.inr ⟨Or.inl rfl, st, rfl, by simp [hl], rfl⟩⟩
+      | true => simp [hi] at h
 
 /-- `ErrorFromLaw` holds for every input error type `E` and every classification `wrap` of its
 values, with the error type and root classifier of `Externals.anyhow_laws_satisfiable` (`ErrRoot`

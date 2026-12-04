@@ -28,12 +28,13 @@ theorem queue_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf 
 /-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
 wake-up behind the lock of `self` are not in the model (idealisation I2).
-dropped effect: when the lock fails before the job enters the queue, unwinding drops the
-owned job. `QueueUnwindDropReturns` observes that its drop completes.
+dropped effect: if unwinding starts before the job enters the queue, `QueueUnwindDropReturns`
+observes completion of the destructor of the original job or its box.
 conditional: if `queue_if` fails with `e` for the always-true condition, `queue` fails with
 `e`, and `e` is a panic, raised either before the lock of the call gave a state
 (`locked self = none`, a poisoned mutex; the condition is not called) or after the condition,
-called on the state `st` of the lock, returned `true` (joining or spawning the worker).
+called on the state `st` of the lock, returned `true`. In the latter case the box was dropped
+before insertion completed or the job had already moved into the queue.
 Hypotheses: the contract of `queue_if` (`QueueIfContract`) with the observation `locked` of its
 lock, and its outcome.
 Intent: test `test_async_task_panic` (async_task/tests.rs:129-142): queueing after a job panicked
@@ -47,8 +48,9 @@ theorem queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = fail e) :
     queue inst self f hi_prio = fail e ∧ e = Error.panic ∧
       ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self () f hi_prio = []) ∨
-        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
-        (alwaysTrueCond inst).call_once () st = ok true) := by
+        (disposition = .boxedUnwindDropReturned ∨ disposition = .movedToQueue) ∧
+          ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
+            (alwaysTrueCond inst).call_once () st = ok true) := by
   sorry
 
 /-- exact: the condition `|_state| true` that `queue` passes to `queue_if` returns `true` for every
