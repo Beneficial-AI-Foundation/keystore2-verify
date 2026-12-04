@@ -16,7 +16,8 @@ Hypotheses: the contracts of `anyhow_error_to_serialized_error` and `anyhow_erro
 assumptions about logging (the `warn!` that `anyhow_error_to_cstring` reaches for a message with a
 NUL byte), `Option::as_deref`, the dereference of a `CString` and
 `Status::new_service_specific_error`; `walks e`, `formats e` and a wire code other than 0.
-Domain: errors whose wire code is not 0 (`hnz`). keystore2 creates no such error: a `Km` error
+Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
+(`hnz`). Code zero is excluded. A `Km` error
 comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
 named `ErrorCode` constant other than `OK` (ErrorCode.aidl:38), and an `Rc` error from a
 `ResponseCode` constant, none of which is 0 (ResponseCode.aidl:38-60).
@@ -32,7 +33,8 @@ theorem into_binder_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → 
     (hlog : LogPrivateApiLogSpec)
     (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
     (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e) (hf : formats e) (hnz : wireCode (root e) ≠ 0#i32) :
+    (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
+    (hw : walks e) (hf : formats e) (hnz : wireCode (root e) ≠ 0#i32) :
     ∃ s, error.into_binder e = ok s ∧ code s = wireCode (root e) := by
   sorry
 
@@ -42,7 +44,8 @@ and the service-specific code of that status is the wire code. Hypotheses: the c
 `anyhow_error_to_serialized_error` and `walks e`; the contract of `anyhow_error_to_cstring`, which
 returns `ok none`; the assumptions about `Option::as_deref` and
 `Status::new_service_specific_error`; a wire code other than 0.
-Domain: errors whose wire code is not 0 (`hnz`). keystore2 creates no such error: a `Km` error
+Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
+(`hnz`). Code zero is excluded. A `Km` error
 comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
 named `ErrorCode` constant other than `OK` (ErrorCode.aidl:38), and an `Rc` error from a
 `ResponseCode` constant, none of which is 0 (ResponseCode.aidl:38-60).
@@ -52,7 +55,8 @@ theorem into_binder_no_message (walks : anyhow.Error → Prop) (root : anyhow.Er
     (hser : AnyhowErrorToSerializedErrorContract walks root)
     (hcs : AnyhowErrorToCstringContract formats)
     (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
+    (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
     (hmsg : error.anyhow_error_to_cstring e = ok none) :
     ∃ s, error.into_binder e = ok s ∧
       binder.Status.new_service_specific_error (wireCode (root e)) none = ok s ∧
@@ -67,7 +71,8 @@ contract of `anyhow_error_to_serialized_error` and `walks e`; the contract of
 `anyhow_error_to_cstring`, which returns `ok (some msg)`; the assumptions about `Option::as_deref`,
 the dereference of a `CString` (a `CStr` view `m` of the same bytes, observations `sBytes` and
 `cBytes`) and `Status::new_service_specific_error`; a wire code other than 0.
-Domain: errors whose wire code is not 0 (`hnz`). keystore2 creates no such error: a `Km` error
+Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
+(`hnz`). Code zero is excluded. A `Km` error
 comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
 named `ErrorCode` constant other than `OK` (ErrorCode.aidl:38), and an `Rc` error from a
 `ResponseCode` constant, none of which is 0 (ResponseCode.aidl:38-60).
@@ -80,7 +85,8 @@ theorem into_binder_message (walks : anyhow.Error → Prop) (root : anyhow.Error
     (hcs : AnyhowErrorToCstringContract formats)
     (hder : CStringAsDerefSpec) (hcd : CStringDerefSpec sBytes cBytes)
     (hnew : ExternalsMore.StatusServiceSpecificSpec code)
-    (e : anyhow.Error) (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
+    (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
     (hmsg : error.anyhow_error_to_cstring e = ok (some msg)) :
     ∃ m s, error.into_binder e = ok s ∧
       binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok s ∧
@@ -91,13 +97,15 @@ theorem into_binder_message (walks : anyhow.Error → Prop) (root : anyhow.Error
 `into_binder` fails with `er`: the panic passes on before the status is built. Hypotheses: the
 contract of `anyhow_error_to_serialized_error` and `walks e` (the wire code is computed first);
 the outcome of `anyhow_error_to_cstring`.
+The owned error drop returns during unwinding.
 Intent: the body error.rs:245-247: the message is built before `new_service_specific_error` is
 called, and a panic in it is not caught. -/
 theorem into_binder_message_fails (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (formats : anyhow.Error → Prop)
     (hser : AnyhowErrorToSerializedErrorContract walks root)
     (hcs : AnyhowErrorToCstringContract formats)
-    (e : anyhow.Error) (hw : walks e) (er : Error)
+    (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
+    (hw : walks e) (er : Error)
     (hmsg : error.anyhow_error_to_cstring e = fail er) :
     error.into_binder e = fail er := by
   sorry

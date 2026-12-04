@@ -45,6 +45,11 @@ open Aeneas Aeneas.Std Result keystore2
 open operation.OperationDb renaming get → operationDbGet
 open std.sync.poison.mutex
 
+recall operation_db_get_callback (c : operation.OperationDb.get.closure)
+    (w : alloc.sync.Weak operation.Operation alloc.alloc.Global) :
+    operation.OperationDb.get.closure.Insts.CoreOpsFunctionFnOnceTupleShared0WeakOperationGlobalOptionArcOperation.call_once
+      c w = alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w
+
 recall operation_db_get_slot (hand : OptionAndThenSpec)
     (self : operation.OperationDb) (index : Std.Usize)
     (mg : MutexGuard (alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global)))

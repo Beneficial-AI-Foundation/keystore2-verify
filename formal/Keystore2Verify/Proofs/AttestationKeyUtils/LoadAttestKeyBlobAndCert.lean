@@ -144,38 +144,36 @@ theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
 of `utils::check_key_permission`, the caller's SELinux context (here none) and uid; the Binder
 transaction they come from is ambient state that the model does not represent.
 conditional: if the caller has no SELinux context, the permission check that
-`load_attest_key_blob_and_cert` passes to `load_key_entry` returns, when it returns, an error
+`load_attest_key_blob_and_cert` passes to `load_key_entry` returns an error
 whose root cause is `Error::sys()` (`SYSTEM_ERROR`), whatever the descriptor and the access
 vector, also one that holds `Use`. Hypotheses: the contract for `utils::check_key_permission` with
-these read outcomes; the check returns `r`.
+these read outcomes and completed context construction.
 Intent: the closure at attestation_key_utils.rs:112 (`|k, av| check_key_permission(KeyPerm::Use, k,
 &av)`) and utils.rs:155-160 (a missing caller context is `Error::sys()`, "Cannot check permission
 without calling_sid"). -/
 theorem load_attest_key_blob_and_cert_closure_no_sid (root : anyhow.Error → ErrRoot)
-    (uid : utils.AppUid) (hperm : CheckKeyPermissionContract root uid none)
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
-    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
-    ∃ e, r = .Err e ∧ root e = ErrRoot.ks Permission.sysError := by
+    (uid : utils.AppUid) (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid none ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
+    ∃ e, loadCheck.call () (k, av) = ok (.Err e) ∧ root e = ErrRoot.ks Permission.sysError := by
   sorry
 
 /-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
 of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`; the Binder
 transaction they come from is ambient state that the model does not represent.
 conditional: if the caller has the SELinux context `ctx` and the uid `uid`, the result of the
-permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry`, when it returns,
+permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry`
 is the decision of the translated `permission::check_key_permission` for `uid`, `ctx`, the
 permission `Use`, the descriptor and the access vector: `Ok(())` exactly when that function grants
 `Use`, and its error otherwise. Hypotheses: the contract for `utils::check_key_permission` with these
-read outcomes; the check returns `r`.
+read outcomes and completed context construction.
 Intent: the closure at attestation_key_utils.rs:112: the caller needs the `Use` permission on the
 attestation key; utils.rs:147-149, 155-165 (the namesake in `permission` decides, for the caller's
 uid and context). -/
 theorem load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (hperm : CheckKeyPermissionContract root uid (some ctx))
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
-    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
-    permission.check_key_permission uid ctx permission.KeyPerm.Use k av = ok r := by
+    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
+    loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av := by
   sorry
 
 /-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
@@ -190,8 +188,8 @@ Intent: utils.rs:155-165 (the result of the namesake in `permission` is returned
 in it is not caught); the closure at attestation_key_utils.rs:112. -/
 theorem load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (hperm : CheckKeyPermissionContract root uid (some ctx))
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (x : Error)
+    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
     (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
     loadCheck.call () (k, av) = fail x := by
   sorry

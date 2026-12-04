@@ -37,18 +37,15 @@ theorem move_keystore_file_if_exists_ok (root : anyhow.Error → ErrRoot)
       ok (.Ok ()) := by
   sorry
 
-/-- boundary(std::fs::rename): the statement pins the source, the destination and the error `e` of
-`rename`.
-conditional: if the rename returns an error `e` of the kind `NotFound` (the source does not exist),
-`move_keystore_file_if_exists` returns `Ok ()`. In the Rust source this path returns before the
-error is wrapped. Hypotheses: the outcomes of the two calls of `make_filename`; the call
-`fs::rename` from the source to the destination returns `Err e`; the kind of `e` is `NotFound` (so
-the retry loop does not repeat the call); and the assumption about `ErrorKind::eq`.
-Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
-legacy_blob.rs:1170.
-Intent: the doc comment legacy_blob.rs:1155-1156 ("If the source does not exist, this function has
-no side effect and returns successfully") and the test `test_move_keystore_entry`
-(legacy_blob/tests.rs:653-670). -/
+/-- boundary(std::fs::rename): observe the source directory entry and the native result at the
+rename of the two names returned by the production filename callback.
+conditional: on a final `NotFound` result, the move returns success exactly when the source
+entry was absent.
+open: verification of this intended behaviour is incomplete
+Domain: first attempts that are final (`CallReturns`, idealisation I4), at legacy_blob.rs:1170.
+Intent: legacy_blob.rs:1153-1156 specifies moving the file if it exists and successful completion
+when the source is absent. The test at legacy_blob/tests.rs:653-670 exercises the absent-source
+case with a temporary-directory callback. The production callbacks are at legacy_blob.rs:1202, 1216. -/
 theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
@@ -59,15 +56,15 @@ theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) :
     move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
-      ok (.Ok ()) := by
+      ok (.Ok ()) ↔ sourcePresentAtRename src dest = false := by
   sorry
 
 /-- boundary(std::fs::rename): the statement pins the source, the destination and the error `e` of
 `rename`.
 conditional: if the rename returns an error `e` whose kind `k` is neither `NotFound` nor
 `Interrupted`, `move_keystore_file_if_exists` returns an error whose root cause is an
-`io::Error` (class `other`). Hypotheses: those of `move_keystore_file_if_exists_not_found`, with
-the kind `k`; the `context` assumption for an `io::Error`; and the message assumptions.
+`io::Error` (class `other`). The hypotheses give the two filenames, the result of the rename,
+the kind `k`, the `context` assumption for an `io::Error`, and the message assumptions.
 Premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
 which the statement obtains from its hypothesis about that call), so it has no source and its
 root cause is itself, of class `other`.

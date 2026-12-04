@@ -30,9 +30,9 @@ def BoolCmpSpec : Prop := BoolCmpAssumption Bool.Insts.CoreCmpOrd.cmp
 abbrev UsizePair : Type := Std.Usize × Std.Usize
 
 /-- The equality of pairs compares the components in order: the shared assumption about this
-external function, `ExternalsMore.PairEqSpec` (its second conjunct is the pairs of `usize`).
+external function, `ExternalsMore.UsizePairEqSpec`.
 Domain: pairs of `usize`; call sites: shared_secret_negotiation.rs:57. -/
-abbrev PairEqSpec : Prop := ExternalsMore.PairEqSpec
+abbrev PairEqSpec : Prop := ExternalsMore.UsizePairEqSpec
 
 /-- The lexicographic order of two pairs of `usize`: the first components, then the second. -/
 def pairOrd (p q : UsizePair) : Ordering :=

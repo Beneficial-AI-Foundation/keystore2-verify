@@ -67,36 +67,34 @@ recall get_total_size_query (self : database.KeystoreDB)
 
 recall get_total_size_stats (self self1 : database.KeystoreDB)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
     (hdb : StorageDatabaseSpec)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) = .Ok (a, b))
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b))
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     r = .Ok { storage_type := 15#i32, size := a, unused_size := b } ∧
       DbFrame self self1
 
 recall get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Storage)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
     (hdb : Storage.Storage.DATABASE = ok s)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) = .Err e) (hfinal : FinalError walks code e)
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Err e) (hfinal : FinalError walks code e)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     (∃ e', r = .Err e' ∧ root e' = root e) ∧ DbFrame self self1
 
@@ -115,14 +113,13 @@ recall get_table_size_query (self : database.KeystoreDB) (storage_type : Storage
 recall get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : Storage.Storage)
     (schema table : Str)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ])) = .Ok (a, b))
+        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Ok (a, b))
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     r = .Ok { storage_type := storage_type, size := a, unused_size := b } ∧
       DbFrame self self1
@@ -130,14 +127,13 @@ recall get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : S
 recall get_table_size_error (self self1 : database.KeystoreDB) (storage_type : Storage.Storage)
     (schema table : Str)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ])) = .Err e)
+        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err e)
     (hfinal : FinalError walks code e)
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     (∃ e', r = .Err e' ∧ root e' = root e) ∧ DbFrame self self1
@@ -341,12 +337,15 @@ recall store_new_key_closure_ok (root : anyhow.Error → ErrRoot)
     (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
     (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
     (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
     (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx =
-      ok (.Ok (b || bi.superseded_blob.isSome, g))
+      ok (.Ok (b || bi.superseded_blob.isSome, g)) ∧
+      b = decide (0 < updated tx g sa d ns kt)
 
 recall store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
@@ -645,12 +644,15 @@ recall store_new_certificate_closure_ok (root : anyhow.Error → ErrRoot)
     (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
     (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
     (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
     (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
     (hdt : DateTimeStrCtxLaw rootDt root) :
-    newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g))
+    newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) ∧
+      b = decide (0 < updated tx g sa d ns kt)
 
 recall store_new_certificate_closure_create_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
@@ -804,14 +806,13 @@ recall load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint)
     (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -820,21 +821,21 @@ recall load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
       check_permission = ok (.Ok x, self1) ∧
     LoadedEntryOf inst access post commitTx self key key_type load_bits caller_uid check_permission
-      x ∧ DbFrame self self1
+      x ∧ DbFrame self self1 ∧
+    AuthorizedComponentRead inst access post self key key_type load_bits caller_uid check_permission x
 
 recall load_key_entry_completed (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo)
     (tx : rusqlite.transaction.Transaction) (ent : database.KeyEntry)
     (r : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -852,14 +853,13 @@ recall load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -877,15 +877,14 @@ recall load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -904,14 +903,13 @@ recall load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 : 
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo) (e e' : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -944,13 +942,12 @@ recall load_key_entry_loop_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Ok x, self1)) :
@@ -963,13 +960,12 @@ recall load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : T
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
@@ -985,14 +981,13 @@ recall load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : T
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
     (d : core.time.Duration)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
@@ -1064,7 +1059,8 @@ open Keystore2Verify.Permission (KeyDesc AnyhowStrCtxLaw)
 open database.KeystoreDB.unbind_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
 
-recall unbind_key_closure_ok (root : anyhow.Error → ErrRoot) {T0 : Type}
+recall unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
@@ -1072,44 +1068,62 @@ recall unbind_key_closure_ok (root : anyhow.Error → ErrRoot) {T0 : Type}
     (g : Bool)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
+    (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat)
+    (hflag : RemoveKeyRowsFlagContract deleted)
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Ok g))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit)
-    (h3 : AnyhowStrCtxLaw root (Bool × Unit)) :
-    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ()))
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
+    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
+      g = decide (0 < deleted tx acc.key_id)
 
-recall unbind_key_closure_denied (root : anyhow.Error → ErrRoot) {T0 : Type}
+recall unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
     (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (e : anyhow.Error)
+    (x : Error)
+    (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo)
+    (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
+    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x
+
+recall unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
+    (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
+    (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
+    (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e
 
-recall unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) {T0 : Type}
+recall unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
-    (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
+    (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e
 
-recall unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) {T0 : Type}
+recall unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
     (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit)
-    (h3 : AnyhowStrCtxLaw root (Bool × Unit)) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e
 
@@ -1133,7 +1147,11 @@ recall unbind_key_transaction (root : anyhow.Error → ErrRoot)
       (key, key_type, caller_uid, check_permission) self
       (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction (unbindFn inst) self
+        (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.unbind_key inst self key key_type caller_uid check_permission =
       ok (r1, self1)) :
@@ -1268,7 +1286,8 @@ recall load_key_components_ok (root : anyhow.Error → ErrRoot)
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
     (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
     (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
     (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
@@ -1297,7 +1316,8 @@ recall load_key_components_scan_ok (root : anyhow.Error → ErrRoot)
     (ps : alloc.vec.Vec key_parameter.KeyParameter) (u : database.Uuid)
     (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
     (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
     (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
@@ -1338,14 +1358,28 @@ recall load_key_components_metadata_fails (tx : rusqlite.transaction.Transaction
     (hm : database.KeyMetaData.load_from_db key_id tx = fail err) :
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err
 
+recall blob_components_type_decode_error (root : anyhow.Error → ErrRoot)
+    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeReads : BlobTypeReads decodes) (intact : rusqlite.transaction.Transaction → Prop)
+    (h : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeReads intact root)
+    (key : Std.I64) (lb : database.KeyEntryLoadBits) (tx : rusqlite.transaction.Transaction)
+    (row : rusqlite.row.Row) (sql : rusqlite.error.Error)
+    (r : core.result.Result BlobComponents anyhow.Error)
+    (hc : OnKeystoreConn stock tx) (ho : sqlOwn tx) (hi : intact tx)
+    (hr : typeReads.reached tx key lb = some (row, sql))
+    (md : database.KeyMetaData) (hm : database.KeyMetaData.load_from_db key tx = ok (.Ok md))
+    (walks : anyhow.Error → Prop) (hmeta : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyMetaData)
+    (hctx : BlobErrorContextSpec walks root typeReads.cause)
+    (hwalk : ∀ x, r = .Err x → walks x)
+    (hret : database.KeystoreDB.load_blob_components key lb tx = ok r) :
+    ∃ e, database.KeystoreDB.load_key_components tx lb key = ok (.Err e) ∧
+      typeReads.cause e = some sql ∧ root e = .other
+
 recall load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
-    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
-    (intact : rusqlite.transaction.Transaction → Prop)
-    (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
     (m : database.KeyMetaData) (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x))
@@ -1369,7 +1403,8 @@ recall load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
     (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
     (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
     (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
@@ -1391,7 +1426,8 @@ recall load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
     (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
     (km pub : Bool)
     (intact : rusqlite.transaction.Transaction → Prop)
     (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)
@@ -1415,7 +1451,8 @@ recall load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
     (stock : rusqlite.Connection → Prop) (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop) (pub : Bool)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes) (pub : Bool)
     (id : Std.I64) (b : alloc.vec.Vec Std.U8) (x : anyhow.Error)
     (intact : rusqlite.transaction.Transaction → Prop)
     (hlbc : LoadBlobComponentsContract stock sqlOwn rows scanOk decodes typeFails intact root)

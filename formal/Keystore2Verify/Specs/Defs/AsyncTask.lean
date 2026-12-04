@@ -28,13 +28,29 @@ keeps the task state opaque (`async_task.AsyncTaskState`): `st` names the state 
 is given, not what it holds. -/
 abbrev QueueLock : Type := async_task.AsyncTask → Option async_task.AsyncTaskState
 
+/-- The ordered predicate calls observed in this invocation of the opaque queue operation,
+with each locked input and returned value. A lock failure has an empty trace. -/
+abbrev QueueCalls (F : Type) := async_task.AsyncTask → async_task.AsyncTask.queue.closure F →
+  F → Bool → List (async_task.AsyncTaskState × Bool)
+
+/-- On the path where the lock fails before the job moves into a queue, the owned job
+drops during unwinding (async_task.rs:185-196). The `None` branch of `Option::and_then` drops
+its uncalled closure, here with `f` as its sole move capture (core/src/option.rs:1539-1547).
+Observe that drop during the call's unwind. After enqueueing, the queue owns the job. -/
+def QueueUnwindDropReturns {F : Type} (locked : QueueLock) (self : async_task.AsyncTask)
+    (f : F) : Prop :=
+  locked self = none →
+    keystore2.core.option.Option.and_then
+      (⟨fun _ _ => ok none⟩ : core.ops.function.FnOnce F Unit (Option Unit)) none f = ok none
+
 /-- The shape of the contract of `queue_if` at the condition `|_state| true` of `AsyncTask::queue`,
 over the job instance `inst`, the observation `locked` of the lock of the call (`QueueLock`) and the
 function `queue_if` (with that condition and the job instance fixed):
 * when the call returns `r`, its lock gave a state `st` (`locked self = some st`), the condition was
   called on `st` and returned `true`, and `r` is that result, `true`. The condition is called once:
   it is an `FnOnce` value that the call moves into its one call (async_task.rs:187);
-* when the call fails with `e`, `e` is a panic, and the failure is one of two kinds: before the
+* when the call fails with `e` and any drop of the unqueued job during unwinding completes,
+  `e` is a panic, and the failure is one of two kinds: before the
   lock gave a state (`locked self = none`: the mutex is poisoned and `unwrap` panics; the condition
   is not called), or after the condition, called on the state `st` of the lock, returned `true`
   (in `spawn_thread`, async_task.rs:223-232: the `expect` on the join of a worker that panicked, or
@@ -45,22 +61,24 @@ state behind the lock, not stated (idealisation I2).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174 (through
 `QueueIfContract`). -/
 def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock)
+    (locked : QueueLock) (calls : QueueCalls F)
     (queue_if : async_task.AsyncTask → async_task.AsyncTask.queue.closure F → F → Bool →
       Result Bool) : Prop :=
   ∀ self c f hi_prio,
     (∀ r, queue_if self c f hi_prio = ok r →
-      ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
-    (∀ e, queue_if self c f hi_prio = fail e → e = Error.panic ∧
-      (locked self = none ∨
-        ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once c st = ok true))
+      ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+        (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
+    (∀ e, QueueUnwindDropReturns locked self f → queue_if self c f hi_prio = fail e → e = Error.panic ∧
+      ((locked self = none ∧ calls self c f hi_prio = []) ∨
+        ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+        (alwaysTrueCond inst).call_once c st = ok true))
 
 /-- Unproved assumption about keystore2 code: `AsyncTask::queue_if` (async_task.rs:177-205, record
 `ks2-ext-async-task-asynctask-queue-if`; opaque in the translation), at the condition
 `|_state| true` that `AsyncTask::queue` passes (async_task.rs:174), with the observation `locked` of
 the lock of the call. It is `QueueIfAssumption` at the opaque function: a returned result is
 `true`, after one call of the condition on the state of the lock, which returned `true`; a failure
-is a panic, either before the lock gave a state (a poisoned mutex) or after the condition returned
+with a completed unwind of any unqueued job is a panic, either before the lock gave a state (a poisoned mutex) or after the condition returned
 `true` (the join of a worker that panicked, a failed spawn).
 Intent: doc comment async_task.rs:177-179 (the job is added when the condition returns `true`, and
 the result says whether it was); the code async_task.rs:185-187 (the condition is called on the
@@ -68,7 +86,7 @@ locked state); test `test_async_task_panic` (async_task/tests.rs:129-142: queuei
 panicked panics).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174. -/
 def QueueIfContract {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) : Prop :=
-  QueueIfAssumption inst locked (async_task.AsyncTask.queue_if (alwaysTrueCond inst) inst)
+    (locked : QueueLock) (calls : QueueCalls F) : Prop :=
+  QueueIfAssumption inst locked calls (async_task.AsyncTask.queue_if (alwaysTrueCond inst) inst)
 
 end Keystore2Verify.AsyncTask

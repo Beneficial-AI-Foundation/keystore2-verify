@@ -5,9 +5,19 @@ open Aeneas Aeneas.Std Result keystore2
 open operation.OperationDb renaming get → operationDbGet
 open std.sync.poison.mutex
 
-/-- conditional: if the slot `index` of the operation table holds the weak reference `w`,
-`get` returns what `Weak::upgrade` returns for `w`: the operation, if it is still alive, and
-`None` otherwise. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of
+/-- boundary(alloc::sync::Weak::upgrade): the callback forwards the complete outcome of the
+upgrade of this slot's weak pointer. The strong count is read inside the library at the upgrade
+(alloc/src/sync.rs, `Weak::upgrade`), including its reference-count limit (idealisation I5).
+Intent: operation.rs:594-597. -/
+theorem operation_db_get_callback (c : operation.OperationDb.get.closure)
+    (w : alloc.sync.Weak operation.Operation alloc.alloc.Global) :
+    operation.OperationDb.get.closure.Insts.CoreOpsFunctionFnOnceTupleShared0WeakOperationGlobalOptionArcOperation.call_once
+      c w = alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w := by
+  rfl
+
+/-- boundary(alloc::sync::Weak::upgrade): for an occupied slot the method forwards the
+library's outcome for the observed weak pointer.
+conditional: the slot at `index` contains `w`. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of
 `Mutex::lock`), the guard dereferences to the vector `v` (the outcome of `deref`), and the
 assumption about `Option::and_then` (`OptionAndThenSpec`). -/
 theorem operation_db_get_slot (hand : OptionAndThenSpec)

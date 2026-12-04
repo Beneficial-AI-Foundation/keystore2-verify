@@ -81,7 +81,7 @@ recall MetricsStore_get_atoms_keys_per_uid_ok
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
+      KeysPerUidRows (rows.getD []) ∧ List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
 
 recall MetricsStore_get_atoms_keys_per_uid_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
@@ -623,11 +623,14 @@ recall round_logarithmic_sum_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
       fail Error.integerOverflow
 
-recall round_logarithmic_pow_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
+recall round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
-    ∃ x, metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
-      fail x
+    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val)
+    (hb : 0 < buckets_per_decade.val) :
+    ∃ r, metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
+      ok r ∧ r.val = (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
+        (2 ^ 63 - 1) : Nat) ∧
+      (buckets_per_decade.val = 10 → min_step.val = 1 → r.val = 2 ^ 63 - 1)
 
 end RoundLogarithmic
 

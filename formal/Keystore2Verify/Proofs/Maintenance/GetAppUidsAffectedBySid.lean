@@ -31,67 +31,22 @@ theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e := by
   sorry
 
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: the closure discards the database that the query returns and the write-back of its
-`RefCell` borrow (idealisation I2); no statement claims the state of the thread's database after
-the call.
-conditional: if the permission check passes, the thread's database is the cell `c`, its borrow
-gives the database `kd` and the first transaction of the query on `kd` succeeds with the candidate
-keys `ks` (the live client `APP` keys of the user), `get_app_uids_affected_by_sid` returns `Ok uids`,
-where `uids` has no duplicates, holds exactly the apps that the AIDL method intends (`AffectedApp`):
-the app uids of the candidates that are still live when their parameters are read and whose
-parameter rows stored in the database hold `UserSecureID(sid)`, whatever their parameter read
-returns, and the app uids of the user with a key of the legacy (Keystore 1.0) store that is not
-imported yet and is bound to `sid` (`legacyBound kd user sid`); and holds only app uids of the user
-`user` (`u / 100000 = user`, the user offset of Android uids, as the AIDL text gives the form
-`AID + userId*AID_USER_OFFSET`).
-The claim assumes that each candidate stays in its enumerated APP domain and namespace through
-its parameter read while it is live. Deletion or retirement may occur. The enumerated id must remain
-free of replacement through the read. The live-match premise excludes a retired key whose
-surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
-The first transaction fixes the database candidates. Keys created or migrated into the user's APP
-domain after enumeration are outside that set. Legacy membership is observed at enumeration. A stored binding counts even when the user is
-locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
+/-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
+dropped write: the closure discards database write-back (I2).
+conditional: a successful list contains each client app that continuously owns a live SID-bound key with stable
+domain and namespace. Keys may rotate. Every returned app owned such a bound key at some
+instant during the call. The result has no duplicates. The app belongs to the requested user
+and excludes the keystore daemon. The call history includes the legacy store (I3).
 open: verification of this intended behaviour is incomplete
-A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
-(super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
-The method reads only the database (maintenance.rs:399; database.rs:3056-3059), so an app whose
-only key bound to `sid` is still in the legacy store is not returned; and it leaves out a candidate
-whose parameter read returns an error (database.rs:3101-3118), a live key included. The translation
-has no handle on keystore2's legacy store at this call (the statics that name it are not
-translated), so `legacyBound` is an opaque constant that no hypothesis relates to the code. The
-candidates, the stored parameter rows and the state of a candidate key at its parameter read are
-the opaque constants `appCandidates`, `storedSidBound` and `liveAtRead`: only the hypotheses
-constrain them, so that a statement does not choose them for a key whose read fails. The
-database part alone is `get_app_uids_closure_db_result`, which also states a run in which a
-parameter read fails.
-Hypotheses: the outcomes of the permission check and of `DB` (it returns `lk`); the assumption about
-`LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcomes of `borrow_mut` on `c` and of
-`deref_mut` of the borrow (`kd`); that the query returns; the contract for the query
-(`GetAppUidsAffectedBySidContract`, with the classes `stock`, `sqlOwn` and `intact`, the outcome
-`bound` of each parameter read, and the opaque constants `appCandidates` and `storedSidBound` for
-the candidates of the first transaction and the stored parameter rows); the connection of `kd` is
-one of keystore2 of the class
-`sqlOwn`, its database file is intact and the candidate rows have distinct ids, at most
-`usize::MAX` of them; the candidates have namespaces that are not negative; every candidate whose
-parameter read finds `sid` is still live at that read (`liveAtRead`); `format` and `from_str_nonconst`
-do not fail; the assumptions about `context` for an `anyhow::Error` (`AnyWalkedCtxLaw`), which keep
-an `Ok`.
-Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
-to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
-904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
-division `namespace / 100000` would put into user 0 is a state that keystore2 never creates.
-Intent: AIDL IKeystoreMaintenance.aidl:122-138 ("A list of APP UIDs, in the form of (AID +
-userId*AID_USER_OFFSET), that have keys auth-bound to the given SID"; the platform learns which apps
-would be affected); the caller of the same platform event, `on_user_lskf_removed`
-(maintenance.rs:147-157), deletes the auth-bound keys of both stores; the comment
-maintenance.rs:395-397. -/
-theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
-    (hany2 : AnyWalkedCtxLaw walks root (alloc.vec.Vec utils.AppUid))
+The separate database-result statement characterizes enumeration and per-key reads
+(database.rs:3067-3118). The source also omits legacy keys and ignores failed parameter reads.
+A genuine legacy binding counts on success even while the user is locked. When eligibility
+cannot be determined, the call may return an error (legacy_importer.rs:609-627).
+Hypotheses: the cell and borrow identify the database used during the successful call.
+Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
+security_level.rs:696-701, 829-834).
+Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
+theorem get_app_uids_affected_by_sid_ok
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -100,11 +55,6 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (c : core.cell.RefCell database.KeystoreDB)
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
-    (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
-    (intact : database.KeystoreDB → Prop)
-    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
-      storedSidBound)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
@@ -112,19 +62,8 @@ theorem get_app_uids_affected_by_sid_ok (walks : anyhow.Error → Prop)
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
-    (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
-    (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
-    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
-    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
-    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
-    ∃ uids, getAppUids user sid = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      (∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u) ∧
-      ∀ u ∈ uids.val, u.val / 100000 = user.val := by
+    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
+    uids.val.Nodup ∧ AffectedApp .service kd user sid uids.val := by
   sorry
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
@@ -212,62 +151,22 @@ theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Pro
     getAppUids user sid = fail er := by
   sorry
 
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: if the first transaction of the query succeeds with the candidate keys `ks` (at
-most `usize::MAX`, with distinct ids) on a connection of keystore2 of the class `sqlOwn` and an
-intact database file, the closure of `get_app_uids_affected_by_sid` returns `Ok uids`, where `uids`
-has no duplicates and holds exactly the apps that the AIDL method intends (`AffectedApp`): the app
-uids of the candidates that are still live when their parameters are read and whose stored
-parameter rows hold `UserSecureID(sid)`, whatever their parameter read returns, and the app uids of
-the user with a key of the legacy (Keystore 1.0) store that is not imported yet and is bound to
-`sid` (`legacyBound kd user sid`). The database `kd` behind the borrow of `c` is the one
-queried; the database that the call returns and the write-back of the borrow are discarded
-(idealisation I2).
-The claim assumes that each candidate stays in its enumerated APP domain and namespace through
-its parameter read while it is live. Deletion or retirement may occur. The enumerated id must remain
-free of replacement through the read. The live-match premise excludes a retired key whose
-surviving parameters still produce a match (database.rs:1826-1833, 3101-3118).
-The first transaction fixes the database candidates. Keys created or migrated into the user's APP
-domain after enumeration are outside that set. Legacy membership is observed at enumeration. A stored binding counts even when the user is
-locked and the loader cannot decrypt the characteristics. Both stores exclude uid 1017.
+/-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
+dropped write: the closure discards database write-back (I2).
+conditional: a successful list contains each client app that continuously owns a live SID-bound key with stable
+domain and namespace. Keys may rotate. Every returned app owned such a bound key at some
+instant during the call. The result has no duplicates. The app belongs to the requested user
+and excludes the keystore daemon. The call history includes the legacy store (I3).
 open: verification of this intended behaviour is incomplete
-A matching biometric key in keystore's own APP namespace can contribute 1017 for user 0
-(super_key.rs:921-929, raw_device.rs:140-148, database.rs:3067-3118).
-The closure only calls the database method (maintenance.rs:399), which reads only the database
-(database.rs:3056-3059), so an app whose only key bound to `sid` is still in the legacy store is not
-returned; and the method leaves out a candidate whose parameter read returns an error
-(database.rs:3101-3118), a live key included. `legacyBound` is an opaque constant for the legacy
-store that no hypothesis relates to the code (the translation has no handle on that store at this
-call); the candidates, the stored parameter rows and the state of a candidate key at its parameter
-read are the opaque constants `appCandidates`, `storedSidBound` and `liveAtRead`, which only the
-hypotheses constrain. The database part alone is `get_app_uids_closure_db_result`.
-Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that the
-query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the classes
-`stock`, `sqlOwn` and `intact`, the outcome `bound` of each parameter read, the opaque constants
-`appCandidates` and `storedSidBound` for the candidates of the first transaction and the stored
-parameter rows, and `walks` and `root` of its errors); the connection of `kd` is one of keystore2
-(`KeystoreConn`: no authorizer or other callback beyond what `KeystoreDB::new` and keystore2's SQLite error log install) of the class
-`sqlOwn` (SQLite evaluates the two queries through the file's current schema and with its own
-functions), its database file is intact and the candidate rows have distinct ids, as keystore2's
-schema makes them (`id INTEGER UNIQUE`, database.rs:1046-1047); the candidates have namespaces that
-are not negative; every candidate whose parameter read finds `sid` is still live at that read
-(`liveAtRead`).
-Domain: candidate keys whose namespace is not negative: keystore2 sets the namespace of an `APP` key
-to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89; security_level.rs:696-701, 829-834,
-904-909; database.rs:1872; legacy_importer.rs:601-602), so the negative namespace that SQLite's
-division `namespace / 100000` would put into user 0 is a state that keystore2 never creates.
-Intent: AIDL IKeystoreMaintenance.aidl:122-138 (the app uids of the user that have keys auth-bound
-to the given SID, so that the platform learns which apps would be affected); the caller of the same
-platform event, `on_user_lskf_removed` (maintenance.rs:147-157), deletes the auth-bound keys of both
-stores; the test `test_get_list_app_uids_for_sid` (database/tests.rs:2846) for the database part. -/
+The separate database-result statement characterizes enumeration and per-key reads
+(database.rs:3067-3118). The source also omits legacy keys and ignores failed parameter reads.
+A genuine legacy binding counts on success even while the user is locked. When eligibility
+cannot be determined, the call may return an error (legacy_importer.rs:609-627).
+Hypotheses: the cell and borrow identify the database used during the successful call.
+Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
+security_level.rs:696-701, 829-834).
+Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
 theorem get_app_uids_closure_ok
-    (stock : rusqlite.Connection → Prop) (sqlOwn : database.KeystoreDB → Prop)
-    (intact : database.KeystoreDB → Prop)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (bound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Option Bool)
-    (hq : GetAppUidsAffectedBySidContract stock sqlOwn intact walks root appCandidates bound
-      storedSidBound)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -277,18 +176,8 @@ theorem get_app_uids_closure_ok
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (r : core.result.Result (alloc.vec.Vec utils.AppUid) anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
-    (ks : List (Std.I64 × utils.AppUid)) (hks : appCandidates kd user = some ks)
-    (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
-    (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
-    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (hstable : ∀ id u, (id, u) ∈ ks → appOwnerStable kd user sid id u)
-    (hid : ∀ p ∈ ks, candidateIdUnreused kd user sid p.1)
-    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → liveAtRead kd id) :
-    ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
-      ∀ u, u ∈ uids.val ↔
-        AffectedApp user ks (liveAtRead kd) (fun id => storedSidBound kd id sid) (legacyBound kd user sid) u := by
+    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
+    uids.val.Nodup ∧ AffectedApp .closure kd user sid uids.val := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
@@ -302,7 +191,8 @@ candidates fail: the method ignores such an error (database.rs:3097-3118). When 
 whose parameter read finds `sid` is still live at that read (`live`), each app uid in `uids` has such a live key whose stored
 parameter rows hold `UserSecureID(sid)`: a key that would be invalidated. A key retired after the
 first transaction keeps its parameter rows until the garbage collector removes them
-(database.rs:2592-2640) and its read still finds `sid`; the premise on `live` leaves that run out.
+(database.rs:2592-2640) and its read can still find `sid`. The raw result includes that match. Only the final
+implication about live keys requires liveness.
 The database `kd` behind the borrow of `c` is the one queried; the database that the call returns
 and the write-back of the borrow are discarded (idealisation I2).
 This is the database part of the result that the AIDL method intends; the intended result, with the
@@ -312,12 +202,8 @@ Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow
 query returns; the contract for the query (`GetAppUidsAffectedBySidContract`, with the observations
 `stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and `walks` and `root` of its
 errors); the connection of `kd` is one of keystore2 of the class `sqlOwn`, its database file is
-intact and the candidate rows have distinct ids, at most `usize::MAX` of them; the candidates have
-namespaces that are not negative; every candidate whose parameter read finds `sid` is still live at
-that read.
-Domain: candidate keys whose namespace is not negative, as for `get_app_uids_closure_ok`: keystore2
-sets the namespace of an `APP` key to the caller's uid, a `u32` (`AppUid::calling`, utils.rs:87-89),
-so a negative namespace is a state that keystore2 never creates.
+intact and the candidate rows have distinct ids, at most `usize::MAX` of them.
+Domain: returning calls with successful enumeration (database.rs:3067-3118).
 Intent: the doc comment database.rs:3056-3059 (the app uids of the user that have keys
 authenticated by the secure user id, the apps whose keys would be invalidated); the comment
 database.rs:3097-3100 (a failed read of the parameters of one key is ignored); the test
@@ -345,13 +231,11 @@ theorem get_app_uids_closure_db_result
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = ok (r, kd'))
     (ks : List (Std.I64 × utils.AppUid)) (hks : candidates kd user = some ks)
     (hconn : DatabaseKeystoreDb.KeystoreConn stock kd.conn) (hown : sqlOwn kd) (hint : intact kd)
-    (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max)
-    (happ : ∀ p ∈ ks, 0 ≤ p.2.val)
-    (live : database.KeystoreDB → Std.I64 → Prop)
-    (hlive : ∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live kd id) :
+    (hids : (ks.map Prod.fst).Nodup) (hlen : ks.length ≤ Std.Usize.max) :
     ∃ uids, uidsClosure.call_once (user, sid) c = ok (.Ok uids) ∧ uids.val.Nodup ∧
       (∀ u, u ∈ uids.val ↔ ∃ id, (id, u) ∈ ks ∧ bound kd id sid = some true) ∧
-      ∀ u ∈ uids.val, ∃ id, (id, u) ∈ ks ∧ live kd id ∧ storedBound kd id sid := by
+      ∀ live : Std.I64 → Prop, (∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live id) →
+        ∀ u ∈ uids.val, ∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound kd id sid := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the

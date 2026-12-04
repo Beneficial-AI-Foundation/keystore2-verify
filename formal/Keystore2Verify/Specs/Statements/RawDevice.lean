@@ -12,6 +12,11 @@ open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
+recall lookup_from_desc_callback (c : raw_device.KeyMintDevice.lookup_from_desc.closure)
+    (key : KeyDescriptor.KeyDescriptor) (grants : Option permission.KeyPermSet) :
+    raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_once
+      c (key, grants) = ok (.Ok ())
+
 recall internal_descriptor_value (h : ExternalsMore.DomainAppAidKeystoreSpec) (alias_ : String) :
     internalDescriptor alias_ =
       ok { domain := 0#i32, nspace := 1017#i64, «alias» := some alias_, blob := none }

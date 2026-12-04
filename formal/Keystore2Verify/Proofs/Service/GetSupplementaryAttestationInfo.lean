@@ -36,14 +36,14 @@ state that `set_module_info` writes and the model does not represent.
 conditional: for `MODULE_HASH`, if the stored module information is `Some v`, the result is
 `Ok v`: the bytes that were stored. Hypotheses: the outcomes of `ENCODED_MODULE_INFO`, of
 `RwLock::read` (the guard `g`) and of the dereference of `g` (the stored option `some v`, one read);
-the assumption about `Option::clone` (`OptionCloneSpec`: the clone is equal); the constant
+the assumption about `Option::clone` (`OptionBytesCloneSpec`: the clone is equal); the constant
 `ResponseCode::INFO_NOT_AVAILABLE` is `rc`; `format` and `from_str_nonconst` do not fail; the
 assumption about `context` for a keystore2 error (`KsCtxAssumption`).
 Intent: the test `test_supplementary_attestation_info` (keystore2/tests/authorizations.rs:1004),
 which reads the stored encoding twice and compares it with the attested hash; the producer
 `set_module_info`, maintenance.rs:520-542. -/
 theorem get_supplementary_attestation_info_some (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionBytesCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
@@ -61,14 +61,14 @@ conditional: for `MODULE_HASH`, if no module information was stored (the stored 
 `None`), the result is an error whose root cause is the keystore2 error `Rc(INFO_NOT_AVAILABLE)`
 (28). Hypotheses: the outcomes of `ENCODED_MODULE_INFO`, of `RwLock::read` (the guard `g`) and of
 the dereference of `g` (the stored option `none`, one read); the assumption about `Option::clone`
-(`OptionCloneSpec`); the assumption that the constant `ResponseCode::INFO_NOT_AVAILABLE` is 28
+(`OptionBytesCloneSpec`); the assumption that the constant `ResponseCode::INFO_NOT_AVAILABLE` is 28
 (`InfoNotAvailableSpec`); `format` and `from_str_nonconst` do not fail; the assumption about
 `context` for a keystore2 error (`KsCtxAssumption`).
 message text not specified (idealisation I6)
 Intent: service.rs:326-329 (`ok_or(Error::Rc(ResponseCode::INFO_NOT_AVAILABLE))`, "Module info not
 received"). -/
 theorem get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionBytesCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))

@@ -18,9 +18,11 @@ is `from_km`. `legacy` is a vector of key parameters, the one type that keystore
 parameters of a characteristics file, legacy_importer.rs:488-489, 577-578), iterated by the
 `IntoIterator` of `Vec`. Hypotheses: `eqv` is the result of the equality of two parameter values,
 which never fails; the assumption about `Iter::any` (`CoreSliceIterAnySpec`) for the closure of
-this function; and that the vector fits: it grows by doubling, so its capacity stays below twice
-the length of `augmentList` (or 4 elements), of `sz` bytes each, and above `isize::MAX` bytes Rust
-panics with a capacity overflow, which the model does not represent (idealisation I5).
+this function; and a byte bound for each push that must grow the buffer. At such a push the
+capacity equals the current length. Doubling it or reserving the minimum for the first allocation
+requires at most `max 4 (2 * (augmentList eqv from_km.val legacy.val).length)` elements of
+`sz` bytes. A vector with spare capacity can retain a larger allocation. The bound excludes the
+capacity-overflow panic above `isize::MAX` bytes (idealisation I5).
 Intent: the doc comment legacy_importer.rs:890-895 ("augments the former with entries from the
 latter only if no equivalent entry is present ignoring the security level of enforcement"). -/
 theorem augment_legacy_characteristics

@@ -149,84 +149,54 @@ def GetAppUidsAffectedBySidContract
     bound storedBound
     database.KeystoreDB.get_app_uids_affected_by_sid
 
-/-- At the successful candidate enumeration on `kd` for `user`, the legacy store holds a key
-of app uid `u` bound to `sid` whose import has not committed in that snapshot. Import commits the
-database entry before removing the legacy file (legacy_importer.rs:674-708). An import after
-enumeration therefore leaves this binding in the legacy part of the intended result.
-A genuine key's stored binding counts even if its metadata cannot be read. Malformed bytes
-that encode no bound key supply no witness (legacy_blob/tests.rs:137-145, 349-371).
-The translated call has no handle on the legacy store (globals.rs:149-171). This opaque
-observation of the store at enumeration is fixed for the call (I3). -/
-opaque legacyBound : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
-  utils.AppUid → Prop
+/-- The state of one key at an instant of the maintenance call. An absent key has no
+entry. A live key outside APP has no app owner. The identity follows the key across
+legacy import and differs for a replacement, including reuse of a database id. -/
+structure LiveKeyState where
+  appOwner : Option utils.AppUid
+  sidBound : utils.SecureUserId → Prop
 
-/-- `liveAtRead kd id`: in the call of `get_app_uids_affected_by_sid` on the database `kd`, the row
-of the key `id` in `persistent.keyentry` has the state `Live` when the per-key transaction reads the
-parameters of that key (database.rs:3101-3113). The translation's database value does not hold the
-rows of the database file (ambient state, idealisation I3), so this is an opaque constant: only the
-premises of a statement constrain it, and a statement that uses it does not choose it. -/
-opaque liveAtRead : database.KeystoreDB → Std.I64 → Prop
+abbrev SidStore := Nat → Option LiveKeyState
 
-/-- `appCandidates kd user`: the outcome of the first transaction of `get_app_uids_affected_by_sid`
-on the database `kd` for the user `user` (database.rs:3067-3094): the key ids and app uids of the
-live client `APP` keys of the user, after the retries of `with_transaction`, or `none` when that
-transaction fails. The translation's database value does not hold the rows of the database file
-(ambient state, idealisation I3), so this is an opaque constant: only the premises of a statement
-constrain it (with the contract `GetAppUidsAffectedBySidContract`, of which it is the observation
-`candidates`), and a statement that uses it does not choose it. -/
-opaque appCandidates : database.KeystoreDB → utils.AndroidUserId →
-  Option (List (Std.I64 × utils.AppUid))
+/-- The state at closure entry and later changes up to its return form a nonempty interval.
+The surrounding service call can also see changes before and after the closure runs. -/
+structure SidCallInterval where
+  beforeClosure : List SidStore
+  atClosureEntry : SidStore
+  duringClosure : List SidStore
+  afterClosure : List SidStore
+  deriving Inhabited
 
-/-- `storedSidBound kd id sid`: the parameter rows that the database file of `kd` stores for the key
-`id` at the call of `get_app_uids_affected_by_sid` hold `UserSecureID(sid)` (database.rs:3103,
-`load_key_parameters`). An opaque constant for the same reason as `appCandidates`; it is the
-observation `storedBound` of `GetAppUidsAffectedBySidContract`, which relates it to a parameter read
-that succeeds. -/
-opaque storedSidBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop
+inductive SidQueryScope where
+  | service
+  | closure
 
-/-- From enumeration through the parameter read in this query, no new key takes the enumerated
-key's id, including a key of the same owner. Deletion without reuse satisfies this condition.
-The database chooses a random id and tests uniqueness among current rows (database.rs:2463-2468,
-2995-3016). The translation omits this row history (I3). -/
-opaque candidateIdUnreused : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
-  Std.I64 → Prop
+/-- All distinct successive store states during this returning call, from entry through
+return. The initial state also represents a call with no store changes. Both the database
+and the unimported legacy keys contribute live keys (maintenance.rs:147-157). A genuine
+legacy binding survives a lock that prevents reading its metadata. An obsolete entry for
+which the user has no super key contributes no live key (legacy_importer.rs:462-474).
+The translation omits concurrent changes and the legacy store, so the history is opaque (I3). -/
+opaque sidCallHistory : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
+  SidCallInterval
 
-/-- For the query on `kd` for `user` and `sid`, the candidate key `id` stays in domain
-`APP` and namespace `u` while the key is live, from enumeration through its parameter read.
-Retiring a key clears its domain and namespace and preserves this condition (database.rs:1826-1833).
-An alias change preserves this property. A migration to another domain or namespace violates it
-even if another migration restores the original owner before the read (database.rs:1906-1913).
-The translation omits the row history, so this is an opaque observation of the call (I3). -/
-opaque appOwnerStable : database.KeystoreDB → utils.AndroidUserId → utils.SecureUserId →
-  Std.I64 → utils.AppUid → Prop
-
-/-- The app uid `u` is one that `getAppUidsAffectedBySid(user, sid)` intends to return: an app uid
-of the user `user` that has a key auth-bound to the secure user id `sid`, a key of the legacy
-(Keystore 1.0) store that is not imported yet included (IKeystoreMaintenance.aidl:122-138), with
-both stores excluding the keystore daemon’s own uid (`AID_KEYSTORE`, 1017). The predicate uses
-the candidate keys `ks` of the first transaction of the database query, two observations of the
-database at the parameter read of a key, and one observation of the legacy store:
-* the database part: a candidate key `(id, u)` that is still live when its parameters are read
-  (`live id`: its row of `persistent.keyentry` has the state `Live`) and whose stored parameter rows
-  hold `UserSecureID(sid)` (`storedBound id`). A key retired after the first transaction keeps its
-  parameter rows until the garbage collector removes them (database.rs:2592-2640); it is not a key
-  that would be invalidated, and it is not in this part. A creation after enumeration is outside
-  the candidate set. If one app creates a bound key and another app loses its enumerated key before
-  its read, neither key qualifies, even if a bound key existed throughout the interval;
-* the legacy part: `legacyBound u`, the legacy store holds a key of the app uid `u`, not imported
-  into the database yet, bound to `sid`, for an app uid of the user (`u / 100000 = user`, the user
-  offset of Android uids, as the AIDL text gives the form `AID + userId*AID_USER_OFFSET`) that is
-  not negative (the legacy store names a key file by the uid as an unsigned number,
-  legacy_blob.rs:1047, and Android uids are not negative). The
-  translation has no handle on keystore2's legacy store at this call: the statics that name it
-  (`DB_PATH`, `LEGACY_BLOB_LOADER`, `LEGACY_IMPORTER`, globals.rs:149-171) are not translated. So
-  `legacyBound` is an observation of the store at the successful enumeration (one observed result,
-  idealisation I3) that no hypothesis relates to the translated code. -/
-def AffectedApp (user : utils.AndroidUserId) (ks : List (Std.I64 × utils.AppUid))
-    (live storedBound : Std.I64 → Prop) (legacyBound : utils.AppUid → Prop)
-    (u : utils.AppUid) : Prop :=
-  u.val ≠ 1017 ∧
-    ((∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound id) ∨
-      (legacyBound u ∧ 0 ≤ u.val ∧ u.val / 100000 = user.val))
+/-- The app's interval guarantees. A continuously eligible app can rotate keys. Each
+key witnessing continuity retains its APP owner whenever live during the call. A returned
+app needs a live bound key at one instant. UID 1017 belongs to keystore itself.
+Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:395-399. -/
+def AffectedApp (scope : SidQueryScope) (kd : database.KeystoreDB) (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+    (uids : List utils.AppUid) : Prop :=
+  let history := sidCallHistory kd user sid
+  let inside := history.atClosureEntry :: history.duringClosure
+  let states := match scope with
+    | .closure => inside
+    | .service => history.beforeClosure ++ inside ++ history.afterClosure
+  let client := fun (u : utils.AppUid) => 0 ≤ u.val ∧ u.val / 100000 = user.val ∧ u.val ≠ 1017
+  let holds := fun (s : Nat → Option LiveKeyState) (key : Nat) (u : utils.AppUid) =>
+    ∃ k, s key = some k ∧ k.appOwner = some u ∧ k.sidBound sid
+  let stable := fun (key : Nat) (u : utils.AppUid) =>
+    ∀ s ∈ states, ∀ k, s key = some k → k.appOwner = some u
+  (∀ u, client u → (∀ s ∈ states, ∃ key, holds s key u ∧ stable key u) → u ∈ uids) ∧
+    ∀ u ∈ uids, client u ∧ ∃ s ∈ states, ∃ key, holds s key u
 
 end Keystore2Verify.Maintenance

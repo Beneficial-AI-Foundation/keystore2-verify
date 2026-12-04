@@ -389,11 +389,13 @@ recall AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (hlen : EcCrypto.AesGcmEncryptSpec)
+    (gcmOpen : SuperKey.GcmOpenFn) (hseal : SuperKey.AesGcmSealSpec gcmOpen)
     (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
     aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
-      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32)
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) ∧
+      gcmOpen k.val r.2.1.val r.1.val r.2.2.val = some plaintext.val
 
 recall AesGcm_encrypt_iv_failed {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (plaintext k : Slice Std.U8)

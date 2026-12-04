@@ -39,19 +39,20 @@ Intent: doc comment database.rs:2339-2343 (the callback verifies the access tupl
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508-528) and the test
 `test_insert_and_load_full_keyentry_domain_app_concurrently` (database/tests.rs:1237), where the
 guard protects the loaded key; the struct database.rs:823-827 (no method assigns `gc` or `perboot`).
+The successful read requires authorization for the returned key on its reading transaction.
+open: verification of this intended behaviour is incomplete
 -/
 theorem load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint)
     (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -60,7 +61,8 @@ theorem load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
     database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
       check_permission = ok (.Ok x, self1) ∧
     LoadedEntryOf inst access post commitTx self key key_type load_bits caller_uid check_permission
-      x ∧ DbFrame self self1 := by
+      x ∧ DbFrame self self1 ∧
+    AuthorizedComponentRead inst access post self key key_type load_bits caller_uid check_permission x := by
   sorry
 
 /-- boundary(KeystoreDB::load_key_entry_internal): the statement pins that the call returns; the
@@ -84,15 +86,14 @@ theorem load_key_entry_completed (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo)
     (tx : rusqlite.transaction.Transaction) (ent : database.KeyEntry)
     (r : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -137,14 +138,13 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -182,15 +182,14 @@ theorem load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (e : anyhow.Error)
     (d : core.time.Duration)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -228,14 +227,13 @@ theorem load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 :
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (w : Option watchdog_rs.WatchPoint) (acc : database.KeyAccessInfo) (e e' : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
@@ -301,13 +299,12 @@ theorem load_key_entry_loop_success (root : anyhow.Error → ErrRoot) {T0 : Type
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0)
     (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Ok x, self1)) :
@@ -339,13 +336,12 @@ theorem load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : 
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))
@@ -376,14 +372,13 @@ theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : 
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → KeyDesc → database.KeyType → utils.AppUid →
-      core.result.Result database.KeyAccessInfo anyhow.Error)
+    (access : LoadEntryAccess)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (self self1 : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
     (d : core.time.Duration)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
     (hint_c : LoadKeyEntryInternalContract access post commitTx root)
     (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
       caller_uid check_permission = ok (.Err e, self1))

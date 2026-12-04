@@ -42,18 +42,17 @@ assigns `gc` or `perboot`), and the tests `test_query_all_valid_table_sizes`
 read the total size. -/
 theorem get_total_size_stats (self self1 : database.KeystoreDB)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (a b : Std.I32)
     (hdb : StorageDatabaseSpec)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) = .Ok (a, b))
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b))
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     r = .Ok { storage_type := 15#i32, size := a, unused_size := b } ∧
       DbFrame self self1 := by
@@ -71,18 +70,17 @@ database.rs:1219-1225 (`with_transaction(..)?` passes the error on) and the doc 
 database.rs:1576-1578 (only busy and locked errors are retried). -/
 theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Storage)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
     (r : core.result.Result StorageStats.StorageStats anyhow.Error) (e : anyhow.Error)
     (hdb : Storage.Storage.DATABASE = ok s)
     (hc : DoTableSizeQueryContract walks code first root)
-    (hfirst : first self (toStr
+    (hfirst : (first self (toStr
         ("SELECT page_count * page_size, freelist_count * page_size\n" ++
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) = .Err e) (hfinal : FinalError walks code e)
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Err e) (hfinal : FinalError walks code e)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     (∃ e', r = .Err e' ∧ root e' = root e) ∧ DbFrame self self1 := by
   sorry

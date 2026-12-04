@@ -12,10 +12,11 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint.Er
 /-! When the key has a usage limit, `after_finish` runs a closure on the thread-local database
 through `LocalKey::with`. The wrapper statements take the assumption about `with` (`DbWithSpec`,
 with the observation `cell` of the thread's database cell) and the outcome of the closure on that
-cell; the closure statements (`after_finish_closure_*`) give that outcome from the contract for
-`check_and_update_key_usage_count`. The closure discards the database that the update returns and
-the write-back of its `RefCell` borrow (a dropped write, idealisation I2): the decrement of the
-limit and the removal of the key on its last use are SQLite effects that no statement claims. -/
+cell. The closure statements use the contract for `check_and_update_key_usage_count` for the
+return status and the lifecycle effects. The usage accounting obligation refers to the same
+commit. The closure discards the database that the update returns and
+the write-back of its `RefCell` borrow (idealisation I2). The committed usage update, including
+last-use removal and the notification decision, is observed on the returned database. -/
 
 /-- exact: if the key has no usage limit, `after_finish` returns `Ok ()`. In the Rust source this
 path does not touch the database. -/
@@ -130,8 +131,7 @@ dropped write: if the key `key_id` has no usage limit row, or its limit is 0 and
 ran, the closure of `after_finish` returns an error whose cause chain can be walked and whose root
 cause is `Km(INVALID_KEY_BLOB)`, so that `auth_info_after_finish_err` passes that root cause on.
 The database `kd` behind the borrow of `c` is the one updated; the database that the call returns
-and the write-back of the borrow are discarded (idealisation I2), and the SQLite effects of the
-update are a boundary of this statement. Hypotheses: the outcomes of `borrow_mut` on `c` and of
+and the write-back of the borrow are discarded (idealisation I2). This exhausted attempt rolls back. Hypotheses: the outcomes of `borrow_mut` on `c` and of
 `deref_mut` of the borrow (`kd`); that `check_and_update_key_usage_count kd key_id` returns; the
 contract for that function (`CheckAndUpdateKeyUsageCountContract`) with the observation `run`; and
 the two `context` assumptions at the `&str` message, for errors whose cause chain can be walked
@@ -141,8 +141,8 @@ Intent: the test `test_check_and_update_key_usage_count_with_exhausted_limited_u
 theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
     (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -153,27 +153,36 @@ theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : run kd key_id = .noLimit ∨ run kd key_id = .exhausted) :
+    (hrun : (run.first kd key_id).branch = .noLimit ∨ (run.first kd key_id).branch = .exhausted) :
     ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧
       root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB) := by
   sorry
 
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: if the key `key_id` has a usage limit of 2 or more and the decrement ran, or the
-limit 1 and the decrement and the removal of the key rows ran, or a negative limit (a `UINT` limit
-of `2^31` or more) that the `UPDATE` leaves as it is, and the commit ran, the closure of
-`after_finish` returns `Ok ()`. The database that the call returns and the write-back of the borrow
-are discarded (idealisation I2); the decrement and the removal are SQLite effects that no statement
-claims.
-Hypotheses: as `after_finish_closure_exhausted` without the walk assumption, with
-`run kd key_id` one of `.decremented`, `.lastUse` and `.negativeLimit`.
-Intent: the test `test_check_and_update_key_usage_count_with_limited_use_key`
-(database/tests.rs:736); the doc comment database.rs:2299-2302. -/
+/-- boundary(KeystoreDB::check_and_update_key_usage_count): the result of a committed use
+reflects consumption of the allowance on the database returned by the transaction.
+Intent: database.rs:2299-2302, Tag.aidl:61, database/tests.rs:736.
+open: verification of this intended behaviour is incomplete
+-/
+theorem usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
+    (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
+    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
+    (observed : run.first db key = .committed input)
+    (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
+    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key) := by
+  sorry
+
+/-- boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
+The returned database records consumption of one unit of the key's unsigned usage allowance.
+The final use also removes the key and signals an installed collector after deletion.
+Intent: enforcements.rs:316-329, database.rs:2299-2302, database/tests.rs:736.
+open: verification of this intended behaviour is incomplete
+-/
 theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -184,30 +193,31 @@ theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : run kd key_id = .decremented ∨ run kd key_id = .lastUse ∨
-      run kd key_id = .negativeLimit) :
-    afterFinishOnce.call_once key_id c = ok (.Ok ()) := by
+    (input : UsageCountCommit) (standard : UsageStore stock tables kd)
+    (hrun : run.first kd key_id = .committed input) :
+    afterFinishOnce.call_once key_id c = ok (.Ok ()) ∧
+      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
 dropped write: if the first transaction attempt of `check_and_update_key_usage_count` fails
-with an error whose cause chain can be walked and whose root cause is `c'` (`UsageCountRun.failed`:
+with an error whose cause chain can be walked and whose root cause is `c'` (`UsageCountAttempt.failed`:
 an SQLite error of the start, the read, the `UPDATE`, the removal of the key rows or the commit, not
 a busy or locked one), the closure of `after_finish` returns an error whose cause chain can be
 walked and whose root cause is `c'`, not the `Km(INVALID_KEY_BLOB)` of an exhausted key. With
 `auth_info_after_finish_err`, `after_finish` returns an error with that root cause. The database
 that the call returns and the write-back of the borrow are discarded (idealisation I2); the
 rollback of the transaction is an SQLite effect that no statement claims.
-Hypotheses: as `after_finish_closure_exhausted`, with `run kd key_id = .failed c'`.
+Hypotheses: as `after_finish_closure_exhausted`, with `(run.first kd key_id).branch = .failed c'`.
 Intent: the doc comment enforcements.rs:316-319 and the `context` and `?` of enforcements.rs:324-329
 (the hook passes the error of the update on); database.rs:2306-2336 and 1597-1604 (the error of the
 attempt is returned with contexts). -/
 theorem after_finish_closure_tx_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
     (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -218,7 +228,7 @@ theorem after_finish_closure_tx_err (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (c' : ErrRoot) (hrun : run kd key_id = .failed c') :
+    (c' : ErrRoot) (hrun : (run.first kd key_id).branch = .failed c') :
     ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧ root e = c' := by
   sorry
 

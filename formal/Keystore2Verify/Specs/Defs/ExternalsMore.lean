@@ -136,7 +136,7 @@ def HasherSeeded : Prop := ∃ s, std.hash.random.RandomState.Insts.CoreDefaultD
 property `empty` of the result that the statement observes (for example `fun m => ents m = []`):
 if the hasher seed is available, the call never panics and returns a value with that property.
 Idealisation: allocation never fails (an empty table does not allocate).
-Domain: every call and property; the closed instances below fix the call; call sites: those of
+Domain: the empty-state predicate holds of the constructed empty map or set; call sites: those of
 `HashMapNewSpec` and `HashMapDefaultSpec` (through them). -/
 def EmptyCollectionAssumption {M : Type} (empty : M → Prop) (mk : Result M) : Prop :=
   HasherSeeded → ∃ m, mk = ok m ∧ empty m
@@ -148,11 +148,11 @@ entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K` and `V` ar
 no code of the key or value type, only `RandomState::new`. Source:
 `std/src/collections/hash/map.rs`, `HashMap::new` (`Default::default()`), and
 `std/src/hash/random.rs`, `RandomState::new`.
-Domain: maps with the hasher `RandomState`; call sites: globals.rs:142; enforcements.rs:164. -/
+Domain: RandomState maps with an inhabited empty-state predicate; call sites: globals.rs:142, enforcements.rs:164. -/
 def HashMapNewSpec (K V : Type)
     (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
       Prop) : Prop :=
-  EmptyCollectionAssumption empty (std.collections.hash.map.HashMapKVRandomStateGlobal.new K V)
+  (∃ m, empty m) ∧ EmptyCollectionAssumption empty (std.collections.hash.map.HashMapKVRandomStateGlobal.new K V)
 
 /-- Assumption about an external function: `Default` of `HashMap` (record
 `ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`) at the hasher
@@ -163,12 +163,12 @@ map has no entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K`
 (`HashMap::with_hasher(Default::default())`).
 The calls include the derived `Default` of `SkmState` (super_key.rs:284), `KeyMetaData` and
 `BlobMetaData` (database.rs:139-162, 210-238) and `KeyEntry` (database.rs:708).
-Domain: maps with the hasher `RandomState`, every key and value type;
-call sites: all translated uses (not restricted). -/
+Domain: each key and value type with an inhabited empty-state predicate at RandomState;
+call sites: database.rs:139-162, 210-238, 708 and super_key.rs:284. -/
 def HashMapDefaultSpec (K V : Type)
     (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
       Prop) : Prop :=
-  EmptyCollectionAssumption empty
+  (∃ m, empty m) ∧ EmptyCollectionAssumption empty
     (std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default K V
       std.hash.random.RandomState.Insts.CoreDefaultDefault)
 
@@ -182,7 +182,8 @@ that `c` holds when it is built (for a lock, the value that the first lock of `c
 /-- Assumption about an external function, over a constructor `new` of a container and the
 observation `inner` of the value it holds: `new v` never panics and returns a container that holds
 `v`. Idealisation: allocation never fails.
-Domain: every value and observation; call sites: all translated uses (not restricted). -/
+Domain: each input value lies in the image of the contained-value observer; call sites:
+globals.rs:142, enforcements.rs:164 and the lock and Arc constructors below. -/
 def ContainerNewAssumption {T C : Type} (inner : C → T) (new : T → Result C) : Prop :=
   ∀ v, ∃ c, new v = ok c ∧ inner c = v
 
@@ -192,8 +193,7 @@ container it returns holds a value with the property `P`. The `Default` of a con
 default of the value type inside the same call; the assumption states what can be observed of that
 nested value (for example that a set is empty, or that an option is `None`), and does not relate it
 to another call of the value type's `default`. Idealisation: allocation never fails.
-Domain: every call and property; the closed instances below fix the call and the property at each
-value type that keystore2 uses; call sites: those of `MutexDefaultSpec`, `RwLockDefaultSpec` and
+Domain: the observed default inner value satisfies the property fixed by each closed instance; call sites: those of `MutexDefaultSpec`, `RwLockDefaultSpec` and
 `ArcDefaultSpec` (through them). -/
 def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (mk : Result C) :
     Prop :=
@@ -203,9 +203,10 @@ def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (
 `ks2-ext-std-sync-poison-mutex-mutex-new`), with the observation `inner` of the value in the
 mutex. It is `ContainerNewAssumption` at the extracted symbol. Source:
 `std/src/sync/poison/mutex.rs`, `Mutex::new` (a new unlocked, unpoisoned mutex that holds `t`).
-Domain: every value type and value; call sites: all translated uses (not restricted). -/
+Domain: every input value lies in the image of the fresh-mutex observer; call sites:
+enforcements.rs:71, 79-80, 164. -/
 def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
-  ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
+  Function.Surjective inner ∧ ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
 
 /-- The set of unlocked users of `Enforcements` (`HashSet<AndroidUserId>`). -/
 abbrev UserIdSet : Type :=
@@ -289,9 +290,9 @@ def RwLockDefaultSpec
 /-- Assumption about an external function: `Arc::new` (record `ks2-ext-alloc-sync-arc-new`), with
 the observation `inner` of the value behind the pointer. It is `ContainerNewAssumption` at the
 extracted symbol. Source: `alloc/src/sync.rs`, `Arc::new`. Idealisation: allocation never fails.
-Domain: every value type and value; call sites: all translated uses (not restricted). -/
+Domain: each input lies in the image of the fresh-Arc observer; call sites: enforcements.rs:71, 78. -/
 def ArcNewSpec (T : Type) (inner : alloc.sync.Arc T → T) : Prop :=
-  ContainerNewAssumption inner (alloc.sync.Arc.new (T := T))
+  Function.Surjective inner ∧ ContainerNewAssumption inner (alloc.sync.Arc.new (T := T))
 
 /-- Assumption about an external function: `Default` of `Arc` (record
 `ks2-ext-alloc-sync-arc-insts-coredefaultdefault-default`) at the one value type that keystore2
@@ -1119,21 +1120,27 @@ def PairEqAssumption {A B : Type} (pa : core.cmp.PartialEq A A) (pb : core.cmp.P
     (eq : A × B → A × B → Result Bool) : Prop :=
   ∀ a b, eq a b = (do let r ← pa.eq a.1 b.1; if r then pb.eq a.2 b.2 else ok false)
 
-/-- Assumption about an external function: `PartialEq` of a pair (record
-`ks2-ext-pair-insts-corecmppartialeqpair-eq`), at the two pair types that keystore2 compares:
-`(Vec<u8>, BlobMetaData)` and `(usize, usize)`. Each conjunct is `PairEqAssumption` at the
-extracted symbol. Source: `core/src/tuple.rs`, the `tuple_impls!` macro
-(`self.0 == other.0 && self.1 == other.1`).
-The calls are the derived `PartialEq` of `KeyEntry`, field `key_blob_info` (database.rs:708), and
-that of `SharedSecretParticipant`, field `version` (shared_secret_negotiation.rs:57).
-Domain: those two pair types; call sites: all translated uses (not restricted). -/
-def PairEqSpec : Prop :=
+/-- The extracted pair comparison for the key-blob field of `KeyEntry`.
+Rust compares the bytes first, then the metadata
+when the bytes agree (`core/src/tuple.rs`, `tuple_impls!`).
+Domain: every pair of a byte vector and blob metadata; call sites: all translated uses (not restricted), database.rs:708. -/
+def BlobInfoPairEqSpec : Prop :=
   PairEqAssumption (core.cmp.PartialEqVec core.cmp.PartialEqU8)
-      database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
-      (Pair.Insts.CoreCmpPartialEqPair.eq (core.cmp.PartialEqVec core.cmp.PartialEqU8)
-        database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData) ∧
-    PairEqAssumption core.cmp.PartialEqUsize core.cmp.PartialEqUsize
-      (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
+    database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
+    (Pair.Insts.CoreCmpPartialEqPair.eq (core.cmp.PartialEqVec core.cmp.PartialEqU8)
+      database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData)
+
+/-- The extracted pair comparison for the version of a shared-secret participant.
+The major and minor components are compared in order.
+Domain: every pair of `usize` values; call sites: all translated uses (not restricted), shared_secret_negotiation.rs:57. -/
+def UsizePairEqSpec : Prop :=
+  PairEqAssumption core.cmp.PartialEqUsize core.cmp.PartialEqUsize
+    (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
+
+/-- The two instances of `PairEqAssumption` for the pair types compared by keystore2
+(record `ks2-ext-pair-insts-corecmppartialeqpair-eq`).
+Domain: the key-blob and version pairs; call sites: database.rs:708, shared_secret_negotiation.rs:57. -/
+def PairEqSpec : Prop := BlobInfoPairEqSpec ∧ UsizePairEqSpec
 
 /-! ## Clones of optional values -/
 
@@ -1146,19 +1153,23 @@ def OptionCloneAssumption {T : Type} (clone : Option T → Result (Option T)) : 
 
 open android_hardware_security_secureclock.aidl.android.hardware.security.secureclock in
 open TimeStampToken.TimeStampToken.Insts renaming CoreCloneClone → timeStampCloneInst in
-/-- Assumption about an external function: `Option::clone` (record
-`ks2-ext-core-option-option-insts-corecloneclone-clone`) at the two element types that keystore2
-clones: `TimeStampToken` (the cached timestamp token of `AuthInfo::get_auth_tokens`,
-enforcements.rs:352) and `Vec<u8>` (the module information of
-`get_supplementary_attestation_info`, service.rs:326). Each conjunct is `OptionCloneAssumption`
-at the extracted symbol. Source: `core/src/option.rs`, `Clone for Option` (`Some(x)` gives
-`Some(x.clone())`); the AIDL stand-in derives `Clone` for `TimeStampToken`, a plain data struct,
-and `Vec<u8>::clone` copies the bytes. Idealisation: allocation never fails.
-Domain: those two element types; call sites: all translated uses (not restricted). -/
-def OptionCloneSpec : Prop :=
-  OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone timeStampCloneInst) ∧
+/-- The extracted `Option::clone` for the cached timestamp. Rust's `Clone for Option` clones
+the token inside `Some`. The stand-in derives `Clone` for the timestamp token.
+Domain: every optional timestamp token; call sites: all translated uses (not restricted), enforcements.rs:352. -/
+def OptionTimeStampCloneSpec : Prop :=
+  OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone timeStampCloneInst)
+
+/-- The extracted `Option::clone` for module information. Cloning `Some` copies the byte vector.
+Idealisation: allocation never fails.
+Domain: every optional byte vector; call sites: all translated uses (not restricted), service.rs:326. -/
+def OptionBytesCloneSpec : Prop :=
   OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone
     (core.clone.CloneallocvecVec core.clone.CloneU8))
+
+/-- The two instances of `OptionCloneAssumption` for the optional types cloned by keystore2
+(record `ks2-ext-core-option-option-insts-corecloneclone-clone`).
+Domain: optional timestamp tokens and byte vectors; call sites: enforcements.rs:352, service.rs:326. -/
+def OptionCloneSpec : Prop := OptionTimeStampCloneSpec ∧ OptionBytesCloneSpec
 
 /-! ## Thread-local values
 
@@ -1257,11 +1268,11 @@ The new error has the root cause of the old one when the cause chain of the old 
 The sites are the calls where statements take it, at the result type `T` of each call
 (`get_level_zero_key_km_and_strategy`, `AuthInfo::after_finish`, `get_app_uids_affected_by_sid`,
 `get_rkpd_attestation_key`, `populate_cache_from_super_key_blob`, and the readers of legacy blob
-files `read_characteristics_file`, `read_legacy_keystore_entry` and `load_super_key`). Statements
-state the other calls at this instance with other assumptions (for example the stage C assumption
-`Externals.AnyCtxLaw` at id_rotation.rs:89), or do not reach them.
+files `read_characteristics_file`, `read_legacy_keystore_entry` and `load_super_key`), as well as
+the final context of `had_factory_reset_since_id_rotation` and `unbind_key`.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context, every `T`;
-call sites: boot_level_keys.rs:94, 99, 104; enforcements.rs:329; legacy_blob.rs:699, 707, 723, 731,
+call sites: database.rs:2521; id_rotation.rs:89; boot_level_keys.rs:94, 99, 104; enforcements.rs:329;
+legacy_blob.rs:699, 707, 723, 731,
 821, 1316; maintenance.rs:398, 400; remote_provisioning.rs:156; super_key.rs:527, 529. -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
@@ -1272,11 +1283,11 @@ abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `r.context("..")` with a `&str` message on a result that holds an `anyhow::Error` and a
 `T`: as `AnyWalkedCtxLaw`, with a `&str` message.
-The site is the call where statements take it, in the closure of `AuthInfo::after_finish`; the
+The sites include the closure of `AuthInfo::after_finish` and the unbind transaction closure; the
 call at enforcements.rs:341 is stated with the unrestricted stage C assumption
 `Permission.AnyhowStrCtxLaw`.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
-call sites: enforcements.rs:327. -/
+call sites: enforcements.rs:327 and database.rs:2510, 2516, 2520. -/
 abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root

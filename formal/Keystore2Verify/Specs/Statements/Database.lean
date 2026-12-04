@@ -225,6 +225,11 @@ recall key_meta_data_add (view : MetaView database.KeyMetaEntry)
     ∃ t md, keyMetaEntryDbTag e = ok t ∧ keyMetaDataAdd self e = ok md ∧
       view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
 
+recall key_meta_data_default_seed_panics
+    (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
+    (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
+    keyMetaDataDefault = fail .panic
+
 recall key_meta_data_default (view : MetaView database.KeyMetaEntry)
     (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
     (hseed : ExternalsMore.HasherSeeded) :
@@ -512,6 +517,11 @@ recall blob_meta_data_add (view : MetaView database.BlobMetaEntry)
     (e : database.BlobMetaEntry) :
     ∃ t md, blobMetaEntryDbTag e = ok t ∧ blobMetaDataAdd self e = ok md ∧
       view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
+
+recall blob_meta_data_default_seed_panics
+    (hmap : MetaMapSeedPanicSpec database.BlobMetaEntry)
+    (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
+    blobMetaDataDefault = fail .panic
 
 recall blob_meta_data_default (view : MetaView database.BlobMetaEntry)
     (hdef : HashMapDefaultSpec database.BlobMetaEntry view)
@@ -938,6 +948,14 @@ open database.KeyEntry renaming is_attested → keyEntryIsAttested
 open database.BlobMetaData.Insts renaming CoreCmpPartialEqBlobMetaData → blobMetaDataEq
 open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
 
+recall key_entry_default_seed_panics
+    (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
+    (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
+    (hparams : VecDefaultSpec key_parameter.KeyParameter)
+    (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
+    (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
+    keyEntryDefault = fail .panic
+
 recall key_entry_default (view : MetaView database.KeyMetaEntry)
     (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
@@ -997,7 +1015,7 @@ recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
     (viewB : MetaView database.BlobMetaEntry)
     (hk : HashMapEqSpec viewK database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry)
     (hb : HashMapEqSpec viewB database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
-    (hpair : ExternalsMore.PairEqSpec)
+    (hpair : ExternalsMore.BlobInfoPairEqSpec)
     (hoptB : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
       (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq))
     (hoptC : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
@@ -1116,6 +1134,11 @@ recall boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds =
 recall boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseconds = fail e) :
     bootTimeNow = fail e
 
+recall boot_time_now_clock (clock : BootClockRead) (t : Std.I64)
+    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
+    (returned : bootTimeNow = ok t) :
+    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t
+
 recall boot_time_milliseconds (x : database.BootTime) : bootTimeMilliseconds x = ok x
 
 recall boot_time_seconds (x : database.BootTime) :
@@ -1144,6 +1167,13 @@ open database.AuthTokenEntry renaming challenge → authTokenEntryChallenge
 
 recall auth_token_entry_clone (h : HardwareAuthTokenCloneSpec)
     (e : database.AuthTokenEntry) : authTokenEntryClone e = ok e
+
+recall auth_token_entry_satisfies_callback
+    (e : database.AuthTokenEntry) (t : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (sid : utils.SecureUserId) :
+    database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool.call_once
+      (e, t) sid = ok (decide ((sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
+        (t &&& e.auth_token.authenticatorType) ≠ 0#i32))
 
 recall auth_token_entry_satisfies
     (h : IterAnySpec satisfiesFnMut)

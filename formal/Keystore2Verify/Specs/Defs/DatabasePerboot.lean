@@ -104,4 +104,22 @@ def TokenSetLenSpec (elems : TokenSet → List AuthTokenEntryWrap) : Prop :=
     (std.collections.hash.set.HashSet.len (T := AuthTokenEntryWrap)
       (S := std.hash.random.RandomState) (A := alloc.alloc.Global))
 
+/-- The old value at this token ID is returned. The replacement set holds this entry at its ID
+and keeps the value of every other ID.
+Domain: an ID-indexed view of the token set; call sites: database/perboot.rs:85-87. -/
+def TokenReplaceAssumption {S : Type} (view : S → AuthTokenId → Option AuthTokenEntryWrap)
+    (replace : S → AuthTokenEntryWrap → Result (Option AuthTokenEntryWrap × S)) : Prop :=
+  ∀ s e old next, replace s e = ok (old, next) →
+    old = view s (idOf e.auth_token) ∧ view next (idOf e.auth_token) = some e ∧
+    ∀ id, id ≠ idOf e.auth_token → view next id = view s id
+
+/-- Source: std/src/collections/hash/set.rs, HashSet::replace. The wrapped token compares and
+hashes by user ID, authenticator ID and authenticator type (database/perboot.rs:45-63).
+Domain: the per-boot token set and its identity-indexed membership; call sites: database/perboot.rs:86. -/
+def TokenReplaceSpec (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap) : Prop :=
+  TokenReplaceAssumption view
+    (std.collections.hash.set.HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq
+      AuthTokenEntryWrap.Insts.CoreHashHash
+      std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher)
+
 end Keystore2Verify.DatabasePerboot

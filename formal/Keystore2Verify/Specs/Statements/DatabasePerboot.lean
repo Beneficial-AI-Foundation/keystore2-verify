@@ -130,11 +130,15 @@ recall perboot_db_new : PerbootDB.new = perbootDefault
 
 recall perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : database.AuthTokenEntry)
     (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
+    (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap) (replace : TokenReplaceSpec view)
     (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
       CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
-    PerbootDB.insert_auth_token_entry self entry = ok ()
+    PerbootDB.insert_auth_token_entry self entry = ok () ∧
+      r.1 = view (held g) (idOf entry.auth_token) ∧
+      view r.2 (idOf entry.auth_token) = some entry ∧
+      ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id
 
 recall perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
     (entry : database.AuthTokenEntry) (p : PoisonError (RwLockWriteGuard TokenSet))

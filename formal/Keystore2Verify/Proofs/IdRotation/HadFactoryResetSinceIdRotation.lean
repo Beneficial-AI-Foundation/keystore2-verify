@@ -29,7 +29,7 @@ theorem had_factory_reset_ok (root : anyhow.Error → ErrRoot)
     (hst : SystemTimeCtxAssumption root core.time.Duration)
     (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
     (hio : IoCtxAssumption rootIo root std.time.SystemTime)
-    (hany : AnyCtxLaw root Bool)
+    (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxLaw walks root Bool)
     (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
     (hep : Database.UnixEpochSpec nanos) (hsince : Database.DurationSinceSpec nanos dnanos)
     (hms : Database.DurationAsMillisSpec dnanos) (hsecs : ExternalsMore.DurationFromSecsSpec dnanos)
@@ -135,7 +135,7 @@ and reports a factory reset. -/
 theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root std.fs.File) (hany : AnyCtxLaw root Bool)
+    (hio : IoCtxAssumption rootIo root std.fs.File) (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxLaw walks root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
@@ -178,11 +178,18 @@ caller as `SYSTEM_ERROR`. -/
 theorem had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root Bool) (hany : AnyCtxLaw root Bool)
+    (hio : IoCtxAssumption rootIo root Bool) (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxLaw walks root Bool)
     (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
     (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
     (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
     (hnf : k ≠ core.io.error.ErrorKind.NotFound)
+    (hwalk : ∀ args (msg : String) (e : anyhow.Error),
+      core.fmt.Arguments.from_str_nonconst
+        (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file.") = ok args →
+      alloc.fmt.format args = ok msg →
+      core.result.Result.Insts.AnyhowContext.context (T := Bool)
+        (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay (.Err e0) msg = ok (.Err e) → walks e)
     (hroot : ExternalsMore.IoRootSpec rootIo) :
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry

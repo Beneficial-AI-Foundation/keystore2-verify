@@ -687,7 +687,7 @@ observation `fsk` of conversion errors. An integer column `i` gives `Ok (DateTim
 column gives the error `InvalidType`. The call never panics.
 Intent: doc comment database.rs:393-394 (a `DateTime` is stored as an `i64` of milliseconds) and
 the test `datetime` (database/tests.rs:78), which reads stored times back.
-Domain: every observation and conversion function, every column value; call sites:
+Domain: integer columns and other columns with a representable InvalidType error; call sites:
 database/utils.rs:187 (through `DateTimeFromSqlContract`). -/
 def DateTimeFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
@@ -702,9 +702,11 @@ Intent: doc comment database.rs:393-394 and the test `datetime` (database/tests.
 The call is reached through `SqlField::get` (`Row::get` at the column of the field), at the read
 `data.get()` of the date entries of `KeyMetaEntry::new_from_sql`, in the expansion of
 `impl_metadata!` at database.rs:139-162.
-Domain: every SQLite column value; call sites: database/utils.rs:187. -/
+Domain: observed SQLite values with InvalidType representable for nonintegers; call sites:
+database/utils.rs:187. -/
 def DateTimeFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  (∀ v, (¬ ∃ i, vref v = .integer i) → ∃ fe, fsk fe = .invalidType) ∧
   DateTimeFromSqlAssumption vref fsk
     database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
 
@@ -714,7 +716,7 @@ column gives `Ok (Password)`, an integer column `i` gives `Ok (KeyId(i))`, and a
 gives the error `InvalidType`. The call never panics.
 Intent: doc comment database.rs:367-371 (`Password` is stored as `NULL`, `KeyId` as a value
 convertible to `i64`).
-Domain: every observation and conversion function, every column value; call sites:
+Domain: NULL and integer columns, and other columns with a representable InvalidType error; call sites:
 database/utils.rs:187 (through `EncryptedByFromSqlContract`). -/
 def EncryptedByFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
@@ -732,9 +734,11 @@ Intent: doc comment database.rs:367-371.
 The call is reached through `SqlField::get` (`Row::get` at the column of the field), at the read
 `data.get()` of the `EncryptedBy` entry of `BlobMetaEntry::new_from_sql`, in the expansion of
 `impl_metadata!` at database.rs:210-238.
-Domain: every SQLite column value; call sites: database/utils.rs:187. -/
+Domain: observed SQLite values with InvalidType representable for non-NULL nonintegers;
+call sites: database/utils.rs:187. -/
 def EncryptedByFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  (∀ v, (¬ (vref v = .null ∨ ∃ i, vref v = .integer i)) → ∃ fe, fsk fe = .invalidType) ∧
   EncryptedByFromSqlAssumption vref fsk
     database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
 
@@ -746,7 +750,7 @@ Idealisation: allocation never fails (the blob is first copied into a `Vec<u8>` 
 `Vec::<u8>::column_result`).
 Intent: the body database.rs:347-353 (the length check) and the test `test_set_blob`
 (database/tests.rs:468), which stores a `KmUuid` entry and loads the same metadata back.
-Domain: every observation and conversion function, every column value; call sites:
+Domain: SQLite columns with representable blob lengths and conversion errors for InvalidType and each rejected length; call sites:
 database/utils.rs:187, database.rs:2528 (through `UuidFromSqlContract`). -/
 def UuidFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
@@ -766,9 +770,14 @@ Intent: database.rs:347-353 and the test `test_set_blob` (database/tests.rs:468)
 The call is reached through `Row::get`: at the read `data.get()` of the `KmUuid` entry of
 `BlobMetaEntry::new_from_sql` (the expansion of `impl_metadata!` at database.rs:210-238), and at
 the row reader of `get_key_km_uuid`.
-Domain: every SQLite column value; call sites: database/utils.rs:187, database.rs:2528. -/
+Domain: physical SQLite blobs fit the allocation bound; the classifier represents InvalidType
+for nonblobs and OutOfRange for each rejected blob length. The 16-byte conversion is defined.
+Callers read the UUID through Row::get; call sites: database/utils.rs:187, database.rs:2528. -/
 def UuidFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind) : Prop :=
+  (∀ v bs, vref v = .blob bs → (bs.length : Int) ≤ Std.Isize.max ∧
+    (bs.length ≠ 16 → ∃ fe, fsk fe = .outOfRange bs.length)) ∧
+  (∀ v, (¬ ∃ bs, vref v = .blob bs) → ∃ fe, fsk fe = .invalidType) ∧
   UuidFromSqlAssumption vref fsk database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
 
 /-! ### Locked keys and parameters -/
@@ -841,5 +850,42 @@ def blobInfoEqv (view : MetaView database.BlobMetaEntry) :
   | none, none => True
   | some (x, m), some (y, n) => x = y ∧ metaEqv view m.data n.data
   | _, _ => False
+
+/-- Status and signed timespec fields for one CLOCK_BOOTTIME observation. -/
+structure BootClockRead where
+  status : Std.I32
+  seconds : Std.I64
+  nanoseconds : Std.I64
+
+/-- Convert a successful observation to milliseconds using checked signed arithmetic. -/
+def bootClockMillis (clock : BootClockRead) (_ : clock.status.val = 0) : Result Std.I64 :=
+  let product := clock.seconds.val * 1000
+  let ms := product + clock.nanoseconds.val.tdiv 1000000
+  if Std.I64.min ≤ product ∧ product ≤ Std.I64.max then
+    if h : Std.I64.min ≤ ms ∧ ms ≤ Std.I64.max then ok (Std.I64.ofIntCore ms (by scalar_tac))
+    else fail .integerOverflow
+  else fail .integerOverflow
+
+/-- Unproved assumption about keystore2 code: `utils::get_current_time_in_milliseconds` (record
+`ks2-ext-utils-get-current-time-in-milliseconds`). A returned time comes from this clock sample.
+Intent: utils.rs:512-521 and database.rs:835-837.
+Domain: one CLOCK_BOOTTIME observation per call; call sites: database.rs:835-837. -/
+def BootClockAssumption (clock : BootClockRead) (read : Result Std.I64) : Prop :=
+  (∀ success : clock.status.val = 0, read = bootClockMillis clock success) ∧
+    (∀ t, read = ok t → clock.status.val = 0)
+
+/-- The RandomState constructor attempted by this HashMap default. Entropy failure panics in
+std/src/hash/random.rs and std/src/sys/random; HashMap::with_hasher receives no seed.
+Domain: the metadata maps in database.rs:139-162 and 210-238, including KeyEntry; call sites: database.rs:139-162, 210-238, 708. -/
+def MapSeedPanicAssumption {M S : Type} (seed : Result S) (mk : Result M) : Prop :=
+  seed = fail .panic → mk = fail .panic
+
+/-- HashMap default at a metadata entry type.
+Domain: the seed initialization attempted in this map default; call sites: database.rs:139-162,
+210-238, 708. -/
+def MetaMapSeedPanicSpec (V : Type) : Prop :=
+  MapSeedPanicAssumption std.hash.random.RandomState.Insts.CoreDefaultDefault.default
+    (std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default Std.I64 V
+      std.hash.random.RandomState.Insts.CoreDefaultDefault)
 
 end Keystore2Verify.Database

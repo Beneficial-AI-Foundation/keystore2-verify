@@ -66,14 +66,20 @@ theorem round_logarithmic_sum_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
       fail Error.integerOverflow := by
   sorry
 
-/-- conditional: if `val > no_round_threshold` and `val ≥ 10^19`, then `10^(e+1)` with `e = 19`
-does not fit in a `u64`, and `round_logarithmic` fails. Hypotheses: the assumptions about
-`u64::ilog10` and `u64::pow` (the second one is a target assumption for the overflow). -/
-theorem round_logarithmic_pow_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
+/-- conditional: in the highest decade, round to the nearest bucket and cap the result at
+`i64::MAX`. The streaming metrics callers use ten buckets and a minimum increment of one,
+so this decade returns the cap.
+open: verification of this intended behaviour is incomplete
+Intent: the helper's documentation at metrics_store.rs:767-770, its cap at line 784, and the
+streaming metrics calls at lines 761-762. -/
+theorem round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
-    ∃ x, metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
-      fail x := by
+    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val)
+    (hb : 0 < buckets_per_decade.val) :
+    ∃ r, metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
+      ok r ∧ r.val = (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
+        (2 ^ 63 - 1) : Nat) ∧
+      (buckets_per_decade.val = 10 → min_step.val = 1 → r.val = 2 ^ 63 - 1) := by
   sorry
 
 end Keystore2Verify.MetricsStore

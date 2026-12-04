@@ -20,6 +20,17 @@ open database.KeyEntry renaming is_attested → keyEntryIsAttested
 open database.BlobMetaData.Insts renaming CoreCmpPartialEqBlobMetaData → blobMetaDataEq
 open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
 
+/-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
+Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
+theorem key_entry_default_seed_panics
+    (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
+    (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
+    (hparams : VecDefaultSpec key_parameter.KeyParameter)
+    (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
+    (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
+    keyEntryDefault = fail .panic := by
+  sorry
+
 /-- conditional: `default` never fails. It returns the entry with id 0, no key blob, no
 certificate, no certificate chain, the all-zero KeyMint uuid, no key parameters, empty metadata and
 `pure_cert` false. Hypotheses: `OptionDefaultSpec` for the key blob and for the certificate,
@@ -117,7 +128,7 @@ two entries have the same id, `pure_cert` flag, key blob bytes with blob metadat
 entries (or both no key blob), certificate, certificate chain, KeyMint uuid and key parameters (in
 order, with their security levels), and key metadata that hold the same entries. Observations:
 `viewK` and `viewB`, the entries of the key and blob metadata maps. Hypotheses: `HashMapEqSpec` for
-both maps, `PairEqSpec`, `OptionEqSpec` for the key blob and for the certificates, and the premise
+both maps, `BlobInfoPairEqSpec`, `OptionEqSpec` for the key blob and for the certificates, and the premise
 `hkp` that the derived `eq` of `KeyParameter` decides equality (stated with the key parameter
 statements, not proved here).
 Intent: the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) asserts
@@ -127,7 +138,7 @@ theorem key_entry_eq (viewK : MetaView database.KeyMetaEntry)
     (viewB : MetaView database.BlobMetaEntry)
     (hk : HashMapEqSpec viewK database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry)
     (hb : HashMapEqSpec viewB database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
-    (hpair : ExternalsMore.PairEqSpec)
+    (hpair : ExternalsMore.BlobInfoPairEqSpec)
     (hoptB : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
       (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq))
     (hoptC : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))

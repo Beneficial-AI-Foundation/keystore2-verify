@@ -19,7 +19,8 @@ path is built by the external functions of `PathSpecs`, and twice its bytes are 
 `isize::MAX` bytes (idealisation I5). Where the file is read, `bs` are its bytes and its header is
 good; a super key file holds a `PwEncrypted` value: the IV, the tag and the encrypted key
 of the file, its salt, and the key size of its type (16 bytes for type 2, 32 for type 7). Bit 0 of
-the flags (`ENCRYPTED`) says whether the key is encrypted with a key derived from the password. -/
+the flags (`ENCRYPTED`) says whether the key is encrypted with a key derived from the password. The reader contracts and their callers require the 64-bit AArch64 extraction target
+(`h64`, EXTRACTION.md:49-52). -/
 
 /-- conditional: if the super key file is absent, `load_super_key` returns `Ok None`. Hypotheses:
 the outcome of `file`; the `context` assumption for an `anyhow::Error`; and the message
@@ -31,7 +32,7 @@ theorem load_super_key_absent (root : anyhow.Error → ErrRoot) (hmsg : MessageS
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -53,7 +54,7 @@ theorem load_super_key_read_err (root : anyhow.Error → ErrRoot) (hmsg : Messag
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -74,7 +75,7 @@ theorem load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : Messa
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -104,6 +105,7 @@ the decryption; the bytes of the password; the assumptions about `derive_key_pbk
 `aes_gcm_decrypt` (`DeriveKeyPbkdf2Spec`, `AesGcmOpenSpec`, and the length of the plaintext,
 `EcCrypto.AesGcmDecryptSpec`); the `context` assumptions for an `anyhow::Error` and for a crypto
 error; and the message assumptions.
+open: verification of this intended behaviour is incomplete
 Intent: the code legacy_blob.rs:1318-1328, the doc comments crypto/lib.rs:98-104 (the plaintext of
 `aes_gcm_decrypt`) and 203-208 (`derive_key_pbkdf2` derives the key from the password and the salt
 with PBKDF2), and the caller legacy_importer.rs:719-735, which re-encrypts the returned key as the
@@ -116,7 +118,7 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -159,7 +161,7 @@ theorem load_super_key_derive_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -200,7 +202,7 @@ theorem load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mes
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -240,7 +242,7 @@ theorem load_super_key_unencrypted (root : anyhow.Error → ErrRoot) (hmsg : Mes
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -267,7 +269,7 @@ theorem load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : Me
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -298,7 +300,7 @@ theorem load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : Mess
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
-    (hrgb : ReadGenericBlobContract pview file zconv root walks)
+    (h64 : System.Platform.numBits = 64) (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)

@@ -106,12 +106,15 @@ theorem store_new_certificate_closure_ok (root : anyhow.Error → ErrRoot)
     (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
     (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
     (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
     (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
     (hdt : DateTimeStrCtxLaw rootDt root) :
-    newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) := by
+    newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) ∧
+      b = decide (0 < updated tx g sa d ns kt) := by
   sorry
 
 /-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome

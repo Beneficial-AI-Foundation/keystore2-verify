@@ -88,20 +88,14 @@ def computedAtomIds : List Int := [10103, 10248, 10125]
 
 /-! ## Arithmetic of the two rounding functions -/
 
-/-- The step of `round_logarithmic` for `val > 0`: `10^(e+1) / buckets_per_decade` with
-`e = ⌊log₁₀ val⌋`, at least `min_step`. Lean's division by 0 gives 0, so for `buckets = 0` the
-value is `minStep`, where Rust divides by zero: the value is the Rust step only on its domain.
-Domain: the rounding branch (`val` above `no_round_threshold`, so `val > 0`), `val < 10^19` (so
-the power fits in a `u64`) and a nonzero bucket count; call sites: metrics_store.rs:780-782
-(through the statements about `round_logarithmic`). -/
+/-- Mathematical rounding increment, the larger of the decade width per bucket and the
+minimum increment.
+Domain: positive values and nonzero bucket counts; call sites: metrics_store.rs:780-782. -/
 def roundLogStep (val buckets minStep : Nat) : Nat :=
   max (10 ^ (Nat.log 10 val + 1) / buckets) minStep
 
-/-- The value before the final cap in `round_logarithmic`: `val` rounded to the nearest multiple
-of the step, halves rounding up. Lean's division by 0 gives 0, so for a step of 0 the value is 0,
-where Rust divides by zero.
-Domain: the domain of `roundLogStep`, a positive step, and `val + step / 2 < 2^64` (the addition
-does not overflow); call sites: metrics_store.rs:783 (through `round_logarithmic_rounded`). -/
+/-- Round to the nearest multiple of the mathematical increment, with ties rounded up.
+Domain: positive increments; call sites: metrics_store.rs:783. -/
 def roundLogRounded (val buckets minStep : Nat) : Nat :=
   (val + roundLogStep val buckets minStep / 2) / roundLogStep val buckets minStep *
     roundLogStep val buckets minStep
@@ -169,14 +163,14 @@ def U64Ilog10Spec : Prop := U64Ilog10Assumption u64Ilog10
 
 /-- Assumption about an external function `pow` on `u64`, for base 10 and the exponents 1 to 20
 (the exponents `round_logarithmic` reaches). If `10^e` fits in a `u64` the call returns it. If it
-does not fit, the call panics (`fail`). Target assumption: the second part holds for builds with
-overflow checks, as Android builds are. Source: `core/src/num/uint_macros.rs`, `pow`.
+does not fit, the checked multiplication panics, represented by Aeneas as `fail .integerOverflow`.
+The recorded Android target enables integer overflow checks. Source: `core/src/num/uint_macros.rs`, `pow`.
 Domain: base 10 and the exponents 1 to 20; call sites: metrics_store.rs:781 (through
 `U64PowSpec`). -/
 def U64PowTenAssumption (pow : Std.U64 → Std.U32 → Result Std.U64) : Prop :=
   ∀ e : Std.U32, 1 ≤ e.val → e.val ≤ 20 →
     (10 ^ e.val < 2 ^ 64 → ∃ r, pow 10#u64 e = ok r ∧ r.val = 10 ^ e.val) ∧
-    (2 ^ 64 ≤ 10 ^ e.val → ∃ x, pow 10#u64 e = fail x)
+    (2 ^ 64 ≤ 10 ^ e.val → pow 10#u64 e = fail .integerOverflow)
 
 /-- Closed instance of `U64PowTenAssumption` for `u64::pow` (record id
 `ks2-ext-core-num-u64-pow`).
@@ -533,6 +527,13 @@ def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
       KeystoreAtomPayload.KeystoreAtomPayload.KeysPerUid { uid := row.1, key_count := k } ∧
     k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
 
+/-- SQLite groups APP entries by namespace, sorts by decreasing count, and selects ten groups.
+The query caller retains counts strictly greater than five (database.rs:1320-1342,
+metrics_store.rs:73-79, 637). Equal counts have no specified UID order. -/
+def KeysPerUidRows (rows : List (Std.I32 × Std.Usize)) : Prop :=
+  rows.length ≤ 10 ∧ (∀ row ∈ rows, 5 < row.2.val) ∧
+    rows.Pairwise (fun a b => b.2.val ≤ a.2.val) ∧ (rows.map Prod.fst).Nodup
+
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (metrics_store.rs:634-653)
 (the shape of the contract, over a function parameter),
 over the observation `rows` and the function `f`. `rows` is the
@@ -540,9 +541,7 @@ outcome of the call's query `db.per_uid_counts(KEYS_PER_UID_MAX_UIDS, KEYS_PER_U
 on the thread's database (one read, idealisation I3): `some l` with the rows `(uid, count)` it
 returned, `none` when it returned an error. When the call returns `r`, `r` is `Ok(v)` with one
 atom for each row, in the order of the rows (`KeysPerUidAtomOf`); a failed query is logged and
-gives no atom. The call returns no error. Which rows the query returns (at most 10 apps with more
-than 5 keys, the most keys first, database.rs:1313-1343) is SQLite state that the model does not
-represent. A run that panics does not return and is not stated.
+gives no atom. The call returns no error. Each successful list satisfies `KeysPerUidRows`. The specific UIDs and counts depend on SQLite state. A run that panics does not return and is not stated.
 Intent: the code of the function (metrics_store.rs:637-640: an error of the query is logged and
 replaced by an empty list; 643-646: a count out of the `i32` range is logged and replaced by
 `i32::MAX`); the doc comments of the two constants (metrics_store.rs:73-79); the caller
@@ -550,7 +549,8 @@ replaced by an empty list; 643-646: a count out of the `i32` range is logged and
 Domain: runs that return; call sites: metrics_store.rs:141. -/
 def PullKeysPerUidAssumption {Err : Type} (rows : Option (List (Std.I32 × Std.Usize)))
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
-  ∀ r, f = ok r → ∃ v, r = .Ok v ∧ List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
+  ∀ r, f = ok r → ∃ v, r = .Ok v ∧ KeysPerUidRows (rows.getD []) ∧
+      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
 `ks2-ext-metrics-store-pull-keys-per-uid`), the contract `PullKeysPerUidAssumption` at the opaque

@@ -308,8 +308,8 @@ recall after_finish_closure_borrow_panics (key_id : Std.I64)
 recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
     (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -320,14 +320,23 @@ recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : run kd key_id = .noLimit ∨ run kd key_id = .exhausted) :
+    (hrun : (run.first kd key_id).branch = .noLimit ∨ (run.first kd key_id).branch = .exhausted) :
     ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧
       root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)
 
+recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
+    (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
+    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
+    (observed : run.first db key = .committed input)
+    (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
+    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)
+
 recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -338,15 +347,16 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : run kd key_id = .decremented ∨ run kd key_id = .lastUse ∨
-      run kd key_id = .negativeLimit) :
-    afterFinishOnce.call_once key_id c = ok (.Ok ())
+    (input : UsageCountCommit) (standard : UsageStore stock tables kd)
+    (hrun : run.first kd key_id = .committed input) :
+    afterFinishOnce.call_once key_id c = ok (.Ok ()) ∧
+      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id)
 
 recall after_finish_closure_tx_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
     (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
-    (run : database.KeystoreDB → Std.I64 → UsageCountRun)
-    (hcu : CheckAndUpdateKeyUsageCountContract run walks root)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -357,7 +367,7 @@ recall after_finish_closure_tx_err (walks : anyhow.Error → Prop)
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (c' : ErrRoot) (hrun : run kd key_id = .failed c') :
+    (c' : ErrRoot) (hrun : (run.first kd key_id).branch = .failed c') :
     ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧ root e = c'
 
 recall after_finish_closure_update_fails (key_id : Std.I64)

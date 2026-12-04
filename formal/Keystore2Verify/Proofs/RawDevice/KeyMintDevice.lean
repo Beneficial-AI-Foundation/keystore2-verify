@@ -11,6 +11,17 @@ open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
+/-- exact: The internal lookup callback grants the database load for every descriptor and grant set.
+Intent: raw_device.rs:150-157. -/
+theorem lookup_from_desc_callback (c : raw_device.KeyMintDevice.lookup_from_desc.closure)
+    (key : KeyDescriptor.KeyDescriptor) (grants : Option permission.KeyPermSet) :
+    raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_once
+      c (key, grants) = ok (.Ok ()) := by
+  unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_once
+  unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnMutPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_mut
+  unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
+  simp
+
 /-- conditional: `internal_descriptor alias` returns the key descriptor with the domain `APP` (0),
 the namespace `AID_KEYSTORE` (1017, the uid of keystore), the alias `alias` and no blob.
 Hypothesis: the assumption about the two constants `Domain::APP` and `AID_KEYSTORE`

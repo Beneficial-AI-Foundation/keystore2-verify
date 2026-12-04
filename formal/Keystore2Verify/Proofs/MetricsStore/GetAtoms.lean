@@ -97,7 +97,7 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val := by
+      KeysPerUidRows (rows.getD []) ∧ List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val := by
   sorry
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`

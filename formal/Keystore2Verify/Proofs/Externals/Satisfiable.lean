@@ -429,12 +429,12 @@ private def flatNextModel {A U F B : Type} (call : F → A → Result (U × F))
 partial_fixpoint
 
 theorem flat_map_laws_satisfiable (A U F B : Type) (call : F → A → Result (U × F))
-    (innerNext : U → Result (Option B × U)) :
+    (innerNext : U → Result (Option B × U)) (dropsInner : U → Prop) :
     ∃ (M : Type) (src : M → alloc.vec.into_iter.IntoIter A) (fn : M → F) (front : M → Option U)
       (valid : M → Prop) (mk : alloc.vec.into_iter.IntoIter A → F → Result M)
       (next : M → Result (Option B × M)),
       Utils.FlatMapDefaultAssumption src fn front valid mk ∧
-        Utils.FlatMapNextAssumption src fn front valid call innerNext next := by
+        Utils.FlatMapNextAssumption src fn front valid dropsInner call innerNext next := by
   refine ⟨alloc.vec.into_iter.IntoIter A × F × Option U, fun m => m.1, fun m => m.2.1,
     fun m => m.2.2, fun _ => True, fun it f => ok (it, f, none), flatNextModel call innerNext,
     fun it f => ⟨_, rfl, rfl, rfl, rfl, trivial⟩, ?_⟩
@@ -443,7 +443,7 @@ theorem flat_map_laws_satisfiable (A U F B : Type) (call : F → A → Result (U
   · intro j hj y j' hy
     simp only at hj; subst hj
     exact ⟨(it, f, some j'), by rw [flatNextModel.eq_1]; simp [hy], rfl, rfl, rfl, trivial⟩
-  · intro j hj j' hn
+  · intro j hj j' hn _
     simp only at hj; subst hj
     exact ⟨(it, f, none), rfl, rfl, rfl, trivial, by rw [flatNextModel.eq_1]; simp [hn]⟩
   · intro j err hj he
@@ -1137,9 +1137,9 @@ private noncomputable def blobRead (zconv : LegacyBlob.ZVecConv) (bs : List Std.
     | .Err _ => ok (.Err (.other, .unknown))
   else if LegacyBlob.BlobBadLen bs then ok (.Err (.other, .unknown)) else ok (.Err vcErr)
 
-private theorem blobRead_spec (zconv : LegacyBlob.ZVecConv) (walks : ModelErr → Prop)
+private theorem blobRead_spec (h64 : System.Platform.numBits = 64) (zconv : LegacyBlob.ZVecConv) (walks : ModelErr → Prop)
     (hw : ∀ e, walks e) (bs : List Std.U8) :
-    LegacyBlob.BlobBytesRead zconv Prod.fst walks bs (blobRead zconv bs) := by
+    LegacyBlob.BlobBytesRead h64 zconv Prod.fst walks bs (blobRead zconv bs) := by
   unfold blobRead
   by_cases h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v
   · rw [dite_eq_left h]
@@ -1208,10 +1208,10 @@ private theorem fromPlain_chars {T : Type} (flags : Std.U8) (wrap : legacy_blob.
 
 /-- `read_generic_blob` has a model for every observation of paths, files and conversions, with an
 observation `walks` that holds of every error. -/
-theorem read_generic_blob_satisfiable (pview : std.path.Path → List Std.U8)
+theorem read_generic_blob_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
     (walks : ModelErr → Prop) (hw : ∀ e, walks e) :
-    ∃ rgb, LegacyBlob.ReadGenericBlobAssumption pview file zconv
+    ∃ rgb, LegacyBlob.ReadGenericBlobAssumption h64 pview file zconv
       (Prod.fst : ModelErr → ErrRoot) walks rgb := by
   refine ⟨fun p => match file (pview p) with
     | some .absent => ok (.Ok none)
@@ -1222,7 +1222,7 @@ theorem read_generic_blob_satisfiable (pview : std.path.Path → List Std.U8)
   · simp only [h]
     exact ⟨_, rfl, rfl, hw _⟩
   · simp only [h]
-    exact blobRead_spec zconv walks hw bs
+    exact blobRead_spec h64 zconv walks hw bs
 
 /-- The model of `read_generic_blob_decrypt_with` on a value `v` of a blob file with the flags
 `flags`: `EncryptedGeneric`, `Encrypted` and `PwEncrypted` call the closure, the others are
@@ -1269,21 +1269,29 @@ private theorem blobReadWith_other {F : Type} (zconv : LegacyBlob.ZVecConv)
   unfold blobReadWith
   rw [dite_eq_right hn]
 
+open Classical in
+/-- The encrypted variants for which the reader invokes its closure. -/
+noncomputable def modelDecryptCalled (file : Option LegacyBlob.FileRead) : Bool :=
+  match file with
+  | some (.bytes bs) => decide (LegacyBlob.BlobHeaderOk bs ∧
+      ∃ v a, LegacyBlob.BlobValueOf bs v ∧ LegacyBlob.CallbackArgs v a)
+  | _ => false
+
 /-- `read_generic_blob_decrypt_with` has a model for every closure, every observation of paths,
-files and closure drops, and every conversion of an unencrypted Keymaster blob (which the contract
-does not state), with an observation `walks` that holds of every error. -/
-theorem read_generic_blob_decrypt_with_satisfiable (pview : std.path.Path → List Std.U8)
+files and closure drops, and every conversion of a plaintext Keymaster payload, with an observation `walks` that holds of every error. -/
+theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
     (walks : ModelErr → Prop) (hw : ∀ e, walks e) (F : Type) (inst : ModelDecryptFn F) :
-    ∃ rgbd, ∀ drops : F → Prop, LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview file
-      Prod.fst Prod.snd walks drops rgbd := by
+    ∃ rgbd, ∀ drops : F → Prop, LegacyBlob.ReadGenericBlobDecryptWithAssumption h64 inst pview file
+      Prod.fst Prod.snd walks drops zconv (fun p _ => modelDecryptCalled (file (pview p))) rgbd := by
+  classical
   refine ⟨fun p f => match file (pview p) with
     | some .absent => ok (.Ok none)
     | some .failed => ok (.Err (.other, .unknown))
     | some (.bytes bs) => blobReadWith zconv inst f bs
     | none => ok (.Ok none),
     fun _ p f => ⟨fun _ => ⟨fun h => ?_, fun h => ?_,
-      fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_⟩⟩,
+      fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_, fun hk => ?_⟩⟩,
       fun bs iv tag d h hh hv => ?_, fun bs iv tag d h hh hv => ?_,
       fun bs iv tag d salt n h hh hv => ?_⟩⟩
   · simp only [h]
@@ -1291,23 +1299,40 @@ theorem read_generic_blob_decrypt_with_satisfiable (pview : std.path.Path → Li
     exact ⟨_, rfl, rfl, hw _⟩
   · simp only [h]
     rw [blobReadWith_other zconv inst f (fun h' => badLen_not_headerOk hb h'.1)]
-    exact (blobRead_spec zconv walks hw bs).2.2.2.1 hb
+    exact (blobRead_spec h64 zconv walks hw bs).2.2.2.1 hb
   · simp only [h]
     rw [blobReadWith_other zconv inst f (fun h' => valueOf_not_corrupted h'.1
       (Classical.choose_spec h'.2) hc)]
-    exact (blobRead_spec zconv walks hw bs).2.2.2.2 hc rc hrc
+    exact (blobRead_spec h64 zconv walks hw bs).2.2.2.2 hc rc hrc
   · simp only [h]
     rw [blobReadWith_value zconv inst f hh hv]
     cases v <;> simp [LegacyBlob.blobValueIndex] at hi <;> rfl
   · simp only [h]
-    rw [blobReadWith_value zconv inst f hh hv]
-    exact outcomeWith_spec walks _ _ _ some _ (fun z s hs => fromPlain_generic _ some z s hs)
+    rw [blobReadWith_other zconv inst f (fun h' => kmPlain_no_value hk (Classical.choose_spec h'.2))]
+    have hn : ¬ (LegacyBlob.BlobHeaderOk bs ∧
+        ∃ v a, LegacyBlob.BlobValueOf bs v ∧ LegacyBlob.CallbackArgs v a) := by
+      rintro ⟨_, v, _, hv, _⟩
+      exact kmPlain_no_value hk hv
+    exact ⟨by simpa only [modelDecryptCalled, decide_eq_false_iff_not] using hn,
+      (blobRead_spec h64 zconv walks hw bs).2.1 hk, (blobRead_spec h64 zconv walks hw bs).2.2.1 hk⟩
   · simp only [h]
     rw [blobReadWith_value zconv inst f hh hv]
-    exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
+    constructor
+    · simp only [modelDecryptCalled, decide_eq_true_eq]
+      exact ⟨hh, .EncryptedGeneric iv tag d, _, hv, rfl⟩
+    · exact outcomeWith_spec walks _ _ _ some _ (fun z s hs => fromPlain_generic _ some z s hs)
   · simp only [h]
     rw [blobReadWith_value zconv inst f hh hv]
-    exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
+    constructor
+    · simp only [modelDecryptCalled, decide_eq_true_eq]
+      exact ⟨hh, .Encrypted iv tag d, _, hv, rfl⟩
+    · exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
+  · simp only [h]
+    rw [blobReadWith_value zconv inst f hh hv]
+    constructor
+    · simp only [modelDecryptCalled, decide_eq_true_eq]
+      exact ⟨hh, .PwEncrypted iv tag d salt n, _, hv, rfl⟩
+    · exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
 
 /-- The model of `decrypt_if_required` with the decryption `dec`. -/
 private noncomputable def dirModel {K : Type}
@@ -1410,15 +1435,22 @@ private noncomputable def rkpModel (s : Slice Std.U8) :
     | .other => ok (.Err (.other, .unknown), rest)
     | .corrupted => ok (.Err vcErr, rest)
     | .overflow => ok (.Err (.other, .unknown), rest)
-  | .short => ok (.Err (.other, .unknown), s)
-  | .corrupted => ok (.Err vcErr, s)
+  | .short => ok (.Err (.other, .unknown), Slice.from [] (Nat.zero_le _))
+  | .corrupted consumed =>
+    ok (.Err vcErr, Slice.from (s.val.drop consumed) (by
+      simp only [List.length_drop]
+      exact Nat.le_trans (Nat.sub_le _ _) s.property))
 
 /-- `read_key_parameters` has a model, with an observation `walks` that holds of every error. -/
 theorem read_key_parameters_satisfiable (walks : ModelErr → Prop) (hw : ∀ e, walks e) :
     ∃ rkp, LegacyBlob.ReadKeyParametersAssumption (Err := ModelErr) Prod.fst walks rkp := by
   refine ⟨rkpModel, fun s f hf hno => ?_,
-    fun s hf => ⟨(.other, .unknown), s, by simp [rkpModel, hf], rfl, hw _⟩,
-    fun s hf rc hrc => ⟨vcErr, s, by simp [rkpModel, hf], vcErr_spec hrc, hw _⟩⟩
+    fun s hf => ⟨(.other, .unknown), Slice.from [] (Nat.zero_le _), by simp [rkpModel, hf],
+      Slice.from_val _ _, rfl, hw _⟩,
+    fun s consumed hf rc hrc => ⟨vcErr, Slice.from (s.val.drop consumed) (by
+      simp only [List.length_drop]
+      exact Nat.le_trans (Nat.sub_le _ _) s.property), by simp [rkpModel, hf], Slice.from_val _ _,
+      vcErr_spec hrc, hw _⟩⟩
   have hl : f.rest.length ≤ Std.Usize.max := by
     have := frameParams_rest_le hf
     have := s.property
@@ -1456,6 +1488,32 @@ private theorem passwordBytes_unique {pw : keystore2_crypto.Password} {b b' : Li
     simp only [Result.ok.injEq] at hs'
     rw [hs']
 
+/-- Apply the two length checks of crypto/lib.rs:209-216 before deriving the key. -/
+def checkedPbkdf2 {P Z : Type}
+    (valid : P → Slice Std.U8 → Std.Usize → Result (core.result.Result Z keystore2_crypto.error.Error))
+    (pw : P) (salt : Slice Std.U8) (n : Std.Usize) : Result (core.result.Result Z keystore2_crypto.error.Error) :=
+  if salt.length = 16 then
+    if n.val = 16 ∨ n.val = 32 then valid pw salt n else ok (.Err .InvalidKeyLength)
+  else ok (.Err .InvalidSaltLength)
+
+theorem checkedPbkdf2_spec {P Z : Type} (slice : Z → Result (Slice Std.U8))
+    (pwBytes : P → List Std.U8 → Prop) (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (valid : P → Slice Std.U8 → Std.Usize → Result (core.result.Result Z keystore2_crypto.error.Error))
+    (hok : ∀ pw salt n z, valid pw salt n = ok (.Ok z) → ∃ s, slice z = ok s ∧
+      s.val.length = n.val ∧ ∀ b, pwBytes pw b → s.val = kdf b salt.val n.val)
+    (herr : ∀ pw salt n e, valid pw salt n = ok (.Err e) → ∃ ze, e = .ZVec ze) :
+    LegacyBlob.DeriveKeyPbkdf2Assumption slice pwBytes kdf (checkedPbkdf2 valid) := by
+  refine ⟨fun pw salt n z h => ?_, fun pw salt n e hs hn h => ?_,
+    fun _ _ _ hs => by simp [checkedPbkdf2, hs],
+    fun _ _ _ hs h1 h2 => by simp [checkedPbkdf2, hs, h1, h2]⟩
+  · unfold checkedPbkdf2 at h
+    split at h
+    · split at h
+      · exact hok pw salt n z h
+      · simp at h
+    · simp at h
+  · exact herr pw salt n e (by simpa [checkedPbkdf2, hs, hn] using h)
+
 open Classical in
 /-- The key derivation of `load_super_key` and the conversion into a `ZVec` have models, for every
 function `kdf` that gives as many bytes as requested (as PBKDF2 does); the model of a `ZVec` is its
@@ -1472,13 +1530,12 @@ theorem load_super_key_crypto_satisfiable (E : Type)
   have hn : ∀ (b salt : List Std.U8) (n : Std.Usize), (kdf b salt n.val).length ≤ Std.Usize.max :=
     fun b salt n => by rw [hkdf]; scalar_tac
   refine ⟨ok,
-    fun pw salt n => if h : ∃ b, LegacyBlob.PasswordBytes pw b
+    checkedPbkdf2 (fun pw salt n => if h : ∃ b, LegacyBlob.PasswordBytes pw b
       then ok (.Ok (Slice.from (kdf (Classical.choose h) salt.val n.val) (hn _ _ _)))
-      else fail .panic,
+      else fail .panic),
     fun v => ok (.Ok (Slice.from v.val v.property)),
-    ⟨fun pw salt n z h => ?_, fun _ _ _ _ _ _ h => ?_⟩, fun v z h => ⟨z, rfl, ?_⟩⟩
-  · dsimp only at h
-    by_cases hb : ∃ b, LegacyBlob.PasswordBytes pw b
+    checkedPbkdf2_spec _ _ _ _ (fun pw salt n z h => ?_) (fun _ _ _ _ h => ?_), fun v z h => ⟨z, rfl, ?_⟩⟩
+  · by_cases hb : ∃ b, LegacyBlob.PasswordBytes pw b
     · rw [dite_eq_left hb] at h
       simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
       subst h
@@ -1487,8 +1544,7 @@ theorem load_super_key_crypto_satisfiable (E : Type)
       rw [passwordBytes_unique (Classical.choose_spec hb) hpb]
     · rw [dite_eq_right hb] at h
       exact absurd h fail_not_ok
-  · dsimp only at h
-    split at h
+  · split at h
     · simp at h
     · exact absurd h fail_not_ok
   · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
@@ -1528,7 +1584,7 @@ and `detail` hold together, with one type of errors, one pair of classifiers and
 `walks` of walkable errors that holds of every error, for every observation of paths, files,
 conversions and closure drops, every decryption and every set of keys; one `context` (the one that
 returns its input) satisfies both `context` assumptions. -/
-theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
+theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv) (K : Type)
     (isKey : K → Prop)
     (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
@@ -1538,21 +1594,22 @@ theorem legacy_blob_reader_satisfiable (pview : std.path.Path → List Std.U8)
         std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) ModelErr)),
       ∃ dir rkp, ∃ ctx : core.result.Result T ModelErr → C →
         Result (core.result.Result T ModelErr),
-      LegacyBlob.ReadGenericBlobAssumption pview file zconv (Prod.fst : ModelErr → ErrRoot) walks
+      LegacyBlob.ReadGenericBlobAssumption h64 pview file zconv (Prod.fst : ModelErr → ErrRoot) walks
         rgb ∧
-      (∀ F inst (drops : F → Prop), LegacyBlob.ReadGenericBlobDecryptWithAssumption inst pview
-        file Prod.fst Prod.snd walks drops (rgbd F inst)) ∧
+      (∀ F inst (drops : F → Prop), LegacyBlob.ReadGenericBlobDecryptWithAssumption h64 inst pview
+        file Prod.fst Prod.snd walks drops zconv (fun p _ => modelDecryptCalled (file (pview p)))
+          (rgbd F inst)) ∧
       LegacyBlob.DecryptIfRequiredAssumption isKey dec Prod.fst Prod.snd walks dir ∧
       LegacyBlob.ReadKeyParametersAssumption (Err := ModelErr) Prod.fst walks rkp ∧
       WalkedContextAssumption walks Prod.fst Prod.fst ctx ∧
       WalkedContextAssumption walks Prod.snd Prod.snd ctx := by
-  obtain ⟨rgb, h1⟩ := read_generic_blob_satisfiable pview file zconv walks hw
+  obtain ⟨rgb, h1⟩ := read_generic_blob_satisfiable h64 pview file zconv walks hw
   obtain ⟨dir, h3⟩ := decrypt_if_required_satisfiable K isKey dec walks (hw _)
   obtain ⟨rkp, h4⟩ := read_key_parameters_satisfiable walks hw
   exact ⟨rgb, fun F inst => Classical.choose
-      (read_generic_blob_decrypt_with_satisfiable pview file zconv walks hw F inst), dir, rkp,
+      (read_generic_blob_decrypt_with_satisfiable h64 pview file zconv walks hw F inst), dir, rkp,
     fun r _ => ok r, h1, fun F inst => Classical.choose_spec
-      (read_generic_blob_decrypt_with_satisfiable pview file zconv walks hw F inst), h3, h4,
+      (read_generic_blob_decrypt_with_satisfiable h64 pview file zconv walks hw F inst), h3, h4,
     ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩, ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩⟩
 
 end Keystore2Verify.WitnessB5
@@ -1687,24 +1744,22 @@ private def keysPerUidCount (n : Std.Usize) : Std.I32 :=
 private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
   { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
 
-/-- For every outcome `rows` of the query, the model returns one atom for each row when the atoms
-fit in a `Vec` (at most `usize::MAX` of them), and panics otherwise; the contract constrains only a
-call that returns, so the panic satisfies it. A faithful query returns at most ten rows
-(`KEYS_PER_UID_MAX_UIDS`, metrics_store.rs:73-75, 637). -/
-theorem pull_keys_per_uid_satisfiable (rows : Option (List (Std.I32 × Std.Usize))) :
+/-- The ten-row query bound fits the vector at either pointer width. The model emits every
+eligible row in query order and emits the empty vector on a query error. -/
+theorem pull_keys_per_uid_satisfiable (rows : Option (List (Std.I32 × Std.Usize)))
+    (valid : MetricsStore.KeysPerUidRows (rows.getD [])) :
     ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
       MetricsStore.PullKeysPerUidAssumption rows f := by
-  classical
-  refine ⟨if h : ((rows.getD []).map keysPerUidAtom).length ≤ Std.Usize.max then
-      ok (.Ok (alloc.vec.Vec.from _ h)) else fail .panic, ?_⟩
+  have fits : ((rows.getD []).map keysPerUidAtom).length ≤ Std.Usize.max := by
+    rw [List.length_map]
+    exact le_trans valid.1 (by scalar_tac)
+  refine ⟨ok (.Ok (alloc.vec.Vec.from _ fits)), ?_⟩
   intro r hr
-  split at hr
-  · simp only [Result.ok.injEq] at hr
-    refine ⟨_, hr.symm, ?_⟩
-    rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
-    refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
-    rw [keysPerUidCount, Std.I32.ofInt_val_eq]
-  · exact absurd hr fail_not_ok
+  simp only [Result.ok.injEq] at hr
+  refine ⟨_, hr.symm, valid, ?_⟩
+  rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
+  refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
+  rw [keysPerUidCount, Std.I32.ofInt_val_eq]
 
 /-! ## Utilities and entropy -/
 
@@ -1772,10 +1827,19 @@ theorem lookup_level_zero_satisfiable
   intro x hx
   cases x <;> simp [hx]
 
-/-- For every device type, a getter that returns the version 41. -/
-theorem km_version_satisfiable (D : Type) :
-    ∃ version : D → Result Std.I32, BootLevelKeysMore.KmVersionAssumption version :=
-  ⟨fun _ => ok 41#i32, fun _ => ⟨_, rfl⟩⟩
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
+/-- Model devices by their advertised version. Acquiring one stores that version and
+the getter reads it, for any hardware lookup and any signed 32-bit version. -/
+theorem km_version_satisfiable {Err : Type}
+    (lookup : SecurityLevel.SecurityLevel → Result (core.result.Result Std.I32 Err)) :
+    ∃ version get, BootLevelKeysMore.KmVersionAssumption id version lookup get := by
+  refine ⟨fun d => ok d, lookup, fun _ => rfl, ?_⟩
+  intro sl v
+  constructor
+  · intro h
+    exact ⟨v, h, rfl⟩
+  · rintro ⟨d, h, hd⟩
+    exact hd ▸ h
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 /-- For every `get`, the model of `get_or_none` maps a device to `Some`, an error with the root
@@ -1964,7 +2028,8 @@ entry, and every run is free of operational failure; the installation binds the 
 the key index to the key that its weak reference points at (the weak count of every key is 0 in
 the model, so the count premise holds, and every run is one in which the drops that the
 installation makes return); the creation returns a new key with a database identifier; and the
-lookup of a database identifier returns the key that the key index binds it to. -/
+lookup returns the indexed key while a user entry holds it, and returns none after the last
+user reference disappears. -/
 theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     (gcmOpen : SuperKey.GcmOpenFn) :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
@@ -1974,7 +2039,7 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       (rest : V → R) (restEmpty : R) (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop)
       (weak : S → utils.AndroidUserId → K → Nat) (drops : S → utils.AndroidUserId → K → Prop)
       (ops : super_key.SuperEncryptionAlgorithm → database.KeyEntry → keystore2_crypto.Password →
-        Option K → Prop) (held : S → Std.I64 → K → Prop)
+        Option K → Prop) (held live : S → Std.I64 → K → Prop)
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
@@ -1985,12 +2050,16 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
         rest restEmpty kiEnts weakTo weak drops install ∧
       SuperKey.CreateSuperKeyAssumption view create ∧
-      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred kiEnts weakTo held lookup := by
+      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred kiEnts weakTo held live lookup := by
   classical
+  let live := fun (s : WState) (_ : Std.I64) (k : WKey) =>
+    ∃ user, (user, some k) ∈ s.1.val
+  let indexed := fun (s : WState) (id : Std.I64) (k : WKey) =>
+    (id, k) ∈ s.2.val ∧ live s id k
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 WKey, Unit,
     Option WKey, WKey, Unit, ErrRoot, Unit, WKey.fields, WKey.material, fun _ => True, id,
     Prod.fst, Prod.snd, fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
-    fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True, fun _ _ _ => True,
+    fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True, fun _ _ _ => False, live,
     extractModel hkdf kdf gcmOpen,
     fun s user k => match k.fields.id with
       | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id k))
@@ -1998,7 +2067,7 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     fun s db _ kt _ rw => ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw []), s, db),
     fun s ki => match ki with
       | .DatabaseId id =>
-        ok (.Ok (if h : ∃ w, (id, w) ∈ s.2.val then some (Classical.choose h) else none))
+        ok (.Ok (if h : ∃ k, indexed s id k then some (Classical.choose h) else none))
       | .BootLevel _ => ok (.Ok none),
     extractModel_spec hkdf kdf gcmOpen, ?_, ?_, ?_⟩
   · intro s user k
@@ -2017,14 +2086,39 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
   · intro s id r hr
     simp only [Result.ok.injEq] at hr
     subst hr
-    refine ⟨fun hno => ?_, fun w k hw hwk _ => ?_⟩
-    · rw [dite_eq_right (fun ⟨w, hw⟩ => hno w hw)]
-    · subst hwk
-      have hex : ∃ w', (id, w') ∈ s.2.val := ⟨w, hw⟩
-      rw [dite_eq_left hex]
-      have := List.inj_on_of_nodup_map s.2.property (Classical.choose_spec hex) hw rfl
-      simp only [Prod.mk.injEq, true_and] at this
-      rw [this]
+    refine ⟨?_, ?_, ?_⟩
+    · rintro k (⟨u, v, hu, hv⟩ | he)
+      · change v = some k at hv
+        subst v
+        exact ⟨u, hu⟩
+      · exact he.elim
+    · intro k
+      by_cases h : ∃ k', indexed s id k'
+      · rw [dite_eq_left h]
+        have hc := Classical.choose_spec h
+        constructor
+        · intro he
+          cases he
+          exact ⟨_, hc.1, rfl, hc.2⟩
+        · rintro ⟨w, hw, rfl, _⟩
+          have he := List.inj_on_of_nodup_map s.2.property hc.1 hw rfl
+          have eqKey : Classical.choose h = w := congrArg Prod.snd he
+          rw [eqKey]
+      · rw [dite_eq_right h]
+        constructor
+        · intro he; cases he
+        · rintro ⟨w, hw, rfl, hl⟩
+          exact (h ⟨w, hw, hl⟩).elim
+    · by_cases h : ∃ k, indexed s id k
+      · rw [dite_eq_left h]
+        obtain ⟨k, hw, hl⟩ := h
+        constructor
+        · intro he
+          cases he
+        · intro hn
+          exact (hn ⟨k, k, hw, rfl, hl⟩).elim
+      · rw [dite_eq_right h]
+        exact ⟨fun _ ⟨w, _, hw, rfl, hl⟩ => h ⟨w, hw, hl⟩, fun _ => rfl⟩
 
 end Keystore2Verify.WitnessB7
 
@@ -2143,7 +2237,7 @@ theorem metrics_arithmetic_satisfiable :
     exact ⟨_, rfl, by simp⟩
   · intro e _ _
     refine ⟨fun h => ⟨Std.U64.ofNatCore (10 ^ e.val) (by scalar_tac),
-      by simp only [h, _root_.dite_true], by simp⟩, fun h => ⟨.integerOverflow, ?_⟩⟩
+      by simp only [h, _root_.dite_true], by simp⟩, fun h => ?_⟩
     have : ¬ (10 ^ e.val < 2 ^ 64) := by omega
     simp only [this, _root_.dite_false]
   · intro v _
@@ -2724,14 +2818,14 @@ hold together, with one class `root` of the new errors and every classifier `roo
 `io::Error`, which gives the class of its root cause, and `context` on a `SystemTimeError`, which
 gives `other`. In the model an error is its class. -/
 theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
-    (rootIo : core.io.error.Error → ErrRoot) :
+    (rootIo : core.io.error.Error → ErrRoot) (drops : C → Prop) :
     ∃ (Err : Type) (root : Err → ErrRoot)
       (optCtx : Option T₁ → C → Result (core.result.Result T₁ Err))
       (ioCtx : core.result.Result T₂ core.io.error.Error → C →
         Result (core.result.Result T₂ Err))
       (timeCtx : core.result.Result T₃ std.time.SystemTimeError → C →
         Result (core.result.Result T₃ Err)),
-      IdRotation.OptionContextAssumption root optCtx ∧ IoContextAssumption rootIo root ioCtx ∧
+      IdRotation.OptionContextAssumption root drops optCtx ∧ IoContextAssumption rootIo root ioCtx ∧
         ResultContextLaw (fun _ => ErrRoot.other) root timeCtx :=
   ⟨ErrRoot, id,
     fun o _ => match o with
@@ -2743,7 +2837,7 @@ theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
     fun r _ => match r with
       | .Ok v => ok (.Ok v)
       | .Err _ => ok (.Err ErrRoot.other),
-    ⟨fun _ _ => rfl, fun _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩,
+    ⟨fun _ _ _ => rfl, fun _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩,
     ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩⟩
 
 /-- The prefix test and the comparison of a slice with a vector that `unwrap_keyblob` calls: a
@@ -3074,11 +3168,12 @@ private theorem readCommit_spec {commitTx : LoadEntryCommit} {self : database.Ke
 
 open Classical in
 /-- The model of the steps after the permission callback accepted `acc`. -/
-private noncomputable def afterCheck (post : LoadEntryPost) (commitTx : LoadEntryCommit)
+private noncomputable def afterCheck (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
     (self : database.KeystoreDB) (key : Keystore2Verify.Permission.KeyDesc)
     (kt : database.KeyType) (lb : database.KeyEntryLoadBits) (uid : utils.AppUid)
     (acc : database.KeyAccessInfo) : Result LRes :=
   match post self key kt uid with
+  | .notReached => fail .panic
   | .restartFailed e => ok (.Err e)
   | .first tx => readCommit commitTx self lb acc tx
   | .restarted tx => do
@@ -3087,7 +3182,7 @@ private noncomputable def afterCheck (post : LoadEntryPost) (commitTx : LoadEntr
     | .Err e => if txConn tx = ok self.conn then ok (.Err e) else fail .panic
     | .Ok _ => readCommit commitTx self lb acc tx
 
-private theorem afterCheck_spec {post : LoadEntryPost} {commitTx : LoadEntryCommit}
+private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost access} {commitTx : LoadEntryCommit}
     {self : database.KeystoreDB} {key : Keystore2Verify.Permission.KeyDesc}
     {kt : database.KeyType} {lb : database.KeyEntryLoadBits} {uid : utils.AppUid}
     {acc : database.KeyAccessInfo} {r : LRes}
@@ -3101,6 +3196,7 @@ private theorem afterCheck_spec {post : LoadEntryPost} {commitTx : LoadEntryComm
   unfold afterCheck at h
   revert h
   cases hp : post self key kt uid with
+  | notReached => simp
   | restartFailed e =>
     simp only [Result.ok.injEq]
     rintro rfl
@@ -3124,7 +3220,7 @@ private theorem afterCheck_spec {post : LoadEntryPost} {commitTx : LoadEntryComm
     | vis i k => simp
     | div => simp
 
-private theorem readTx_unique {post : LoadEntryPost} {self : database.KeystoreDB}
+private theorem readTx_unique {access : LoadEntryAccess} {post : LoadEntryPost access} {self : database.KeystoreDB}
     {key : Keystore2Verify.Permission.KeyDesc} {kt : database.KeyType} {uid : utils.AppUid}
     {acc : database.KeyAccessInfo} {tx tx' : rusqlite.transaction.Transaction}
     (h : LoadEntryReadTx post self key kt uid acc tx)
@@ -3136,9 +3232,8 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
     (inst : core.ops.function.Fn T0
       (Keystore2Verify.Permission.KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
-    (access : database.KeystoreDB → Keystore2Verify.Permission.KeyDesc → database.KeyType →
-      utils.AppUid → core.result.Result database.KeyAccessInfo anyhow.Error)
-    (post : LoadEntryPost) (commitTx : LoadEntryCommit)
+    (access : LoadEntryAccess)
+    (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
     (root : anyhow.Error → ErrRoot) :
     ∃ internal, LoadKeyEntryInternalAssumption inst access post commitTx root internal := by
   refine ⟨fun self key kt lb uid cp => do
@@ -3300,15 +3395,14 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
 
 theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode)
-    (first : database.KeystoreDB → Str → Slice Str →
-      core.result.Result (Std.I32 × Std.I32) anyhow.Error)
+    (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot) :
     ∃ dtsq, DoTableSizeQueryAssumption walks code first root dtsq := by
-  refine ⟨fun self st q ps => match first self q ps with
+  refine ⟨fun self st q ps => match (first self q ps).outcome with
     | .Ok (a, b) => ok (.Ok { storage_type := st, size := a, unused_size := b }, self)
     | .Err e => ok (.Err e, self), ?_⟩
   intro self st q ps r self1 h
-  cases hf : first self q ps with
+  cases hf : (first self q ps).outcome with
   | Ok p =>
     obtain ⟨a, b⟩ := p
     simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
@@ -3322,12 +3416,13 @@ theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
     exact ⟨e, rfl, by rw [hf']⟩
 
 open Keystore2Verify.WitnessB4 in
-theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
+private theorem blob_component_rows_satisfiable (stock : rusqlite.Connection → Prop)
     (sqlOwn : rusqlite.transaction.Transaction → Prop)
     (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
-    (scanOk decodes typeFails : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
     (intact : rusqlite.transaction.Transaction → Prop) (root : anyhow.Error → ErrRoot) :
-    ∃ lbc, LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
+    ∃ lbc, LoadBlobComponentRows stock sqlOwn rows scanOk decodes typeFails intact root
       lbc := by
   classical
   refine ⟨fun key_id lb tx => do
@@ -3462,6 +3557,77 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
       · rw [dite_eq_right he] at h
         simp at h
 
+open Keystore2Verify.WitnessB4 in
+theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
+    (sqlOwn : rusqlite.transaction.Transaction → Prop)
+    (rows : rusqlite.transaction.Transaction → Std.I64 → List BlobEntryRow)
+    (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
+    (typeFails : BlobTypeReads decodes)
+    (intact : rusqlite.transaction.Transaction → Prop) (root : anyhow.Error → ErrRoot)
+    (wrap : rusqlite.error.Error → anyhow.Error)
+    (faithful : ∀ tx key lb row sql, typeFails.reached tx key lb = some (row, sql) →
+      typeFails.cause (wrap sql) = some sql ∧ root (wrap sql) = .other) :
+    ∃ lbc, LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
+      lbc := by
+  classical
+  obtain ⟨base, baseSpec⟩ := blob_component_rows_satisfiable stock sqlOwn rows scanOk decodes
+    typeFails intact root
+  refine ⟨fun id lb tx => match typeFails.reached tx id lb with
+    | none => base id lb tx
+    | some (_, sql) => ok (.Err (wrap sql)), ?_, ?_⟩
+  · intro id lb tx km pub r hc ho hi hkm hpub hr
+    cases hh : typeFails.reached tx id lb with
+    | none =>
+      simpa only [hh] using baseSpec id lb tx km pub r hc ho hi hkm hpub (by simpa [hh] using hr)
+    | some p =>
+      obtain ⟨row, sql⟩ := p
+      have he : core.result.Result.Err (wrap sql) = r := by simpa [hh] using hr
+      subst r
+      let e := wrap sql
+      have hd := (typeFails.read tx id lb row sql hh).2.1
+      refine ⟨fun h => (hd h).elim, fun _ h => (hd h).elim, fun _ => ⟨e, rfl⟩,
+        fun _ => ⟨e, rfl, fun _ h => (hd h).elim⟩, fun h => (hd h).elim,
+        fun h => (hd h).elim⟩
+  · intro id lb tx row sql r _ _ _ hh hr
+    refine ⟨wrap sql, ?_, faithful tx id lb row sql hh⟩
+    simpa [hh] using hr.symm
+
+/-- The checked conversion of a successful sample satisfies the clock contract. -/
+theorem boot_clock_satisfiable (clock : Database.BootClockRead) (success : clock.status.val = 0) :
+    Database.BootClockAssumption clock (Database.bootClockMillis clock success) :=
+  ⟨fun _ => rfl, fun _ _ => success⟩
+
+/-- A model propagates the seed panic and constructs its empty map on successful seeding. -/
+theorem map_seed_panic_satisfiable {S : Type} (seed : Result S) :
+    Database.MapSeedPanicAssumption seed (seed >>= fun _ => ok ([] : List Nat)) := by
+  intro h
+  simp [h]
+
+open database.perboot in
+theorem token_replace_satisfiable :
+    ∃ replace, DatabasePerboot.TokenReplaceAssumption
+      (id : (AuthTokenId → Option AuthTokenEntryWrap) → _) replace := by
+  classical
+  refine ⟨fun s e => ok (s (DatabasePerboot.idOf e.auth_token),
+    fun k => if k = DatabasePerboot.idOf e.auth_token then some e else s k), ?_⟩
+  intro s e old next h
+  simp only [Result.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨rfl, by simp, fun k hk => by simp [hk]⟩
+
+/-- The two cause-chain projections are compatible with the same string-context operation. -/
+theorem blob_error_context_satisfiable (T E C : Type) (walks : E → Prop)
+    (root : E → ErrRoot) (cause : E → Option rusqlite.error.Error) :
+    ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
+      ExternalsMore.WalkedContextAssumption walks (fun e => (root e, cause e))
+        (fun e => (root e, cause e)) ctx :=
+  ⟨fun r _ => ok r, fun _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩
+
+theorem row_change_flag_satisfiable (n : Nat) :
+    ∃ r : Result (core.result.Result Bool ErrRoot), RowChangeFlagAssumption n r ∧
+      r = ok (.Ok (decide (0 < n))) :=
+  ⟨_, fun _ h => by simpa using h.symm, rfl⟩
+
 end Keystore2Verify.WitnessC2
 
 namespace Keystore2Verify.WitnessC3
@@ -3540,35 +3706,46 @@ group, and for the assumption that a `context` call keeps a cause chain that can
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 open ErrorCode.ErrorCode in
-/-- For every observation `run` of the first transaction attempt and every message type, a model of
-`check_and_update_key_usage_count` that gives `INVALID_KEY_BLOB` for a missing or exhausted limit,
-the root cause `c` for a failed attempt `failed c` and `Ok` otherwise, and the `context` that
-returns its input, satisfy together the contract and the two `context` assumptions that the
-closure statements of `after_finish` take (errors are their root classes; every error can be
-walked). -/
-theorem check_and_update_key_usage_count_satisfiable (C : Type)
-    (run : database.KeystoreDB → Std.I64 → Enforcements.UsageCountRun) :
-    ∃ (walks : ErrRoot → Prop) (root : ErrRoot → ErrRoot)
-      (ctx : core.result.Result Unit ErrRoot → C → Result (core.result.Result Unit ErrRoot))
-      (f : database.KeystoreDB → Std.I64 →
-        Result ((core.result.Result Unit ErrRoot) × database.KeystoreDB)),
-      WalkedContextAssumption walks root root ctx ∧
-      Enforcements.CtxKeepsWalkAssumption walks walks ctx ∧
-      Enforcements.CheckAndUpdateKeyUsageCountAssumption run walks root f := by
-  refine ⟨fun _ => True, id, fun r _ => ok r, fun db k => match run db k with
-    | .noLimit => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
-    | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), db)
-    | .failed c => ok (.Err c, db)
-    | _ => ok (.Ok (), db), ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
+/-- The model stores committed observations in the returned state. Other keys keep their
+observations. The observation of the initial state supplies the outcome of the first attempt. -/
+theorem check_and_update_key_usage_count_satisfiable (C B : Type)
+    (first : B → Std.I64 → Enforcements.UsageCountAttempt) (hasGc : B → Bool) :
+    let DB := B × (Std.I64 → Enforcements.UsageCountEffects)
+    let run : Enforcements.UsageCountObservation DB :=
+      ⟨fun db id => first db.1 id, fun db id => db.2 id⟩
+    ∃ (ctx : core.result.Result Unit ErrRoot → C → Result (core.result.Result Unit ErrRoot))
+      (f : DB → Std.I64 → Result ((core.result.Result Unit ErrRoot) × DB)),
+      WalkedContextAssumption (fun _ => True) id id ctx ∧
+      Enforcements.CtxKeepsWalkAssumption (fun _ => True) (fun _ => True) ctx ∧
+      Enforcements.CheckAndUpdateKeyUsageCountAssumption run (fun _ => True)
+        (fun db => hasGc db.1) (fun _ => True) id f := by
+  dsimp only
+  let post (input : Enforcements.UsageCountCommit) (gc : Bool) : Enforcements.UsageCountEffects :=
+    if input.selected.val = 1 then ⟨none, some [], decide (0 < input.deleted), true,
+      decide (0 < input.deleted) && gc⟩
+    else ⟨some (input.selected.val - 1), input.rows.map (List.map fun v => v.val - 1),
+      false, false, false⟩
+  let state (db : B × (Std.I64 → Enforcements.UsageCountEffects)) (k : Std.I64) :=
+    match first db.1 k with
+    | .committed input => (db.1, fun j => if j = k then post input (hasGc db.1) else db.2 j)
+    | _ => db
+  refine ⟨fun r _ => ok r, fun db k => match (first db.1 k).branch with
+    | .noLimit | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), state db k)
+    | .failed c => ok (.Err c, state db k)
+    | _ => ok (.Ok (), state db k), ⟨fun _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
     fun _ _ _ _ _ => trivial, ?_⟩
   intro db k r db' h
-  refine ⟨fun hr => ?_, fun hr => ?_, fun c hr => ?_⟩
+  dsimp only at *
+  refine ⟨fun hr => ?_, fun hr => ?_, fun c hr => ?_, fun input _ hi => ?_⟩
   · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
       exact ⟨_, h.1.symm, trivial, rfl⟩
-  · rcases hr with hr | hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
       exact h.1.symm
   · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
     exact ⟨_, h.1.symm, trivial, rfl⟩
+  · by_cases last : input.selected.val = 1 <;>
+      simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
+      rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, post, last]
 
 /-- For every observation of the connection, its class, the database file, the candidates (rows of
 the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query
@@ -3760,32 +3937,16 @@ theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 �
   · intro m k hg hk
     exact ⟨(zv m.length m.property, zv 12 h12, zv 16 h16), by simp only [hg, hk, ↓reduceIte]⟩
 
-open Classical in
-/-- An error whose root cause has the class `c`, or a failure when no error has that class. -/
-private noncomputable def errWithRoot (root : anyhow.Error → ErrRoot) (c : ErrRoot) :
-    Result (core.result.Result Unit anyhow.Error) :=
-  if h : ∃ e, root e = c then ok (.Err (Classical.choose h)) else fail .panic
-
-/-- For every classifier `root` and every outcome `uid` and `sid` of the two Binder reads, the model
-returns, with no SELinux context, an error whose root cause is `Error::sys()` (or fails when no
-error has that class), and with the context `ctx` the result of the translated
-`permission::check_key_permission uid ctx`, whose grants, denials, errors and failures it passes
-on. -/
-theorem check_key_permission_satisfiable (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
-    (sid : Option core.ffi.c_str.CStr) :
-    ∃ check, AttestationKeyUtils.CheckKeyPermissionAssumption root uid sid check := by
+/-- The witness uses the observed SYSTEM_ERROR when the Binder SID is absent and forwards
+the inner result for a present SID, including failures of that check. -/
+theorem check_key_permission_satisfiable (root : anyhow.Error → ErrRoot)
+    (system : anyhow.Error) (hsystem : root system = .ks Permission.sysError)
+    (uid : utils.AppUid) (sid : Option core.ffi.c_str.CStr)
+    (ready : AttestationKeyUtils.PermissionInputsReady) :
+    ∃ check, AttestationKeyUtils.CheckKeyPermissionAssumption root uid sid ready check := by
   cases sid with
-  | none =>
-    refine ⟨fun _ _ _ => errWithRoot root (.ks Permission.sysError), fun _ _ _ r h => ?_⟩
-    unfold errWithRoot at h
-    split at h
-    · rename_i hc
-      simp only [Result.ok.injEq] at h
-      exact ⟨_, h.symm, Classical.choose_spec hc⟩
-    · simp at h
-  | some ctx =>
-    exact ⟨fun perm key av => permission.check_key_permission uid ctx perm key av,
-      fun _ _ _ => ⟨fun _ h => h, fun _ h => h⟩⟩
+  | none => exact ⟨fun _ _ _ => ok (.Err system), fun _ _ _ _ => ⟨system, rfl, hsystem⟩⟩
+  | some ctx => exact ⟨permission.check_key_permission uid ctx, fun _ _ _ _ => rfl⟩
 
 end Keystore2Verify.WitnessC5
 
@@ -3818,9 +3979,10 @@ not vacuous. The contract states no queue state (the writes through `&self` are 
 translation, idealisation I2). -/
 theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : AsyncTask.QueueLock) :
-    ∃ q, AsyncTask.QueueIfAssumption inst locked q ∧
+    ∃ calls q, AsyncTask.QueueIfAssumption inst locked calls q ∧
       ∀ self c f hi_prio st, locked self = some st → q self c f hi_prio = ok true := by
-  refine ⟨fun self c _ _ => match locked self with
+  refine ⟨fun self _ _ _ => ((locked self).map (fun st => (st, true))).toList,
+    fun self c _ _ => match locked self with
     | some st => (AsyncTask.alwaysTrueCond inst).call_once c st
     | none => fail .panic, fun self c f hi_prio => ⟨?_, ?_⟩, ?_⟩
   · intro r h
@@ -3829,12 +3991,12 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
     | some st =>
       simp only [hl] at h
       have h' : (ok true : Result Bool) = ok r := h
-      exact ⟨st, rfl, rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
-  · intro e h
+      exact ⟨st, rfl, by simp [hl], rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
+  · intro e _ h
     cases hl : locked self with
     | none =>
       simp only [hl, fail.injEq] at h
-      exact ⟨h.symm, Or.inl rfl⟩
+      exact ⟨h.symm, Or.inl ⟨rfl, by simp [hl]⟩⟩
     | some st =>
       simp only [hl] at h
       have h' : (ok true : Result Bool) = fail e := h
@@ -3928,8 +4090,8 @@ the four external functions together: the bytes of the derived keys
 decrypts back to its plaintext (`SuperKey.AesGcmSealAssumption`) with the lengths of its result
 (`EcCrypto.AesGcmEncryptLenLaw`), and the authenticated decryption
 (`LegacyBlob.AesGcmOpenAssumption`) with the length of its plaintext
-(`EcCrypto.AesGcmDecryptLenLaw`). Every call of the models returns `Ok`, so the states are
-live. The model of a `ZVec` is its slice. With `WitnessB7.super_key_contracts_satisfiable`, which
+(`EcCrypto.AesGcmDecryptLenLaw`). The PBKDF2 model rejects invalid lengths in source order. The other models and
+valid PBKDF2 inputs return `Ok`. The model of a `ZVec` is its slice. With `WitnessB7.super_key_contracts_satisfiable`, which
 holds for every `hkdf`, `kdf` and `gcmOpen`, the contract of `extract_super_key_from_key_entry`
 holds jointly with these assumptions.
 -/
@@ -3948,6 +4110,8 @@ theorem password_crypto_satisfiable :
       SuperKey.AesGcmSealAssumption gcmOpen enc ∧ EcCrypto.AesGcmEncryptLenLaw enc ∧
       LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec ∧
       (∀ pw salt n, ∃ z, derive pw salt n = ok (.Ok z)) ∧
+      (∀ pw salt n, salt.length = 16 → (n.val = 16 ∨ n.val = 32) →
+        ∃ z, pbkdf2 pw salt n = ok (.Ok z)) ∧
       (∀ m key, ∃ r, enc m key = ok (.Ok r)) ∧
       (∀ data iv tag key, ∃ p, dec data iv tag key = ok (.Ok p)) := by
   let zeros : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
@@ -3960,15 +4124,19 @@ theorem password_crypto_satisfiable :
     subst hz
     exact ⟨_, rfl, by simp [Slice.from_val], fun _ _ => by simp [Slice.from_val]⟩
   refine ⟨fun _ _ n => List.replicate n 0#u8, fun _ _ n => List.replicate n 0#u8,
-    fun _ _ c _ => some c, zeros, zeros,
+    fun _ _ c _ => some c, zeros, WitnessB5.checkedPbkdf2 zeros,
     fun m _ => ok (.Ok (alloc.vec.Vec.from m.val m.property,
       alloc.vec.Vec.from (List.replicate 12 0#u8)
         (by simp only [List.length_replicate]; scalar_tac),
       alloc.vec.Vec.from (List.replicate 16 0#u8)
         (by simp only [List.length_replicate]; scalar_tac))),
-    fun data _ _ _ => ok (.Ok data), hzeros, ⟨hzeros, fun _ _ _ _ _ _ h => by simp [zeros] at h⟩,
+    fun data _ _ _ => ok (.Ok data), hzeros,
+    WitnessB5.checkedPbkdf2_spec _ _ _ _ hzeros (fun _ _ _ _ h => by simp [zeros] at h),
     ?_, ?_, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => by simp at he⟩, ?_,
-    fun _ _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩, fun data _ _ _ => ⟨data, rfl⟩⟩
+    fun _ _ _ => ⟨_, rfl⟩,
+    fun _ _ n hs hn => ⟨Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac),
+      by simp [WitnessB5.checkedPbkdf2, hs, hn, zeros]⟩,
+    fun _ _ => ⟨_, rfl⟩, fun data _ _ _ => ⟨data, rfl⟩⟩
   · intro m key ct iv tag h
     simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h

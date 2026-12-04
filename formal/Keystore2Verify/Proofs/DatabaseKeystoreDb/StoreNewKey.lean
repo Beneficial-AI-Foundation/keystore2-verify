@@ -125,12 +125,15 @@ theorem store_new_key_closure_ok (root : anyhow.Error → ErrRoot)
     (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
     (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
     (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
     (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
     (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx =
-      ok (.Ok (b || bi.superseded_blob.isSome, g)) := by
+      ok (.Ok (b || bi.superseded_blob.isSome, g)) ∧
+      b = decide (0 < updated tx g sa d ns kt) := by
   sorry
 
 /-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome

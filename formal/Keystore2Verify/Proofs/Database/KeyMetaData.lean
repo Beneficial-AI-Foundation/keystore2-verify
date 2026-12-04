@@ -26,6 +26,14 @@ theorem key_meta_data_add (view : MetaView database.KeyMetaEntry)
       view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j := by
   sorry
 
+/-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
+Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
+theorem key_meta_data_default_seed_panics
+    (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
+    (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
+    keyMetaDataDefault = fail .panic := by
+  sorry
+
 /-- conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
 for the view `view`.
 Premise `HasherSeeded`: the hasher seed of the thread is available.

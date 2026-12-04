@@ -82,24 +82,25 @@ def MultiuserGetUserIdSpec : Prop :=
 
 /-! ## Android permission checks -/
 
-/-- What `map_binder_status` (error.rs:204-216) reads from the Binder status of a failed call, one
-case for each arm of its `match` on `exception_code()`: the code is `SERVICE_SPECIFIC` and the
-service-specific error is `se` (`serviceSpecific code se`); the code is `TRANSACTION_FAILED` and the
-transaction error is `st` (`transactionFailed st`); or another code `code` (`exception code`). The
-translation names no `ExceptionCode` constant, so the Lean text does not fix which code the first
-and third cases carry. -/
-inductive BinderFailure where
-  | serviceSpecific (code : binder.ExceptionCode) (se : Std.I32)
-  | transactionFailed (st : binder.StatusCode)
+/-- The three keystore2 errors constructed at error.rs:204-216. -/
+inductive BinderFailureClass where
+  | serviceSpecific (code : binder.ExceptionCode) (detail : Std.I32)
+  | transactionFailed (status : binder.StatusCode)
   | exception (code : binder.ExceptionCode)
 
-/-- The keystore2 error that `map_binder_status` makes of a failed Binder status (error.rs:205-215):
-`Binder(SERVICE_SPECIFIC, se)`, `BinderTransaction(st)`, or `Binder(code, 0)`. It is never a `Km`
-or an `Rc` error. -/
-def BinderFailure.toError : BinderFailure → error.Error
-  | .serviceSpecific code se => .Binder code se
-  | .transactionFailed st => .BinderTransaction st
+def BinderFailureClass.toError : BinderFailureClass → error.Error
+  | .serviceSpecific code detail => .Binder code detail
+  | .transactionFailed status => .BinderTransaction status
   | .exception code => .Binder code 0#i32
+
+/-- Observations of a failed `checkPermission` Binder transaction and the error returned by
+`map_binder_status` for that status. The three arms at error.rs:204-216 preserve the service
+detail for SERVICE_SPECIFIC, return the transaction status for TRANSACTION_FAILED, and attach
+zero to any other exception code. The equality binds the classification to this call. -/
+structure BinderFailure where
+  status : binder.Status
+  classification : BinderFailureClass
+  mapped : error.map_binder_status (T := Bool) (.Err status) = ok (.Err classification.toError)
 
 /-- The outcome of the permission check that `check_android_permission` makes for the calling app
 (one observation per call, idealisation I3): the lookup of the service `permission` failed
@@ -120,7 +121,7 @@ def permOutcome (err : error.Error) : PermAnswer → Option ErrRoot
   | .granted => none
   | .denied => some (.ks err)
   | .noController => some .other
-  | .failed s => some (.ks s.toError)
+  | .failed s => some (.ks s.classification.toError)
 
 /-- Unproved assumption about keystore2 code: `check_android_permission` (utils.rs:223-241) (the
 shape of the contract, over a function parameter), over the classifier `root`, the observation
@@ -228,7 +229,7 @@ def FlatMapDefaultAssumption {A U F M : Type}
 /-- The shape of the assumption about an external function, over `FlatMap::next` (`next`) with the
 outer closure `call` and the `next` of the inner iterator (`innerNext`). While the adapter has an
 inner iterator `j` (`front m = some j`), a step returns the next item of `j`; when `j` is
-exhausted the adapter drops it and goes on as if it had no inner iterator. While it has none, it
+exhausted and the drop of its resulting state returns, the adapter goes on as if it had no inner iterator. While it has none, it
 takes the next element of the source and calls the closure, which gives the new inner iterator; at
 the end of the source it returns `None`, with no inner iterator and the exhausted source, in a
 `valid` state, so a later step returns `None` again (the adapter over a `Vec` iterator is fused). A
@@ -243,6 +244,7 @@ def FlatMapNextAssumption {A U F B M : Type}
     (fn : M → F)
     (front : M → Option U)
     (valid : M → Prop)
+    (dropsInner : U → Prop)
     (call : F → A → Result (U × F)) (innerNext : U → Result (Option B × U))
     (next : M →
       Result (Option B × M)) : Prop :=
@@ -250,7 +252,7 @@ def FlatMapNextAssumption {A U F B M : Type}
     (∀ j, front m = some j → ∀ y j', innerNext j = ok (some y, j') →
       ∃ m', next m = ok (some y, m') ∧ src m' = src m ∧ fn m' = fn m ∧ front m' = some j' ∧
         valid m') ∧
-    (∀ j, front m = some j → ∀ j', innerNext j = ok (none, j') →
+    (∀ j, front m = some j → ∀ j', innerNext j = ok (none, j') → dropsInner j' →
       ∃ m', src m' = src m ∧ fn m' = fn m ∧ front m' = none ∧ valid m' ∧ next m = next m') ∧
     (∀ j err, front m = some j → innerNext j = fail err → next m = fail err) ∧
     (front m = none → ∀ i', into_iter.IteratorIntoIter.next (src m) = ok (none, i') →
@@ -311,7 +313,7 @@ Domain: that adapter, in states that are `valid`; call sites: utils.rs:257. -/
 def FlatMapNextSpec (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
     (fn : KcFlatMap → closure) (front : KcFlatMap → Option KcInner) (valid : KcFlatMap → Prop) :
     Prop :=
-  FlatMapNextAssumption src fn front valid kcOuterFnMut.call_mut kcInnerIter.next
+  FlatMapNextAssumption src fn front valid (fun _ => True) kcOuterFnMut.call_mut kcInnerIter.next
     (flatMapNext (IteratorVecIntoIter KeyCharacteristics.KeyCharacteristics)
       (IntoIterator.Blanket kcInnerIter) kcOuterFnMut)
 

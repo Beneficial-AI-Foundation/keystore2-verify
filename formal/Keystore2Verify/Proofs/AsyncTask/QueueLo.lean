@@ -25,16 +25,19 @@ Intent: doc comment of `queue_lo` (async_task.rs:148-151); the doc comment async
 the code async_task.rs:185-187 (the job is added when the condition, called on the locked state,
 returns `true`). -/
 theorem queue_lo_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (hc : QueueIfContract inst locked)
+    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = ok b) :
     queue_lo inst self f = ok () ∧ b = true ∧
-      ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once () st = ok true := by
+      ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
+        (alwaysTrueCond inst).call_once () st = ok true := by
   sorry
 
 /-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
 wake-up behind the lock of `self` are not in the model (idealisation I2).
+dropped effect: when the lock fails before the job enters the queue, unwinding drops the
+owned job. `QueueUnwindDropReturns` observes that its drop completes.
 conditional: if `queue_if` fails with `e` for the always-true condition, `queue_lo` fails with
 `e`, and `e` is a panic, raised either before the lock of the call gave a state
 (`locked self = none`, a poisoned mutex; the condition is not called) or after the condition,
@@ -45,10 +48,12 @@ Intent: test `test_async_task_panic` (async_task/tests.rs:129-142): queueing aft
 panics, and the panic reaches the caller; the code async_task.rs:185-187, 223-232 (the lock, the
 condition, then the join and spawn of the worker). -/
 theorem queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (hc : QueueIfContract inst locked)
+    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
     (self : async_task.AsyncTask) (f : F) (e : Error)
+    (hdrop : QueueUnwindDropReturns locked self f)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = fail e) :
     queue_lo inst self f = fail e ∧ e = Error.panic ∧
-      (locked self = none ∨
-        ∃ st, locked self = some st ∧ (alwaysTrueCond inst).call_once () st = ok true) := by
+      ((locked self = none ∧ calls self () f false = []) ∨
+        ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
+        (alwaysTrueCond inst).call_once () st = ok true) := by
   sorry

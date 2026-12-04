@@ -60,42 +60,36 @@ Domain: every byte slice; call sites: attestation_key_utils.rs:91. -/
 def ParseSubjectSpec (subject : List Std.U8 → Option (List Std.U8)) : Prop :=
   ParseSubjectAssumption subject keystore2_crypto.parse_subject_from_certificate
 
-/-- Unproved assumption about keystore2 code: `utils::check_key_permission` (utils.rs:150-166) (the
-shape of the contract, over a function parameter `check`), over the classifier `root` and the
-outcomes of the two Binder reads that the call makes (one read each, idealisation I3): `sid`, the
-SELinux context of the caller that `ThreadState::with_calling_sid` passes to the closure (`none`
-when the transaction has none), and `uid`, the value of `AppUid::calling()`. For a call that
-returns `r`: with no context, `r` is an error whose root cause is `Error::sys()` (`SYSTEM_ERROR`),
-whatever the permission, the descriptor and the access vector; with the context `ctx`, `r` is the
-result of the translated `permission::check_key_permission uid ctx perm key av`, so its grant, its
-denial and its errors are those of that function. With the context `ctx`, a failure `x` of that
-function is a failure `x` of the call. Nothing else is said about a run that does not return.
-Intent: the doc comment utils.rs:147-149 (the namesake in `permission`, with the caller's context
-from `with_calling_sid`) and utils.rs:155-165 (`AppUid::calling()`; a missing context is
-`Error::sys()`); the doc comment of `permission::check_key_permission` (permission.rs:321-339).
-Domain: runs that return, and the failure of the inner check; call sites:
-attestation_key_utils.rs:112. -/
+/-- The wrapper has entered the Binder callback, read the UID, and finished constructing
+and attaching the context of the SID check for these arguments (utils.rs:155-160). -/
+abbrev PermissionInputsReady :=
+  permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet → Prop
+
+/-- Unproved assumption about keystore2 code: `utils::check_key_permission` (utils.rs:150-166),
+the parameterised shape of the contract. Once Binder supplies the calling SID and
+`AppUid::calling()` supplies the UID, the
+callback evaluates the SID context and then invokes the inner permission check for a present SID.
+The missing SID constructs a SYSTEM_ERROR with context. The observation includes completion of
+message formatting and context attachment at utils.rs:159-160. A failure before the callback
+inputs are supplied, or during that formatting or attachment, is outside this phase.
+Intent: utils.rs:147-165 and permission.rs:321-339.
+Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
-    (sid : Option core.ffi.c_str.CStr)
+    (sid : Option core.ffi.c_str.CStr) (ready : PermissionInputsReady)
     (check : permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet →
       Result (core.result.Result Unit anyhow.Error)) : Prop :=
-  ∀ perm key av,
+  ∀ perm key av, ready perm key av →
     match sid with
-    | none => ∀ r, check perm key av = ok r → ∃ e, r = .Err e ∧ root e = .ks Permission.sysError
-    | some ctx =>
-      (∀ r, check perm key av = ok r →
-        permission.check_key_permission uid ctx perm key av = ok r) ∧
-      (∀ x, permission.check_key_permission uid ctx perm key av = fail x →
-        check perm key av = fail x)
+    | none => ∃ e, check perm key av = ok (.Err e) ∧ root e = .ks Permission.sysError
+    | some ctx => check perm key av = permission.check_key_permission uid ctx perm key av
 
 /-- Unproved assumption about keystore2 code: `utils::check_key_permission` (record
-`ks2-ext-utils-check-key-permission`), the contract `CheckKeyPermissionAssumption` at the opaque
-function. The function is opaque because it calls an item that the translation excludes.
-Intent: utils.rs:147-149, 155-165; permission.rs:321-339.
-Domain: runs that return, and the failure of the inner check; call sites:
-attestation_key_utils.rs:112. -/
+`ks2-ext-utils-check-key-permission`), at the translated wrapper. The call is opaque because
+it uses an item excluded from the extraction.
+Intent: utils.rs:147-165 and permission.rs:321-339.
+Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionContract (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
-    (sid : Option core.ffi.c_str.CStr) : Prop :=
-  CheckKeyPermissionAssumption root uid sid utils.check_key_permission
+    (sid : Option core.ffi.c_str.CStr) (ready : PermissionInputsReady) : Prop :=
+  CheckKeyPermissionAssumption root uid sid ready utils.check_key_permission
 
 end Keystore2Verify.AttestationKeyUtils

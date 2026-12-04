@@ -19,9 +19,9 @@ and the strategy that keeps later boot stages from using it. The property
 (`levelStrategyOf`, through `LookupLevelZeroContract`); otherwise the code probes the TEE device and
 then the StrongBox device by version (KeyMaster 4.1, version 41, is the first to support
 `EARLY_BOOT_ONLY`). The statements read the property once (`readProperty PROPERTY_NAME = ok x`,
-idealisation I3). `KeyMintDevice::version` returns for every device (`KmVersionContract`), so the
-observed version `kmVersion d = ok i` exists for every device `d`, and the statements cover both
-sides of each version test. A StrongBox error is stated through `KeyMintDevice::get`
+idealisation I3). Under `KmVersionContract storedVersion`, the observed version
+`kmVersion d = ok i` reads the stored field. For an acquired device this field equals the
+`versionNumber` of its hardware information. A StrongBox error is stated through `KeyMintDevice::get`
 (`KmGetOrNoneContract`): `HARDWARE_TYPE_UNAVAILABLE` means that there is no StrongBox device. -/
 
 /-- boundary(system_properties::read): the statement pins the property that is read

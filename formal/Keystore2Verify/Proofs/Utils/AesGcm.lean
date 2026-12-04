@@ -1,3 +1,4 @@
+import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.EcCrypto
 
@@ -49,7 +50,8 @@ theorem AesGcm_decrypt_err {T : Type} (inst : utils.AesGcmKey T) (self : T)
 the outcome of the call; the IV comes from the random number generator, whose state the model does
 not represent (one call per statement, idealisation I3).
 conditional: let `aes_gcm_encrypt plaintext k` return `Ok (ciphertext, iv, tag)`, for the key `k`
-of `self`. Then `encrypt` returns that triple, the ciphertext is as long as the plaintext, the IV
+of `self`. The returned IV, ciphertext and tag authenticate and open to the input plaintext under
+`k` by `AesGcmSealSpec`. The ciphertext is as long as the plaintext, the IV
 has 12 bytes, the tag 16, and the key has 16 or 32 bytes (AES-128 or AES-256). Hypotheses: the key
 call returns `k` (`hk`) and the encryption call returns `ok (Ok r)` (`henc`); the assumptions about
 the lengths of the result of `aes_gcm_encrypt` and about its key-size cases, with the observation
@@ -67,11 +69,13 @@ theorem AesGcm_encrypt_ok {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (hctx : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (hlen : EcCrypto.AesGcmEncryptSpec)
+    (gcmOpen : SuperKey.GcmOpenFn) (hseal : SuperKey.AesGcmSealSpec gcmOpen)
     (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) (hkey : AesGcmEncryptKeySpec ivGen)
     (hk : inst.key self = ok k)
     (henc : keystore2_crypto.aes_gcm_encrypt plaintext k = ok (ROk r)) :
     aesGcmEncrypt inst self plaintext = ok (ROk r) ∧ r.1.val.length = plaintext.length ∧
-      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) := by
+      r.2.1.val.length = 12 ∧ r.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) ∧
+      gcmOpen k.val r.2.1.val r.1.val r.2.2.val = some plaintext.val := by
   sorry
 
 /-- boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, the

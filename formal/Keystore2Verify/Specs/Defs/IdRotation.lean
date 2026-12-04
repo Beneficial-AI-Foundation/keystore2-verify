@@ -46,13 +46,13 @@ abbrev SystemTimeCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Pr
 `ks2-ext-core-option-option-insts-anyhowcontexttnever-context`). Over the function `ctx`: `ctx`
 never panics, it keeps a `Some v` as `Ok v`, and turns `None` into an error whose root cause is
 `ErrRoot.other` (the error has only the message). Idealisation: allocation never fails.
-Idealisation: destruction never panics (the message is dropped on `Some`).
+The `Some` clause requires that the drop of this message returns.
 The error type `Err` is a parameter so that a model can choose it; the closed instance takes
 `anyhow::Error`.
-Domain: every option and message; call sites: all translated uses (not restricted). -/
-def OptionContextAssumption {T C Err : Type} (root : Err → ErrRoot)
+Domain: every option and message; call sites: id_rotation.rs:73-74. -/
+def OptionContextAssumption {T C Err : Type} (root : Err → ErrRoot) (drops : C → Prop)
     (ctx : Option T → C → Result (core.result.Result T Err)) : Prop :=
-  (∀ v c, ctx (some v) c = ok (.Ok v)) ∧
+  (∀ v c, drops c → ctx (some v) c = ok (.Ok v)) ∧
   (∀ c, ∃ e, ctx none c = ok (.Err e) ∧ root e = ErrRoot.other)
 
 /-- The closed instance of `OptionContextAssumption` at the call of
@@ -62,9 +62,9 @@ no code that can panic. Source: `anyhow` 1.0.102, src/context.rs:91-101 (`Some(o
 source).
 Record `ks2-ext-core-option-option-insts-anyhowcontexttnever-context`.
 Domain: `Option<SystemTime>` with a `String` message;
-call sites: all translated uses (not restricted). -/
+call sites: id_rotation.rs:73-74. -/
 def OptionContextSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  OptionContextAssumption (T := std.time.SystemTime) root
+  OptionContextAssumption (T := std.time.SystemTime) root (fun _ => True)
     (core.option.Option.Insts.AnyhowContextTNever.context StringDisplay)
 
 /-- The call `fs::metadata(timestamp_path)`. -/

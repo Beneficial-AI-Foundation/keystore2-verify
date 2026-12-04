@@ -205,7 +205,7 @@ def DeriveKeyHkdfSpec (hkdf : KdfFn) : Prop :=
 `gcmOpen` of the key, the IV, the ciphertext and the tag is `some` of the bytes of `m`: the
 ciphertext and the tag are the AES-GCM encryption of `m` under the key and the IV, which decrypts
 to `m`. Nothing is said when the call returns an error or panics.
-Domain: the closed instance; call sites: super_key.rs:600 (through `AesGcmSealSpec`). -/
+Domain: the closed instance; call sites: super_key.rs:600 and utils.rs:709 (through `AesGcmSealSpec`). -/
 def AesGcmSealAssumption (gcmOpen : GcmOpenFn)
     (enc : Slice Std.U8 → Slice Std.U8 → Result (core.result.Result
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
@@ -221,7 +221,7 @@ bytes, a key of 16 or 32 bytes, else an error; `AES_gcm_encrypt` writes the ciph
 and its false result is `EncryptionFailed`), crypto/crypto.cpp:83-117 (`AES_gcm_encrypt`:
 BoringSSL's AES-128-GCM for a 16-byte key and AES-256-GCM otherwise, with the 12-byte IV, no
 additional data and a 16-byte tag).
-Domain: every plaintext and key; call sites: super_key.rs:600. -/
+Domain: every plaintext and key; call sites: super_key.rs:600 and utils.rs:709. -/
 def AesGcmSealSpec (gcmOpen : GcmOpenFn) : Prop :=
   AesGcmSealAssumption gcmOpen keystore2_crypto.aes_gcm_encrypt
 
@@ -519,61 +519,36 @@ def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKey
     ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest (none, none, none) kiEnts
     weakTo weak drops super_key.SuperKeyManager.install_credential_encrypted_key_for_user
 
-/-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (super_key.rs:391-413)
-(the shape of the contract, over function parameters), for a database identifier, over the parts
-`userKeys` and `keyIndex` of a manager state, the observations `ukEnts` and `kiEnts` of the entries
-of the two maps, the observation `cred` of the credential-encrypted key of a value of `user_keys`,
-the observation `weakTo` of `InstallCredentialKeyAssumption` (`weakTo w k`: the weak reference `w`
-points at the allocation behind `k`), the observation `held` of the call (`held s id k`: a strong
-reference to the allocation behind `k` that `s` does not hold, for example the caller's, lives
-during the call `lookup s (DatabaseId id)`) and the function `lookup`. When
-`lookup s (DatabaseId id)` returns:
-* if the key index of `s` has no entry for `id`, the result is `Ok(None)`;
-* if the key index binds `id` to a weak reference that points at the allocation behind `k`, and a
-  strong reference to that allocation lives during the call (the credential-encrypted key of a user
-  of `s` is `k`, or `held s id k`), the result is `Ok(Some(k))`.
-The call looks `id` up in the key index and upgrades the weak reference that it finds
-(super_key.rs:393-395). `Weak::upgrade` returns an `Arc` of the same allocation while its strong
-count is not zero, and `None` once it is zero (alloc/src/sync.rs, `Weak::upgrade`); the model
-identifies an `Arc` with its allocation (`ArcCloneAssumption`), so the result is `k`. The call
-borrows `s`, so a key that `s` holds keeps the strong count above zero during the call. The run in
-which `upgrade` panics (a strong count above `isize::MAX`) is not stated: the contract states only
-runs that return. Not stated: the result for a weak reference whose allocation has no strong
-reference left (`None`), and the boot level identifier (the boot level key cache).
-Intent: the code super_key.rs:391-395, the doc comment of `UserSuperKeys::credential_encrypted`
-(super_key.rs:266-272: the key stays in memory once the user has unlocked), and the caller
-`unwrap_key_if_required` (super_key.rs:432-444: a blob encrypted with a database-id key is
-decrypted with the key that the lookup finds, or fails while that key is not in memory).
-Domain: database identifiers, runs that return; call sites: super_key.rs:441, 726 (in
-`unwrap_key_if_required` and `handle_super_encryption_on_key_init`, which the translation keeps
-opaque, so no translated call). -/
+/-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (super_key.rs:391-413),
+the parameterised shape for database identifiers. Lookup observes the strong holders at the instant of the weak upgrade.
+`weakTo w k` identifies the indexed allocation and `live s id k` says its strong count is
+positive during that upgrade. A credential-encrypted key in the borrowed manager and an
+observed external holder each imply liveness. An indexed weak reference can outlast the last
+strong holder when a user is forgotten.
+Intent: super_key.rs:375-395 and 439-444, alloc/src/sync.rs (`Weak::upgrade`).
+Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyAssumption {S UK KI V W K Err : Type} (userKeys : S → UK) (keyIndex : S → KI)
     (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
-    (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop) (held : S → Std.I64 → K → Prop)
+    (kiEnts : KI → List (Std.I64 × W)) (weakTo : W → K → Prop)
+    (held live : S → Std.I64 → K → Prop)
     (lookup : S → super_key.SuperKeyIdentifier → Result (core.result.Result (Option K) Err)) :
     Prop :=
   ∀ s id r, lookup s (.DatabaseId id) = ok r →
-    ((∀ w, (id, w) ∉ kiEnts (keyIndex s)) → r = .Ok none) ∧
-    ∀ w k, (id, w) ∈ kiEnts (keyIndex s) → weakTo w k →
-      ((∃ u v, (u, v) ∈ ukEnts (userKeys s) ∧ cred v = some k) ∨ held s id k) →
-      r = .Ok (some k)
+    (∀ k, ((∃ u v, (u, v) ∈ ukEnts (userKeys s) ∧ cred v = some k) ∨ held s id k) →
+      live s id k) ∧
+    (∀ k, r = .Ok (some k) ↔ ∃ w, (id, w) ∈ kiEnts (keyIndex s) ∧ weakTo w k ∧ live s id k) ∧
+    (r = .Ok none ↔ ¬ ∃ w k, (id, w) ∈ kiEnts (keyIndex s) ∧ weakTo w k ∧ live s id k)
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (record
-`ks2-ext-super-key-superkeymanager-lookup-key`), the contract `LookupKeyAssumption` at the opaque
-function and the fields of `SuperKeyManager`, with the observations `weakTo` (as in
-`InstallCredentialKeyContract`) and `held` (a strong reference outside the manager lives during
-the call). With `InstallCredentialKeyContract` it gives that, after the installation of a key with a
-database identifier, the lookup of that identifier returns the installed key while the user's entry
-or the caller holds it.
-Intent: super_key.rs:391-395, 266-272, 432-444.
-Domain: database identifiers, runs that return; call sites: super_key.rs:441, 726 (in
-`unwrap_key_if_required` and `handle_super_encryption_on_key_init`, which the translation keeps
-opaque, so no translated call). -/
+`ks2-ext-super-key-superkeymanager-lookup-key`), at the translated manager. A missing binding or expired
+allocation yields `Ok(None)`. A live upgrade returns a strong reference to that same allocation.
+Intent: super_key.rs:375-395, 439-444.
+Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyContract (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (weakTo : WeakToArc)
-    (held : super_key.SuperKeyManager → Std.I64 → SuperKeyArc → Prop) : Prop :=
+    (held live : super_key.SuperKeyManager → Std.I64 → SuperKeyArc → Prop) : Prop :=
   LookupKeyAssumption (fun s : super_key.SuperKeyManager => s.data.user_keys)
     (fun s => s.data.key_index) ukEnts super_key.UserSuperKeys.credential_encrypted kiEnts weakTo
-    held super_key.SuperKeyManager.lookup_key
+    held live super_key.SuperKeyManager.lookup_key
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`
 (super_key.rs:754-793) (the shape of the contract, over function parameters), over the observation

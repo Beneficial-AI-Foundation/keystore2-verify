@@ -132,22 +132,20 @@ recall load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
       ok (.Ok (g, blob, cert, bmeta), db1)
 
 recall load_attest_key_blob_and_cert_closure_no_sid (root : anyhow.Error → ErrRoot)
-    (uid : utils.AppUid) (hperm : CheckKeyPermissionContract root uid none)
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
-    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
-    ∃ e, r = .Err e ∧ root e = ErrRoot.ks Permission.sysError
+    (uid : utils.AppUid) (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid none ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
+    ∃ e, loadCheck.call () (k, av) = ok (.Err e) ∧ root e = ErrRoot.ks Permission.sysError
 
 recall load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (hperm : CheckKeyPermissionContract root uid (some ctx))
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet)
-    (r : core.result.Result Unit anyhow.Error) (hr : loadCheck.call () (k, av) = ok r) :
-    permission.check_key_permission uid ctx permission.KeyPerm.Use k av = ok r
+    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
+    loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av
 
 recall load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (hperm : CheckKeyPermissionContract root uid (some ctx))
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (x : Error)
+    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
+    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
     (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
     loadCheck.call () (k, av) = fail x
 

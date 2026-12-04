@@ -19,6 +19,16 @@ theorem auth_token_entry_clone (h : HardwareAuthTokenCloneSpec)
     (e : database.AuthTokenEntry) : authTokenEntryClone e = ok e := by
   sorry
 
+/-- exact: the predicate accepts either matching SID when the authenticator types overlap.
+Intent: database.rs:888-891. -/
+theorem auth_token_entry_satisfies_callback
+    (e : database.AuthTokenEntry) (t : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (sid : utils.SecureUserId) :
+    database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool.call_once
+      (e, t) sid = ok (decide ((sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
+        (t &&& e.auth_token.authenticatorType) ≠ 0#i32)) := by
+  sorry
+
 /-- conditional: `satisfies` never fails. It returns `true` exactly when some user id `sid` of the
 list equals the `userId` or the `authenticatorId` of the token, and the bitwise `and` of
 `auth_type` and the `authenticatorType` of the token is not zero. The empty list gives `false`.

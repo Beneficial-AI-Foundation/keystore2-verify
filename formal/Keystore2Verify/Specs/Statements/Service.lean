@@ -500,7 +500,7 @@ recall get_supplementary_attestation_info_poisoned (self : service.KeystoreServi
     getSupp self (-1879047468)#i32 = fail Error.panic
 
 recall get_supplementary_attestation_info_some (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionBytesCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))
@@ -512,7 +512,7 @@ recall get_supplementary_attestation_info_some (root : anyhow.Error → ErrRoot)
     getSupp self (-1879047468)#i32 = ok (.Ok v)
 
 recall get_supplementary_attestation_info_none (root : anyhow.Error → ErrRoot)
-    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionCloneSpec)
+    (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8)) (hclone : ExternalsMore.OptionBytesCloneSpec)
     (self : service.KeystoreService)
     (rl : RwLock (Option (alloc.vec.Vec Std.U8))) (hrl : globals.ENCODED_MODULE_INFO = ok rl)
     (g : RwLockReadGuard (Option (alloc.vec.Vec Std.U8))) (hread : RwLock.read rl = ok (.Ok g))

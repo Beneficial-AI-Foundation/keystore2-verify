@@ -174,4 +174,15 @@ Domain: errors whose formatting returns; call sites: error.rs:247. -/
 def AnyhowErrorToCstringContract (formats : anyhow.Error → Prop) : Prop :=
   AnyhowErrorToCstringAssumption formats error.anyhow_error_to_cstring
 
+/-- The destructor of this owned dynamic error returns. Observe it with the extracted
+`Option::and_then` on `None::<()>` and a closure whose sole move capture is `e`. On this branch
+the library drops the closure without calling it. Its sole owned field therefore runs exactly the
+drop of `e`, and the library returns `None` if that drop completes (core/src/option.rs:1539-1547).
+The observation is made in the drop phase of this call, including unwinding after a panic.
+The translation erases this destructor at error.rs:245-248. -/
+def OwnedErrorDropReturns (e : anyhow.Error) : Prop :=
+  keystore2.core.option.Option.and_then
+    (⟨fun _ _ => ok none⟩ : core.ops.function.FnOnce anyhow.Error Unit (Option Unit))
+    none e = ok none
+
 end Keystore2Verify.Error

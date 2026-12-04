@@ -43,9 +43,11 @@ theorem perboot_db_default_fail (e : Error)
 theorem perboot_db_new : PerbootDB.new = perbootDefault := by
   sorry
 
-/-- dropped write: `insert_auth_token_entry` replaces the entry with the same id in the token set
-through the write guard; the translation discards the new set that `replace` returns, so no
-statement says that the set now holds `entry` (idealisation I2). No statement claims exclusive
+/-- boundary(RwLock::write): acquiring `self.auth_tokens` returns the write guard `g`.
+The guard exposes the token set used for this replacement (database/perboot.rs:85-87).
+dropped write: `insert_auth_token_entry` replaces the entry with the same id in the token set
+through the write guard; the translation discards the new set that `replace` returns, so later lock reads remain outside this statement (idealisation I2). The returned set and
+displaced entry are observed before the guard drops. No statement claims exclusive
 access or the release of the lock.
 conditional: if taking the write lock gives a guard `g` and `replace` on the set behind `g`
 returns, `insert_auth_token_entry` returns `ok ()`. Hypotheses: `TokenSetWriteDerefMutSpec held`
@@ -54,11 +56,15 @@ Intent: doc comment database/perboot.rs:83-84 (add a token entry, replacing any 
 id, authenticator id and type); the function returns nothing. -/
 theorem perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : database.AuthTokenEntry)
     (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
+    (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap) (replace : TokenReplaceSpec view)
     (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
     (hw : RwLock.write self.auth_tokens = ok (ROk g))
     (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
       CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
-    PerbootDB.insert_auth_token_entry self entry = ok () := by
+    PerbootDB.insert_auth_token_entry self entry = ok () ∧
+      r.1 = view (held g) (idOf entry.auth_token) ∧
+      view r.2 (idOf entry.auth_token) = some entry ∧
+      ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id := by
   sorry
 
 /-- dropped write: see `perboot_db_insert_auth_token_entry_ok`; on this path the write is not

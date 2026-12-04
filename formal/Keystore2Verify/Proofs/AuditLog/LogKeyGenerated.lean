@@ -10,7 +10,8 @@ state that the model does not represent (idealisation I9).
 exact: `log_key_generated` returns what `log_key_event` returns for the tag
 `TAG_KEY_GENERATED` and the same key descriptor,
 calling uid and success flag. The tag is 210024. The function has no other effect and no other
-failure. -/
+failure.
+Intent: audit_log.rs:26, 46-47 define the event tag and forward the wrapper arguments. -/
 theorem log_key_generated_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     (calling_app : Std.U32) (success : Bool) :
     audit_log.log_key_generated key calling_app success =

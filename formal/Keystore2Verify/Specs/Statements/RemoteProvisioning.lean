@@ -135,6 +135,38 @@ recall get_rkpd_attestation_key_name_err (root : anyhow.Error → ErrRoot)
     (hwk : walks e) :
     ∃ e', getRkpdKey security_level caller_uid = ok (.Err e') ∧ root e' = root e
 
+recall get_rkpd_attestation_key_downstream_fail (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
+    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root String)
+    (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
+    (nm : String)
+    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
+      1000#u64 = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop)
+    (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
+    (hderef : ExternalsMore.StringDerefSpec)
+    (hlen : (ExternalsMore.utf8Bytes nm).length ≤ Std.Usize.max)
+    (s : Str) (hs : s.val = ExternalsMore.utf8Bytes nm)
+    (x : Error)
+    (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
+      fail x) :
+    getRkpdKey security_level caller_uid = fail x
+
+recall get_rkpd_attestation_key_watch_fail (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
+    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+    (hany : ExternalsMore.AnyWalkedCtxLaw walks root String)
+    (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
+    (nm : String)
+    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
+    (x : Error)
+    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
+      1000#u64 = fail x) :
+    getRkpdKey security_level caller_uid = fail x
+
 end GetRkpdAttestationKey
 
 end Keystore2Verify.RemoteProvisioning

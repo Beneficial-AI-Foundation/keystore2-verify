@@ -24,7 +24,8 @@ assumption for `anyhow::Error` at the three result types.
 Intent: doc comment database.rs:2496-2497 (the key is marked unreferenced and its grants removed;
 the flag is a hint for the garbage collector) and the tests that unbind keys
 (database/tests.rs:529, 600, 823). -/
-theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) {T0 : Type}
+theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
@@ -32,10 +33,30 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) {T0 : Type}
     (g : Bool)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
+    (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat)
+    (hflag : RemoveKeyRowsFlagContract deleted)
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Ok g))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit)
-    (h3 : AnyhowStrCtxLaw root (Bool × Unit)) :
-    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) := by
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
+    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
+      g = decide (0 < deleted tx acc.key_id) := by
+  sorry
+
+/-- boundary(KeystoreDB::load_access_tuple): the resolved tuple supplies the callback arguments.
+conditional: if the callback fails after tuple resolution, the unbind closure propagates
+the failure before removing any rows.
+Intent: database.rs:2509-2520. -/
+theorem unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
+    (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
+    (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
+    (x : Error)
+    (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo)
+    (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
+    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x := by
   sorry
 
 /-- boundary(KeystoreDB::load_access_tuple): the statement pins the arguments and the outcome of the
@@ -46,15 +67,16 @@ Hypotheses: the outcomes of the two calls; the `context` assumption for `anyhow:
 message text not specified (idealisation I6)
 Intent: the comment database.rs:2512-2515 ("It is vital that we return here if the permission is
 denied"). -/
-theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) {T0 : Type}
+theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
     (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -66,13 +88,14 @@ not called. Hypotheses: `load_access_tuple` returns `Err e`; the `context` assum
 `anyhow::Error`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2509-2510 (`.context(..)?` returns at once). -/
-theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) {T0 : Type}
+theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
-    (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error)
+    (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -87,17 +110,18 @@ message text not specified (idealisation I6)
 Intent: the code database.rs:2518-2520 (`remove_key_rows(..).map(..).context(..)` keeps the error),
 so that `with_transaction` rolls the transaction back and the key stays bound (doc comment
 database.rs:2496-2497). -/
-theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) {T0 : Type}
+theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
     (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Err e))
-    (h1 : AnyhowStrCtxLaw root database.KeyAccessInfo) (h2 : AnyhowStrCtxLaw root Unit)
-    (h3 : AnyhowStrCtxLaw root (Bool × Unit)) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -141,7 +165,11 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
       (key, key_type, caller_uid, check_permission) self
       (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : AnyCtxLaw root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction (unbindFn inst) self
+        (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) =
+        ok (.Err e, db1) → walks e)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.unbind_key inst self key key_type caller_uid check_permission =
       ok (r1, self1)) :
