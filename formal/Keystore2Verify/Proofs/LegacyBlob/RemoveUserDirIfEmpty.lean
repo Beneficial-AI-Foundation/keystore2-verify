@@ -34,7 +34,9 @@ theorem remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg :
 /-- conditional: if the user directory is not empty, `remove_user_dir_if_empty` returns `Ok ()`. In
 the Rust source this path returns before the directory is removed. Hypotheses: `is_empty_user`
 returns `Ok false`; the `context` assumption for an `anyhow::Error`; and the message
-assumptions. -/
+assumptions.
+Intent: legacy_blob.rs:1230-1235 skips removal when the directory contains entries and returns
+`Ok(())`. -/
 theorem remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok false)) :
@@ -43,7 +45,8 @@ theorem remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hm
 
 /-- conditional: if `is_empty_user` returns an error `e`, `remove_user_dir_if_empty` returns an
 error with the same root cause. In the Rust source this path returns before the directory is
-removed. The cause chain of the observed error `e` returns the same root on every walk. -/
+removed. The cause chain of the observed error `e` returns the same root on every walk.
+Intent: legacy_blob.rs:1231-1233 propagates the directory-check error before attempting removal. -/
 theorem remove_user_dir_if_empty_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (e : anyhow.Error)

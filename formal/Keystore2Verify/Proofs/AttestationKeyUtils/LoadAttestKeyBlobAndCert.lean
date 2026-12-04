@@ -33,7 +33,9 @@ with the same root cause, and the database that `load_key_entry` returned. The c
 not stated (message text not specified, idealisation I6).
 Hypotheses: the outcome of `load_key_entry` (a database read that may sleep and retry);
 `format` and `from_str_nonconst` do not fail. The cause chain of `e` is stable and terminates, and
-String context preserves its root. -/
+String context preserves its root.
+Intent: attestation_key_utils.rs:106-116 propagates the contextualized load error before reading
+the blob from the entry. -/
 theorem load_attest_key_blob_and_cert_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
@@ -123,7 +125,9 @@ blob `(blob, bmeta)` and a certificate `cert`, the result is `Ok (g, blob, cert,
 guard `g` of the entry, and the database that `load_key_entry` returned. The entry is consumed.
 Hypotheses: the outcome of `load_key_entry`; `format` and `from_str_nonconst` do not fail. String
 context preserves the successful load, and `KsCtxAssumption` covers context on a keystore2 result
-at each success type. -/
+at each success type.
+Intent: attestation_key_utils.rs:106-124 returns the guard from the load alongside the blob,
+certificate and blob metadata taken from the entry. -/
 theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))

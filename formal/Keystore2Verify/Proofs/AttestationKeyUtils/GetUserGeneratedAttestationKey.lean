@@ -11,7 +11,8 @@ open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
 that the load returned. In the Rust source this path returns before the certificate is parsed.
 The context messages that the error carries are not stated (message text not specified,
 idealisation I6). Hypotheses: the outcome of the load; `format` and `from_str_nonconst` do not
-fail. The cause chain of `e` is stable and terminates, and String context preserves its root. -/
+fail. The cause chain of `e` is stable and terminates, and String context preserves its root.
+Intent: attestation_key_utils.rs:87-92 propagates the load error before parsing the certificate. -/
 theorem get_user_generated_attestation_key_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
