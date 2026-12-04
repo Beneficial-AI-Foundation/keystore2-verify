@@ -272,8 +272,8 @@ abbrev AnyDetailCtxLaw (walks : anyhow.Error → Prop)
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError StringDisplay)
 
 /-- The `context` assumption for a `keystore2::error::Error` (class `ks`).
-Domain: `keystore2::error::Error` inputs, a `String` context; call sites: database.rs:1949, 2028;
-legacy_blob.rs:714, 1335. -/
+The database statements use the same instance through `DatabaseKeystoreDb.KsErrCtxLaw`.
+Domain: `keystore2::error::Error` inputs, a `String` context; call sites: legacy_blob.rs:714, 1335. -/
 abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root (context (T := T) (Blanket ksErrorInst) StringDisplay)
 

@@ -161,10 +161,9 @@ map has no entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K`
 `default` runs no code of the key or value type, only `RandomState::default`. Source:
 `std/src/collections/hash/map.rs`, `Default for HashMap`
 (`HashMap::with_hasher(Default::default())`).
-The calls include the derived `Default` of `SkmState` (super_key.rs:284), `KeyMetaData` and
-`BlobMetaData` (database.rs:139-162, 210-238) and `KeyEntry` (database.rs:708).
+The derived `Default` of `KeyEntry` calls the derived `Default` of its `KeyMetaData` field.
 Domain: each key and value type with an inhabited empty-state predicate at RandomState;
-call sites: database.rs:139-162, 210-238, 708 and super_key.rs:284. -/
+call sites: apc.rs:167, database.rs:141, 212, 708, entropy.rs:31, globals.rs:143, super_key.rs:284. -/
 def HashMapDefaultSpec (K V : Type)
     (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
       Prop) : Prop :=
@@ -204,7 +203,7 @@ def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (
 mutex. It is `ContainerNewAssumption` at the extracted symbol. Source:
 `std/src/sync/poison/mutex.rs`, `Mutex::new` (a new unlocked, unpoisoned mutex that holds `t`).
 Domain: every input value lies in the image of the fresh-mutex observer; call sites:
-enforcements.rs:71, 79-80, 164. -/
+enforcements.rs:71, 79-80, 164 and globals.rs:157 (the initializer of `TIME_STAMP_DEVICE`). -/
 def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
   Function.Surjective inner ∧ ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
 
