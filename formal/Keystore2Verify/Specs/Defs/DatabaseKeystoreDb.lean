@@ -1127,7 +1127,8 @@ def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
 
 /-- The selected groups of the blob query and the first reached failure of their type decoder.
 `reached` records a failure after earlier groups have been processed. A preceding query, data or
-metadata failure leaves it empty. `cause` observes a rusqlite error in the result's cause chain. -/
+metadata failure leaves it empty. On a stable walk, `cause` returns the first `rusqlite::Error`
+in the result's cause chain, or `none` if the walk encounters none. -/
 structure BlobTypeReads (decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) where
   groups : rusqlite.transaction.Transaction → Std.I64 → List rusqlite.row.Row
   reached : rusqlite.transaction.Transaction → Std.I64 → database.KeyEntryLoadBits →

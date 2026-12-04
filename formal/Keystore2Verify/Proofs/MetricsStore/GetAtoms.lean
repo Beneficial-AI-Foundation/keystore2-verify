@@ -82,8 +82,8 @@ conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid
 `(uid, count)` of the query of the pull, in the order of the rows, with `key_count` the count or
 `i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
 Rust source this path takes no lock. Hypotheses: `watch` returns `w`, and so does the drop of `w`
-(`WatchDropReturns`); the contract for `pull_keys_per_uid` with the observation `rows` of its
-query; the pull returns (a returning path).
+(`WatchDropReturns`), and the pull returns. The query observed in `q` reads an intact keystore
+schema. It gives at most ten distinct APP UIDs in nonincreasing count order, all above five.
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
 logged and becomes `i32::MAX`); the doc comments metrics_store.rs:73-79. -/
@@ -93,11 +93,13 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (rows : Option (List (Std.I32 × Std.Usize))) (hpc : PullKeysPerUidContract rows)
+    (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
+    (sqlOwn intact : database.KeystoreDB → Prop) (hdb : q.supported stock sqlOwn intact)
+    (hpc : PullKeysPerUidContract q stock sqlOwn intact)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
-      KeysPerUidRows (rows.getD []) ∧ List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val := by
+      KeysPerUidRows (keysPerUidRowsOf q.outcome) ∧ List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val := by
   sorry
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`

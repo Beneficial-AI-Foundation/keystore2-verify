@@ -534,31 +534,56 @@ def KeysPerUidRows (rows : List (Std.I32 × Std.Usize)) : Prop :=
   rows.length ≤ 10 ∧ (∀ row ∈ rows, 5 < row.2.val) ∧
     rows.Pairwise (fun a b => b.2.val ≤ a.2.val) ∧ (rows.map Prod.fst).Nodup
 
-/-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (metrics_store.rs:634-653)
-(the shape of the contract, over a function parameter),
-over the observation `rows` and the function `f`. `rows` is the
-outcome of the call's query `db.per_uid_counts(KEYS_PER_UID_MAX_UIDS, KEYS_PER_UID_MIN_KEY_COUNT)`
-on the thread's database (one read, idealisation I3): `some l` with the rows `(uid, count)` it
-returned, `none` when it returned an error. When the call returns `r`, `r` is `Ok(v)` with one
-atom for each row, in the order of the rows (`KeysPerUidAtomOf`); a failed query is logged and
-gives no atom. The call returns no error. Each successful list satisfies `KeysPerUidRows`. The specific UIDs and counts depend on SQLite state. A run that panics does not return and is not stated.
-Intent: the code of the function (metrics_store.rs:637-640: an error of the query is logged and
-replaced by an empty list; 643-646: a count out of the `i32` range is logged and replaced by
-`i32::MAX`); the doc comments of the two constants (metrics_store.rs:73-79); the caller
-`get_atoms` (metrics_store.rs:139-142).
-Domain: runs that return; call sites: metrics_store.rs:141. -/
-def PullKeysPerUidAssumption {Err : Type} (rows : Option (List (Std.I32 × Std.Usize)))
+/-- The database borrowed in this pull's access to the thread-local cell, and the result of
+its call to `per_uid_counts(10, 5)` (metrics_store.rs:635-641). The cell observation is for
+this access (idealisation I3). The query result includes any error of the transaction. -/
+structure KeysPerUidQuery where
+  cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+    Option (core.cell.RefCell database.KeystoreDB)
+  db : database.KeystoreDB
+  borrowed : ∃ lk c rm back f₁ f₂, globals.DB = ok lk ∧ cell lk = some c ∧
+    core.cell.RefCell.borrow_mut c = ok (rm, back) ∧
+    core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut rm = ok (db, f₁, f₂)
+  outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) anyhow.Error
+  returned : ∃ db', database.KeystoreDB.per_uid_counts db 10#usize 5#usize = ok (outcome, db')
+
+/-- The schema and integrity observations apply to the snapshot read by the query. `sqlOwn`
+observes the ordinary keystore table `persistent.keyentry` and its indexes (database.rs:1046-1070).
+`intact` observes an intact database file and indexes at the same read. -/
+def KeysPerUidQuery.supported (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
+    (sqlOwn intact : database.KeystoreDB → Prop) : Prop :=
+  DatabaseKeystoreDb.KeystoreConn stock q.db.conn ∧ sqlOwn q.db ∧ intact q.db
+
+/-- On a successful query the caller maps the returned vector in order. A query error is
+logged and replaced by an empty vector (metrics_store.rs:635-644). -/
+def keysPerUidRowsOf {E : Type} :
+    core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E → List (Std.I32 × Std.Usize)
+  | .Ok v => v.val
+  | .Err _ => []
+
+/-- Unproved assumption about keystore2 code: the contract shape for `pull_keys_per_uid`.
+Every returning pull maps its query rows to atoms in order. The query keeps counts strictly
+above five. On the supported store its rows also satisfy the SQL grouping, order and limit.
+Intent: database.rs:1311-1343, metrics_store.rs:73-79, 139-142, 634-653.
+Domain: returning pulls, with the SQL row invariant on an intact keystore schema at the read;
+call sites: metrics_store.rs:141. -/
+def PullKeysPerUidAssumption {E Err : Type}
+    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E) (supported : Prop)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
-  ∀ r, f = ok r → ∃ v, r = .Ok v ∧ KeysPerUidRows (rows.getD []) ∧
-      List.Forall₂ KeysPerUidAtomOf (rows.getD []) v.val
+  ∀ r, f = ok r → ∃ v, r = .Ok v ∧
+    (∀ row ∈ keysPerUidRowsOf outcome, 5 < row.2.val) ∧
+    (supported → KeysPerUidRows (keysPerUidRowsOf outcome)) ∧
+    List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf outcome) v.val
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
-`ks2-ext-metrics-store-pull-keys-per-uid`), the contract `PullKeysPerUidAssumption` at the opaque
-function.
-Intent: metrics_store.rs:637-646, 73-79, 139-142.
-Domain: runs that return; call sites: metrics_store.rs:141. -/
-def PullKeysPerUidContract (rows : Option (List (Std.I32 × Std.Usize))) : Prop :=
-  PullKeysPerUidAssumption rows metrics_store.pull_keys_per_uid
+`ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
+the observed query. A query error gives an empty vector.
+Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
+Domain: returning pulls. The SQL row invariant requires the keystore connection, schema
+and file integrity of `q.supported` at this query; call sites: metrics_store.rs:141. -/
+def PullKeysPerUidContract (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
+    (sqlOwn intact : database.KeystoreDB → Prop) : Prop :=
+  PullKeysPerUidAssumption q.outcome (q.supported stock sqlOwn intact) metrics_store.pull_keys_per_uid
 
 end Contracts
 

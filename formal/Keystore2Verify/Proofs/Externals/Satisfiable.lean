@@ -1744,19 +1744,24 @@ private def keysPerUidCount (n : Std.Usize) : Std.I32 :=
 private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
   { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
 
-/-- The ten-row query bound fits the vector at either pointer width. The model emits every
-eligible row in query order and emits the empty vector on a query error. -/
-theorem pull_keys_per_uid_satisfiable (rows : Option (List (Std.I32 × Std.Usize)))
-    (valid : MetricsStore.KeysPerUidRows (rows.getD [])) :
+/-- The model maps the returned vector in order, or emits an empty vector on a query error.
+Its size fits at either pointer width because the successful query already returned a vector.
+The SQL row invariant is required only on the supported store. -/
+theorem pull_keys_per_uid_satisfiable {E : Type}
+    (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E) (supported : Prop)
+    (threshold : ∀ row ∈ MetricsStore.keysPerUidRowsOf outcome, 5 < row.2.val)
+    (valid : supported → MetricsStore.KeysPerUidRows (MetricsStore.keysPerUidRowsOf outcome)) :
     ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
-      MetricsStore.PullKeysPerUidAssumption rows f := by
-  have fits : ((rows.getD []).map keysPerUidAtom).length ≤ Std.Usize.max := by
+      MetricsStore.PullKeysPerUidAssumption outcome supported f := by
+  have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
-    exact le_trans valid.1 (by scalar_tac)
+    cases outcome with
+    | Ok v => exact v.property
+    | Err _ => exact Nat.zero_le _
   refine ⟨ok (.Ok (alloc.vec.Vec.from _ fits)), ?_⟩
   intro r hr
   simp only [Result.ok.injEq] at hr
-  refine ⟨_, hr.symm, valid, ?_⟩
+  refine ⟨_, hr.symm, threshold, valid, ?_⟩
   rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
   refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
   rw [keysPerUidCount, Std.I32.ofInt_val_eq]

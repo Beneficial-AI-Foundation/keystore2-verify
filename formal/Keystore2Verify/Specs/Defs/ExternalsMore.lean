@@ -355,7 +355,8 @@ def ResultContextObsAssumption {T E Err C O : Type} (obsE : E → O) (obs : Err 
 
 /-- The shape of an assumption about a `context` call on a `Result` that holds an error, over the
 observation `walksE`, the observation `rootE` of the root cause of that error and `root` of the new
-error (the class `ErrRoot`, or the finer `ErrDetail`): an `Ok v` stays `Ok v`, and an `Err x` whose
+error (the class `ErrRoot`, the finer `ErrDetail`, or the class paired with the first rusqlite error
+in the chain): an `Ok v` stays `Ok v`, and an `Err x` whose
 cause chain can be walked (`walksE x`) becomes an `Err e` whose root cause is observed as
 `rootE x`. The call never panics.
 `walksE x` says that walking the cause chain of `x` with `source`, from `x` to its last cause,
@@ -372,7 +373,8 @@ Idealisation: allocation never fails.
 Domain: errors whose cause chain can be walked, at the closed instances; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
-`DatabaseVersioning.RusqliteCtxLaw`); legacy_blob.rs:706, 820 (through
+`DatabaseVersioning.RusqliteCtxLaw`); database.rs:2779 (through
+`DatabaseKeystoreDb.BlobErrorContextSpec`); legacy_blob.rs:706, 820 (through
 `LegacyBlob.AnyDetailCtxLaw`). -/
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
