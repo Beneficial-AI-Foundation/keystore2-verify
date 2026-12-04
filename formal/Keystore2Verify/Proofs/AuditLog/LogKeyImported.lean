@@ -1,0 +1,41 @@
+import Keystore2Verify.Specs.Defs.AuditLog
+
+namespace Keystore2Verify.AuditLog
+open Aeneas Aeneas.Std Result keystore2
+open android_system_keystore2.aidl.android.system.keystore2
+
+/-- boundary(audit_log::log_key_event): the statement pins the tag (210025), the key descriptor, the
+calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
+state that the model does not represent (idealisation I9).
+exact: `log_key_imported` returns what `log_key_event` returns for the tag
+`TAG_KEY_IMPORTED` and the same key descriptor,
+calling uid and success flag. The tag is 210025. The function has no other effect and no other
+failure.
+Intent: audit_log.rs:27, 51-52 define the event tag and forward the wrapper arguments. -/
+theorem log_key_imported_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool) :
+    audit_log.log_key_imported key calling_app success =
+      audit_log.log_key_event audit_log.TAG_KEY_IMPORTED key calling_app success ∧
+    audit_log.TAG_KEY_IMPORTED = 210025#u32 := by
+  sorry
+
+/-- boundary(audit_log::log_key_event): the statement pins the tag (210025), the key descriptor, the
+calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
+state that the model does not represent (idealisation I9).
+conditional: for a key of the domain `APP` (0) or `SELINUX` (2), if `log_key_imported` returns, it
+has queued the security audit event of the key: the tag 210025, 1 or 0 for `success`, the alias of
+`key` or `"none"`, and the owner `o` that `key_owner` gives for the domain and namespace of `key`
+and the calling uid read as an `i32` (`c`). A failure is a panic. Whether the worker writes the
+event is not stated. Hypotheses: the contract of `log_key_event` (`LogKeyEventContract queued`,
+with the observation `queued` of the audit queue); the outcome `o` of `key_owner`; the domain of
+`key` is `APP` or `SELINUX`. The case of another domain is not stated.
+Intent: the doc comment audit_log.rs:50 ("Logs key import event to NIAP audit log") and the module
+doc comment audit_log.rs:15-16. -/
+theorem log_key_imported_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
+    (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
+    (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
+    (audit_log.log_key_imported key calling_app success = ok () →
+      queued (keyEvent 210025#u32 key success o)) ∧
+    (∀ e, audit_log.log_key_imported key calling_app success = fail e → e = Error.panic) := by
+  sorry
