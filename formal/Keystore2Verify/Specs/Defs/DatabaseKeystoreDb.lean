@@ -777,7 +777,7 @@ def RebindAliasFlagContract (updated : rusqlite.transaction.Transaction → data
 /-- Unproved assumption about keystore2 code: `KeystoreDB::remove_key_rows` (record
 `ks2-ext-database-keystoredb-remove-key-rows`). `deleted` is the count returned by `execute` for the keyentry DELETE.
 Intent: database.rs:2461-2482.
-Domain: successful keyentry deletions; call sites: database.rs:2329, 2517. -/
+Domain: successful keyentry deletions; call sites: database.rs:2329, 2517, 2699, 2759. -/
 def RemoveKeyRowsFlagContract (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat) : Prop :=
   ∀ tx id, RowChangeFlagAssumption (deleted tx id) (database.KeystoreDB.remove_key_rows tx id)
 
@@ -1126,8 +1126,8 @@ def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
     r.2.2.isSome
 
 /-- The selected groups of the blob query and the first reached failure of their type decoder.
-`reached` records a failure after earlier groups have been processed. A preceding query, data or
-metadata failure leaves it empty. On a stable walk, `cause` returns the first `rusqlite::Error`
+`reached` records a failure after earlier groups have been processed. An earlier query or blob data read
+can fail before the type decoder is reached. On a stable walk, `cause` returns the first `rusqlite::Error`
 in the result's cause chain, or `none` if the walk encounters none. -/
 structure BlobTypeReads (decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) where
   groups : rusqlite.transaction.Transaction → Std.I64 → List rusqlite.row.Row
