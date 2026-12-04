@@ -1236,7 +1236,7 @@ recall move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
-    (hsource : sourcePresentAtRename src dest e = some present) :
+    (hsource : sourcePresentAtRename src dest e = present) :
     let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
     match present with
     | false => moved = ok (.Ok ())

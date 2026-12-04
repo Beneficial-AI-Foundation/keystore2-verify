@@ -546,16 +546,15 @@ def KeysPerUidRows (table : KeyEntryDomains) (rows : List (Std.I32 × Std.Usize)
     ∀ uid, 5 < appKeyCount table uid → uid ∉ rows.map Prod.fst →
       rows.length = 10 ∧ ∀ row ∈ rows, appKeyCount table uid ≤ row.2.val
 
-/-- The database borrowed in this pull's access to the thread-local cell, and the result of
-its call to `per_uid_counts(10, 5)` (metrics_store.rs:635-641). `withCell` binds the
-cell observation to dispatch on the thread-local database key for this access (idealisation I3). The query result includes any error of the transaction. -/
+/-- The thread-local access and query observed during one metrics pull (metrics_store.rs:635-641).
+The extracted pull is opaque. Its contract assumes that this access supplied the cell to the
+Rust closure and that the closure returned the observed query result. -/
 structure KeysPerUidQuery where
-  cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
-    Option (core.cell.RefCell database.KeystoreDB)
-  withCell : ExternalsMore.DbWithSpec cell
+  key : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB)
+  cell : core.cell.RefCell database.KeystoreDB
   db : database.KeystoreDB
-  borrowed : ∃ lk c rm back f₁ f₂, globals.DB = ok lk ∧ cell lk = some c ∧
-    core.cell.RefCell.borrow_mut c = ok (rm, back) ∧
+  borrowed : ∃ rm back f₁ f₂, globals.DB = ok key ∧
+    core.cell.RefCell.borrow_mut cell = ok (rm, back) ∧
     core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut rm = ok (db, f₁, f₂)
   outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) anyhow.Error
   returned : ∃ db', database.KeystoreDB.per_uid_counts db 10#usize 5#usize = ok (outcome, db')
@@ -599,7 +598,7 @@ def PullKeysPerUidAssumption {E Err : Type}
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
 `ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
-the observed query. `keyEntries` observes the domain and namespace of every stored keyentry
+this pull’s observed query. The correspondence between the Rust closure’s cell and `q.cell` is assumed here. `keyEntries` observes the domain and namespace of every stored keyentry
 on the borrowed connection in the same transaction snapshot as that query, before SQL selects
 its groups. A query error gives an empty vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.

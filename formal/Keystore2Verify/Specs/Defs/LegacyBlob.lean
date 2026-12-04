@@ -1922,9 +1922,9 @@ def KeystoreSecurityLevelSpec : Prop :=
   ExternalsMore.AidlConstAssumption SecurityLevel.KEYSTORE 100#i32
 
 /-- The filesystem observation at the final native rename of `src` to `dest` that returned
-error `e`. A sample records whether the source entry existed at name resolution. The caller
-binds that sample for the same attempt as its `renameCall` observation (I3). -/
-noncomputable opaque sourcePresentAtRename : std.path.PathBuf → std.path.PathBuf → IoError → Option Bool :=
+error `e`. The observation records whether the source entry existed at name resolution. The caller
+binds its value for the same attempt as its `renameCall` observation (I3). -/
+noncomputable opaque sourcePresentAtRename : std.path.PathBuf → std.path.PathBuf → IoError → Bool :=
   Classical.choice inferInstance
 
 end Keystore2Verify.LegacyBlob

@@ -324,7 +324,7 @@ structure UsageCountCommit where
   rows : Option (List Std.U32)
   member : ∀ values, rows = some values → selected ∈ values
   deleted : Nat
-  /-- All matching SQLite INTEGER values before the update, in row-ID order, when available. -/
+  /-- All matching rows in row-ID order, sampled only when every value has SQLite INTEGER storage class. -/
   sqlRows : Option (List Int)
 
 inductive UsageCountAttempt where
@@ -350,10 +350,10 @@ structure UsageCountEffects where
   keyRemoved : Bool
   markedBlobsOrphaned : Bool
   notifiedGc : Bool
-  /-- The same SQL projection on the committed database. -/
+  /-- All matching rows after commit, in row-ID order, with the same INTEGER storage-class requirement. -/
   sqlRows : Option (List Int)
 
-/-- Removal and notification after a successful transaction on the keystore schema. -/
+/-- Removal and notification after a successful transaction on the keystore schema. The update law uses a complete all-INTEGER sample. -/
 def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
   if input.selected.val = 1 then
     out.remaining = none ∧ out.rows = some [] ∧ out.keyRemoved = decide (0 < input.deleted) ∧

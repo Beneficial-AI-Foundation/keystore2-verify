@@ -1613,9 +1613,9 @@ theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pvi
 
 /-- Observations of one final rename, including its native error, agree on source presence. -/
 theorem rename_source_observations_agree (src dest : std.path.PathBuf) (e : LegacyBlob.IoError)
-    (a b : Bool) (ha : LegacyBlob.sourcePresentAtRename src dest e = some a)
-    (hb : LegacyBlob.sourcePresentAtRename src dest e = some b) : a = b :=
-  Option.some.inj (ha.symm.trans hb)
+    (a b : Bool) (ha : LegacyBlob.sourcePresentAtRename src dest e = a)
+    (hb : LegacyBlob.sourcePresentAtRename src dest e = b) : a = b :=
+  ha.symm.trans hb
 
 end Keystore2Verify.WitnessB5
 
