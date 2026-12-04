@@ -63,8 +63,9 @@ def LookupLevelZeroContract (root : anyhow.Error → ErrRoot) : Prop :=
   LookupLevelZeroAssumption root rustutils.android.system_properties.read
     boot_level_keys.lookup_level_zero_km_and_strategy
 
-/-- The version advertised by the hardware returned by the lookup used inside
-`KeyMintDevice::get` (raw_device.rs:71-79). -/
+/-- The version in the hardware information that `get_keymint_device` returns to
+`KeyMintDevice::get` (raw_device.rs:71-79). For native KeyMint, `connect_keymint` sets this
+field from the interface version (globals.rs:254-256, 331-333). -/
 noncomputable def keyMintHardwareVersion (sl : SecurityLevel.SecurityLevel) :
     Result (core.result.Result Std.I32 anyhow.Error) := do
   let r ← globals.get_keymint_device.{0} sl
@@ -74,11 +75,12 @@ noncomputable def keyMintHardwareVersion (sl : SecurityLevel.SecurityLevel) :
 
 /-- Unproved assumption about keystore2 code: `KeyMintDevice::version` reads the stored
 version of every device. A successful acquisition at `sl` stores exactly the version
-advertised by the hardware lookup at that level, in the same call (idealisation I3).
+in the hardware information returned by that lookup in the same call (idealisation I3).
+The eager context message at raw_device.rs:72 uses the allocation assumption I5 on success too.
 Intent: raw_device.rs:71-79 initializes the field from `hw_info.versionNumber` and :93-96 reads it.
-Domain: every device and security level; call sites: all translated uses (not restricted),
-boot_level_keys.rs:94, 98, 100, 103, 106;
-raw_device.rs:265 (inside the opaque upgrade closure). -/
+Domain: every device and security level; call sites: boot_level_keys.rs:94, 98, 100, 103
+(through `get_or_none`), 106; raw_device.rs:85, 265 (the upgrade method reads the version);
+super_key.rs:906, 1026. -/
 def KmVersionAssumption {D Err : Type} (storedVersion : D → Std.I32)
     (version : D → Result Std.I32)
     (hardwareVersion : SecurityLevel.SecurityLevel → Result (core.result.Result Std.I32 Err))
@@ -89,11 +91,13 @@ def KmVersionAssumption {D Err : Type} (storedVersion : D → Std.I32)
 
 /-- Unproved assumption about keystore2 code: the closed instance of `KmVersionAssumption`
 for the projection `storedVersion` of the opaque device, the extracted getter (record
-`ks2-ext-raw-device-keymintdevice-version`) and the acquisition that stores the hardware version.
+`ks2-ext-raw-device-keymintdevice-version`) and the acquisition that stores the version in the returned hardware information.
+The lookup and acquisition describe one call (I3). Allocation for its eager context message at
+raw_device.rs:72 follows I5.
 Intent: raw_device.rs:71-79, 93-96.
-Domain: every device and security level; call sites: all translated uses (not restricted),
-boot_level_keys.rs:94, 98, 100, 103, 106;
-raw_device.rs:265 (inside the opaque upgrade closure). -/
+Domain: every device and security level; call sites: boot_level_keys.rs:94, 98, 100, 103
+(through `get_or_none`), 106; raw_device.rs:85, 265 (the upgrade method reads the version);
+super_key.rs:906, 1026. -/
 def KmVersionContract (storedVersion : KM → Std.I32) : Prop :=
   KmVersionAssumption storedVersion raw_device.KeyMintDevice.version keyMintHardwareVersion
     raw_device.KeyMintDevice.get

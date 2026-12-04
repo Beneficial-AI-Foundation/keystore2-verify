@@ -66,9 +66,9 @@ abbrev PermissionInputsReady :=
   permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet → Prop
 
 /-- Unproved assumption about keystore2 code: `utils::check_key_permission` (utils.rs:150-166),
-the parameterised shape of the contract. Once Binder supplies the calling SID and
-`AppUid::calling()` supplies the UID, the
-callback evaluates the SID context and then invokes the inner permission check for a present SID.
+the parameterised shape of the contract. The SID and UID observations refer to one invocation
+(idealisation I3). Once Binder supplies the calling SID and `AppUid::calling()` supplies the
+UID, the callback evaluates the SID context and invokes the inner check for a present SID.
 The missing SID constructs a SYSTEM_ERROR with context. The observation includes completion of
 message formatting and context attachment at utils.rs:159-160. A failure before the callback
 inputs are supplied, or during that formatting or attachment, is outside this phase.
@@ -85,7 +85,8 @@ def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.
 
 /-- Unproved assumption about keystore2 code: `utils::check_key_permission` (record
 `ks2-ext-utils-check-key-permission`), at the translated wrapper. The call is opaque because
-it uses an item excluded from the extraction.
+it uses an item excluded from the extraction. The SID and UID belong to this invocation
+(idealisation I3).
 Intent: utils.rs:147-165 and permission.rs:321-339.
 Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionContract (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)

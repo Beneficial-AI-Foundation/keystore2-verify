@@ -183,7 +183,7 @@ that `c` holds when it is built (for a lock, the value that the first lock of `c
 observation `inner` of the value it holds: `new v` never panics and returns a container that holds
 `v`. Idealisation: allocation never fails.
 Domain: each input value lies in the image of the contained-value observer; call sites:
-globals.rs:142, enforcements.rs:164 and the lock and Arc constructors below. -/
+globals.rs:157, enforcements.rs:164 and the lock and Arc constructors below. -/
 def ContainerNewAssumption {T C : Type} (inner : C → T) (new : T → Result C) : Prop :=
   ∀ v, ∃ c, new v = ok c ∧ inner c = v
 
@@ -1287,7 +1287,7 @@ The sites include the closure of `AuthInfo::after_finish` and the unbind transac
 call at enforcements.rs:341 is stated with the unrestricted stage C assumption
 `Permission.AnyhowStrCtxLaw`.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
-call sites: enforcements.rs:327 and database.rs:2510, 2516, 2520. -/
+call sites: enforcements.rs:327 and database.rs:2510, 2515, 2519. -/
 abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
