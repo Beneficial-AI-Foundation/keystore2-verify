@@ -24,21 +24,23 @@ recall queue_hi_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_tas
     queue_hi inst self f = queue inst self f true
 
 recall queue_hi_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f true disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = ok b) :
-    queue_hi inst self f = ok () ∧ b = true ∧
+    queue_hi inst self f = ok () ∧ b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f true = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true
 
 recall queue_hi_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (e : Error)
-    (hdrop : QueueUnwindDropReturns locked self f)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f true disposition)
+    (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = fail e) :
     queue_hi inst self f = fail e ∧ e = Error.panic ∧
-      ((locked self = none ∧ calls self () f true = []) ∨
-        ∃ st, locked self = some st ∧ calls self () f true = [(st, true)] ∧
+      ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self () f true = []) ∨
+        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self () f true = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true)
 
 end QueueHi
@@ -52,21 +54,23 @@ recall queue_lo_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_tas
     queue_lo inst self f = queue inst self f false
 
 recall queue_lo_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f false disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = ok b) :
-    queue_lo inst self f = ok () ∧ b = true ∧
+    queue_lo inst self f = ok () ∧ b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true
 
 recall queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (e : Error)
-    (hdrop : QueueUnwindDropReturns locked self f)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f false disposition)
+    (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = fail e) :
     queue_lo inst self f = fail e ∧ e = Error.panic ∧
-      ((locked self = none ∧ calls self () f false = []) ∨
-        ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
+      ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self () f false = []) ∨
+        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true)
 
 end QueueLo
@@ -76,21 +80,23 @@ open Aeneas Aeneas.Std Result keystore2
 open async_task.AsyncTask
 
 recall queue_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (hi_prio b : Bool)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = ok b) :
-    queue inst self f hi_prio = ok () ∧ b = true ∧
+    queue inst self f hi_prio = ok () ∧ b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true
 
 recall queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (hi_prio : Bool) (e : Error)
-    (hdrop : QueueUnwindDropReturns locked self f)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
+    (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = fail e) :
     queue inst self f hi_prio = fail e ∧ e = Error.panic ∧
-      ((locked self = none ∧ calls self () f hi_prio = []) ∨
-        ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
+      ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self () f hi_prio = []) ∨
+        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true)
 
 recall queue_closure_call_once {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)

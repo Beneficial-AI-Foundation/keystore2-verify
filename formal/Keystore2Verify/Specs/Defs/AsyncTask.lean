@@ -33,19 +33,22 @@ with each locked input and returned value. A lock failure has an empty trace. -/
 abbrev QueueCalls (F : Type) := async_task.AsyncTask → async_task.AsyncTask.queue.closure F →
   F → Bool → List (async_task.AsyncTaskState × Bool)
 
-/-- On the path where the lock fails before the job moves into a queue, the owned job
-drops during unwinding (async_task.rs:185-196). The `None` branch of `Option::and_then` drops
-its uncalled closure, here with `f` as its sole move capture (core/src/option.rs:1539-1547).
-Observe that drop during the call's unwind. After enqueueing, the queue owns the job. -/
-def QueueUnwindDropReturns {F : Type} (locked : QueueLock) (self : async_task.AsyncTask)
-    (f : F) : Prop :=
-  locked self = none →
-    keystore2.core.option.Option.and_then
-      (⟨fun _ _ => ok none⟩ : core.ops.function.FnOnce F Unit (Option Unit)) none f = ok none
+/-- The disposition of the owned job during this invocation of `queue_if`. From the move into
+the queue onward the queue owns it (async_task.rs:192-196). If the lock fails beforehand, the
+other two cases distinguish completion of its destructor during this unwind. -/
+inductive QueueJobDisposition where
+  | movedToQueue
+  | unwindDropReturned
+  | unwindDropDidNotReturn
+
+/-- The job has moved into the queue or its destructor returned in the active unwind of this call. -/
+def QueueUnwindDropReturns (disposition : QueueJobDisposition) : Prop :=
+  disposition = .movedToQueue ∨ disposition = .unwindDropReturned
 
 /-- The shape of the contract of `queue_if` at the condition `|_state| true` of `AsyncTask::queue`,
 over the job instance `inst`, the observation `locked` of the lock of the call (`QueueLock`) and the
-function `queue_if` (with that condition and the job instance fixed):
+function `queue_if` (with that condition and the job instance fixed). The disposition of the
+owned job is an observation of this invocation, on these arguments and in its cleanup context:
 * when the call returns `r`, its lock gave a state `st` (`locked self = some st`), the condition was
   called on `st` and returned `true`, and `r` is that result, `true`. The condition is called once:
   it is an `FnOnce` value that the call moves into its one call (async_task.rs:187);
@@ -63,14 +66,14 @@ Domain: the condition of `AsyncTask::queue` and every job; call sites: async_tas
 def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : QueueLock) (calls : QueueCalls F)
     (queue_if : async_task.AsyncTask → async_task.AsyncTask.queue.closure F → F → Bool →
-      Result Bool) : Prop :=
-  ∀ self c f hi_prio,
+      Result Bool) (self : async_task.AsyncTask) (c : async_task.AsyncTask.queue.closure F)
+    (f : F) (hi_prio : Bool) (disposition : QueueJobDisposition) : Prop :=
     (∀ r, queue_if self c f hi_prio = ok r →
-      ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+      disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
-    (∀ e, QueueUnwindDropReturns locked self f → queue_if self c f hi_prio = fail e → e = Error.panic ∧
-      ((locked self = none ∧ calls self c f hi_prio = []) ∨
-        ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+    (∀ e, QueueUnwindDropReturns disposition → queue_if self c f hi_prio = fail e → e = Error.panic ∧
+      ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self c f hi_prio = []) ∨
+        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once c st = ok true))
 
 /-- Unproved assumption about keystore2 code: `AsyncTask::queue_if` (async_task.rs:177-205, record
@@ -86,7 +89,10 @@ locked state); test `test_async_task_panic` (async_task/tests.rs:129-142: queuei
 panicked panics).
 Domain: the condition of `AsyncTask::queue` and every job; call sites: async_task.rs:174. -/
 def QueueIfContract {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) : Prop :=
+    (locked : QueueLock) (calls : QueueCalls F) (self : async_task.AsyncTask)
+    (c : async_task.AsyncTask.queue.closure F) (f : F) (hi_prio : Bool)
+    (disposition : QueueJobDisposition) : Prop :=
   QueueIfAssumption inst locked calls (async_task.AsyncTask.queue_if (alwaysTrueCond inst) inst)
+    self c f hi_prio disposition
 
 end Keystore2Verify.AsyncTask

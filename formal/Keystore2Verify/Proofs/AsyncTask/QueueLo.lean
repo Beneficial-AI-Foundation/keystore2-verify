@@ -25,10 +25,11 @@ Intent: doc comment of `queue_lo` (async_task.rs:148-151); the doc comment async
 the code async_task.rs:185-187 (the job is added when the condition, called on the locked state,
 returns `true`). -/
 theorem queue_lo_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (b : Bool)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f false disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = ok b) :
-    queue_lo inst self f = ok () ∧ b = true ∧
+    queue_lo inst self f = ok () ∧ b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true := by
   sorry
@@ -48,12 +49,13 @@ Intent: test `test_async_task_panic` (async_task/tests.rs:129-142): queueing aft
 panics, and the panic reaches the caller; the code async_task.rs:185-187, 223-232 (the lock, the
 condition, then the join and spawn of the worker). -/
 theorem queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (locked : QueueLock) (calls : QueueCalls F) (hc : QueueIfContract inst locked calls)
+    (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (e : Error)
-    (hdrop : QueueUnwindDropReturns locked self f)
+    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f false disposition)
+    (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f false = fail e) :
     queue_lo inst self f = fail e ∧ e = Error.panic ∧
-      ((locked self = none ∧ calls self () f false = []) ∨
-        ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
+      ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self () f false = []) ∨
+        disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true) := by
   sorry

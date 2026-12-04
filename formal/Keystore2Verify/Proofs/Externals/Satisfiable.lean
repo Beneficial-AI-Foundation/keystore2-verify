@@ -3977,15 +3977,14 @@ theorem pull_storage_stats_satisfiable (stat : Storage.Storage → Option (Std.I
   simp only [Result.ok.injEq] at hr
   exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
 
-/-- The contract of `queue_if` at the condition of `AsyncTask::queue` holds, for every job type and
-every observation `locked` of the lock, for the model that takes the state that the lock gives,
-calls the condition on it and returns its result, and panics when the lock gives no state (a
-poisoned mutex). For a lock that gives a state the model returns `true`, so the returning clause is
-not vacuous. The contract states no queue state (the writes through `&self` are discarded by the
-translation, idealisation I2). -/
+/-- The witness models a call whose predicate runs once after a successful lock and whose job
+moves into the queue. For a poisoned lock it models a job whose destructor returns in that
+call's unwind, and the predicate trace is empty. The disposition is supplied at each call,
+independently of the job's translated type. -/
 theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : AsyncTask.QueueLock) :
-    ∃ calls q, AsyncTask.QueueIfAssumption inst locked calls q ∧
+    ∃ calls q, (∀ self c f hi_prio, AsyncTask.QueueIfAssumption inst locked calls q self c f hi_prio
+      (match locked self with | some _ => .movedToQueue | none => .unwindDropReturned)) ∧
       ∀ self c f hi_prio st, locked self = some st → q self c f hi_prio = ok true := by
   refine ⟨fun self _ _ _ => ((locked self).map (fun st => (st, true))).toList,
     fun self c _ _ => match locked self with
@@ -3997,12 +3996,12 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
     | some st =>
       simp only [hl] at h
       have h' : (ok true : Result Bool) = ok r := h
-      exact ⟨st, rfl, by simp [hl], rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
+      exact ⟨rfl, st, rfl, by simp [hl], rfl, by simp only [ok.injEq] at h'; exact h'.symm⟩
   · intro e _ h
     cases hl : locked self with
     | none =>
       simp only [hl, fail.injEq] at h
-      exact ⟨h.symm, Or.inl ⟨rfl, by simp [hl]⟩⟩
+      exact ⟨h.symm, Or.inl ⟨rfl, rfl, by simp [hl]⟩⟩
     | some st =>
       simp only [hl] at h
       have h' : (ok true : Result Bool) = fail e := h
