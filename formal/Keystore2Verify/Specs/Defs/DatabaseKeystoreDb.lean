@@ -766,7 +766,7 @@ def RowChangeFlagAssumption {Err : Type} (changed : Nat)
   ∀ b, result = ok (.Ok b) → b = decide (0 < changed)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::rebind_alias` (record
-`ks2-ext-database-keystoredb-rebind-alias`). `updated` observes how many old bindings were retired.
+`ks2-ext-database-keystoredb-rebind-alias`). `updated` is the count returned by `execute` for the first UPDATE.
 Intent: database.rs:1827-1858.
 Domain: successful rebinds; call sites: database.rs:2001, 2051. -/
 def RebindAliasFlagContract (updated : rusqlite.transaction.Transaction → database.KeyIdGuard →
@@ -775,7 +775,7 @@ def RebindAliasFlagContract (updated : rusqlite.transaction.Transaction → data
     (database.KeystoreDB.rebind_alias tx guard a dom ns kt)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::remove_key_rows` (record
-`ks2-ext-database-keystoredb-remove-key-rows`). `deleted` observes the keyentry DELETE count.
+`ks2-ext-database-keystoredb-remove-key-rows`). `deleted` is the count returned by `execute` for the keyentry DELETE.
 Intent: database.rs:2461-2482.
 Domain: successful keyentry deletions; call sites: database.rs:2329, 2517. -/
 def RemoveKeyRowsFlagContract (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat) : Prop :=

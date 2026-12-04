@@ -3568,13 +3568,14 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
     (faithful : ∀ tx key lb row sql, typeFails.reached tx key lb = some (row, sql) →
       typeFails.cause (wrap sql) = some sql ∧ root (wrap sql) = .other) :
     ∃ lbc, LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
-      lbc := by
+      lbc ∧ ∀ tx id lb row sql, typeFails.reached tx id lb = some (row, sql) →
+        lbc id lb tx = ok (.Err (wrap sql)) := by
   classical
   obtain ⟨base, baseSpec⟩ := blob_component_rows_satisfiable stock sqlOwn rows scanOk decodes
     typeFails intact root
   refine ⟨fun id lb tx => match typeFails.reached tx id lb with
     | none => base id lb tx
-    | some (_, sql) => ok (.Err (wrap sql)), ?_, ?_⟩
+    | some (_, sql) => ok (.Err (wrap sql)), ⟨?_, ?_⟩, ?_⟩
   · intro id lb tx km pub r hc ho hi hkm hpub hr
     cases hh : typeFails.reached tx id lb with
     | none =>
@@ -3591,6 +3592,8 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
   · intro id lb tx row sql r _ _ _ hh hr
     refine ⟨wrap sql, ?_, faithful tx id lb row sql hh⟩
     simpa [hh] using hr.symm
+  · intro tx id lb row sql reached
+    simp only [reached]
 
 /-- The checked conversion of a successful sample satisfies the clock contract. -/
 theorem boot_clock_satisfiable (clock : Database.BootClockRead) (success : clock.status.val = 0) :
