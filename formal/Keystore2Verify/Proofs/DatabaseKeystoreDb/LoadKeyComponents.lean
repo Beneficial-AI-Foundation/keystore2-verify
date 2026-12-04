@@ -225,7 +225,10 @@ theorem load_key_components_blob_fails (root : anyhow.Error → ErrRoot)
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry
 
-/-- conditional: if the metadata read returns `Ok m`, the blob read returns, and a blob row of the
+/-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
+`persistent.keymetadata` succeeds and its blob read returns. The blob contract relates the
+error to the observed subcomponent types in `persistent.blobentry`.
+conditional: if the metadata read returns `Ok m`, the blob read returns, and a blob row of the
 key has a subcomponent type other than `KEY_BLOB`, `CERT` and `CERT_CHAIN`, the result is an error
 and no key entry is returned. When SQLite gives the rows of the blob query without an error
 (`scanOk`), every blob row of the key decodes (`decodes`: its id is an integer and its subcomponent
@@ -265,7 +268,10 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
         root e = ErrRoot.ks Keystore2Verify.Permission.sysError) := by
   sorry
 
-/-- conditional: if the metadata read returns `Ok m`, the blob read returns, the blob rows of the
+/-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
+`persistent.keymetadata` succeeds and its blob read returns. The error depends on the data
+in the newest selected row of `persistent.blobentry`.
+conditional: if the metadata read returns `Ok m`, the blob read returns, the blob rows of the
 key have distinct ids and known subcomponent types, and the newest row of a type whose blob the load
 bits select holds no blob (`NULL`, or a value of another SQL type), the result is an error and no
 key entry is returned. When SQLite gives the rows of the blob query without an error (`scanOk`), its
