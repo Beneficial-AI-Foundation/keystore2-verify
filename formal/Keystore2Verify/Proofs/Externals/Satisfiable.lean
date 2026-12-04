@@ -3996,7 +3996,8 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
         if inserted self f hi_prio then ok r else fail .panic
   have hlocked (self c f hi_prio st) (hl : locked self = some st) :
       q self c f hi_prio = (if inserted self f hi_prio then ok true else fail .panic) := by
-    simp only [q, hl] <;> rfl
+    simp only [q, hl]
+    exact bind_ok true (fun r => if inserted self f hi_prio then ok r else fail .panic)
   refine ⟨fun self _ _ _ => ((locked self).map (fun st => (st, true))).toList, q,
     fun self c f hi_prio => ⟨?_, ?_⟩, hlocked⟩
   · intro r h
@@ -4007,19 +4008,19 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
       cases hi : inserted self f hi_prio with
       | false => simp [hi] at h
       | true =>
-        have hr : (ok true : Result Bool) = ok r := by simpa only [hi] using h
-        exact ⟨rfl, st, rfl, by simp [hl], rfl, (ok.inj hr).symm⟩
+        have hr : true = r := by simpa [hi, ok.injEq] using h
+        exact ⟨rfl, st, rfl, by simp [hl], rfl, hr.symm⟩
   · intro e _ h
     cases hl : locked self with
     | none =>
-      have he : (fail .panic : Result Bool) = fail e := by simpa only [q, hl] using h
-      exact ⟨(fail.inj he).symm, Or.inl ⟨rfl, rfl, by simp [hl]⟩⟩
+      have he : Error.panic = e := by simpa [q, hl, fail.injEq] using h
+      exact ⟨he.symm, Or.inl ⟨rfl, rfl, by simp [hl]⟩⟩
     | some st =>
       rw [hlocked self c f hi_prio st hl] at h
       cases hi : inserted self f hi_prio with
       | false =>
-        have he : (fail .panic : Result Bool) = fail e := by simpa only [hi] using h
-        exact ⟨(fail.inj he).symm, Or.inr ⟨Or.inl rfl, st, rfl, by simp [hl], rfl⟩⟩
+        have he : Error.panic = e := by simpa [hi, fail.injEq] using h
+        exact ⟨he.symm, Or.inr ⟨Or.inl rfl, st, rfl, by simp [hl], rfl⟩⟩
       | true => simp [hi] at h
 
 /-- `ErrorFromLaw` holds for every input error type `E` and every classification `wrap` of its
