@@ -60,8 +60,8 @@ Domain: every byte slice; call sites: attestation_key_utils.rs:91. -/
 def ParseSubjectSpec (subject : List Std.U8 → Option (List Std.U8)) : Prop :=
   ParseSubjectAssumption subject keystore2_crypto.parse_subject_from_certificate
 
-/-- The wrapper has entered the Binder callback, read the UID, and finished constructing
-and attaching the context of the SID check for these arguments (utils.rs:155-160). -/
+/-- The wrapper has entered the Binder callback, read the UID and evaluated the SID check,
+including its context message for these arguments (utils.rs:155-160). -/
 abbrev PermissionInputsReady :=
   permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet → Prop
 
@@ -70,8 +70,8 @@ the parameterised shape of the contract. The SID and UID observations refer to o
 (idealisation I3). Once Binder supplies the calling SID and `AppUid::calling()` supplies the
 UID, the callback evaluates the SID context and invokes the inner check for a present SID.
 The missing SID constructs a SYSTEM_ERROR with context. The observation includes completion of
-message formatting and context attachment at utils.rs:159-160. A failure before the callback
-inputs are supplied, or during that formatting or attachment, is outside this phase.
+message formatting at utils.rs:159-160. A present SID discards the message. A missing SID
+attaches it to the error. This phase starts after the Binder reads and context call complete.
 Intent: utils.rs:147-165 and permission.rs:321-339.
 Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)

@@ -374,8 +374,8 @@ Domain: errors whose cause chain can be walked, at the closed instances; call si
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
 `DatabaseVersioning.RusqliteCtxLaw`); database.rs:2779 (through
-`DatabaseKeystoreDb.BlobErrorContextSpec`); legacy_blob.rs:706, 820 (through
-`LegacyBlob.AnyDetailCtxLaw`). -/
+`DatabaseKeystoreDb.BlobErrorContextSpec`); legacy_blob.rs:707, 821 (through
+`LegacyBlob.AnyDetailCtxLaw`). See also the sites under `AnyWalkedCtxLaw` and `AnyWalkedStrCtxLaw`. -/
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -1289,7 +1289,7 @@ The sites include the closure of `AuthInfo::after_finish` and the unbind transac
 call at enforcements.rs:341 is stated with the unrestricted stage C assumption
 `Permission.AnyhowStrCtxLaw`.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
-call sites: enforcements.rs:327 and database.rs:2510, 2515, 2519. -/
+call sites: enforcements.rs:327 and database.rs:2510, 2515, 2519, 2776. -/
 abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
