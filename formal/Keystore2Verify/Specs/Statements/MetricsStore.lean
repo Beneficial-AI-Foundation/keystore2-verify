@@ -77,8 +77,8 @@ recall MetricsStore_get_atoms_keys_per_uid_ok
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
-    (sqlOwn intact : database.KeystoreDB → Prop) (hdb : q.supported stock sqlOwn intact)
+    (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
+    (intact : database.KeystoreDB → Prop) (hdb : q.supported stock sqlOwn intact)
     (hpc : PullKeysPerUidContract q stock sqlOwn intact)
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :

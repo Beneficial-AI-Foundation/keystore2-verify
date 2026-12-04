@@ -547,12 +547,17 @@ structure KeysPerUidQuery where
   outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) anyhow.Error
   returned : ∃ db', database.KeystoreDB.per_uid_counts db 10#usize 5#usize = ok (outcome, db')
 
-/-- The schema and integrity observations apply to the snapshot read by the query. `sqlOwn`
-observes the ordinary keystore table `persistent.keyentry` and its indexes (database.rs:1046-1070).
-`intact` observes an intact database file and indexes at the same read. -/
-def KeysPerUidQuery.supported (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
-    (sqlOwn intact : database.KeystoreDB → Prop) : Prop :=
-  DatabaseKeystoreDb.KeystoreConn stock q.db.conn ∧ sqlOwn q.db ∧ intact q.db
+/-- `sqlOwn c` observes how SQLite resolves and runs the statement prepared by
+`per_uid_counts` on connection `c` in the transaction that supplies the observed rows
+(database.rs:1318-1339). SQLite evaluates this statement through the database file's
+current schema. The name `persistent.keyentry` resolves to the ordinary keystore table, `domain` and `namespace`
+resolve to its stored columns, and SQLite uses its built-in comparisons and `COUNT(*)`.
+`intact` observes the file at the same read, including agreement between the rows of that table
+and its indexes (database.rs:1046-1078). Both observations concern the database before the
+statement delivers rows. -/
+def KeysPerUidQuery.supported (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
+    (intact : database.KeystoreDB → Prop) : Prop :=
+  DatabaseKeystoreDb.KeystoreConn stock q.db.conn ∧ sqlOwn q.db.conn ∧ intact q.db
 
 /-- On a successful query the caller maps the returned vector in order. A query error is
 logged and replaced by an empty vector (metrics_store.rs:635-644). -/
@@ -565,8 +570,8 @@ def keysPerUidRowsOf {E : Type} :
 Every returning pull maps its query rows to atoms in order. The query keeps counts strictly
 above five. On the supported store its rows also satisfy the SQL grouping, order and limit.
 Intent: database.rs:1311-1343, metrics_store.rs:73-79, 139-142, 634-653.
-Domain: returning pulls, with the SQL row invariant on an intact keystore schema at the read;
-call sites: metrics_store.rs:141. -/
+Domain: returning pulls, with the SQL row invariant when the query uses the current keystore
+schema on an intact file; call sites: metrics_store.rs:141. -/
 def PullKeysPerUidAssumption {E Err : Type}
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E) (supported : Prop)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
@@ -579,10 +584,10 @@ def PullKeysPerUidAssumption {E Err : Type}
 `ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
 the observed query. A query error gives an empty vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
-Domain: returning pulls. The SQL row invariant requires the keystore connection, schema
-and file integrity of `q.supported` at this query; call sites: metrics_store.rs:141. -/
-def PullKeysPerUidContract (q : KeysPerUidQuery) (stock : rusqlite.Connection → Prop)
-    (sqlOwn intact : database.KeystoreDB → Prop) : Prop :=
+Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates
+this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
+def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
+    (intact : database.KeystoreDB → Prop) : Prop :=
   PullKeysPerUidAssumption q.outcome (q.supported stock sqlOwn intact) metrics_store.pull_keys_per_uid
 
 end Contracts
