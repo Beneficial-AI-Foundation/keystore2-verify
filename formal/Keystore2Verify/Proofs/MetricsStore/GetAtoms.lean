@@ -76,16 +76,20 @@ theorem MetricsStore_get_atoms_storage_stats_watch_fail
   sorry
 
 /-- boundary(pull_keys_per_uid): the pull reads the per-UID query from the thread-local database.
-dropped write: the query returns the borrowed database state; the model omits its write-back to the cell (I2).
-dropped effect: the watch point is disarmed when it drops at the end of the arm; the model
-does not represent the disarm (idealisation I1).
+dropped write: the model omits write-back of the returned database to its thread-local cell (I2).
+First access on a thread opens its connection. If this access runs the process-wide `DB_INIT`
+closure, startup cleanup can update blob and key entries before the query (globals.rs:68-99).
+dropped effect: each successful transaction begin calls `watch("TX_per_uid_counts")` around
+the query closure. Any registered inner or outer watch point disarms on drop. After a closure or commit error, dropping a still-active transaction attempts rollback
+(database.rs:1318, 1583-1605, idealisation I1).
 conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid` returns,
 `get_atoms` returns `Ok v`, where `v` has one `KeysPerUid` atom with the count 0 for each row
 `(uid, count)` of the query of the pull, in the order of the rows, with `key_count` the count or
 `i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
-Rust source this path takes no lock. Hypotheses: `watch` returns `w`, and so does the drop of `w`
-(`WatchDropReturns`), and the pull returns. The connection borrowed in `q` evaluates the query through
-the current keystore schema of the intact file. It gives at most ten distinct APP UIDs in nonincreasing count order, all above five.
+Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the outer `watch`
+returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. The connection borrowed
+in `q` evaluates the query through the current keystore schema of the intact file. It gives at
+most ten distinct APP UIDs in nonincreasing count order, all above five.
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
 logged and becomes `i32::MAX`); the doc comments metrics_store.rs:73-79. -/

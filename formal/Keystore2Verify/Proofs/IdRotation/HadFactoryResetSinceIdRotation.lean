@@ -44,7 +44,9 @@ theorem had_factory_reset_ok (root : anyhow.Error → ErrRoot)
     hadReset self creation = ok (.Ok (decide (periodStart (nanos creation) ≤ nanos m))) := by
   sorry
 
-/-- conditional: if the timestamp file exists and `creation_datetime` is before the epoch
+/-- boundary(std::fs::metadata): the stat of `self.timestamp_path` returns metadata. The
+time calculation returns an error before `Metadata::modified` is called (id_rotation.rs:57-76).
+conditional: if the timestamp file exists and `creation_datetime` is before the epoch
 (`duration_since` returns an error), the result is an error. Hypotheses: the outcomes of
 `fs::metadata`, of `UNIX_EPOCH` and of `duration_since`; `format` and `from_str_nonconst` do not
 fail; the assumption about `context` for a `SystemTimeError`. -/
@@ -59,7 +61,9 @@ theorem had_factory_reset_before_epoch (root : anyhow.Error → ErrRoot)
     ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
-/-- conditional: if the timestamp file exists and the index of the ID rotation period of the
+/-- boundary(std::fs::metadata): the stat of `self.timestamp_path` returns metadata. The
+time calculation returns an error before `Metadata::modified` is called (id_rotation.rs:57-76).
+conditional: if the timestamp file exists and the index of the ID rotation period of the
 creation time does not fit in a `u32` (the creation time in whole milliseconds divided by the
 period is above `u32::MAX`), the result is an error converted from the `TryFromIntError`, with no
 context, of class `other`. Hypotheses: the outcome of `fs::metadata`; the creation time is at or
