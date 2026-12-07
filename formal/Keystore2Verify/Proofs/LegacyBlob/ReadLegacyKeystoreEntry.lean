@@ -103,7 +103,7 @@ theorem read_legacy_keystore_entry_generic (inst : DecryptFn utils.AppUid)
 `import_one_legacy_entry` on the blob (one call): its read of the global super key and
 `SuperKey::decrypt` are not modelled (ledger row BD-111).
 dropped effect: the plaintext `ZVec` `z` is dropped after its bytes are copied into a `Vec`
-(legacy_blob.rs:502-506), which zeroes its buffer and unlocks it (`munlock`, crypto/zvec.rs:74-89);
+(legacy_blob.rs:502-506), which wipes its nonempty buffer and attempts to unlock it (`munlock`, crypto/zvec.rs:74-89);
 the model runs no destructor (idealisation I1).
 conditional: if the file of the entry is a blob of type `Generic` that is encrypted, with the IV
 `iv`, the tag `tag` and the ciphertext `d`, and the closure, called once with `d`, `iv`, `tag`, no
@@ -145,7 +145,7 @@ theorem read_legacy_keystore_entry_encrypted (inst : DecryptFn utils.AppUid)
 `import_one_legacy_entry` on the blob (one call): its read of the global super key and
 `SuperKey::decrypt` are not modelled (ledger row BD-111).
 dropped effect: the `ZVec` `z` of the value `Decrypted z` is dropped by the closure of
-`and_then` (legacy_blob.rs:823-829), which zeroes its buffer and unlocks it (`munlock`,
+`and_then` (legacy_blob.rs:823-829), which wipes its nonempty buffer and attempts to unlock it (`munlock`,
 crypto/zvec.rs:74-89); the model runs no destructor (idealisation I1).
 conditional: if the file of the entry is a Keymaster blob `Encrypted`, or a password-encrypted
 blob `PwEncrypted` (a super key file), and the closure, called once with the arguments of

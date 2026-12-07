@@ -528,12 +528,13 @@ def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
     k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
 
 /-- The stored domain and namespace of each keyentry at the query snapshot. Each list
-element represents one table row, including rows in any lifecycle state. An integer cell
-gives its signed value; a noninteger cell gives `none`. -/
+element represents one table row, including rows in any lifecycle state. An INTEGER or a REAL
+whose numeric value is exactly an integer gives `some` of that integer. Every other cell gives
+`none`. This observation uses SQLite numeric equality at the read and performs no text conversion. -/
 abbrev KeyEntryDomains := List (Option Int × Option Int)
 
 /-- Count the APP rows of this namespace before grouping, limiting, or decoding the results
-(database.rs:1320-1339). APP has domain number zero. -/
+(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values contribute to the same count. -/
 def appKeyCount (table : KeyEntryDomains) (uid : Std.I32) : Nat :=
   table.count (some 0, some uid.val)
 
@@ -593,10 +594,11 @@ keyentry table before the read.
 Intent: database.rs:1311-1343, metrics_store.rs:73-79, 139-142, 634-653.
 Domain: returning pulls, with the SQL row invariant when the query uses the current keystore
 schema on an intact file; call sites: metrics_store.rs:141. -/
-def PullKeysPerUidAssumption {E Err : Type}
+def PullKeysPerUidAssumption {K C E Err : Type} (observe : K → Option C) (key : K) (cell : C)
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
     (table : KeyEntryDomains) (supported : Prop)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
+  observe key = some cell ∧
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧
     (∀ row ∈ keysPerUidRowsOf outcome, 5 < row.2.val) ∧
     (∀ e, outcome = .Err e → v.val = []) ∧
@@ -606,15 +608,14 @@ def PullKeysPerUidAssumption {E Err : Type}
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
 `ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
 this pull’s observed query. The correspondence between the Rust closure’s cell and `q.cell` is assumed here. `keyEntries` observes the domain and namespace of every stored keyentry
-on the borrowed connection in the same transaction snapshot as that query, before SQL selects
+using the numeric projection of `KeyEntryDomains` on the borrowed connection in the same transaction snapshot as that query, before SQL selects
 its groups. A query error gives an empty vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
 Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates
 this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
 def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
     (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
-  keysPerUidCallbackCell q.key = some q.cell ∧
-  PullKeysPerUidAssumption q.outcome (keyEntries q.db.conn) (q.supported stock sqlOwn intact)
+  PullKeysPerUidAssumption keysPerUidCallbackCell q.key q.cell q.outcome (keyEntries q.db.conn) (q.supported stock sqlOwn intact)
     metrics_store.pull_keys_per_uid
 
 end Contracts

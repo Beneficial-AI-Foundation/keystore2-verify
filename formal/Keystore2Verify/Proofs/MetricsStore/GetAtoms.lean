@@ -90,7 +90,7 @@ conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid
 Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the outer `watch`
 returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. A query error gives an empty vector on any connection.
 On a successful query through the current keystore schema of the intact file, each count is
-the number of APP keyentry rows for that UID at the read. The pull selects the highest ten
+the number of APP keyentry rows for that UID at the read, counting INTEGER and numerically equal REAL values together. The pull selects the highest ten
 counts above five in nonincreasing order, allowing either UID at a cutoff tie.
 open: verification of this intended behaviour is incomplete
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`

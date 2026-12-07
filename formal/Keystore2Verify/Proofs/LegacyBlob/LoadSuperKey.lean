@@ -90,7 +90,7 @@ statement pins the password, the salt, the key size, the encrypted key, the IV, 
 outcomes of the two calls (one call each, idealisation I3); the model computes neither PBKDF2 nor
 AES-GCM, which stand as the functions `kdf` and `gcmOpen` of the assumptions about the two
 external functions.
-dropped effect: the derived key `key` (a `ZVec`) is zeroed and unlocked (`munlock`) when it drops
+dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the buffer and attempts to unlock the memory
 at the end of the branch; the model runs no destructor (idealisation I1).
 conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set,
 `derive_key_pbkdf2` returns the key `key` for the salt and the key size of the file, and
@@ -181,7 +181,7 @@ theorem load_super_key_derive_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
 statement pins the password, the salt, the key size, the encrypted key, the IV, the tag and the
 outcomes of the two calls (one call each, idealisation I3); the model computes neither PBKDF2 nor
 AES-GCM, which stand as the functions `kdf` and `gcmOpen`.
-dropped effect: the derived key `key` (a `ZVec`) is zeroed and unlocked (`munlock`) when it drops
+dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the buffer and attempts to unlock the memory
 while the error is returned; the model runs no destructor (idealisation I1).
 conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set, the
 key derivation returns `key` with the bytes `ks`, and `aes_gcm_decrypt` returns an error `e`,
@@ -284,7 +284,7 @@ theorem load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : Me
   sorry
 
 /-- dropped effect: for an unencrypted Keymaster blob, the `ZVec` `z` of its `Decrypted` value is
-dropped when the function returns the error, which zeroes its buffer and unlocks it (`munlock`,
+dropped when the function returns the error, which wipes its nonempty buffer and attempts to unlock it (`munlock`,
 crypto/zvec.rs:74-89); the model runs no destructor (idealisation I1).
 conditional: if the super key file holds a blob value other than `PwEncrypted` (a file of another
 type), or is an unencrypted Keymaster blob (`BlobKmPlain`) whose value the conversion into a `ZVec`

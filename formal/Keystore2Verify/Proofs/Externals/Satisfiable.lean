@@ -1750,22 +1750,22 @@ private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
   { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
 
 /-- The model maps the returned vector in order, or emits an empty vector on a query error.
-Its size fits at either pointer width because the successful query already returned a vector.
+The model supplies the observed cell for the query key. The vector size fits at either pointer width because the successful query already returned a vector.
 The SQL row invariant is required only on the supported store. -/
-theorem pull_keys_per_uid_satisfiable {E : Type}
+theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
     (table : MetricsStore.KeyEntryDomains) (supported : Prop)
     (threshold : ∀ row ∈ MetricsStore.keysPerUidRowsOf outcome, 5 < row.2.val)
     (valid : ∀ queried, outcome = .Ok queried → supported →
       MetricsStore.KeysPerUidRows table queried.val) :
-    ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
-      MetricsStore.PullKeysPerUidAssumption outcome table supported f := by
+    ∃ (observe : K → Option C) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+      MetricsStore.PullKeysPerUidAssumption observe key cell outcome table supported f := by
   have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
     cases outcome with
     | Ok v => exact v.property
     | Err _ => exact Nat.zero_le _
-  refine ⟨ok (.Ok (alloc.vec.Vec.from _ fits)), ?_⟩
+  refine ⟨fun _ => some cell, ok (.Ok (alloc.vec.Vec.from _ fits)), rfl, ?_⟩
   intro r hr
   simp only [Result.ok.injEq] at hr
   refine ⟨_, hr.symm, threshold, ?_, valid, ?_⟩
@@ -1775,6 +1775,40 @@ theorem pull_keys_per_uid_satisfiable {E : Type}
   · rw [alloc.vec.Vec.from_val, List.forall₂_map_right_iff]
     refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
     rw [keysPerUidCount, Std.I32.ofInt_val_eq]
+
+private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
+  alloc.vec.Vec.from [(0#i32, 6#usize)] (by scalar_tac)
+
+/-- Six APP keys for UID zero yield one eligible group on the supported store. -/
+private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+    MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidZero)
+      (List.replicate 6 (some 0, some 0)) True f := by
+  apply pull_keys_per_uid_satisfiable
+  · intro row member
+    simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidZero] at member
+    subst row
+    decide
+  · intro queried same _
+    cases same
+    refine ⟨by decide, ?_, by simp [sixKeysForUidZero], by simp [sixKeysForUidZero], ?_⟩
+    · intro row member
+      simp [sixKeysForUidZero] at member
+      subst row
+      decide
+    · intro uid eligible missing
+      by_cases h : uid.val = 0
+      · have eq : uid = 0#i32 := by scalar_tac
+        simp [sixKeysForUidZero, eq] at missing
+      · simp [MetricsStore.appKeyCount, List.replicate_succ, Ne.symm h] at eligible
+
+/-- A query error is compatible with every observed table, including on the supported store. -/
+private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains) :
+    ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+      MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) table True f := by
+  apply pull_keys_per_uid_satisfiable
+  · simp [MetricsStore.keysPerUidRowsOf]
+  · intro queried impossible
+    cases impossible
 
 /-! ## Utilities and entropy -/
 

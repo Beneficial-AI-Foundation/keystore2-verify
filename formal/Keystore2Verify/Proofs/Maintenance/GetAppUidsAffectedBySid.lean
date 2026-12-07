@@ -20,8 +20,9 @@ query returns and the write-back of its `RefCell` borrow (a dropped write, ideal
 /-- conditional: if the permission check `MANAGE_USERS` returns an error `e`,
 `get_app_uids_affected_by_sid` returns an error with the same root cause. In the Rust source the
 database is not touched on this path. Hypotheses: the translated wrapper
-`check_get_app_uids_affected_by_sid_permissions` returns the denial from the opaque
-`check_android_permission` helper (utils.rs:210-215); `format` and
+`check_get_app_uids_affected_by_sid_permissions` propagates any error from the opaque
+`check_android_permission` helper, including a service lookup or Binder call error
+(utils.rs:210-215, 223-241); `format` and
 `from_str_nonconst` do not fail. The cause chain of `e` is stable and terminates, and String
 context preserves its root.
 Intent: maintenance.rs:395-400 requires `MANAGE_USERS` before querying the database for app UIDs. -/
