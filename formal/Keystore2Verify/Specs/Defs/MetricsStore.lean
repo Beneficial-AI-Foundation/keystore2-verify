@@ -546,9 +546,16 @@ def KeysPerUidRows (table : KeyEntryDomains) (rows : List (Std.I32 × Std.Usize)
     ∀ uid, 5 < appKeyCount table uid → uid ∉ rows.map Prod.fst →
       rows.length = 10 ∧ ∀ row ∈ rows, appKeyCount table uid ≤ row.2.val
 
+/-- The callback argument supplied by the thread-local key during this metrics pull
+(metrics_store.rs:637, idealisation I3). An access that supplies no cell is observed as
+`none`. -/
+noncomputable opaque keysPerUidCallbackCell :
+    std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+    Option (core.cell.RefCell database.KeystoreDB) := Classical.choice inferInstance
+
 /-- The thread-local access and query observed during one metrics pull (metrics_store.rs:635-641).
-The extracted pull is opaque. Its contract assumes that this access supplied the cell to the
-Rust closure and that the closure returned the observed query result. -/
+The record describes the borrow and the returned query. The pull contract selects the record
+whose key and cell agree with the independently observed callback argument. -/
 structure KeysPerUidQuery where
   key : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB)
   cell : core.cell.RefCell database.KeystoreDB
@@ -606,6 +613,7 @@ Domain: returning pulls. For the SQL row invariant, the borrowed keystore connec
 this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
 def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
     (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
+  keysPerUidCallbackCell q.key = some q.cell ∧
   PullKeysPerUidAssumption q.outcome (keyEntries q.db.conn) (q.supported stock sqlOwn intact)
     metrics_store.pull_keys_per_uid
 

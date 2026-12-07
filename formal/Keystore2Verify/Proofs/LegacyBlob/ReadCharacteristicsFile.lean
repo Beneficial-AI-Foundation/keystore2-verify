@@ -608,8 +608,9 @@ theorem read_characteristics_file_hw_closure (sl : SecLevel) (v : key_parameter.
 parameter of `v` at `SecurityLevel::KEYSTORE`, the number 100, and keeps its state `()`.
 Hypothesis: the value 100 of the constant `KEYSTORE` (`KeystoreSecurityLevelSpec`).
 Intent: the code legacy_blob.rs:733 (`.map(|value| KeyParameter::new(value,
-SecurityLevel::KEYSTORE))`) and the test `test_legacy_blobs` (legacy_blob/tests.rs:177-297: the
-parameters of a characteristics file are all at `SecurityLevel::KEYSTORE`). -/
+SecurityLevel::KEYSTORE))`) and `test_with_encrypted_characteristics` (legacy_blob/tests.rs:357-373), which
+compares the loaded parameters with `structured_test_params`; its expected software parameters
+use `KEYSTORE` (legacy_blob/test_utils/legacy_blob_test_vectors.rs:35-44). -/
 theorem read_characteristics_file_sw_closure (hks : KeystoreSecurityLevelSpec)
     (v : key_parameter.KeyParameterValue) :
     read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut

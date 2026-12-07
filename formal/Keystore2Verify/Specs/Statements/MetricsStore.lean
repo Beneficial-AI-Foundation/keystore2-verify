@@ -83,6 +83,7 @@ recall MetricsStore_get_atoms_keys_per_uid_ok
     (r : core.result.Result (alloc.vec.Vec Atom) anyhow.Error)
     (hpull : metrics_store.pull_keys_per_uid = ok r) :
     ∃ v, metrics_store.MetricsStore.get_atoms self atom_id = ok (ROk v) ∧
+      keysPerUidCallbackCell q.key = some q.cell ∧
       List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val ∧
       (∀ row ∈ keysPerUidRowsOf q.outcome, 5 < row.2.val) ∧
       (∀ e, q.outcome = .Err e → v.val = []) ∧

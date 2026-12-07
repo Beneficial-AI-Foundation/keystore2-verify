@@ -31,12 +31,13 @@ theorem remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg :
     remove_user_dir_if_empty self user = ok (.Ok ()) := by
   sorry
 
-/-- conditional: if the user directory is not empty, `remove_user_dir_if_empty` returns `Ok ()`. In
+/-- conditional: if the directory iterator yields a first item, `remove_user_dir_if_empty` returns `Ok ()`. In
 the Rust source this path returns before the directory is removed. Hypotheses: `is_empty_user`
 returns `Ok false`; the `context` assumption for an `anyhow::Error`; and the message
 assumptions.
-Intent: legacy_blob.rs:1230-1235 skips removal when the directory contains entries and returns
-`Ok(())`. -/
+Intent: legacy_blob.rs:1230-1235 skips removal and returns `Ok(())` when `is_empty_user` returns
+`Ok false`. A first iterator item can be an entry or an error. Failure to open the directory
+follows the separate error path (legacy_blob.rs:988-997). -/
 theorem remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok false)) :

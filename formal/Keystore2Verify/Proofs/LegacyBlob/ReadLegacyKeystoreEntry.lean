@@ -394,6 +394,8 @@ theorem read_legacy_keystore_entry_closure_generic {F : Type} (inst : DecryptFn 
 /-- conditional: the closure that `read_legacy_keystore_entry` passes to `Option::and_then` returns
 `None` for a blob whose value is not `Generic` (it logs a message). Hypothesis: the assumptions
 about the logging calls.
+dropped effect: dropping a consumed Decrypted payload wipes its nonempty secure buffer and
+attempts to unlock its memory (crypto/zvec.rs:74-89, BD-110, idealisation I1).
 Intent: the code legacy_blob.rs:825-828 ("Unexpected legacy keystore entry blob type.
 Ignoring"). -/
 theorem read_legacy_keystore_entry_closure_other {F : Type} (inst : DecryptFn F)
