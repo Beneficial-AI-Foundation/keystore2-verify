@@ -1759,13 +1759,14 @@ theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     (valid : ∀ queried, outcome = .Ok queried → supported →
       MetricsStore.KeysPerUidRows table queried.val) :
     ∃ (observe : K → Option C) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+      (∃ atoms, f = ok (.Ok atoms)) ∧
       MetricsStore.PullKeysPerUidAssumption observe key cell outcome table supported f := by
   have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
     cases outcome with
     | Ok v => exact v.property
     | Err _ => exact Nat.zero_le _
-  refine ⟨fun _ => some cell, ok (.Ok (alloc.vec.Vec.from _ fits)), rfl, ?_⟩
+  refine ⟨fun _ => some cell, ok (.Ok (alloc.vec.Vec.from _ fits)), ⟨_, rfl⟩, rfl, ?_⟩
   intro r hr
   simp only [Result.ok.injEq] at hr
   refine ⟨_, hr.symm, threshold, ?_, valid, ?_⟩
@@ -1781,6 +1782,7 @@ private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
 
 /-- Six APP keys for UID zero yield one eligible group on the supported store. -/
 private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+    (∃ atoms, f = ok (.Ok atoms)) ∧
     MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidZero)
       (List.replicate 6 (some 0, some 0)) True f := by
   apply pull_keys_per_uid_satisfiable
@@ -1804,6 +1806,7 @@ private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Un
 /-- A query error is compatible with every observed table, including on the supported store. -/
 private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains) :
     ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+      (∃ atoms, f = ok (.Ok atoms)) ∧
       MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) table True f := by
   apply pull_keys_per_uid_satisfiable
   · simp [MetricsStore.keysPerUidRowsOf]
