@@ -20,22 +20,24 @@ theorem log_key_imported_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
   sorry
 
 /-- boundary(audit_log::log_key_event): the statement pins the tag (210025), the key descriptor, the
-calling uid and the success flag passed to `log_key_event`; the audit queue that it writes to is
-state that the model does not represent (idealisation I9).
-conditional: for a key of the domain `APP` (0) or `SELINUX` (2), if `log_key_imported` returns, it
-has queued the security audit event of the key: the tag 210025, 1 or 0 for `success`, the alias of
-`key` or `"none"`, and the owner `o` that `key_owner` gives for the domain and namespace of `key`
-and the calling uid read as an `i32` (`c`). A failure is a panic. Whether the worker writes the
-event is not stated. Hypotheses: the contract of `log_key_event` (`LogKeyEventContract queued`,
-with the observation `queued` of the audit queue); the outcome `o` of `key_owner`; the domain of
-`key` is `APP` or `SELINUX`. The case of another domain is not stated.
+calling uid and the success flag passed to `log_key_event`; the rest of the audit queue and worker
+delivery are ambient state not represented in the model (idealisation I9).
+conditional: for a key of the domain `APP` (0) or `SELINUX` (2), every normally returning call to
+`log_key_imported` in context `ctx` enqueues a fresh occurrence on `LOGS_HANDLER`'s low-priority
+queue (`FreshAuditEnqueue`) with the exact event payload (tag 210025, 1 or 0 for `success`, alias of
+`key` or `"none"`, and owner `o` from `key_owner` for the calling uid read as `i32`), whose job
+attempts one write to `LOG_ID_SECURITY` and discards the sink result. A failure is a panic. No
+concrete queue post-state or delivery guarantee is stated. Hypotheses: the contract of
+`log_key_event` (`LogKeyEventContract obs`); the outcome `o` of `key_owner`; the domain of `key` is
+`APP` or `SELINUX`. The case of another domain is not stated.
 Intent: the doc comment audit_log.rs:50 ("Logs key import event to NIAP audit log") and the module
 doc comment audit_log.rs:15-16. -/
-theorem log_key_imported_event (queued : AuditEvent → Prop) (hc : LogKeyEventContract queued)
+theorem log_key_imported_event {Ctx : Type} (obs : AuditEnqueueObs Ctx)
+    (hc : LogKeyEventContract obs) (ctx : Ctx)
     (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32) (success : Bool)
     (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32) (c o : Std.I32)
     (hcast : c.bv = calling_app.bv) (ho : audit_log.key_owner key.domain key.nspace c = ok o) :
     (audit_log.log_key_imported key calling_app success = ok () →
-      queued (keyEvent 210025#u32 key success o)) ∧
+      FreshAuditEnqueue obs ctx 210025#u32 key calling_app success o) ∧
     (∀ e, audit_log.log_key_imported key calling_app success = fail e → e = Error.panic) := by
   sorry

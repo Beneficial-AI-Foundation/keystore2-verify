@@ -190,11 +190,12 @@ open core.sync.atomic
 open core.sync.atomic.private
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
-recall boot_completed_load (a : Atomic Bool
-      (Align1 Std.U8))
+recall boot_completed_load (obs : BootFlagObs) (s : BootFlagState)
+    (hflag : BootFlagContract obs s)
+    (a : Atomic Bool (Align1 Std.U8))
     (b : Bool) (hstatic : globals.BOOT_COMPLETED = ok a)
     (hload : AtomicBoolAlign1U8.load a Ordering.Acquire = ok b) :
-    globals.boot_completed = ok b
+    globals.boot_completed = ok b ∧ b = obs.loadVal s Ordering.Acquire ∧ b = s.value
 
 end BootCompleted
 

@@ -122,19 +122,20 @@ cause as `e`. Hypotheses: the `from_str_nonconst` and `format` laws
 (`CoreFmtArgumentsFromStrNonconstSpec`, `AllocFmtFormatSpec`), the `context` law for an
 `anyhow::Error` result with a `String` message and a context value (`AnyhowStringCtxLaw`), and the
 outcome of `getcon`. -/
-theorem check_key_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_app_getcon_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
     (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
-    (e : anyhow.Error) (hget : keystore2_selinux.getcon = ok (.Err e)) :
+    (e : anyhow.Error) (hwe : walks e) (hget : keystore2_selinux.getcon = ok (.Err e)) :
     ∃ e', permission.check_key_permission caller_uid caller_ctx perm key access_vector =
         ok (.Err e') ∧ root e' = root e := by
   obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/permission.rs:367: getcon failed.")
   obtain ⟨s1, f1⟩ := hfmt a1
-  obtain ⟨e', he', hr⟩ := hctx.2 e s1
+  obtain ⟨e', he', hr⟩ := hctx.2 e s1 hwe
   refine ⟨e', ?_, hr⟩
   have hd : key.domain = (0#iscalar : Std.I32) := hdom
   have hne : (caller_uid != key.nspace) = false := by simp [heq]
@@ -149,14 +150,16 @@ the lookup of the namespace returns an error `e`. The result is an error with th
 as `e`. In the Rust source this path returns before the uid is compared (`SELINUX`, `BLOB`) and
 before `check_permission` is called for `BLOB`. Hypotheses:
 the laws of `check_key_permission_app_getcon_err`, and the outcome of the lookup. -/
-theorem check_key_permission_lookup_err (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_lookup_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
     (hdom : key.domain = domainSelinux ∨ key.domain = domainBlob)
-    (e : anyhow.Error) (hlook : permission.lookup_keystore2_key_context key.nspace = ok (.Err e)) :
+    (e : anyhow.Error) (hwe : walks e)
+    (hlook : permission.lookup_keystore2_key_context key.nspace = ok (.Err e)) :
     ∃ e', permission.check_key_permission caller_uid caller_ctx perm key access_vector =
         ok (.Err e') ∧ root e' = root e := by
   obtain ⟨a1, h1⟩ :=
@@ -167,8 +170,8 @@ theorem check_key_permission_lookup_err (root : anyhow.Error → ErrRoot)
       lookup namespace.")
   obtain ⟨s1, f1⟩ := hfmt a1
   obtain ⟨s2, f2⟩ := hfmt a2
-  obtain ⟨e1, he1, hr1⟩ := hctx.2 e s1
-  obtain ⟨e2, he2, hr2⟩ := hctx.2 e s2
+  obtain ⟨e1, he1, hr1⟩ := hctx.2 e s1 hwe
+  obtain ⟨e2, he2, hr2⟩ := hctx.2 e s2 hwe
   have hd' : key.domain = (2#iscalar : Std.I32) ∨ key.domain = (3#iscalar : Std.I32) := hdom
   rcases hd' with hd | hd
   · refine ⟨e1, ?_, hr1⟩
@@ -329,9 +332,10 @@ same error `e`. In the Rust source this path returns before the check of `perm`.
 laws of `check_key_permission_app_getcon_err` (the `context` call of the lookup keeps the `Ok`),
 and the outcomes of the lookup, of the view of `ctx`, and of `check_permission` for
 `ManageBlob`. -/
-theorem check_key_permission_blob_manage_err (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -358,9 +362,10 @@ namespace and `getcon` returns `ctx`) or `SELINUX` (the lookup returns `ctx`), a
 `perm` against the view `c` of `ctx` returns `Ok`. The result is `Ok`. Hypotheses: the
 `from_str_nonconst` and `format` laws, the `context` law of `check_key_permission_app_getcon_err`,
 and the outcomes of `getcon` or the lookup, of the view of `ctx`, and of the check of `perm`. -/
-theorem check_key_permission_app_selinux_check_ok (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_app_selinux_check_ok (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -396,9 +401,10 @@ theorem check_key_permission_app_selinux_check_ok (root : anyhow.Error → ErrRo
 
 /-- conditional: the same as `check_key_permission_app_selinux_check_ok`, but the check of `perm`
 returns an error `e`. The function returns the same error `e`. Hypotheses: the same. -/
-theorem check_key_permission_app_selinux_check_err (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_app_selinux_check_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -440,9 +446,10 @@ same call: the statement covers the runs in which it gives the same answer (`Ok`
 run in which the policy answer changes between the two calls is outside the model. Hypotheses: the
 laws of `check_key_permission_app_selinux_check_ok`, and the outcomes of the lookup, of the view
 of `ctx`, and of the two checks. -/
-theorem check_key_permission_blob_check_ok (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_check_ok (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -470,9 +477,10 @@ theorem check_key_permission_blob_check_ok (root : anyhow.Error → ErrRoot)
 an error `e`. The function returns the same error `e`. `perm` is not `ManageBlob`: for
 `perm = ManageBlob` the hypotheses `hmanage` and `hcheck` would contradict each other (one call,
 two outcomes). Hypotheses: the same. -/
-theorem check_key_permission_blob_check_err (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -503,9 +511,10 @@ equal to the namespace and `getcon` returning `ctx`, or `SELINUX` with the looku
 Hypotheses: the `from_str_nonconst` and `format` laws and the `context` law of
 `check_key_permission_app_getcon_err` (the message is built before the view, and the `context`
 keeps an `Ok`), and the outcomes of `getcon` or the lookup and of the view. -/
-theorem check_key_permission_app_selinux_deref_fail (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_app_selinux_deref_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -539,9 +548,10 @@ theorem check_key_permission_app_selinux_deref_fail (root : anyhow.Error → Err
 
 /-- conditional: the same as `check_key_permission_app_selinux_check_ok`, but the check of `perm`
 fails with `x`. The result is `fail x`. Hypotheses: the same. -/
-theorem check_key_permission_app_selinux_check_fail (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_app_selinux_check_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -579,9 +589,10 @@ theorem check_key_permission_app_selinux_check_fail (root : anyhow.Error → Err
 `ctx`, and the view of `ctx` as a `CStr` fails with `x`. The result is `fail x`.
 Hypotheses: the laws of `check_key_permission_app_selinux_deref_fail`, and the outcomes of the
 lookup and of the view. -/
-theorem check_key_permission_blob_deref_fail (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_deref_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -605,9 +616,10 @@ theorem check_key_permission_blob_deref_fail (root : anyhow.Error → ErrRoot)
 The result is `fail x`. Hypotheses: the laws of `check_key_permission_app_selinux_deref_fail`,
 and the outcomes of the lookup, of the view of `ctx`, and of `check_permission` for
 `ManageBlob`. -/
-theorem check_key_permission_blob_manage_fail (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_manage_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -631,9 +643,10 @@ theorem check_key_permission_blob_manage_fail (root : anyhow.Error → ErrRoot)
 /-- conditional: the same as `check_key_permission_blob_check_err`, but the check of `perm` fails
 with `x`. The result is `fail x`. `perm` is not `ManageBlob`: otherwise `hmanage`
 and `hcheck` would contradict each other. Hypotheses: the same. -/
-theorem check_key_permission_blob_check_fail (root : anyhow.Error → ErrRoot)
+theorem check_key_permission_blob_check_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -669,8 +682,9 @@ build an error through `context`, and a failed `getcon`, lookup or `ManageBlob` 
 (`AnyhowStringCtxLaw`), for a SELinux error with a `&str` and with a `String` message
 (`SelinuxStrCtxLaw`, `SelinuxStringCtxLaw`) and for a keystore2 error with a `String` message
 (`KsStringCtxLaw`), and the outcome of the call. -/
-theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStringCtxLaw root keystore2_selinux.Context)
+theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec keystore2_selinux.Context)
     (hselStr : SelinuxStrCtxLaw root) (hselString : SelinuxStringCtxLaw root)
     (hks : KsStringCtxLaw root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
@@ -705,20 +719,19 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
         obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
         obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
         rcases r with ctx | e
-        · rw [hctx.1] at hr1
+        · rw [hctx.1 (Or.inl rfl)] at hr1
           obtain rfl := ok_inj hr1
           simp [CoreOpsTry.branch] at hcf
           obtain rfl := hcf
           simp only at hok
           obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
           exact ⟨ctx, c, hc, hok, Or.inl ⟨hdm, IScalar.val_eq_imp _ _ hq, hr⟩⟩
-        · obtain ⟨e', he', -⟩ := hctx.2 e s1
-          rw [he'] at hr1
-          obtain rfl := ok_inj hr1
-          simp [CoreOpsTry.branch] at hcf
-          obtain rfl := hcf
-          simp [CoreOpsTry_traitFromResidualResult.from_residual,
-            FromSame.from] at hok
+        · rcases r1 with ctx' | e'
+          · exact absurd hr1 (herr e s1 ctx')
+          · simp [CoreOpsTry.branch] at hcf
+            obtain rfl := hcf
+            simp [CoreOpsTry_traitFromResidualResult.from_residual,
+              FromSame.from] at hok
       · obtain ⟨_, _, hok⟩ := bind_ok_inv hok
         exact absurd hok (ctx_err_not_ok hselStr _ _ _)
     · rename_i _ hdm
@@ -728,20 +741,19 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
       obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
       obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
       rcases r with ctx | e
-      · rw [hctx.1] at hr1
+      · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
         simp [CoreOpsTry.branch] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
         exact ⟨ctx, c, hc, hok, Or.inr (Or.inl ⟨hdm, hr⟩)⟩
-      · obtain ⟨e', he', -⟩ := hctx.2 e s1
-        rw [he'] at hr1
-        obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
-        obtain rfl := hcf
-        simp [CoreOpsTry_traitFromResidualResult.from_residual,
-          FromSame.from] at hok
+      · rcases r1 with ctx' | e'
+        · exact absurd hr1 (herr e s1 ctx')
+        · simp [CoreOpsTry.branch] at hcf
+          obtain rfl := hcf
+          simp [CoreOpsTry_traitFromResidualResult.from_residual,
+            FromSame.from] at hok
     · rename_i _ hdm
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
@@ -759,7 +771,7 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
       obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
       obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
       rcases r with ctx | e
-      · rw [hctx.1] at hr1
+      · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
         simp [CoreOpsTry.branch] at hcf
         obtain rfl := hcf
@@ -777,13 +789,12 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
           obtain rfl := hcf1
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
-      · obtain ⟨e', he', -⟩ := hctx.2 e s1
-        rw [he'] at hr1
-        obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
-        obtain rfl := hcf
-        simp [CoreOpsTry_traitFromResidualResult.from_residual,
-          FromSame.from] at hok
+      · rcases r1 with ctx' | e'
+        · exact absurd hr1 (herr e s1 ctx')
+        · simp [CoreOpsTry.branch] at hcf
+          obtain rfl := hcf
+          simp [CoreOpsTry_traitFromResidualResult.from_residual,
+            FromSame.from] at hok
     · obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
@@ -798,20 +809,19 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
         obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
         obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
         rcases r with ctx | e
-        · rw [hctx.1] at hr1
+        · rw [hctx.1 (Or.inl rfl)] at hr1
           obtain rfl := ok_inj hr1
           simp [CoreOpsTry.branch] at hcf
           obtain rfl := hcf
           simp only at hok
           obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
           exact ⟨ctx, c, hc, hok, Or.inl ⟨hdm, IScalar.val_eq_imp _ _ hq, hr⟩⟩
-        · obtain ⟨e', he', -⟩ := hctx.2 e s1
-          rw [he'] at hr1
-          obtain rfl := ok_inj hr1
-          simp [CoreOpsTry.branch] at hcf
-          obtain rfl := hcf
-          simp [CoreOpsTry_traitFromResidualResult.from_residual,
-            FromSame.from] at hok
+        · rcases r1 with ctx' | e'
+          · exact absurd hr1 (herr e s1 ctx')
+          · simp [CoreOpsTry.branch] at hcf
+            obtain rfl := hcf
+            simp [CoreOpsTry_traitFromResidualResult.from_residual,
+              FromSame.from] at hok
       · obtain ⟨_, _, hok⟩ := bind_ok_inv hok
         exact absurd hok (ctx_err_not_ok hselStr _ _ _)
     · rename_i _ hdm
@@ -821,20 +831,19 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
       obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
       obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
       rcases r with ctx | e
-      · rw [hctx.1] at hr1
+      · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
         simp [CoreOpsTry.branch] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
         exact ⟨ctx, c, hc, hok, Or.inr (Or.inl ⟨hdm, hr⟩)⟩
-      · obtain ⟨e', he', -⟩ := hctx.2 e s1
-        rw [he'] at hr1
-        obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
-        obtain rfl := hcf
-        simp [CoreOpsTry_traitFromResidualResult.from_residual,
-          FromSame.from] at hok
+      · rcases r1 with ctx' | e'
+        · exact absurd hr1 (herr e s1 ctx')
+        · simp [CoreOpsTry.branch] at hcf
+          obtain rfl := hcf
+          simp [CoreOpsTry_traitFromResidualResult.from_residual,
+            FromSame.from] at hok
     · rename_i _ hdm
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
@@ -854,7 +863,7 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
       obtain ⟨r1, hr1, hok⟩ := bind_ok_inv hok
       obtain ⟨cf, hcf, hok⟩ := bind_ok_inv hok
       rcases r with ctx | e
-      · rw [hctx.1] at hr1
+      · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
         simp [CoreOpsTry.branch] at hcf
         obtain rfl := hcf
@@ -872,13 +881,12 @@ theorem check_key_permission_of_ok (root : anyhow.Error → ErrRoot)
           obtain rfl := hcf1
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
-      · obtain ⟨e', he', -⟩ := hctx.2 e s1
-        rw [he'] at hr1
-        obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
-        obtain rfl := hcf
-        simp [CoreOpsTry_traitFromResidualResult.from_residual,
-          FromSame.from] at hok
+      · rcases r1 with ctx' | e'
+        · exact absurd hr1 (herr e s1 ctx')
+        · simp [CoreOpsTry.branch] at hcf
+          obtain rfl := hcf
+          simp [CoreOpsTry_traitFromResidualResult.from_residual,
+            FromSame.from] at hok
     · obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok

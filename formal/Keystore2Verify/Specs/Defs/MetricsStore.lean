@@ -527,25 +527,68 @@ def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
       KeystoreAtomPayload.KeystoreAtomPayload.KeysPerUid { uid := row.1, key_count := k } ∧
     k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
 
+/-- Stored `namespace` cell of a `persistent.keyentry` row for SQLite `GROUP BY namespace`
+(database.rs:1046-1053, 1321-1339).
+* `null`: SQL `NULL` (all NULLs form one group and fail `i32` decoding).
+* `int z`: an INTEGER, or a REAL whose numeric value is exactly the integer `z` (grouped by
+  SQLite numeric equality, per the metrics counting rule).
+* `other tag`: any other SQLite value (non-integral REAL, TEXT, BLOB), with distinct `tag` values
+  for SQLite-distinct values (all fail `i32` decoding). -/
+inductive SqlNamespace where
+  | null
+  | int (z : Int)
+  | other (tag : Nat)
+deriving DecidableEq
+
 /-- The stored domain and namespace of each keyentry at the query snapshot. Each list
-element represents one table row, including rows in any lifecycle state. An INTEGER or a REAL
-whose numeric value is exactly an integer gives `some` of that integer. Every other cell gives
-`none`. This observation uses SQLite numeric equality at the read and performs no text conversion. -/
-abbrev KeyEntryDomains := List (Option Int × Option Int)
+element represents one table row, including rows in any lifecycle state. For `domain`, an INTEGER
+or a REAL whose numeric value is exactly an integer gives `some` of that integer, and every other
+cell gives `none`. For `namespace`, `SqlNamespace` preserves SQL `NULL`, exact integer/integral-REAL
+values, and distinct other values under SQLite numeric equality with no text conversion. -/
+abbrev KeyEntryDomains := List (Option Int × SqlNamespace)
 
-/-- Count the APP rows of this namespace before grouping, limiting, or decoding the results
-(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values contribute to the same count. -/
+/-- Count the APP rows of this SQLite namespace group before limiting or decoding the results
+(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values
+contribute to the same count. -/
+def appNamespaceCount (table : KeyEntryDomains) (ns : SqlNamespace) : Nat :=
+  table.count (some 0, ns)
+
+/-- Count the APP rows of this `i32` UID before grouping, limiting, or decoding the results
+(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values
+contribute to the same count. -/
 def appKeyCount (table : KeyEntryDomains) (uid : Std.I32) : Nat :=
-  table.count (some 0, some uid.val)
+  appNamespaceCount table (.int uid.val)
 
-/-- At most ten distinct APP namespaces with more than five keys, in nonincreasing count
-order. Each count comes from the table. An eligible UID can be missing only when ten UIDs
-with counts at least as large were selected. SQLite leaves ties at the cutoff unordered. -/
+/-- The SQLite groups selected by `WHERE domain = 0 GROUP BY namespace ORDER BY COUNT(*) DESC LIMIT 10`
+before Rust decodes any row or tests the threshold `count > 5` (database.rs:1320-1330).
+Every group has positive count matching `appNamespaceCount`, at most 10 distinct groups are chosen in
+nonincreasing count order, and any omitted nonempty APP group is excluded only when 10 groups with
+counts at least as large were chosen (ties at the cutoff are unordered). -/
+def SqlSelectedGroups (table : KeyEntryDomains) (chosen : List (SqlNamespace × Nat)) : Prop :=
+  chosen.length ≤ 10 ∧
+    (∀ g ∈ chosen, 0 < g.2 ∧ g.2 = appNamespaceCount table g.1) ∧
+    chosen.Pairwise (fun a b => b.2 ≤ a.2) ∧
+    (chosen.map Prod.fst).Nodup ∧
+    ∀ ns, 0 < appNamespaceCount table ns → ns ∉ chosen.map Prod.fst →
+      chosen.length = 10 ∧ ∀ g ∈ chosen, appNamespaceCount table ns ≤ g.2
+
+/-- Rust decodes a SQL-selected group `(ns, count)` via `row.get::<_, i32>(0)` and
+`row.get::<_, usize>(1)` (database.rs:1333-1334). Both conversions must succeed: `ns` must be an
+integer fitting in `i32` (so `NULL`, out-of-range integers such as `2147483648`, and non-integer
+values fail) and `count` must fit in `usize`. -/
+def SqlGroupDecodable (g : SqlNamespace × Nat) (row : Std.I32 × Std.Usize) : Prop :=
+  g.1 = .int row.1.val ∧ g.2 = row.2.val
+
+/-- Successful output of `per_uid_counts(10, 5)` on `table`: SQLite selects `chosen` via
+`ORDER BY COUNT(*) DESC LIMIT 10`, every chosen group (even those with count at most 5) decodes as
+`(uid : i32, count : usize)`, and Rust retains those with `5 < count` in the same order.
+When any chosen group fails to decode (for example `NULL` or an integer outside `i32`), no decoded
+list exists, so `KeysPerUidRows` is unsatisfiable and the whole query must fail. -/
 def KeysPerUidRows (table : KeyEntryDomains) (rows : List (Std.I32 × Std.Usize)) : Prop :=
-  rows.length ≤ 10 ∧ (∀ row ∈ rows, 5 < row.2.val ∧ row.2.val = appKeyCount table row.1) ∧
-    rows.Pairwise (fun a b => b.2.val ≤ a.2.val) ∧ (rows.map Prod.fst).Nodup ∧
-    ∀ uid, 5 < appKeyCount table uid → uid ∉ rows.map Prod.fst →
-      rows.length = 10 ∧ ∀ row ∈ rows, appKeyCount table uid ≤ row.2.val
+  ∃ chosen decoded,
+    SqlSelectedGroups table chosen ∧
+    List.Forall₂ SqlGroupDecodable chosen decoded ∧
+    rows = decoded.filter (fun row => decide (5 < row.2.val))
 
 /-- The callback argument supplied by the thread-local key during this metrics pull
 (metrics_store.rs:637, idealisation I3). An access that supplies no cell is observed as

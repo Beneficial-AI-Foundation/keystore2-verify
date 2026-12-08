@@ -1270,14 +1270,29 @@ At a successful load, the error predicate may be `fun _ => False`; the String co
 preserves every successful value. Error branches use the returning stable walk of the error
 received by the context, including the error returned by `with_transaction` at an outer wrap.
 Domain: `String` context at every success type `T`, and errors with a stable returning cause walk;
-call sites: attestation_key_utils.rs:89, 114; boot_level_keys.rs:94, 99, 104;
-database.rs:1700, 2006, 2055, 2368, 2521, 3053; enforcements.rs:329; id_rotation.rs:89;
-legacy_blob.rs:699, 707, 723, 731, 821, 848, 1231, 1316; maintenance.rs:398, 400;
-raw_device.rs:157; remote_provisioning.rs:156; super_key.rs:527, 529. -/
+call sites: all translated uses (not restricted). -/
 abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay)
+
+/-- `Result::context` never turns an `Err` into an `Ok`: on every `Err x`, it wraps `x` in an
+`Err` without walking `x.source()` (anyhow 1.0.102, `src/context.rs`).
+Domain: every error `x`, every context `c`, every `T`;
+call sites: all translated uses (not restricted). -/
+def ContextPreservesErrAssumption {T E Err C : Type}
+    (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
+  ∀ x c v, context (.Err x) c ≠ ok (.Ok v)
+
+/-- Closed instance of `ContextPreservesErrAssumption` for `Result<T, anyhow::Error>::context`
+with a `String` message (record `ks2-ext-core-result-result-insts-anyhowcontext-context`).
+Domain: every `anyhow::Error`, every `String` context, every `T`;
+call sites: all translated uses (not restricted). -/
+abbrev AnyCtxPreservesErrSpec (T : Type) : Prop :=
+  ContextPreservesErrAssumption
+    (core.result.Result.Insts.AnyhowContext.context (T := T)
+      anyhow.Error.Insts.AnyhowContextExtStdError
       alloc.string.String.Insts.CoreFmtDisplay)
 
 open core.result.Result.Insts.AnyhowContext in

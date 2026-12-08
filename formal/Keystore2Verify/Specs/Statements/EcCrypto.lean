@@ -1000,12 +1000,12 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms agree_key_ok_length_of_result
 
-recall encrypt_message_ok (root : anyhow.Error → ErrRoot)
+recall encrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc95 : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
@@ -1044,12 +1044,12 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_ok
 
-recall encrypt_message_ok_lengths (root : anyhow.Error → ErrRoot)
+recall encrypt_message_ok_lengths (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc95 : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
@@ -1091,8 +1091,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_ok_lengths
 
-recall encrypt_message_ok_lengths_of_result (root : anyhow.Error → ErrRoot)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+recall encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
+    (herr83 : ExternalsMore.AnyCtxPreservesErrSpec (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (hc95 : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
@@ -1125,11 +1127,11 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_ok_lengths_of_result
 
-recall encrypt_message_err_generate (root : anyhow.Error → ErrRoot)
+recall encrypt_message_err_generate (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
     (recipient message : Slice Std.U8)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Err e)) :
     ∃ e', ec_crypto.ECDHPrivateKey.encrypt_message recipient message = ok (.Err e') ∧
       root e' = root e
@@ -1153,14 +1155,15 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_err_generate
 
-recall encrypt_message_err_public_key (root : anyhow.Error → ErrRoot)
+recall encrypt_message_err_public_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Err e)) :
     ∃ e', ec_crypto.ECDHPrivateKey.encrypt_message recipient message = ok (.Err e') ∧
       root e' = root e
@@ -1184,10 +1187,11 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_err_public_key
 
-recall encrypt_message_err_generate_salt (root : anyhow.Error → ErrRoot)
+recall encrypt_message_err_generate_salt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
@@ -1218,12 +1222,13 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_err_generate_salt
 
-recall encrypt_message_err_agree_key (root : anyhow.Error → ErrRoot)
+recall encrypt_message_err_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (spk : alloc.vec.Vec Std.U8)
@@ -1231,7 +1236,7 @@ recall encrypt_message_err_agree_key (root : anyhow.Error → ErrRoot)
     (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
     (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
     (hs : keystore2_crypto.generate_salt = ok (.Ok salt))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (ha : ec_crypto.ECDHPrivateKey.agree_key k (Vec.deref salt) recipient
       (Vec.deref spk) recipient keystore2_crypto.EcdhComputeKeyVersion.Current =
       ok (.Err e)) :
@@ -1257,12 +1262,13 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_err_agree_key
 
-recall encrypt_message_err_aes_gcm_encrypt (root : anyhow.Error → ErrRoot)
+recall encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc95 : CryptoCtxLaw root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
@@ -1302,9 +1308,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_err_aes_gcm_encrypt
 
-recall encrypt_message_fail_public_key (root : anyhow.Error → ErrRoot)
+recall encrypt_message_fail_public_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
@@ -1331,10 +1338,11 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_public_key
 
-recall encrypt_message_fail_agree_key (root : anyhow.Error → ErrRoot)
+recall encrypt_message_fail_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
@@ -1391,10 +1399,11 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_generate
 
-recall encrypt_message_fail_generate_salt (root : anyhow.Error → ErrRoot)
+recall encrypt_message_fail_generate_salt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (spk : alloc.vec.Vec Std.U8)
@@ -1423,12 +1432,13 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_generate_salt
 
-recall encrypt_message_fail_deref_key (root : anyhow.Error → ErrRoot)
+recall encrypt_message_fail_deref_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (spk : alloc.vec.Vec Std.U8)
@@ -1463,12 +1473,13 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_deref_key
 
-recall encrypt_message_fail_aes_gcm_encrypt (root : anyhow.Error → ErrRoot)
+recall encrypt_message_fail_aes_gcm_encrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : AnyCtxLaw root ec_crypto.ECDHPrivateKey)
-    (hc83 : AnyCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
+    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
     (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (spk : alloc.vec.Vec Std.U8)
@@ -1504,9 +1515,9 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_aes_gcm_encrypt
 
-recall decrypt_message_ok (root : anyhow.Error → ErrRoot)
+recall decrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1537,9 +1548,9 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_ok
 
-recall decrypt_message_ok_length (root : anyhow.Error → ErrRoot)
+recall decrypt_message_ok_length (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (hlen : AesGcmDecryptSpec)
     (rpk : alloc.vec.Vec Std.U8)
@@ -1598,9 +1609,9 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_ok_length_of_result
 
-recall decrypt_message_ok_legacy (root : anyhow.Error → ErrRoot)
+recall decrypt_message_ok_legacy (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
@@ -1663,13 +1674,13 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_err_public_key
 
-recall decrypt_message_err_agree_key (root : anyhow.Error → ErrRoot)
+recall decrypt_message_err_agree_key (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e)) :
     ∃ e', ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = ok
@@ -1693,9 +1704,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_err_agree_key
 
-recall decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
+recall decrypt_message_err_legacy_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1706,7 +1718,7 @@ recall decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
     (hd : zvecDeref key = ok ks)
     (hdec1 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Err e1))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (ha2 : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok
       (.Err e)) :
@@ -1731,9 +1743,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_err_legacy_agree_key
 
-recall decrypt_message_err_legacy_decrypt (root : anyhow.Error → ErrRoot)
+recall decrypt_message_err_legacy_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
@@ -1821,9 +1834,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_fail_agree_key
 
-recall decrypt_message_fail_legacy_agree_key (root : anyhow.Error → ErrRoot)
+recall decrypt_message_fail_legacy_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1877,9 +1891,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_closure_ignores_error
 
-recall decrypt_message_fail_deref_key (root : anyhow.Error → ErrRoot)
+recall decrypt_message_fail_deref_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1908,9 +1923,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_fail_deref_key
 
-recall decrypt_message_fail_first_decrypt (root : anyhow.Error → ErrRoot)
+recall decrypt_message_fail_first_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1941,9 +1957,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_fail_first_decrypt
 
-recall decrypt_message_fail_deref_legacy_key (root : anyhow.Error → ErrRoot)
+recall decrypt_message_fail_deref_legacy_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -1979,9 +1996,10 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_fail_deref_legacy_key
 
-recall decrypt_message_fail_legacy_decrypt (root : anyhow.Error → ErrRoot)
+recall decrypt_message_fail_legacy_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)

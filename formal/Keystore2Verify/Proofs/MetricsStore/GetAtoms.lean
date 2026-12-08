@@ -89,9 +89,13 @@ conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid
 `i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
 Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the outer `watch`
 returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. A query error gives an empty vector on any connection.
-On a successful query through the current keystore schema of the intact file, each count is
-the number of APP keyentry rows for that UID at the read, counting INTEGER and numerically equal REAL values together. The pull selects the highest ten
-counts above five in nonincreasing order, allowing either UID at a cutoff tie.
+On a successful query through the current keystore schema of the intact file, SQLite first selects
+up to ten APP namespace groups by `ORDER BY COUNT(*) DESC LIMIT 10` (counting INTEGER and
+numerically equal integral REAL values together), Rust decodes every chosen namespace as `i32` and
+count as `usize` before testing the threshold (so any unreadable chosen group, such as `NULL` or an
+integer outside `i32`, even with count at most five, fails the whole query and yields no atoms),
+and the pull retains those with counts strictly above five in nonincreasing order, allowing ties at
+the cutoff (`KeysPerUidRows`).
 open: verification of this intended behaviour is incomplete
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is

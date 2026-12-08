@@ -208,74 +208,90 @@ def DomainDependent : key_parameter.KeyParameterValue → Prop
 
 /-! ## Contracts for keystore2 functions that the translation keeps opaque -/
 
-/-- The requests of the receiver `r` and of the receivers stored in the map `mp` have at most
-`isize::MAX` strong references at every time of a call, with the observations `stored`
-(`stored mp v`: the receiver `v` is a value of the map `mp`) and `peak` (`peak w`: the largest
-number of strong references that the request behind the weak reference `w` has at any time during
-the call, 0 when the request is gone for the whole call). These are the weak references that the
-cleanup of `add_receiver` upgrades (`is_obsolete`, enforcements.rs:212-214). `Weak::upgrade` loads
-the count and retries its compare-exchange while another thread changes the count, and panics with
-"Arc counter overflow" on every count that it loads above `isize::MAX` (`MAX_REFCOUNT` and
-`checked_increment`, alloc/src/sync.rs:56-64, 3436-3466; the retry loop of `try_update`,
-core/src/sync/atomic.rs:3797-3811). So the bound is on every count during the call, not on one
-read: another thread can clone the `Arc` between the load and the compare-exchange. -/
-def RequestCountsBounded (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
+/-- State of a `TokenReceiverMap` inside its mutex: the lookup map from `Challenge` to its stored
+`TokenReceiver` (if any) and the cleanup counter (enforcements.rs:159, 189-200). -/
+structure ReceiverMapState where
+  lookup : utils.Challenge → Option enforcements.TokenReceiver
+  counter : Std.U8
+
+/-- Post-state transition of `TokenReceiverMap::add_receiver` on a taken lock with nonzero counter
+(enforcements.rs:192-199):
+* `challenge ↦ recv` is inserted (replacing any previous receiver at `challenge`);
+* `counter` is decremented by one;
+* if the decremented counter is nonzero (`pre.counter ≠ 1`), `post.counter = pre.counter - 1` and
+  every entry of the post-insert map is preserved;
+* if the decremented counter reaches zero (`pre.counter = 1`), cleanup runs `map.retain(|_, v| !v.is_obsolete())`
+  (where `obsolete k` observes `v.is_obsolete()`, i.e. `v.req.upgrade().is_none()`, at the single visit
+  of key `k` during `retain`), removes obsolete entries, keeps all live entries (including `recv` when
+  live), and resets `post.counter` to `26` (`CLEANUP_PERIOD + 1`). -/
+def AddReceiverTransition (pre post : ReceiverMapState) (challenge : utils.Challenge)
+    (recv : enforcements.TokenReceiver) (obsolete : utils.Challenge → Bool) : Prop :=
+  let inserted : utils.Challenge → Option enforcements.TokenReceiver :=
+    fun k => if k = challenge then some recv else pre.lookup k
+  if pre.counter = 1#u8 then
+    post.counter = 26#u8 ∧
+    ∀ k, post.lookup k = match inserted k with
+      | none => none
+      | some v => if obsolete k then none else some v
+  else
+    post.counter.val = pre.counter.val - 1 ∧
+    ∀ k, post.lookup k = inserted k
+
+/-- Observations of `TokenReceiverMap::add_receiver` (enforcements.rs:189-200):
+* `before` observes the map entries and cleanup counter held in the mutex when the call locks it;
+* `after m c r` observes the resulting map entries and cleanup counter when `add_receiver m c r`
+  commits its update under the mutex before unlocking;
+* `obsolete m c r k` observes whether entry `k`'s `is_obsolete()` (`req.upgrade().is_none()`)
+  returns `true` during a cleanup call (`before.counter = 1`);
+* `strong m c r w` is the largest strong reference count of the `AuthRequest` behind `w` at any
+  time during the call `add_receiver m c r`;
+* `dropsReq m c r` holds when every `AuthRequest` whose last strong reference cleanup releases
+  drops and returns without panicking. -/
+structure AddReceiverObs where
+  before : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ReceiverMapState
+  after : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+    ReceiverMapState
+  obsolete : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+    utils.Challenge → Bool
+  strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+    alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat
+  dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver → Prop
+
+/-- The requests of the receiver `r` and of the receivers stored in the map state `st` have at most
+`isize::MAX` strong references at every time of a call, with `peak w` the largest number of strong
+references that the request behind `w` has at any time during the call (0 when the request is gone
+for the whole call). These are the weak references that the cleanup of `add_receiver` upgrades
+(`is_obsolete`, enforcements.rs:212-214). `Weak::upgrade` panics with "Arc counter overflow" on
+every count that it loads above `isize::MAX` (`MAX_REFCOUNT` and `checked_increment`,
+alloc/src/sync.rs:56-64, 3436-3466; `try_update`, core/src/sync/atomic.rs:3797-3811). -/
+def RequestCountsBounded (st : ReceiverMapState)
     (peak : alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (mp : ChallengeMap) (r : enforcements.TokenReceiver) : Prop :=
-  ∀ v, (v = r ∨ stored mp v) → (peak v.req : Int) ≤ Std.Isize.max
+    (r : enforcements.TokenReceiver) : Prop :=
+  ∀ v, (v = r ∨ ∃ k, st.lookup k = some v) → (peak v.req : Int) ≤ Std.Isize.max
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver`
-(enforcements.rs:189-200), over the observation `held` of the map and the cleanup counter in the
-mutex of the map when the call locks it (one read, idealisation I3), the observation `stored` of
-`RequestCountsBounded`, the observation `strong` of the call (`strong m c r w`: the largest number
-of strong references that the request behind `w` has at any time during the call `add m c r`, the
-`peak` of `RequestCountsBounded`), the observation `dropsReq` of the call (`dropsReq m c r`: every
-request whose last strong reference the cleanup of the call `add m c r` releases is dropped and
-that drop returns) and the function `add`:
+(enforcements.rs:189-200), over `obs : AddReceiverObs` and the function `add`:
 * when the lock is poisoned, the call panics (`unwrap`, enforcements.rs:190);
 * when the lock fails with `er` (a panic of `Mutex::lock`), the call fails with `er`;
-* when the lock is taken, the counter is not zero, the requests of the new receiver and of the
-  stored ones have at most `isize::MAX` strong references at every time during the call, and the
-  drops of the requests that the cleanup releases return (`dropsReq m c r`), the call returns
-  `()`.
-In keystore2 the counter is never zero there: it starts at 26 (`CLEANUP_PERIOD + 1`,
-enforcements.rs:164) and is set back to 26 when it reaches zero (enforcements.rs:194-198), so the
-premise only leaves out the `u8` underflow of a zero counter. The cleanup upgrades the weak
-reference of each receiver in the map; a request whose strong count is above `isize::MAX` at a
-load of the upgrade (which safe Rust reaches only by leaking clones with `mem::forget`) makes that
-upgrade panic, also when another thread clones the `Arc` while the upgrade runs. That run, in which
-a concurrent clone overflows the count, is not stated: it is a resource limit, which the model
-treats as it treats allocation failure (idealisation I5); keystore2 leaks no clone of a request.
-Inserting into the map, removing the obsolete receivers and shrinking the map can allocate
-(idealisation I5); dropping a replaced or obsolete receiver frees a weak reference and a vector and
-runs no code that can panic.
-dropped effect: the cleanup upgrades the weak reference of each stored receiver and drops the
-upgraded `Arc` at once (`is_obsolete`, enforcements.rs:212-214); when the operation that held the
-other strong reference of a request drops it in between, this drop is the last one and drops the
-request: for a timestamp request it drops the receiver of its channel, which disconnects the
-channel (enforcements.rs:54-81; `Drop` of `std::sync::mpsc::Receiver`). The translation runs no
-destructor (idealisation I1). Such a drop need not return: the disconnect of a rendezvous channel
-(`sync_channel(0)`, whose receiver has the same Rust type) unwraps the channel's internal lock and
-panics when that lock is poisoned (std/src/sync/mpmc/zero.rs:283-295), and the call unwinds. So
-the clause for a taken lock is stated only for runs in which these drops return (`dropsReq`); the
-timestamp requests that keystore2 builds use an unbounded `mpsc::channel()`
-(enforcements.rs:256-275).
-dropped write: the new state is not stated: the receiver inserted at the challenge (replacing an
-older one), the counter decremented, and every 26th call the obsolete receivers removed and the
-counter reset are writes through the mutex guard that the translation discards (idealisation I2).
+* when the lock is taken, the counter is not zero, `RequestCountsBounded` holds, and `obs.dropsReq`
+  holds, the call returns `()` and transitions the mutex-protected state from
+  `obs.before m.map_and_cleanup_counter` to `obs.after m c r` according to `AddReceiverTransition`
+  (insertion or replacement at `c`, counter decrement, and on reaching zero: removal of obsolete
+  entries, retention of all live entries, and counter reset to 26).
+In keystore2 the counter starts at 26 (`CLEANUP_PERIOD + 1`, enforcements.rs:164) and resets to 26
+when it reaches zero (enforcements.rs:194-198), so the nonzero premise leaves out only `u8`
+underflow of a zero counter. Allocation failure on `insert`/`shrink_to_fit` is idealisation I5.
+dropped effect: cleanup upgrades each stored weak reference and drops the `Arc` at once
+(`is_obsolete`, enforcements.rs:212-214); dropping the last strong reference of a timestamp request
+disconnects its channel (enforcements.rs:54-81, idealisation I1), which for a rendezvous channel
+can panic on a poisoned internal lock (`dropsReq` excludes that panic).
 Intent: the doc comment of the map, enforcements.rs:151-157; the caller
 `register_op_auth_receiver`, enforcements.rs:735-741 (doc comment).
 Domain: every map whose counter is not zero, every challenge and receiver, runs on a lock that is
 taken, poisoned or fails, requests with at most `isize::MAX` strong references at every time during
 the call, runs in which the drops of the requests that the cleanup releases return; call sites:
 enforcements.rs:740. -/
-def AddReceiverAssumption
-    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
+def AddReceiverAssumption (obs : AddReceiverObs)
     (add : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       Result Unit) : Prop :=
   ∀ m c r,
@@ -284,30 +300,85 @@ def AddReceiverAssumption
     (∀ er, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = fail er →
       add m c r = fail er) ∧
     (∀ g, std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter = ok (.Ok g) →
-      (held m.map_and_cleanup_counter).2 ≠ 0#u8 →
-      RequestCountsBounded stored (strong m c r) (held m.map_and_cleanup_counter).1 r →
-      dropsReq m c r →
-      add m c r = ok ())
+      (obs.before m.map_and_cleanup_counter).counter ≠ 0#u8 →
+      RequestCountsBounded (obs.before m.map_and_cleanup_counter) (obs.strong m c r) r →
+      obs.dropsReq m c r →
+      add m c r = ok () ∧
+        AddReceiverTransition (obs.before m.map_and_cleanup_counter) (obs.after m c r) c r
+          (obs.obsolete m c r))
 
 /-- Unproved assumption about keystore2 code: `TokenReceiverMap::add_receiver` (record
 `ks2-ext-enforcements-tokenreceivermap-add-receiver`), the contract `AddReceiverAssumption` at the
 opaque function.
 dropped effect: the drop of the last strong reference of a request in the cleanup, which can
 disconnect the channel of a timestamp request (see `AddReceiverAssumption`; idealisation I1). That
-drop can panic, so a taken lock gives `()` only in runs in which it returns (`dropsReq`).
-dropped write: the new map and counter (idealisation I2).
+drop can panic, so a taken lock gives `()` and the transition only in runs in which it returns
+(`obs.dropsReq`).
 Intent: enforcements.rs:151-157, 735-741.
 Domain: every map whose counter is not zero, runs on a lock that is taken, poisoned or fails,
 requests with at most `isize::MAX` strong references at every time during the call, runs in which
 the drops of the requests that the cleanup releases return; call sites: enforcements.rs:740. -/
-def AddReceiverContract
-    (held : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop) : Prop :=
-  AddReceiverAssumption held stored strong dropsReq enforcements.TokenReceiverMap.add_receiver
+def AddReceiverContract (obs : AddReceiverObs) : Prop :=
+  AddReceiverAssumption obs enforcements.TokenReceiverMap.add_receiver
+
+/-- Outcome of one `Sender::send` attempt on the timestamp-worker channel (enforcements.rs:243):
+`queued val` when the receiver is present and `val` (either a `TimeStampToken` or the secure-clock
+error) is queued onto the channel; `discarded val` when `Sender::send` reports disconnection and
+`val` is returned in `SendError` and dropped. -/
+inductive TimestampDelivery where
+  | queued (val : TsResult)
+  | discarded (val : TsResult)
+
+/-- Observation of the send attempts made on a timestamp channel by one call of `Sender::send`. -/
+abbrev TimestampSendObs := Sender TsResult → TsResult → List TimestampDelivery
+
+/-- Assumption about `std::sync::mpsc::Sender::send` for the timestamp-worker channel
+(enforcements.rs:243): every returning send makes exactly one attempt carrying the exact input
+`r : TsResult` (token or secure-clock error), queueing `r` when `Ok ()` is returned and marking `r`
+discarded when `Err e` (receiver disconnected) is returned.
+Domain: returning `Sender::send` calls on the timestamp-worker channel; call sites:
+enforcements.rs:243. -/
+def TimestampSendAssumption (obs : TimestampSendObs)
+    (send : Sender TsResult → TsResult →
+      Result (core.result.Result Unit (SendError TsResult))) : Prop :=
+  ∀ sender r,
+    (send sender r = ok (.Ok ()) → obs sender r = [.queued r]) ∧
+    (∀ e, send sender r = ok (.Err e) → obs sender r = [.discarded r])
+
+/-- Closed instance of `TimestampSendAssumption` at `std::sync::mpsc::Sender::send` for
+`TsResult` (record `ks2-ext-std-sync-mpsc-sender-send`).
+Domain: returning `Sender::send` calls on the timestamp-worker channel; call sites:
+enforcements.rs:243. -/
+def TimestampSendSpec (obs : TimestampSendObs) : Prop :=
+  TimestampSendAssumption obs (Sender.send (T := TsResult))
+
+/-- Whether `log` level `lvl` passes both the static and runtime maximum-level guards in the
+`log::info!`/`log::warn!` macro expansion (log 0.4.29). -/
+def LogLevelEnabled (lvl : log.Level) : Prop :=
+  core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+    lvl log.STATIC_MAX_LEVEL = ok true ∧
+  ∃ lf, log.max_level = ok lf ∧
+    core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      lvl lf = ok true
+
+/-- Observation assumption for `log::__private_api::log` (log 0.4.29, `src/__private_api.rs`):
+when invoked at level `lv` with the global logger and no key-value pairs and returning `ok ()`,
+the installed logger's `log` method is invoked at level `lv` (`logged lv = true`).
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def LogDispatchAssumption (logged : log.Level → Bool)
+    (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+      (Str × Str × core.panic.location.Location) → Unit → Result Unit) : Prop :=
+  ∀ l a lv t, logFn l a lv t () = ok () → logged lv = true
+
+/-- Closed instance of `LogDispatchAssumption` at `log::__private_api::log` (record
+`ks2-ext-log-private-api-log`).
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def LogDispatchSpec (logged : log.Level → Bool) : Prop :=
+  LogDispatchAssumption logged
+    (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+      log.__private_api.GlobalLogger.Insts.LogLog)
 
 /-- The selected result of the first usage-limit attempt (database.rs:2306-2335). -/
 inductive UsageCountBranch where
@@ -315,17 +386,58 @@ inductive UsageCountBranch where
   | failed (root : ErrRoot)
   | retry | other
 
+/-- One stored SQLite `data` cell of a `USAGE_COUNT_LIMIT` parameter row
+(database.rs:1125-1133, 2320-2326): `int n` for an INTEGER storage-class cell carrying the
+64-bit signed value `n`, `null` for SQL `NULL`, and `other` for any other storage class
+(REAL, TEXT, BLOB). -/
+inductive SqlUsageCell where
+  | int (n : Int)
+  | null
+  | other
+deriving DecidableEq
+
+/-- Signed 32-bit two's-complement value stored in SQLite for a KeyMint `UINT` (`u32`)
+(key_parameter.rs:912-915, Tag.aidl:60-62). -/
+def signedOfU32 (u : Std.U32) : Int :=
+  if u.val < 2 ^ 31 then (u.val : Int) else (u.val : Int) - 2 ^ 32
+
+/-- Actual SQLite `UPDATE ... SET data = data - 1 WHERE ... AND data > 0` effect on a single
+row (database.rs:2320-2326): every positive INTEGER decreases by one, every non-positive
+INTEGER stays unchanged, `NULL` stays `NULL`, and other storage classes are unconstrained. -/
+def SqlUsageSignedStep : SqlUsageCell → SqlUsageCell → Prop
+  | .int n, .int m => m = if n > 0 then n - 1 else n
+  | .null, .null => True
+  | .other, _ => True
+  | _, _ => False
+
+/-- Intended unsigned decrement on a single stored SQLite `data` cell: any 32-bit INTEGER cell
+carrying a nonzero `u32` bit pattern `u` decrements its unsigned allowance by one and stores
+the resulting 32-bit signed bit pattern (`signedOfU32 (u - 1)`), while `0` and `NULL` remain
+unchanged. -/
+def SqlUsageUnsignedStep : SqlUsageCell → SqlUsageCell → Prop
+  | .int n, .int m =>
+      (∀ u : Std.U32, signedOfU32 u = n → u.val ≠ 0 →
+        m = signedOfU32 (Std.U32.ofNatCore (u.val - 1) (by scalar_tac))) ∧
+      (n = 0 → m = 0)
+  | .null, .null => True
+  | .other, _ => True
+  | _, _ => False
+
 /-- The nonzero KeyMint UINT count selected by the transaction. When all matching parameter
 rows decode as counts, `rows` lists them in stable row-ID order. `deleted` is the number of keyentry
-rows removed on last use (database.rs:2462-2464). -/
+rows removed on last use (database.rs:2462-2464). `sqlRows` lists every matching row's SQLite
+storage cell in row-ID order, coherent with `selected` and `rows`, including in mixed-type groups. -/
 structure UsageCountCommit where
   selected : Std.U32
   nonzero : selected.val ≠ 0
   rows : Option (List Std.U32)
   member : ∀ values, rows = some values → selected ∈ values
   deleted : Nat
-  /-- All matching rows in row-ID order, sampled only when every value has SQLite INTEGER storage class. -/
-  sqlRows : Option (List Int)
+  /-- All matching rows in row-ID order, one cell per row even when storage classes are mixed. -/
+  sqlRows : List SqlUsageCell
+  selectedInSql : .int (signedOfU32 selected) ∈ sqlRows
+  rowsCoherent : ∀ values, rows = some values →
+    sqlRows = values.map fun v => .int (signedOfU32 v)
 
 inductive UsageCountAttempt where
   | noLimit | exhausted
@@ -343,33 +455,46 @@ def UsageCountAttempt.branch : UsageCountAttempt → UsageCountBranch
 
 /-- For this key, `remaining` observes the count on the selected row after commit. `rows`
 observes all matching counts when they decode. The flags record keyentry removal, orphaning
-of its blobs, and invocation of the collector's notification method in this commit. -/
+of its blobs, and invocation of the collector's notification method in this commit. `sqlRows`
+lists every matching row's SQLite storage cell in row-ID order after commit. -/
 structure UsageCountEffects where
   remaining : Option Nat
   rows : Option (List Nat)
   keyRemoved : Bool
   markedBlobsOrphaned : Bool
   notifiedGc : Bool
-  /-- All matching rows after commit, in row-ID order, with the same INTEGER storage-class requirement. -/
-  sqlRows : Option (List Int)
+  /-- All matching rows after commit, in row-ID order. -/
+  sqlRows : List SqlUsageCell
 
-/-- Removal and notification after a successful transaction on the keystore schema. The update law uses a complete all-INTEGER sample. -/
-def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
+/-- Removal, blob-orphaning, and GC-notification facts shared by both the implementation
+contract and the intended unsigned-accounting specification, independently of the SQL update rule. -/
+def UsageCommitRemoval (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
   if input.selected.val = 1 then
     out.remaining = none ∧ out.rows = some [] ∧ out.keyRemoved = decide (0 < input.deleted) ∧
       out.markedBlobsOrphaned = true ∧ out.notifiedGc = (decide (0 < input.deleted) && hasGc) ∧
-      out.sqlRows = some []
-  else out.keyRemoved = false ∧ out.markedBlobsOrphaned = false ∧ out.notifiedGc = false ∧
-    ∀ values, input.sqlRows = some values →
-      out.sqlRows = some (values.map fun n => if n > 0 then n - 1 else n)
+      out.sqlRows = []
+  else out.keyRemoved = false ∧ out.markedBlobsOrphaned = false ∧ out.notifiedGc = false
 
-/-- A committed use consumes one unit of the unsigned KeyMint allowance. The row just used
-remains observable even when the complete group of parameter values is unavailable.
+/-- Actual Rust implementation effect after a successful transaction on the keystore schema:
+shared removal/notification facts plus the signed SQLite `UPDATE ... SET data = data - 1 WHERE data > 0`
+step on every matching row, including INTEGER rows in mixed-type groups. -/
+def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
+  UsageCommitRemoval input hasGc out ∧
+    (input.selected.val ≠ 1 → List.Forall₂ SqlUsageSignedStep input.sqlRows out.sqlRows)
+
+/-- Intended unsigned usage-count accounting: shares removal and notification facts without
+imposing the signed SQL update, and requires a coherent unsigned decrement of the allowance
+(both in the logical `remaining`/`rows` observations and in the stored `sqlRows` bit patterns).
 Intent: Tag.aidl:61, database.rs:2299-2302, enforcements.rs:316-319. -/
 def UsageCommitAccounted (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
-  UsageCommitLifecycle input hasGc out ∧
-    (input.selected.val ≠ 1 → out.remaining = some (input.selected.val - 1) ∧
-      ∀ values, input.rows = some values → out.rows = some (values.map fun v => v.val - 1))
+  UsageCommitRemoval input hasGc out ∧
+    (input.selected.val ≠ 1 →
+      out.remaining = some (input.selected.val - 1) ∧
+      List.Forall₂ SqlUsageUnsignedStep input.sqlRows out.sqlRows ∧
+      ∀ values, input.rows = some values →
+        out.rows = some (values.map fun v => v.val - 1) ∧
+        out.sqlRows = values.map fun v =>
+          .int (signedOfU32 (Std.U32.ofNatCore (v.val - 1) (by scalar_tac))))
 
 /-- The first attempt is read from the initial database. Effects are read independently from the
 returned database at commit. -/

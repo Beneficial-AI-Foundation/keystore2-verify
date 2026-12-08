@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.EcCrypto
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Statements about `ECDHPrivateKey::decrypt_message`
@@ -50,10 +51,10 @@ private theorem dec_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er �
 return `Ok`, then `decrypt_message` returns `Ok p`, the plaintext of that decryption. In the Rust
 source `or_else` does not call its closure when the decryption returns `Ok`, so the statement takes
 no law for the closure. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
-`context` law `AnyCtxLaw` at line 117, and the outcomes of the calls. -/
-theorem decrypt_message_ok (root : anyhow.Error → ErrRoot)
+`context` law `AnyWalkedCtxLaw` at line 117, and the outcomes of the calls. -/
+theorem decrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -78,9 +79,9 @@ theorem decrypt_message_ok (root : anyhow.Error → ErrRoot)
 `AesGcmDecryptSpec`, the plaintext returned by `decrypt_message` is as long as `ct`. This statement
 starts from a successful first attempt; `decrypt_message_ok_length_of_result` starts from the
 returned value. -/
-theorem decrypt_message_ok_length (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_ok_length (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (hlen : AesGcmDecryptSpec)
     (rpk : alloc.vec.Vec Std.U8)
@@ -94,7 +95,7 @@ theorem decrypt_message_ok_length (root : anyhow.Error → ErrRoot)
     (hdec : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Ok p)) :
     ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = ok
     (.Ok p) ∧ ∃ s, zvecDeref p = ok s ∧ s.length = ct.length := by
-  exact ⟨decrypt_message_ok root hargs hfmt hc self sender salt iv ct tag rpk key ks hpk ha
+  exact ⟨decrypt_message_ok walks root hargs hfmt hc self sender salt iv ct tag rpk key ks hpk ha
     hd p hdec, hlen _ _ _ _ _ hdec⟩
 
 /-- conditional: if `decrypt_message` returns `Ok p`, then `p` is as long as `ct`, whichever attempt
@@ -165,14 +166,14 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
 /-- conditional: if `public_key` and `agree_key` (version `Current`) return `Ok`, the first
 `aes_gcm_decrypt` returns `Err e1`, whatever `e1` is, `agree_key` with the version `LegacyTruncated`
 returns `Ok`, and the second `aes_gcm_decrypt` returns `Ok p`, then `decrypt_message` returns `Ok
-p`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` laws `AnyCtxLaw`
+p`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` laws `AnyWalkedCtxLaw`
 at lines 117 and 129 and `CryptoCtxLaw` at line 131, and the outcomes of the calls. Model limit: the
 two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the version is
 used. A run in which one of these shared steps gives different outcomes in the two calls is outside
 the model. -/
-theorem decrypt_message_ok_legacy (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_ok_legacy (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
@@ -227,21 +228,21 @@ then `decrypt_message` returns an error with the same root cause as `e`. The sta
 that `agree_key` returned `Err e`. In the Rust source `agree_key` returns an error when `sender`
 does not decode, and the `?` of line 117 returns at this point, before `aes_gcm_decrypt` is called.
 Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
-`context` law `AnyCtxLaw` at line 117, and the outcomes of the calls. -/
-theorem decrypt_message_err_agree_key (root : anyhow.Error → ErrRoot)
+`context` law `AnyWalkedCtxLaw` at line 117, and the outcomes of the calls. -/
+theorem decrypt_message_err_agree_key (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e)) :
     ∃ e', ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = ok
     (.Err e') ∧ root e' = root e := by
   obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:117: agree_key failed")
   obtain ⟨s1, f1⟩ := hfmt a1
-  obtain ⟨e', he, hr⟩ := hc.2 e s1
+  obtain ⟨e', he, hr⟩ := hc.2 e s1 hwe
   refine ⟨e', ?_, hr⟩
   unfold ec_crypto.ECDHPrivateKey.decrypt_message
   simp [hpk, ha, h1, f1, he,
@@ -254,14 +255,15 @@ theorem decrypt_message_err_agree_key (root : anyhow.Error → ErrRoot)
 `Err e`, then `decrypt_message` returns an error with the same root cause as `e`. The first error
 `e1` does not matter. In the Rust source the `?` of line 129 returns at this point, before the
 second `aes_gcm_decrypt` is called. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` law `AnyCtxLaw` at lines 117 and 129, and the outcomes of the calls. The
+`format`, the `context` law `AnyWalkedCtxLaw` at lines 117 and 129, and the outcomes of the calls. The
 statement covers an error of the legacy `agree_key` at a step that depends on the version. Model
 limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the
 version is used. A run in which one of these shared steps gives different outcomes in the two calls
 is outside the model. -/
-theorem decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_err_legacy_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -272,7 +274,7 @@ theorem decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
     (hd : zvecDeref key = ok ks)
     (hdec1 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Err e1))
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (ha2 : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
       (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok
       (.Err e)) :
@@ -282,7 +284,7 @@ theorem decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
   obtain ⟨s1, f1⟩ := hfmt a1
   obtain ⟨a2, h2⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:129: agree_key failed")
   obtain ⟨s2, f2⟩ := hfmt a2
-  obtain ⟨e', he, hr⟩ := hc.2 e s2
+  obtain ⟨e', he, hr⟩ := hc.2 e s2 hwe
   refine ⟨e', ?_, hr⟩
   unfold ec_crypto.ECDHPrivateKey.decrypt_message
   simp [hpk, ha, hd, hdec1, ha2, h1, f1, h2, f2, he, hc.1,
@@ -295,13 +297,14 @@ theorem decrypt_message_err_legacy_agree_key (root : anyhow.Error → ErrRoot)
 /-- conditional: if the first `aes_gcm_decrypt` returns `Err e1` and the second one, with the legacy
 key, returns `Err e`, then `decrypt_message` returns an error whose root cause is the crypto error
 `e` of the second call. The first error `e1` is dropped, whatever it is. Hypotheses: the shared laws
-for `from_str_nonconst` and `format`, the `context` laws `AnyCtxLaw` at lines 117 and 129 and
+for `from_str_nonconst` and `format`, the `context` laws `AnyWalkedCtxLaw` at lines 117 and 129 and
 `CryptoCtxLaw` at line 131, and the outcomes of the calls. Model limit: the two `agree_key` calls
 run the same `hkdf_extract` and point-conversion steps before the version is used. A run in which
 one of these shared steps gives different outcomes in the two calls is outside the model. -/
-theorem decrypt_message_err_legacy_decrypt (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_err_legacy_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
@@ -371,13 +374,14 @@ theorem decrypt_message_fail_agree_key (self : ec_crypto.ECDHPrivateKey)
 
 /-- conditional: if the first `aes_gcm_decrypt` returns `Err e1` and the legacy `agree_key` fails,
 then `decrypt_message` returns the same `fail x`. Hypotheses: the shared laws for
-`from_str_nonconst` and `format`, the `context` law `AnyCtxLaw` at lines 117 and 129, and the
+`from_str_nonconst` and `format`, the `context` law `AnyWalkedCtxLaw` at lines 117 and 129, and the
 outcomes of the calls. Model limit: the two `agree_key` calls run the same `hkdf_extract` and
 point-conversion steps before the version is used. A run in which one of these shared steps gives
 different outcomes in the two calls is outside the model. -/
-theorem decrypt_message_fail_legacy_agree_key (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_fail_legacy_agree_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -414,11 +418,12 @@ theorem decrypt_message_closure_ignores_error
 
 /-- conditional: if `deref` of the derived key fails, then `decrypt_message` returns the same
 `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law
-`AnyCtxLaw` at line 117 (the call before it passes through `context`), and the outcomes of the
+`AnyWalkedCtxLaw` at line 117 (the call before it passes through `context`), and the outcomes of the
 earlier calls and of this one. -/
-theorem decrypt_message_fail_deref_key (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_fail_deref_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -438,11 +443,12 @@ theorem decrypt_message_fail_deref_key (root : anyhow.Error → ErrRoot)
     Result.or_else]
 /-- conditional: if the first `aes_gcm_decrypt` fails, then `decrypt_message` returns the same
 `fail x`. In the Rust source a panic is not an `Err`, so it does not reach the closure of `or_else`.
-Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law `AnyCtxLaw` at
+Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law `AnyWalkedCtxLaw` at
 line 117, and the outcomes of the earlier calls and of this one. -/
-theorem decrypt_message_fail_first_decrypt (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_fail_first_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -464,13 +470,14 @@ theorem decrypt_message_fail_first_decrypt (root : anyhow.Error → ErrRoot)
     Result.or_else]
 /-- conditional: if `deref` of the legacy key fails, then `decrypt_message` returns the same
 `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law
-`AnyCtxLaw` at lines 117 and 129, and the outcomes of the earlier calls and of this one. Model
+`AnyWalkedCtxLaw` at lines 117 and 129, and the outcomes of the earlier calls and of this one. Model
 limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the
 version is used. A run in which one of these shared steps gives different outcomes in the two calls
 is outside the model. -/
-theorem decrypt_message_fail_deref_legacy_key (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_fail_deref_legacy_key (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -500,13 +507,14 @@ theorem decrypt_message_fail_deref_legacy_key (root : anyhow.Error → ErrRoot)
     Result.or_else]
 /-- conditional: if the second `aes_gcm_decrypt`, with the legacy key, fails, then
 `decrypt_message` returns the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` law `AnyCtxLaw` at lines 117 and 129, and the outcomes of the earlier calls
+`format`, the `context` law `AnyWalkedCtxLaw` at lines 117 and 129, and the outcomes of the earlier calls
 and of this one. Model limit: the two `agree_key` calls run the same `hkdf_extract` and
 point-conversion steps before the version is used. A run in which one of these shared steps gives
 different outcomes in the two calls is outside the model. -/
-theorem decrypt_message_fail_legacy_decrypt (root : anyhow.Error → ErrRoot)
+theorem decrypt_message_fail_legacy_decrypt (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : AnyCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)

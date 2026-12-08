@@ -42,17 +42,18 @@ returns an `Err` with the same root cause and the cache `s1`. In the Rust source
 returns before `hkdf_expand` is called; the statement does not say that. Hypotheses: the
 outcome of `get_hkdf_key` (`hget`); the shared law `ResultContextLaw` for `Result::context`
 (`ContextKeyLaw`); the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_err_lookup (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (RErr e, s1)) :
     ∃ e', BootLevelKeyCache.expand_key s L n info = ok (RErr e', s1) ∧
       root e' = root e := by
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:279: Looking up HKDF key")
   obtain ⟨str, hs⟩ := hfmt a
-  obtain ⟨e', he', hr⟩ := hctx.2 e str
+  obtain ⟨e', he', hr⟩ := hctx.2 e str hwe
   unfold BootLevelKeyCache.expand_key
   simp [hget, ha, hs, he', core.hint.must_use, resultBranch, resultFromResidual]
   exact hr
@@ -62,8 +63,9 @@ theorem BootLevelKeyCache_expand_key_err_lookup (root : anyhow.Error → ErrRoot
 accessible, and the `Option::map` of this path has no key to pass to `hkdf_expand`; the statement
 does not say either. Hypotheses: the outcome of `get_hkdf_key` (`hget`); `ContextKeyLaw` and
 `ContextCryptoLaw` (an `Ok` stays `Ok`); the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_none (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk none, s1)) :
@@ -73,7 +75,7 @@ theorem BootLevelKeyCache_expand_key_none (root : anyhow.Error → ErrRoot)
   obtain ⟨a1, ha1⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:282: Calling hkdf_expand")
   obtain ⟨str1, hs1⟩ := hfmt a1
   unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, ha1, hs1, hctx.1 _ str, core.hint.must_use, resultBranch,
+  simp [hget, ha, hs, ha1, hs1, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
     resultFromResidual, optionMap,
     CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
     optionTranspose, hcc.1 _ str1]
@@ -83,8 +85,9 @@ theorem BootLevelKeyCache_expand_key_none (root : anyhow.Error → ErrRoot)
 `s1`. Hypotheses: the outcome of `get_hkdf_key` (`hget`); the view of `k` as a slice `sl`
 (`hderef`) and the outcome of `hkdf_expand` on it (`hexp`); `ContextKeyLaw` and
 `ContextCryptoLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_some (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_some (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k z : keystore2_crypto.zvec.ZVec)
@@ -97,7 +100,7 @@ theorem BootLevelKeyCache_expand_key_some (root : anyhow.Error → ErrRoot)
   obtain ⟨a1, ha1⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:282: Calling hkdf_expand")
   obtain ⟨str1, hs1⟩ := hfmt a1
   unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, ha1, hs1, hctx.1 _ str, core.hint.must_use, resultBranch,
+  simp [hget, ha, hs, ha1, hs1, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
     resultFromResidual, optionMap,
     CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
     optionTranspose, hderef, hexp, hcc.1 _ str1]
@@ -106,8 +109,9 @@ theorem BootLevelKeyCache_expand_key_some (root : anyhow.Error → ErrRoot)
 `hkdf_expand n k info` returned `Err ce`, then `expand_key` returns an `Err` whose root cause is
 the crypto error `ce`, and the cache `s1`. Hypotheses: as in `expand_key_some`, with the outcome
 `Err ce` of `hkdf_expand`. -/
-theorem BootLevelKeyCache_expand_key_err_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (ce : keystore2_crypto.error.Error)
@@ -123,7 +127,7 @@ theorem BootLevelKeyCache_expand_key_err_expand (root : anyhow.Error → ErrRoot
   obtain ⟨e, he, hr⟩ := hcc.2 ce str1
   refine ⟨e, ?_, hr⟩
   unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, ha1, hs1, hctx.1 _ str, core.hint.must_use, resultBranch,
+  simp [hget, ha, hs, ha1, hs1, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
     resultFromResidual, optionMap,
     CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
     optionTranspose, hderef, hexp, he]
@@ -183,8 +187,9 @@ theorem BootLevelKeyCache_expand_key_fail_get_hkdf_key
 (returns `fail x`), then `expand_key` fails with the same `x`. Hypotheses: the outcome of
 `get_hkdf_key` (`hget`); the view of `k` as a slice `sl` (`hderef`) and the outcome of
 `hkdf_expand` on it (`hexp`); `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_fail_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_fail_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -195,7 +200,7 @@ theorem BootLevelKeyCache_expand_key_fail_expand (root : anyhow.Error → ErrRoo
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:279: Looking up HKDF key")
   obtain ⟨str, hs⟩ := hfmt a
   unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, hctx.1 _ str, core.hint.must_use, resultBranch,
+  simp [hget, ha, hs, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
     resultFromResidual, optionMap,
     CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
     optionTranspose, hderef, hexp]
@@ -204,8 +209,9 @@ theorem BootLevelKeyCache_expand_key_fail_expand (root : anyhow.Error → ErrRoo
 (`zvecDeref k`) fails (returns `fail x`), then `expand_key` fails with the same `x`.
 Hypotheses: the outcome of `get_hkdf_key` (`hget`); the outcome of the view (`hderef`);
 `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_fail_deref (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_expand_key_fail_deref (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -215,7 +221,7 @@ theorem BootLevelKeyCache_expand_key_fail_deref (root : anyhow.Error → ErrRoot
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:279: Looking up HKDF key")
   obtain ⟨str, hs⟩ := hfmt a
   unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, hctx.1 _ str, core.hint.must_use, resultBranch,
+  simp [hget, ha, hs, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
     resultFromResidual, optionMap,
     CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
     optionTranspose, hderef]

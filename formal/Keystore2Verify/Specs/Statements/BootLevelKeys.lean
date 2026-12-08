@@ -291,10 +291,11 @@ depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_advance_boot_level_accessible_shape
 
-recall BootLevelKeyCache_advance_boot_level_err (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error)
+    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (RErr e, s1)) :
     ∃ e', BootLevelKeyCache.advance_boot_level s L = ok (RErr e', s1) ∧
@@ -334,9 +335,10 @@ recall BootLevelKeyCache_advance_boot_level_err (root : anyhow.Error → ErrRoot
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_advance_boot_level_err
 
-recall BootLevelKeyCache_advance_boot_level_ok (view : View) (root : anyhow.Error → ErrRoot)
+recall BootLevelKeyCache_advance_boot_level_ok (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -380,9 +382,9 @@ recall BootLevelKeyCache_advance_boot_level_ok (view : View) (root : anyhow.Erro
 #print axioms BootLevelKeyCache_advance_boot_level_ok
 
 recall BootLevelKeyCache_advance_boot_level_ok_retained (view : View)
-    (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -466,8 +468,9 @@ depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_advance_boot_level_fail_get_hkdf_key
 
-recall BootLevelKeyCache_advance_boot_level_fail_sub (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_advance_boot_level_fail_sub (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -510,9 +513,9 @@ recall BootLevelKeyCache_advance_boot_level_fail_sub (root : anyhow.Error → Er
 #print axioms BootLevelKeyCache_advance_boot_level_fail_sub
 
 recall BootLevelKeyCache_advance_boot_level_fail_split_off (view : View)
-    (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -611,11 +614,12 @@ recall BootLevelKeyCache_expand_key_state
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_state
 
-recall BootLevelKeyCache_expand_key_err_lookup (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (RErr e, s1)) :
     ∃ e', BootLevelKeyCache.expand_key s L n info = ok (RErr e', s1) ∧
       root e' = root e
@@ -643,8 +647,9 @@ recall BootLevelKeyCache_expand_key_err_lookup (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_err_lookup
 
-recall BootLevelKeyCache_expand_key_none (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk none, s1)) :
@@ -673,8 +678,9 @@ recall BootLevelKeyCache_expand_key_none (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_none
 
-recall BootLevelKeyCache_expand_key_some (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_some (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k z : keystore2_crypto.zvec.ZVec)
@@ -706,8 +712,9 @@ recall BootLevelKeyCache_expand_key_some (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_some
 
-recall BootLevelKeyCache_expand_key_err_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (ce : keystore2_crypto.error.Error)
@@ -797,8 +804,9 @@ recall BootLevelKeyCache_expand_key_fail_get_hkdf_key
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_fail_get_hkdf_key
 
-recall BootLevelKeyCache_expand_key_fail_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_fail_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -831,8 +839,9 @@ recall BootLevelKeyCache_expand_key_fail_expand (root : anyhow.Error → ErrRoot
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_fail_expand
 
-recall BootLevelKeyCache_expand_key_fail_deref (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_expand_key_fail_deref (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -891,10 +900,11 @@ recall BootLevelKeyCache_aes_key_state
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_state
 
-recall BootLevelKeyCache_aes_key_err (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error)
+    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
       BootLevelKeyCache.HKDF_AES = ok (RErr e, s1)) :
     ∃ e', BootLevelKeyCache.aes_key s L = ok (RErr e', s1) ∧
@@ -923,8 +933,9 @@ recall BootLevelKeyCache_aes_key_err (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_err
 
-recall BootLevelKeyCache_aes_key_ok (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (v : Option keystore2_crypto.zvec.ZVec)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -954,8 +965,10 @@ recall BootLevelKeyCache_aes_key_ok (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_ok
 
-recall BootLevelKeyCache_aes_key_len (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw root)
+recall BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw walks root)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec (Option keystore2_crypto.zvec.ZVec))
     (hcc : ContextCryptoLaw root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.aes_key s L = ok (ROk (some z), s')) :
@@ -1039,8 +1052,9 @@ recall BootLevelKeyCache_aes_key_fail_get_hkdf_key
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_fail_get_hkdf_key
 
-recall BootLevelKeyCache_aes_key_fail_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_aes_key_fail_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -1073,8 +1087,9 @@ recall BootLevelKeyCache_aes_key_fail_expand (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_fail_expand
 
-recall BootLevelKeyCache_aes_key_fail_deref (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+recall BootLevelKeyCache_aes_key_fail_deref (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)

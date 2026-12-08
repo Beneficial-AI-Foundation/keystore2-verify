@@ -1646,26 +1646,58 @@ theorem local_key_with_satisfiable (T F R : Type) (inst : core.ops.function.FnOn
     | some c => inst.call_once f c,
     fun lk f => ⟨fun h => by simp [h], fun c h => by simp [h]⟩⟩
 
-/-- For every observation of the map and counter, of the stored receivers, of the largest strong
-counts of their requests during a call and of whether the drops of the requests that the cleanup
-releases return, an `add_receiver` that panics on a poisoned lock, fails as the lock fails, and
-returns `()` otherwise satisfies the contract. -/
+/-- For every pre-state observation, obsolescence predicate, strong-count bound and drop-return
+predicate, the map-transition model that updates the state per `AddReceiverTransition` and
+panics on a poisoned lock satisfies `AddReceiverAssumption`. -/
 theorem add_receiver_satisfiable
-    (held : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
-      Enforcements.ChallengeMap × Std.U8)
-    (stored : Enforcements.ChallengeMap → enforcements.TokenReceiver → Prop)
+    (before : std.sync.poison.mutex.Mutex (Enforcements.ChallengeMap × Std.U8) →
+      Enforcements.ReceiverMapState)
+    (obsolete : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
+      utils.Challenge → Bool)
     (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
     (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
       Prop) :
-    ∃ add, Enforcements.AddReceiverAssumption held stored strong dropsReq add :=
-  ⟨fun m _ _ => do
+    ∃ (obs : Enforcements.AddReceiverObs) (add : enforcements.TokenReceiverMap → utils.Challenge →
+        enforcements.TokenReceiver → Result Unit),
+      obs.before = before ∧ Enforcements.AddReceiverAssumption obs add := by
+  let nextState (m : enforcements.TokenReceiverMap) (c : utils.Challenge)
+      (r : enforcements.TokenReceiver) : Enforcements.ReceiverMapState :=
+    let pre := before m.map_and_cleanup_counter
+    let inserted : utils.Challenge → Option enforcements.TokenReceiver :=
+      fun k => if k = c then some r else pre.lookup k
+    if pre.counter = 1#u8 then
+      { lookup := fun k => match inserted k with
+          | none => none
+          | some v => if obsolete m c r k then none else some v
+        counter := 26#u8 }
+    else
+      { lookup := inserted
+        counter := Std.U8.ofNatCore (pre.counter.val - 1) (by scalar_tac) }
+  let obs : Enforcements.AddReceiverObs :=
+    { before := before, after := nextState, obsolete := obsolete, strong := strong,
+      dropsReq := dropsReq }
+  refine ⟨obs, fun m _ _ => do
     let g ← std.sync.poison.mutex.Mutex.lock m.map_and_cleanup_counter
     match g with
     | .Ok _ => ok ()
-    | .Err _ => fail .panic,
-    fun m c r => ⟨fun pe h => by simp [h], fun er h => by simp [h],
-      fun g h _ _ _ => by simp [h]⟩⟩
+    | .Err _ => fail .panic, rfl, ?_⟩
+  intro m c r
+  refine ⟨fun pe h => by simp [h], fun er h => by simp [h], fun g h hcnt _ _ => ⟨by simp [h], ?_⟩⟩
+  unfold Enforcements.AddReceiverTransition
+  dsimp only [obs, nextState]
+  split_ifs with h1
+  · exact ⟨rfl, fun _ => rfl⟩
+  · exact ⟨by rw [Std.U8.ofNatCore_val_eq], fun _ => rfl⟩
+
+/-- Both queued delivery (`Ok ()`) and disconnected delivery (`Err e`) satisfy
+`TimestampSendAssumption`, and a returning log function satisfies `LogDispatchAssumption`. -/
+theorem timestamp_send_and_log_satisfiable :
+    (∃ obs send, Enforcements.TimestampSendAssumption obs send) ∧
+      ∃ logged logFn, Enforcements.LogDispatchAssumption logged logFn :=
+  ⟨⟨fun _ r => [.queued r], fun _ _ => ok (.Ok ()),
+      fun _ _ => ⟨fun _ => rfl, fun _ h => by simp at h⟩⟩,
+   ⟨fun _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
 
 /-- For every calling uid, every outcome of the two permission checks and every observation of
 walkable errors, the model of `get_key_descriptor_for_lookup` that follows service.rs:275-307
@@ -1784,7 +1816,7 @@ private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
 private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
     (∃ atoms, f = ok (.Ok atoms)) ∧
     MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidZero)
-      (List.replicate 6 (some 0, some 0)) True f := by
+      (List.replicate 6 (some 0, .int 0)) True f := by
   apply pull_keys_per_uid_satisfiable
   · intro row member
     simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidZero] at member
@@ -1792,16 +1824,24 @@ private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Un
     decide
   · intro queried same _
     cases same
-    refine ⟨by decide, ?_, by simp [sixKeysForUidZero], by simp [sixKeysForUidZero], ?_⟩
-    · intro row member
-      simp [sixKeysForUidZero] at member
-      subst row
-      decide
-    · intro uid eligible missing
-      by_cases h : uid.val = 0
-      · have eq : uid = 0#i32 := by scalar_tac
-        simp [sixKeysForUidZero, eq] at missing
-      · simp [MetricsStore.appKeyCount, List.replicate_succ, Ne.symm h] at eligible
+    refine ⟨[(.int 0, 6)], [(0#i32, 6#usize)], ?_, ?_, ?_⟩
+    · refine ⟨by decide, ?_, by simp, by simp, ?_⟩
+      · intro g hg
+        simp at hg
+        subst g
+        decide
+      · intro ns hpos hnot
+        cases ns with
+        | int z =>
+          by_cases hz : z = 0
+          · subst hz; simp at hnot
+          · simp [MetricsStore.appNamespaceCount, List.replicate_succ, Ne.symm hz] at hpos
+        | null =>
+          simp [MetricsStore.appNamespaceCount, List.replicate_succ] at hpos
+        | other t =>
+          simp [MetricsStore.appNamespaceCount, List.replicate_succ] at hpos
+    · exact List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil
+    · simp [sixKeysForUidZero]
 
 /-- A query error is compatible with every observed table, including on the supported store. -/
 private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains) :
@@ -1820,6 +1860,54 @@ theorem multiuser_get_user_id_satisfiable :
     ∃ f, Utils.MultiuserGetUserIdAssumption f :=
   ⟨fun uid => ok (Std.U32.ofNatCore (uid.val / 100000) (by scalar_tac)), fun uid =>
     ⟨_, rfl, by rw [Std.U32.ofNatCore_val_eq]⟩⟩
+
+/-- The identity context function preserves `Err` and never turns `Err` into `Ok`. -/
+theorem context_preserves_err_satisfiable (T E C : Type) :
+    ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
+      ContextPreservesErrAssumption ctx :=
+  ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
+
+/-- A shared current-thread state model for `getpriority` and `setpriority` (with `nice = -1`
+and `errno = 0` on get, and privileged clamped nice update on set) satisfies
+`ThreadPriorityAssumption`, and a returning logger satisfies `PriorityLogDispatchAssumption`. -/
+theorem thread_priority_and_log_satisfiable :
+    (∃ obs canRaise clearFn prioConst getFn setFn readFn,
+      Utils.ThreadPriorityAssumption obs canRaise clearFn prioConst getFn setFn readFn) ∧
+    (∃ logged logFn, Utils.PriorityLogDispatchAssumption logged logFn) := by
+  let s0 : Utils.ThreadPrioState := ⟨-1, 22#i32⟩
+  let s1 : Utils.ThreadPrioState := ⟨-1, 0#i32⟩
+  let obs : Utils.ThreadPriorityObs :=
+    { getS0 := s0, getS1 := s1, getS2 := s1,
+      setS0 := s0, setS1 := s1,
+      setS2 := fun prio => ⟨Utils.clampNice prio.val, 0#i32⟩ }
+  refine ⟨⟨obs, fun _ _ => True, ok (), ok 0#u32, fun _ _ => ok (-1)#i32,
+      fun _ _ _ => ok 0#i32, ok 0#i32, ?_, ?_⟩,
+    ⟨fun _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
+  · intro p r e _ hp hr he
+    simp only [Result.ok.injEq] at hp hr he
+    subst hp; subst hr; subst he
+    exact ⟨rfl, ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
+  · intro prio p r _ hp hr
+    simp only [Result.ok.injEq] at hp hr
+    subst hp; subst hr
+    refine ⟨rfl, ⟨rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩, fun h => (h rfl).elim⟩
+
+/-- For every flag state `s` (both initial `false` and post-watch `true`), the monotonic
+Release/Acquire model satisfies `BootFlagAssumption`. -/
+theorem boot_flag_satisfiable (s : Globals.BootFlagState) :
+    ∃ obs bootStatic loadFn awaitFn,
+      Globals.BootFlagAssumption obs s bootStatic loadFn awaitFn := by
+  let obs : Globals.BootFlagObs :=
+    { initial := Globals.BootFlagState.init,
+      storeOrdering := core.sync.atomic.Ordering.Release,
+      afterWatch := fun _ => { value := true, released := true },
+      loadVal := fun st _ => st.value }
+  refine ⟨obs, globals.BOOT_COMPLETED, fun _ _ => ok s.value, ok (), rfl, ?_, fun _ => rfl, ?_⟩
+  · intro _ _
+    exact ⟨rfl, rfl⟩
+  · intro a b _ hload
+    simp only [Result.ok.injEq] at hload
+    exact hload.symm
 
 /-- The weak and strong tokens name the same allocation. This model returns None at count
 zero and can exhibit a live or expired slot for any supplied count observation. -/
@@ -2834,15 +2922,37 @@ theorem parse_subject_satisfiable :
   · intro hs
     simp [cert.property] at hs
 
-/-- The contract of `log_key_event` holds for every observation `queued` of the audit queue: for a
-`log_key_event` that panics, and, when every event counts as queued, for one that returns. -/
-theorem log_key_event_satisfiable (queued : AuditLog.AuditEvent → Prop) :
-    (∃ f, AuditLog.LogKeyEventAssumption queued f) ∧
-      ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f :=
-  ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
+open Classical in
+private noncomputable def auditModelObs : AuditLog.AuditEnqueueObs Nat where
+  seenBefore n id := id < n
+  enqueued n tag key calling_app success :=
+    let c : Std.I32 := { bv := calling_app.bv }
+    let o : Std.I32 :=
+      if h : ∃ v, audit_log.key_owner key.domain key.nspace c = ok v then Classical.choose h else 0#i32
+    [{ id := n, target := .security, event := AuditLog.keyEvent tag key success o,
+       writeAttempts := 1, discardsSinkResult := true }]
+
+/-- The contract of `log_key_event` holds for every per-call occurrence observation `obs` with a
+panicking model, and for `auditModelObs` with a returning model that enqueues one fresh
+`LOG_ID_SECURITY` job per call. -/
+theorem log_key_event_satisfiable {Ctx : Type} (obs : AuditLog.AuditEnqueueObs Ctx) :
+    (∃ f, AuditLog.LogKeyEventAssumption obs f) ∧
+      ∃ f, AuditLog.LogKeyEventAssumption auditModelObs f := by
+  classical
+  refine ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
       fun _ h => by simp only [Result.fail.injEq] at h; exact h.symm⟩⟩,
-   ⟨fun _ _ _ _ => ok (), fun _ _ _ _ _ =>
-      ⟨fun _ _ _ _ _ => trivial, fun _ h => (ok_not_fail h).elim⟩⟩⟩
+    ⟨fun _ _ _ _ => ok (), fun ctx tag key calling_app success _ =>
+      ⟨fun c o hcast ho _ => ?_, fun _ h => (ok_not_fail h).elim⟩⟩⟩
+  have hc : (⟨calling_app.bv⟩ : Std.I32) = c := by
+    cases c
+    exact congrArg Std.IScalar.mk hcast.symm
+  have ho0 : audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok o := by rw [hc]; exact ho
+  have hex : ∃ v, audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok v := ⟨o, ho0⟩
+  have hch : Classical.choose hex = o := by
+    have h := (Classical.choose_spec hex).symm.trans ho0
+    simpa [Result.ok.injEq] using h
+  refine ⟨_, rfl, Nat.lt_irrefl ctx, rfl, ?_, rfl, rfl⟩
+  simp [hex, hch]
 
 /-- `String::is_empty` as the test for the empty string satisfies the assumption about it. -/
 theorem string_is_empty_satisfiable :
@@ -2961,18 +3071,27 @@ theorem status_service_specific_zero_satisfiable (M : Type) :
     fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
 
 /-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds for
-a `log_key_event` that returns for those keys, with every event counted as queued, and that fails
-with an error other than a panic for a key of any other domain: the contract says nothing about
-those keys. -/
+a `log_key_event` that returns for those keys with `auditModelObs`, and that fails with an error
+other than a panic for a key of any other domain: the contract says nothing about those keys. -/
 theorem log_key_event_other_domain_satisfiable :
-    ∃ f, AuditLog.LogKeyEventAssumption (fun _ => True) f ∧
+    ∃ f, AuditLog.LogKeyEventAssumption WitnessB8.auditModelObs f ∧
       ∀ tag (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
         calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
         f tag key calling_app success = fail .undef := by
   classical
-  exact ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
-    fun _ _ _ _ hd => ⟨fun _ _ _ _ _ => trivial, fun _ h => by simp [hd] at h⟩,
+  refine ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
+    fun ctx tag key calling_app success hd => ⟨fun c o hcast ho _ => ?_, fun _ h => by simp [hd] at h⟩,
     fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
+  have hc : (⟨calling_app.bv⟩ : Std.I32) = c := by
+    cases c
+    exact congrArg Std.IScalar.mk hcast.symm
+  have ho0 : audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok o := by rw [hc]; exact ho
+  have hex : ∃ v, audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok v := ⟨o, ho0⟩
+  have hch : Classical.choose hex = o := by
+    have h := (Classical.choose_spec hex).symm.trans ho0
+    simpa [Result.ok.injEq] using h
+  refine ⟨_, rfl, Nat.lt_irrefl ctx, rfl, ?_, rfl, rfl⟩
+  simp [hex, hch]
 
 end Keystore2Verify.WitnessB8fix
 
@@ -3800,11 +3919,15 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
       Enforcements.CheckAndUpdateKeyUsageCountAssumption run (fun _ => True)
         (fun db => hasGc db.1) (fun _ => True) id f := by
   dsimp only
+  let stepCell : Enforcements.SqlUsageCell → Enforcements.SqlUsageCell
+    | .int n => .int (if n > 0 then n - 1 else n)
+    | .null => .null
+    | .other => .other
   let post (input : Enforcements.UsageCountCommit) (gc : Bool) : Enforcements.UsageCountEffects :=
     if input.selected.val = 1 then ⟨none, some [], decide (0 < input.deleted), true,
-      decide (0 < input.deleted) && gc, some []⟩
+      decide (0 < input.deleted) && gc, []⟩
     else ⟨some (input.selected.val - 1), input.rows.map (List.map fun v => v.val - 1),
-      false, false, false, input.sqlRows.map (List.map fun n => if n > 0 then n - 1 else n)⟩
+      false, false, false, input.sqlRows.map stepCell⟩
   let state (db : B × (Std.I64 → Enforcements.UsageCountEffects)) (k : Std.I64) :=
     match first db.1 k with
     | .committed input => (db.1, fun j => if j = k then post input (hasGc db.1) else db.2 j)
@@ -3825,9 +3948,9 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
     exact ⟨_, h.1.symm, trivial, rfl⟩
   · by_cases last : input.selected.val = 1 <;>
       simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
-      rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, post, last]
-    intro values hv
-    simp [hv]
+      rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last]
+    intro cell _
+    cases cell <;> simp [stepCell, Enforcements.SqlUsageSignedStep]
 
 /-- For every observation of the connection, its class, the database file, the candidates (rows of
 the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query

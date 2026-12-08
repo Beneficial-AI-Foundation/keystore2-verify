@@ -34,17 +34,18 @@ theorem BootLevelKeyCache_aes_key_state
 `Err e` with the cache `s1`, then `aes_key` returns an `Err` with the same root cause and the
 cache `s1`. Hypotheses: the outcome of `expand_key` (`hexp`); `ContextKeyLaw`; the laws `format`
 and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_aes_key_err (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error)
+    (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
       BootLevelKeyCache.HKDF_AES = ok (RErr e, s1)) :
     ∃ e', BootLevelKeyCache.aes_key s L = ok (RErr e', s1) ∧
       root e' = root e := by
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:288: expand_key failed")
   obtain ⟨str, hs⟩ := hfmt a
-  obtain ⟨e', he', hr⟩ := hctx.2 e str
+  obtain ⟨e', he', hr⟩ := hctx.2 e str hwe
   refine ⟨e', ?_, hr⟩
   unfold BootLevelKeyCache.aes_key
   simp [hexp, ha, hs, he', core.hint.must_use]
@@ -53,8 +54,9 @@ theorem BootLevelKeyCache_aes_key_err (root : anyhow.Error → ErrRoot)
 `Ok v` with the cache `s1`, then `aes_key` returns the same `Ok v` and the cache `s1`. This
 covers `Ok None` (level not accessible) and `Ok (some key)`. Hypotheses: the outcome of
 `expand_key` (`hexp`); `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_aes_key_ok (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (v : Option keystore2_crypto.zvec.ZVec)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -63,13 +65,15 @@ theorem BootLevelKeyCache_aes_key_ok (root : anyhow.Error → ErrRoot)
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:288: expand_key failed")
   obtain ⟨str, hs⟩ := hfmt a
   unfold BootLevelKeyCache.aes_key
-  simp [hexp, ha, hs, hctx.1 v str, core.hint.must_use]
+  simp [hexp, ha, hs, hctx.1 (Or.inl rfl) v str, core.hint.must_use]
 
 /-- conditional: if `aes_key` returns `Ok (some z)`, then `z` has exactly 32 bytes.
 Hypotheses: the shared law for the length of `hkdf_expand` (`KeystoreCryptoHkdfExpandSpec`);
 `ContextKeyLaw` and `ContextCryptoLaw`. -/
-theorem BootLevelKeyCache_aes_key_len (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw root)
+theorem BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw walks root)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec (Option keystore2_crypto.zvec.ZVec))
     (hcc : ContextCryptoLaw root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.aes_key s L = ok (ROk (some z), s')) :
@@ -78,14 +82,12 @@ theorem BootLevelKeyCache_aes_key_len (root : anyhow.Error → ErrRoot)
   simp [bind_eq_ok_iff, core.hint.must_use] at h
   obtain ⟨r, hexp, a, -, str, -, h⟩ := h
   rcases r with v | e
-  · rw [hctx.1] at h
+  · rw [hctx.1 (Or.inl rfl)] at h
     simp at h
     subst h
     obtain ⟨sl, hsl, hl⟩ := BootLevelKeyCache_expand_key_len root hhkdf hcc s s' L _ _ z hexp
     exact ⟨sl, hsl, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩
-  · obtain ⟨e', he', -⟩ := hctx.2 e str
-    rw [he'] at h
-    simp at h
+  · exact absurd h (herr e str (some z))
 
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) fails
 (returns `fail x`), then `aes_key` fails with the same `x`. Hypothesis: the outcome of
@@ -112,8 +114,9 @@ theorem BootLevelKeyCache_aes_key_fail_get_hkdf_key
 `x`. Hypotheses: the outcome of `get_hkdf_key` (`hget`); the view of `k` as a slice `sl`
 (`hderef`) and the outcome of `hkdf_expand` on it (`hexp`); `ContextKeyLaw`; the laws `format`
 and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_aes_key_fail_expand (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_aes_key_fail_expand (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -123,15 +126,16 @@ theorem BootLevelKeyCache_aes_key_fail_expand (root : anyhow.Error → ErrRoot)
       BootLevelKeyCache.HKDF_AES = fail x) :
     BootLevelKeyCache.aes_key s L = fail x := by
   exact BootLevelKeyCache_aes_key_fail_expand_key s L x
-    (BootLevelKeyCache_expand_key_fail_expand root hctx hfmt hargs s s1 L _ _ sl k x hget
+    (BootLevelKeyCache_expand_key_fail_expand walks root hctx hfmt hargs s s1 L _ _ sl k x hget
       hderef hexp)
 
 /-- conditional: if `get_hkdf_key` returned `Ok (some k)`, and the view of `k` as a slice
 (`zvecDeref k`) fails (returns `fail x`), then `aes_key` fails with the same `x`.
 Hypotheses: the outcome of `get_hkdf_key` (`hget`); the outcome of the view (`hderef`);
 `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_aes_key_fail_deref (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw root) (hfmt : AllocFmtFormatSpec)
+theorem BootLevelKeyCache_aes_key_fail_deref (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel)
     (k : keystore2_crypto.zvec.ZVec) (x : Error)
@@ -139,7 +143,7 @@ theorem BootLevelKeyCache_aes_key_fail_deref (root : anyhow.Error → ErrRoot)
     (hderef : zvecDeref k = fail x) :
     BootLevelKeyCache.aes_key s L = fail x := by
   exact BootLevelKeyCache_aes_key_fail_expand_key s L x
-    (BootLevelKeyCache_expand_key_fail_deref root hctx hfmt hargs s s1 L _ _ k x hget hderef)
+    (BootLevelKeyCache_expand_key_fail_deref walks root hctx hfmt hargs s s1 L _ _ k x hget hderef)
 
 
 end Keystore2Verify.BootLevelKeys

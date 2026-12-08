@@ -464,17 +464,25 @@ section Getpriority
 open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
   getpriority → libcGetpriority
 
-recall getpriority_ok (p : Std.U32) (r : Std.I32)
+recall getpriority_ok (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
+    (hprio : ThreadPrioritySpec obs canRaise) (p : Std.U32) (r : Std.I32)
     (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
     (hr : libcGetpriority p 0#u32 = ok r) (he : utils.errno_read = ok 0#i32) :
-    utils.getpriority = ok (some r)
+    utils.getpriority = ok (some r) ∧
+      GetpriorityTrace obs.getS0 obs.getS1 obs.getS2 r 0#i32 ∧
+      r.val = obs.getS0.nice
 
-recall getpriority_errno (p : Std.U32) (r e : Std.I32)
+recall getpriority_errno (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
+    (hprio : ThreadPrioritySpec obs canRaise)
+    (logged : log.Level → Bool) (hdispatch : PriorityLogDispatchSpec logged)
+    (p : Std.U32) (r e : Std.I32)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
     (hlog : LogPrivateApiLogSpec)
     (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
     (hr : libcGetpriority p 0#u32 = ok r) (he : utils.errno_read = ok e) (hne : e ≠ 0#i32) :
-    utils.getpriority = ok none
+    utils.getpriority = ok none ∧
+      GetpriorityTrace obs.getS0 obs.getS1 obs.getS2 r e ∧
+      (PriorityLogLevelEnabled log.Level.Warn → logged log.Level.Warn = true)
 
 recall getpriority_fail_clear (e : Error) (hcl : utils.errno_clear = fail e) :
     utils.getpriority = fail e
@@ -496,18 +504,28 @@ section Setpriority
 open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
   setpriority → libcSetpriority
 
-recall setpriority_ok (prio : Std.I32) (p : Std.U32)
+recall setpriority_ok (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
+    (hprio : ThreadPrioritySpec obs canRaise) (prio : Std.I32) (p : Std.U32)
     (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
     (hr : libcSetpriority p 0#u32 prio = ok 0#i32) :
-    utils.setpriority prio = ok ()
+    utils.setpriority prio = ok () ∧
+      SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio 0#i32 canRaise ∧
+      (obs.setS2 prio).nice = clampNice prio.val
 
-recall setpriority_failed (prio : Std.I32) (p : Std.U32) (r e : Std.I32)
+recall setpriority_failed (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
+    (hprio : ThreadPrioritySpec obs canRaise)
+    (logged : log.Level → Bool) (hdispatch : PriorityLogDispatchSpec logged)
+    (prio : Std.I32) (p : Std.U32) (r e : Std.I32)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
     (hlog : LogPrivateApiLogSpec)
     (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
     (hr : libcSetpriority p 0#u32 prio = ok r) (hne : r ≠ 0#i32)
     (he : utils.errno_read = ok e) :
-    utils.setpriority prio = ok ()
+    utils.setpriority prio = ok () ∧
+      SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio r canRaise ∧
+      (obs.setS2 prio).nice = obs.setS0.nice ∧
+      e = (obs.setS2 prio).errno ∧
+      (PriorityLogLevelEnabled log.Level.Warn → logged log.Level.Warn = true)
 
 recall setpriority_fail_clear (prio : Std.I32) (e : Error) (hcl : utils.errno_clear = fail e) :
     utils.setpriority prio = fail e

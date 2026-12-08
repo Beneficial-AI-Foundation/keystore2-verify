@@ -196,14 +196,20 @@ section TimestampTokenRequest
 open std.sync.mpsc
 open Keystore2Verify.Externals
 
-recall timestamp_token_request_sent (challenge : utils.Challenge)
+recall timestamp_token_request_sent (sendObs : TimestampSendObs)
+    (hsendSpec : TimestampSendSpec sendObs)
+    (challenge : utils.Challenge)
     (sender : Sender (TsResult))
     (r : TsResult)
     (hget : enforcements.get_timestamp_token challenge = ok r)
     (hsend : Sender.send sender r = ok (.Ok ())) :
-    enforcements.timestamp_token_request challenge sender = ok ()
+    enforcements.timestamp_token_request challenge sender = ok () ∧
+      sendObs sender r = [.queued r]
 
-recall timestamp_token_request_hung_up (challenge : utils.Challenge)
+recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
+    (hsendSpec : TimestampSendSpec sendObs)
+    (logged : log.Level → Bool) (hdispatch : LogDispatchSpec logged)
+    (challenge : utils.Challenge)
     (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec) (hloc : LogLocSpec)
     (hlog : LogPrivateApiLogSpec)
     (sender : Sender (TsResult))
@@ -211,7 +217,9 @@ recall timestamp_token_request_hung_up (challenge : utils.Challenge)
     (e : SendError (TsResult))
     (hget : enforcements.get_timestamp_token challenge = ok r)
     (hsend : Sender.send sender r = ok (.Err e)) :
-    enforcements.timestamp_token_request challenge sender = ok ()
+    enforcements.timestamp_token_request challenge sender = ok () ∧
+      sendObs sender r = [.discarded r] ∧
+      (LogLevelEnabled log.Level.Info → logged log.Level.Info = true)
 
 recall timestamp_token_request_clock_panics (challenge : utils.Challenge)
     (sender : Sender (TsResult))
@@ -326,8 +334,6 @@ recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
 
 recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
     (observed : run.first db key = .committed input)
     (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
@@ -336,7 +342,6 @@ recall usage_count_commit_accounted (run : UsageCountObservation database.Keysto
 recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
     (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
-    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
@@ -691,44 +696,29 @@ section RegisterOpAuthReceiver
 open std.sync.poison
 open std.sync.poison.mutex
 
-recall register_op_auth_receiver_ok
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+recall register_op_auth_receiver_ok (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
-    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
-    (hreq : RequestCountsBounded stored (strong self.op_auth_map challenge recv)
-      (held self.op_auth_map.map_and_cleanup_counter).1 recv)
-    (hdrop : dropsReq self.op_auth_map challenge recv) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok ()
+    (hcnt : (obs.before self.op_auth_map.map_and_cleanup_counter).counter ≠ 0#u8)
+    (hreq : RequestCountsBounded (obs.before self.op_auth_map.map_and_cleanup_counter)
+      (obs.strong self.op_auth_map challenge recv) recv)
+    (hdrop : obs.dropsReq self.op_auth_map challenge recv) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () ∧
+      AddReceiverTransition (obs.before self.op_auth_map.map_and_cleanup_counter)
+        (obs.after self.op_auth_map challenge recv) challenge recv
+        (obs.obsolete self.op_auth_map challenge recv)
 
-recall register_op_auth_receiver_poisoned
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+recall register_op_auth_receiver_poisoned (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic
 
-recall register_op_auth_receiver_lock_fails
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+recall register_op_auth_receiver_lock_fails (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (er : Error)
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = fail er) :

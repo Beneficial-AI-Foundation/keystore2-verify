@@ -273,10 +273,10 @@ the model. Hypotheses: the `context` laws of `check_grant_permission_grant_check
 law (`AllocFmtFormatSpec`, the loop builds a message in every iteration), the `context` law for
 `()` with a `String` message (`AnyhowStringCtxLaw`, it keeps an `Ok`), and the outcomes `htarget`
 names and of the view of `ctx` and of the calls of `check_permission`. -/
-theorem check_grant_permission_ok (root : anyhow.Error → ErrRoot)
+theorem check_grant_permission_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -293,7 +293,7 @@ theorem check_grant_permission_ok (root : anyhow.Error → ErrRoot)
     permission.check_grant_permission caller_uid caller_ctx access_vec key = ok (.Ok ()) := by
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   rw [grant_tail_loop root hctxU caller_ctx access_vec ctx c hc hcheck hbit]
-  exact grant_loop_ok hfmt root hctxS caller_ctx ctx c hc _ { vec := access_vec, pos := 0#u8 }
+  exact grant_loop_ok hfmt walks root hctxS caller_ctx ctx c hc _ { vec := access_vec, pos := 0#u8 }
     rfl (by simp) (fun j _ hj32 hb => hloop j hj32 hb)
 
 /-- conditional: the target is `c`, the check of `Grant` returns `Ok`, bit 3 of `access_vec` is not
@@ -308,10 +308,11 @@ cause as `e`. In the Rust source this path returns at the first failing check, s
 `check_grant_permission_ok`, the `format` law (`AllocFmtFormatSpec`, the failing iteration builds
 its message before `context`), and the outcomes that `htarget` names and of the calls of
 `check_permission`. -/
-theorem check_grant_permission_loop_err (root : anyhow.Error → ErrRoot)
+theorem check_grant_permission_loop_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -327,17 +328,17 @@ theorem check_grant_permission_loop_err (root : anyhow.Error → ErrRoot)
       keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
         ok (.Ok ()))
     (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hbad : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
       ok (.Err e)) :
     ∃ e', permission.check_grant_permission caller_uid caller_ctx access_vec key =
         ok (.Err e') ∧ root e' = root e := by
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   rw [grant_tail_loop root hctxU caller_ctx access_vec ctx c hc hcheck hbit]
-  exact grant_loop_first hfmt root hctxS caller_ctx ctx c hc
+  exact grant_loop_first hfmt walks root hctxS caller_ctx ctx c hc
     (fun r => ∃ e', r = ok (.Err e') ∧ root e' = root e) access_vec i hi hset hlow
     (fun it _ hnb => by
-      obtain ⟨e', hb, hr⟩ := grant_body_some_err (hfmt _) caller_ctx ctx c hc it i hnb kp hkp e
+      obtain ⟨e', hb, hr⟩ := grant_body_some_err (hfmt _) caller_ctx ctx c hc it i hnb kp hkp e hwe
         hbad root hctxS
       exact ⟨e', grant_loop_done caller_ctx ctx it _ hb, hr⟩)
     _ { vec := access_vec, pos := 0#u8 } rfl (by simp) rfl
@@ -347,10 +348,11 @@ set, `i` is a set bit, the checks of the permissions of the set bits below `i` r
 `check_grant_permission_ok`, the `format` law (`AllocFmtFormatSpec`, the iterations below `i` build
 a message before `context`; the law is used only when a lower bit is set), and the outcomes that
 `htarget` names, of the view of `ctx` and of the calls of `check_permission`. -/
-theorem check_grant_permission_loop_fail (root : anyhow.Error → ErrRoot)
+theorem check_grant_permission_loop_fail (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -372,7 +374,7 @@ theorem check_grant_permission_loop_fail (root : anyhow.Error → ErrRoot)
     permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   rw [grant_tail_loop root hctxU caller_ctx access_vec ctx c hc hcheck hbit]
-  exact grant_loop_first hfmt root hctxS caller_ctx ctx c hc
+  exact grant_loop_first hfmt walks root hctxS caller_ctx ctx c hc
     (fun r => r = fail x) access_vec i hi hset hlow
     (fun it _ hnb => grant_loop_fail caller_ctx ctx it x
       (grant_body_some_fail caller_ctx ctx c hc it i hnb kp hkp x hbad))
@@ -389,9 +391,10 @@ loop check goes to `from_residual`. Hypotheses: the `context` laws for a context
 `()` with a `&str` message (`AnyhowStrCtxLaw`), for `()` with a `String` message
 (`AnyhowStringCtxLaw`), for a SELinux error with a `&str` message (`SelinuxStrCtxLaw`) and for a
 keystore2 error with a `String` message (`KsStringCtxLaw`), and the outcome of the call. -/
-theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
+theorem check_grant_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
@@ -412,7 +415,7 @@ theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     key hok
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget] at hok
   obtain ⟨hbit, c, hc, hcheck, hall⟩ :=
-    grant_tail_inv root hctxU hctxS hsel caller_ctx access_vec ctx hok
+    grant_tail_inv walks root hctxU hctxS herr hsel caller_ctx access_vec ctx hok
   exact ⟨hbit, ctx, c, hc, htarget, hcheck, hall⟩
 
 end Keystore2Verify.Permission

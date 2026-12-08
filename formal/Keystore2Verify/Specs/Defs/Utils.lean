@@ -397,6 +397,124 @@ def UiOptionFlagsSpec : Prop :=
   ExternalsMore.AidlConstAssumption IProtectedConfirmation.FLAG_UI_OPTION_INVERTED 1#i32 ∧
     ExternalsMore.AidlConstAssumption IProtectedConfirmation.FLAG_UI_OPTION_MAGNIFIED 2#i32
 
+/-- Current-thread state shared by `utils::getpriority` and `utils::setpriority`
+(utils.rs:824-866): the calling thread's nice value (in Linux's `[-20, 19]` range) and
+thread-local `errno`. -/
+structure ThreadPrioState where
+  nice : Int
+  errno : Std.I32
+deriving DecidableEq
+
+/-- Clamp a requested niceness to Linux's `setpriority(2)` range `[-20, 19]`. -/
+def clampNice (p : Int) : Int :=
+  max (-20) (min 19 p)
+
+/-- Ordered current-thread libc effects for `utils::getpriority` (utils.rs:837-850):
+1. `errno_clear` zeroes `errno` without changing `nice` (`s0 → s1`);
+2. `libc::getpriority(PRIO_PROCESS, 0)` runs on `s1`, leaving `nice` unchanged (`s2.nice = s1.nice`),
+   and either succeeds (`s2.errno = 0`, `r.val = s1.nice`, admitting `r = -1`) or fails
+   (`s2.errno ≠ 0`, `r = -1`);
+3. `errno_read` reads `e = s2.errno` after step 2. -/
+structure GetpriorityTrace (s0 s1 s2 : ThreadPrioState) (r e : Std.I32) : Prop where
+  clear_nice : s1.nice = s0.nice
+  clear_errno : s1.errno = 0#i32
+  libc_nice : s2.nice = s1.nice
+  libc_outcome :
+    (s2.errno = 0#i32 ∧ r.val = s1.nice) ∨
+    (s2.errno ≠ 0#i32 ∧ r = (-1)#i32)
+  read_after_libc : e = s2.errno
+
+/-- Ordered current-thread libc effects for `utils::setpriority prio` (utils.rs:856-866):
+1. `errno_clear` zeroes `errno` without changing `nice` (`s0 → s1`);
+2. `libc::setpriority(PRIO_PROCESS, 0, prio)` runs on `s1`:
+   * on success (`r = 0`), raising priority (`clampNice prio.val < s1.nice`) requires `canRaise`,
+     `s2.nice = clampNice prio.val`, and `s2.errno = 0`;
+   * on failure (`r = -1`), `s2.nice = s1.nice` and `s2.errno ≠ 0`. -/
+structure SetpriorityTrace (s0 s1 s2 : ThreadPrioState) (prio r : Std.I32)
+    (canRaise : Int → Int → Prop) : Prop where
+  clear_nice : s1.nice = s0.nice
+  clear_errno : s1.errno = 0#i32
+  libc_outcome :
+    (r = 0#i32 ∧ (clampNice prio.val < s1.nice → canRaise s1.nice (clampNice prio.val)) ∧
+      s2.nice = clampNice prio.val ∧ s2.errno = 0#i32) ∨
+    (r = (-1)#i32 ∧ s2.nice = s1.nice ∧ s2.errno ≠ 0#i32)
+
+/-- Observation of the shared current-thread state transitions for `utils::getpriority` and
+`utils::setpriority` on one call each (`getS0 → getS1 → getS2` and `setS0 → setS1 → setS2 prio`).
+Both transitions operate on the same `ThreadPrioState` carrier so a `setpriority` post-state can
+be fed into a subsequent `getpriority`. -/
+structure ThreadPriorityObs where
+  getS0 : ThreadPrioState
+  getS1 : ThreadPrioState
+  getS2 : ThreadPrioState
+  setS0 : ThreadPrioState
+  setS1 : ThreadPrioState
+  setS2 : Std.I32 → ThreadPrioState
+
+/-- Assumption tying `utils::errno_clear`, `libc::PRIO_PROCESS`, `libc::getpriority`,
+`libc::setpriority`, and `utils::errno_read` to the shared current-thread state transitions
+`GetpriorityTrace` and `SetpriorityTrace` (utils.rs:824-866, Linux `getpriority(2)` /
+`setpriority(2)` where `PRIO_PROCESS = 0` targets the calling thread and nice values clamp to
+`[-20, 19]`).
+Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) and
+`utils::setpriority` (utils.rs:856-866) with nice values in `[-20, 19]` and no concurrent external
+modification of this thread's nice value or `errno` during the call;
+call sites: all translated uses (not restricted). -/
+def ThreadPriorityAssumption (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
+    (clearFn : Result Unit) (prioConst : Result Std.U32)
+    (getFn : Std.U32 → Std.U32 → Result Std.I32)
+    (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32)
+    (readFn : Result Std.I32) : Prop :=
+  (∀ p r e, clearFn = ok () → prioConst = ok p → getFn p 0#u32 = ok r → readFn = ok e →
+    p = 0#u32 ∧ GetpriorityTrace obs.getS0 obs.getS1 obs.getS2 r e) ∧
+  (∀ prio p r, clearFn = ok () → prioConst = ok p → setFn p 0#u32 prio = ok r →
+    p = 0#u32 ∧ SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio r canRaise ∧
+    (r ≠ 0#i32 → ∀ e, readFn = ok e → e = (obs.setS2 prio).errno))
+
+/-- Closed instance of `ThreadPriorityAssumption` at the extracted `utils` and `libc` symbols
+(records `ks2-ext-utils-errno-clear`, `ks2-ext-utils-errno-read`,
+`ks2-ext-libc-unix-linux-like-linux-gnu-prio-process`,
+`ks2-ext-libc-unix-linux-like-linux-gnu-getpriority`,
+`ks2-ext-libc-unix-linux-like-linux-gnu-setpriority`).
+Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) and
+`utils::setpriority` (utils.rs:856-866) with nice values in `[-20, 19]` and no concurrent external
+modification of this thread's nice value or `errno` during the call;
+call sites: all translated uses (not restricted). -/
+def ThreadPrioritySpec (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop) : Prop :=
+  ThreadPriorityAssumption obs canRaise utils.errno_clear
+    libc.unix.linux_like.linux.gnu.PRIO_PROCESS
+    libc.unix.linux_like.linux.gnu.getpriority
+    libc.unix.linux_like.linux.gnu.setpriority
+    utils.errno_read
+
+/-- Whether `log` level `lvl` passes both static and runtime maximum-level guards in `log::warn!`
+(log 0.4.29). -/
+def PriorityLogLevelEnabled (lvl : log.Level) : Prop :=
+  core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+    lvl log.STATIC_MAX_LEVEL = ok true ∧
+  ∃ lf, log.max_level = ok lf ∧
+    core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      lvl lf = ok true
+
+/-- Observation assumption for `log::__private_api::log` (log 0.4.29, `src/__private_api.rs`):
+when invoked at level `lv` with the global logger and empty key-values and returning `ok ()`, the
+installed logger's `log` method is invoked at level `lv` (`logged lv = true`).
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def PriorityLogDispatchAssumption (logged : log.Level → Bool)
+    (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+      (Str × Str × core.panic.location.Location) → Unit → Result Unit) : Prop :=
+  ∀ l a lv t, logFn l a lv t () = ok () → logged lv = true
+
+/-- Closed instance of `PriorityLogDispatchAssumption` at `log::__private_api::log` (record
+`ks2-ext-log-private-api-log`).
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def PriorityLogDispatchSpec (logged : log.Level → Bool) : Prop :=
+  PriorityLogDispatchAssumption logged
+    (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+      log.__private_api.GlobalLogger.Insts.LogLog)
+
 end ApcConstants
 
 end Keystore2Verify.Utils

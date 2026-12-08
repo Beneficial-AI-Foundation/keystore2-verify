@@ -451,4 +451,67 @@ def StatusCodeFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ErrorFromLaw root (fun _ => ErrRoot.other)
     (anyhowFrom statusErrorError).«from»
 
+/-- State of the single shared `BOOT_COMPLETED` atomic flag (globals.rs:455, 460-482):
+`value` is the boolean flag value (initially `false`) and `released` records whether
+`await_boot_completed` has completed its successful `watch_for_boot_completed` loop and executed
+`BOOT_COMPLETED.store(true, Ordering::Release)`. -/
+structure BootFlagState where
+  value : Bool
+  released : Bool
+deriving DecidableEq
+
+/-- Process-start state of `BOOT_COMPLETED`: `AtomicBool::new(false)` before boot completion
+(globals.rs:455). -/
+def BootFlagState.init : BootFlagState :=
+  { value := false, released := false }
+
+/-- Successful post-watch transition of `await_boot_completed` (globals.rs:472-477): once
+`watch_for_boot_completed` returns `Ok(())`, the flag is stored as `true` with `Ordering::Release`. -/
+def BootFlagReleaseTransition (_pre post : BootFlagState) (storeOrd : core.sync.atomic.Ordering) : Prop :=
+  storeOrd = core.sync.atomic.Ordering.Release ∧ post = { value := true, released := true }
+
+/-- Observation of the shared `BOOT_COMPLETED` atomic flag across `await_boot_completed` and
+`boot_completed` (globals.rs:455-482). -/
+structure BootFlagObs where
+  initial : BootFlagState
+  storeOrdering : core.sync.atomic.Ordering
+  afterWatch : BootFlagState → BootFlagState
+  loadVal : BootFlagState → core.sync.atomic.Ordering → Bool
+
+/-- Unproved assumption about keystore2 code: the shared `BOOT_COMPLETED` atomic flag across
+`globals::BOOT_COMPLETED`, `AtomicBool::load(..., Ordering::Acquire)` in `boot_completed`, and
+the `Ordering::Release` store in `globals::await_boot_completed` (globals.rs:455-482):
+* the shared flag starts at `BootFlagState.init` (`value = false`, `released = false`);
+* when `await_boot_completed` returns normally (after `watch_for_boot_completed` succeeds), it
+  transitions the flag by `BootFlagReleaseTransition` (storing `true` with `Ordering::Release`);
+* an `Acquire` load at state `s` observes `obs.loadVal s Ordering.Acquire = s.value` (before the
+  watch completes, `false` is observed and `true` is not forced; after the `Release` store
+  happens-before the `Acquire` load, `true` is observed and `false` is rejected).
+Intent: globals.rs:454-482 (boot completion flag and its Release/Acquire synchronization) and
+gc.rs:138-149 (GC skips permanent state changes until `boot_completed()` returns `true`).
+Domain: runs of `boot_completed` at state `s` (before or synchronized-after `await_boot_completed`'s
+`Release` store), with `await_boot_completed` as the sole writer of `BOOT_COMPLETED`;
+call sites: globals.rs:461. -/
+def BootFlagAssumption (obs : BootFlagObs) (s : BootFlagState)
+    (bootStatic : Result (core.sync.atomic.Atomic Bool (core.sync.atomic.private.Align1 Std.U8)))
+    (loadFn : core.sync.atomic.Atomic Bool (core.sync.atomic.private.Align1 Std.U8) →
+      core.sync.atomic.Ordering → Result Bool)
+    (awaitFn : Result Unit) : Prop :=
+  obs.initial = BootFlagState.init ∧
+  (awaitFn = ok () → ∀ pre, BootFlagReleaseTransition pre (obs.afterWatch pre) obs.storeOrdering) ∧
+  (∀ st, obs.loadVal st core.sync.atomic.Ordering.Acquire = st.value) ∧
+  (∀ a b, bootStatic = ok a → loadFn a core.sync.atomic.Ordering.Acquire = ok b →
+    b = obs.loadVal s core.sync.atomic.Ordering.Acquire)
+
+/-- Unproved assumption about keystore2 code: `globals::BOOT_COMPLETED`, `AtomicBool::load`, and
+`globals::await_boot_completed` (record `ks2-ext-globals-await-boot-completed`), the closed
+instance of `BootFlagAssumption` at snapshot `s`.
+Intent: globals.rs:454-482 and gc.rs:138-149.
+Domain: runs of `boot_completed` at state `s` (before or synchronized-after `await_boot_completed`'s
+`Release` store), with `await_boot_completed` as the sole writer of `BOOT_COMPLETED`;
+call sites: globals.rs:461. -/
+def BootFlagContract (obs : BootFlagObs) (s : BootFlagState) : Prop :=
+  BootFlagAssumption obs s globals.BOOT_COMPLETED core.sync.atomic.AtomicBoolAlign1U8.load
+    globals.await_boot_completed
+
 end Keystore2Verify.Globals

@@ -6,38 +6,30 @@ open std.sync.poison
 open std.sync.poison.mutex
 
 /-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is taken and its cleanup
-counter is not zero, `register_op_auth_receiver` returns `()`. The receiver inserted at the
-challenge, the counter decremented and the cleanup of obsolete receivers are writes through the
-mutex guard that the model does not represent (idealisation I2): no statement claims them.
-Hypotheses: the contract for `TokenReceiverMap::add_receiver` (`AddReceiverContract`, with the
-observation `held` of the map and the counter, the observation `stored` of the receivers in the
-map, the observation `strong` of the call, the largest strong count of each request during it, and
-the observation `dropsReq` of the call); the outcome of the lock (a guard `g`); the counter is not
-zero (in keystore2 it never is, see `AddReceiverAssumption`); the requests of `recv` and of the
-receivers in the map have at most `isize::MAX` strong references at every time during the call
-(`RequestCountsBounded`): above it,
-the upgrade of a weak reference in the cleanup panics, also when another thread clones the `Arc`
-while the upgrade runs, a resource limit that is not stated (idealisation I5); and the drops of
-the requests whose last strong reference the cleanup releases return (`dropsReq`): such a drop
-disconnects the channel of a timestamp request, which can panic (see `AddReceiverAssumption`).
+counter is not zero, `register_op_auth_receiver` returns `()` and transitions the mutex-protected
+map state according to `AddReceiverTransition`: inserting or replacing `challenge ↦ recv`,
+decrementing the cleanup counter, and when the counter reaches zero (`counter = 1`) removing
+obsolete entries, retaining every live entry (including `recv` when live), and resetting the
+counter to `26`.
+Hypotheses: the contract for `TokenReceiverMap::add_receiver` (`AddReceiverContract obs`); the
+outcome of the lock (a guard `g`); the counter is not zero (in keystore2 it never is, see
+`AddReceiverAssumption`); `RequestCountsBounded` for the stored receivers and `recv`; and
+`obs.dropsReq` (the drops of any requests released by cleanup return).
 Intent: the doc comment of `register_op_auth_receiver`, enforcements.rs:735-738; the doc comment
-of the map, enforcements.rs:151-157. -/
-theorem register_op_auth_receiver_ok
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+of the map, enforcements.rs:151-157, 189-200. -/
+theorem register_op_auth_receiver_ok (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
-    (hcnt : (held self.op_auth_map.map_and_cleanup_counter).2 ≠ 0#u8)
-    (hreq : RequestCountsBounded stored (strong self.op_auth_map challenge recv)
-      (held self.op_auth_map.map_and_cleanup_counter).1 recv)
-    (hdrop : dropsReq self.op_auth_map challenge recv) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () := by
+    (hcnt : (obs.before self.op_auth_map.map_and_cleanup_counter).counter ≠ 0#u8)
+    (hreq : RequestCountsBounded (obs.before self.op_auth_map.map_and_cleanup_counter)
+      (obs.strong self.op_auth_map challenge recv) recv)
+    (hdrop : obs.dropsReq self.op_auth_map challenge recv) :
+    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () ∧
+      AddReceiverTransition (obs.before self.op_auth_map.map_and_cleanup_counter)
+        (obs.after self.op_auth_map challenge recv) challenge recv
+        (obs.obsolete self.op_auth_map challenge recv) := by
   sorry
 
 /-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is poisoned,
@@ -45,14 +37,8 @@ theorem register_op_auth_receiver_ok
 Hypotheses: the contract for `TokenReceiverMap::add_receiver` and the outcome of the lock (a poison
 error).
 Intent: enforcements.rs:190 (`lock().unwrap()`). -/
-theorem register_op_auth_receiver_poisoned
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+theorem register_op_auth_receiver_poisoned (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
@@ -64,14 +50,8 @@ theorem register_op_auth_receiver_poisoned
 Hypotheses: the contract for `TokenReceiverMap::add_receiver` and the outcome of the lock.
 Intent: enforcements.rs:189-190 (the lock is the first step of `add_receiver`, and neither
 `add_receiver` nor `register_op_auth_receiver` catches a panic). -/
-theorem register_op_auth_receiver_lock_fails
-    (held : Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
-    (stored : ChallengeMap → enforcements.TokenReceiver → Prop)
-    (strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat)
-    (dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
-      Prop)
-    (hadd : AddReceiverContract held stored strong dropsReq)
+theorem register_op_auth_receiver_lock_fails (obs : AddReceiverObs)
+    (hadd : AddReceiverContract obs)
     (self : enforcements.Enforcements) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (er : Error)
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = fail er) :

@@ -197,8 +197,9 @@ theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
     key_perm_set_into_iter]
 
 /-- If `grantTail` returns `Ok`, bit 3 is clear, `Grant` passed, and every set bit passed. -/
-theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+theorem grant_tail_inv (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (hsel : SelinuxStrCtxLaw root)
     (caller_ctx : CStr) (av : permission.KeyPermSet) (ctx : keystore2_selinux.Context)
     (h : grantTail caller_ctx av ctx = ok (.Ok ())) :
@@ -235,7 +236,7 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
       simp [hbf, key_perm_set_into_iter] at h
       refine ⟨hbit, c, hc', hr2, ?_⟩
       intro i hi hb
-      exact grant_loop_inv root hctxS caller_ctx ctx c hc' _ { vec := av, pos := 0#u8 } rfl
+      exact grant_loop_inv walks root hctxS herr caller_ctx ctx c hc' _ { vec := av, pos := 0#u8 } rfl
         (by simp) h i (by simp) hi hb
 
 /-- If the function returns `Ok`, the target context came from `getcon` (domain `APP`, uid equal
