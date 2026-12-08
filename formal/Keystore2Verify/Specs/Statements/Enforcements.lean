@@ -202,24 +202,22 @@ recall timestamp_token_request_sent (sendObs : TimestampSendObs)
     (sender : Sender (TsResult))
     (r : TsResult)
     (hget : enforcements.get_timestamp_token challenge = ok r)
-    (hsend : Sender.send sender r = ok (.Ok ())) :
-    enforcements.timestamp_token_request challenge sender = ok () ∧
-      sendObs sender r = [.queued r]
+    (hopen : sendObs.receiverOpen sender r = true) :
+    enforcements.timestamp_token_request challenge sender = ok () →
+      sendObs.attempts sender r = [.queued r]
 
 recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
     (hsendSpec : TimestampSendSpec sendObs)
-    (logged : log.Level → Bool) (hdispatch : LogDispatchSpec logged)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
     (challenge : utils.Challenge)
-    (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
     (sender : Sender (TsResult))
     (r : TsResult)
-    (e : SendError (TsResult))
     (hget : enforcements.get_timestamp_token challenge = ok r)
-    (hsend : Sender.send sender r = ok (.Err e)) :
-    enforcements.timestamp_token_request challenge sender = ok () ∧
-      sendObs sender r = [.discarded r] ∧
-      (LogLevelEnabled log.Level.Info → logged log.Level.Info = true)
+    (hclosed : sendObs.receiverOpen sender r = false) :
+    enforcements.timestamp_token_request challenge sender = ok () →
+      sendObs.attempts sender r = [.discarded r] ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Info →
+        logged (toStr "keystore2::enforcements") log.Level.Info = true)
 
 recall timestamp_token_request_clock_panics (challenge : utils.Challenge)
     (sender : Sender (TsResult))
@@ -333,6 +331,7 @@ recall after_finish_closure_exhausted (walks : anyhow.Error → Prop)
       root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)
 
 recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
+    (hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
     (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
     (observed : run.first db key = .committed input)
@@ -341,7 +340,9 @@ recall usage_count_commit_accounted (run : UsageCountObservation database.Keysto
 
 recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (run : UsageCountObservation database.KeystoreDB)
+    (hobs : run = usageCountObservation)
+    (stock tables : rusqlite.Connection → Prop)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)

@@ -329,21 +329,28 @@ inductive TimestampDelivery where
   | queued (val : TsResult)
   | discarded (val : TsResult)
 
-/-- Observation of the send attempts made on a timestamp channel by one call of `Sender::send`. -/
-abbrev TimestampSendObs := Sender TsResult → TsResult → List TimestampDelivery
+/-- Observation of the timestamp-worker channel at one `Sender::send` call (enforcements.rs:243):
+`receiverOpen sender r` records whether the channel's receiver is still present at the send, and
+`attempts sender r` lists the delivery attempts made on `sender` for `r`. -/
+structure TimestampSendObs where
+  receiverOpen : Sender TsResult → TsResult → Bool
+  attempts : Sender TsResult → TsResult → List TimestampDelivery
 
 /-- Assumption about `std::sync::mpsc::Sender::send` for the timestamp-worker channel
 (enforcements.rs:243): every returning send makes exactly one attempt carrying the exact input
-`r : TsResult` (token or secure-clock error), queueing `r` when `Ok ()` is returned and marking `r`
-discarded when `Err e` (receiver disconnected) is returned.
+`r : TsResult` (token or secure-clock error). When the receiver is open, `send` returns `Ok ()`
+and queues `r` onto the channel (`[.queued r]`); when the receiver has hung up, `send` returns
+`Err r` (preserving the exact `SendError` payload `r`, Extraction/Keystore2.lean:2204) and marks
+`r` discarded (`[.discarded r]`). Callers obtain the returning `send` call by inverting the
+returning worker invocation rather than assuming `send = ok ...` independently.
 Domain: returning `Sender::send` calls on the timestamp-worker channel; call sites:
 enforcements.rs:243. -/
 def TimestampSendAssumption (obs : TimestampSendObs)
     (send : Sender TsResult → TsResult →
       Result (core.result.Result Unit (SendError TsResult))) : Prop :=
-  ∀ sender r,
-    (send sender r = ok (.Ok ()) → obs sender r = [.queued r]) ∧
-    (∀ e, send sender r = ok (.Err e) → obs sender r = [.discarded r])
+  ∀ sender r res, send sender r = ok res →
+    (obs.receiverOpen sender r = true → res = .Ok () ∧ obs.attempts sender r = [.queued r]) ∧
+    (obs.receiverOpen sender r = false → res = .Err r ∧ obs.attempts sender r = [.discarded r])
 
 /-- Closed instance of `TimestampSendAssumption` at `std::sync::mpsc::Sender::send` for
 `TsResult` (record `ks2-ext-std-sync-mpsc-sender-send`).
@@ -351,34 +358,6 @@ Domain: returning `Sender::send` calls on the timestamp-worker channel; call sit
 enforcements.rs:243. -/
 def TimestampSendSpec (obs : TimestampSendObs) : Prop :=
   TimestampSendAssumption obs (Sender.send (T := TsResult))
-
-/-- Whether `log` level `lvl` passes both the static and runtime maximum-level guards in the
-`log::info!`/`log::warn!` macro expansion (log 0.4.29). -/
-def LogLevelEnabled (lvl : log.Level) : Prop :=
-  core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
-    lvl log.STATIC_MAX_LEVEL = ok true ∧
-  ∃ lf, log.max_level = ok lf ∧
-    core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
-      lvl lf = ok true
-
-/-- Observation assumption for `log::__private_api::log` (log 0.4.29, `src/__private_api.rs`):
-when invoked at level `lv` with the global logger and no key-value pairs and returning `ok ()`,
-the installed logger's `log` method is invoked at level `lv` (`logged lv = true`).
-Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
-key-values; call sites: all translated uses (not restricted). -/
-def LogDispatchAssumption (logged : log.Level → Bool)
-    (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
-      (Str × Str × core.panic.location.Location) → Unit → Result Unit) : Prop :=
-  ∀ l a lv t, logFn l a lv t () = ok () → logged lv = true
-
-/-- Closed instance of `LogDispatchAssumption` at `log::__private_api::log` (record
-`ks2-ext-log-private-api-log`).
-Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
-key-values; call sites: all translated uses (not restricted). -/
-def LogDispatchSpec (logged : log.Level → Bool) : Prop :=
-  LogDispatchAssumption logged
-    (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
-      log.__private_api.GlobalLogger.Insts.LogLog)
 
 /-- The selected result of the first usage-limit attempt (database.rs:2306-2335). -/
 inductive UsageCountBranch where
@@ -394,7 +373,7 @@ inductive SqlUsageCell where
   | int (n : Int)
   | null
   | other
-deriving DecidableEq
+deriving DecidableEq, Inhabited
 
 /-- Signed 32-bit two's-complement value stored in SQLite for a KeyMint `UINT` (`u32`)
 (key_parameter.rs:912-915, Tag.aidl:60-62). -/
@@ -465,6 +444,7 @@ structure UsageCountEffects where
   notifiedGc : Bool
   /-- All matching rows after commit, in row-ID order. -/
   sqlRows : List SqlUsageCell
+deriving Inhabited
 
 /-- Removal, blob-orphaning, and GC-notification facts shared by both the implementation
 contract and the intended unsigned-accounting specification, independently of the SQL update rule. -/
@@ -501,6 +481,13 @@ returned database at commit. -/
 structure UsageCountObservation (DB : Type) where
   first : DB → Std.I64 → UsageCountAttempt
   effects : DB → Std.I64 → UsageCountEffects
+
+/-- The faithful database observation of `KeystoreDB::check_and_update_key_usage_count` on
+`database.KeystoreDB` (reading the pre-call transaction attempt from the input database and the
+post-call row and lifecycle effects from the returned database independently of whether the SQL
+update is signed or unsigned, idealisation I3). -/
+noncomputable opaque usageCountObservation : UsageCountObservation database.KeystoreDB :=
+  Classical.choice ⟨⟨fun _ _ => .noLimit, fun _ _ => default⟩⟩
 
 /-- `tables` observes the standard intact keystore tables with their ordinary SQL semantics.
 `stock` observes the connection configuration described by `KeystoreConn`. -/

@@ -1309,4 +1309,34 @@ abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error �
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
+/-- Whether `log` level `lvl` passes both the static (`STATIC_MAX_LEVEL`) and runtime
+(`log::max_level`) guards emitted by the `log::info!`/`log::warn!` macros (log 0.4.29). -/
+def LogLevelEnabled (lvl : log.Level) : Prop :=
+  core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+    lvl log.STATIC_MAX_LEVEL = ok true ∧
+  ∃ lf, log.max_level = ok lf ∧
+    core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      lvl lf = ok true
+
+/-- Observation assumption for `log::__private_api::log` (log 0.4.29, `src/__private_api.rs`):
+when invoked at target `t.1` and level `lv` with the global logger and empty key-values and
+returning `ok ()`, the installed logger's `log` method is invoked at `(t.1, lv)`
+(`logged t.1 lv = true`). Callers obtain the invocation of `logFn` by inverting a returning wrapper
+call rather than assuming a total `logFn = ok ()` premise.
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def LogDispatchAssumption (logged : Str → log.Level → Bool)
+    (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+      (Str × Str × core.panic.location.Location) → Unit → Result Unit) : Prop :=
+  ∀ l a lv t, logFn l a lv t () = ok () → logged t.1 lv = true
+
+/-- Closed instance of `LogDispatchAssumption` at `log::__private_api::log` (record
+`ks2-ext-log-private-api-log`), shared by all callers (`enforcements.rs`, `utils.rs`).
+Domain: every returning call to `log::__private_api::log` with `GlobalLogger` and empty
+key-values; call sites: all translated uses (not restricted). -/
+def LogDispatchSpec (logged : Str → log.Level → Bool) : Prop :=
+  LogDispatchAssumption logged
+    (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+      log.__private_api.GlobalLogger.Insts.LogLog)
+
 end Keystore2Verify.ExternalsMore

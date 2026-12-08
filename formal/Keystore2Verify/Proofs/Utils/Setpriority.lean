@@ -6,55 +6,51 @@ open Keystore2Verify.Externals
 open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
   setpriority → libcSetpriority
 
-/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): the statement pins the
-outcomes of the calls and relates them through the shared current-thread state `ThreadPrioState`
-(`ThreadPrioritySpec`): `errno` is cleared (`setS0 → setS1`), then `setpriority(PRIO_PROCESS, 0, prio)`
-runs (`setS1 → setS2 prio`).
-conditional: if `libc::setpriority(PRIO_PROCESS, 0, prio)` returns 0, `setpriority` returns `()`,
-`SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio 0#i32 canRaise` holds, and the thread's
-nice value becomes `clampNice prio.val` (respecting Linux's `[-20, 19]` clamping and privilege rule
-`canRaise` for lowering nice value). In the Rust source this path does not read `errno` and does
-not log. Hypotheses: `ThreadPrioritySpec obs canRaise`, `errno_clear` returns `()`, `PRIO_PROCESS`
-is `ok p`, and the libc call returns 0.
+/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): relates `utils::setpriority`
+to the shared current-thread state `ThreadPrioState` through the per-invocation contract
+`SetprioritySpec s0 s1 s2 prio canRaise` (independent of any `getpriority` call's `errno_read`):
+`errno` is cleared (`s0 → s1`), then `libc::setpriority(PRIO_PROCESS, 0, prio)` runs (`s1 → s2`).
+conditional: when the post-call `errno` is 0 (`s2.errno = 0`), every normally returning invocation
+of `utils::setpriority prio` executes `SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise`, updating
+the thread's nice value to `clampNice prio.val` (in `[-20, 19]`, respecting `canRaise` when raising
+priority). The post-state `s2` feeds directly into a subsequent `GetprioritySpec s2 g1 g2`
+(`SetpriorityTrace.then_getpriority`). In the Rust source this path does not read `errno` or log.
 Intent: the doc comment utils.rs:852-855 (a best-effort wrapper around `setpriority` for the
 current thread: failures are logged, not returned) and the caller `self_renice`
 (utils.rs:873-879). -/
-theorem setpriority_ok (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
-    (hprio : ThreadPrioritySpec obs canRaise) (prio : Std.I32) (p : Std.U32)
-    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
-    (hr : libcSetpriority p 0#u32 prio = ok 0#i32) :
-    utils.setpriority prio = ok () ∧
-      SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio 0#i32 canRaise ∧
-      (obs.setS2 prio).nice = clampNice prio.val := by
+theorem setpriority_ok (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
+    (canRaise : Int → Int → Prop)
+    (hprio : SetprioritySpec s0 s1 s2 prio canRaise)
+    (hsuc : s2.errno = 0#i32) :
+    utils.setpriority prio = ok () →
+      SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise ∧
+      (clampNice prio.val < s0.nice → canRaise s0.nice (clampNice prio.val)) ∧
+      s2.nice = clampNice prio.val ∧ ValidNice s2.nice := by
   sorry
 
-/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): the statement pins the
-outcomes of the calls and relates them through the shared current-thread state `ThreadPrioState`
-(`ThreadPrioritySpec`): `errno` is cleared, then `setpriority(PRIO_PROCESS, 0, prio)` fails with
-`r ≠ 0`, then `errno` is read from the post-call state `obs.setS2 prio`.
-conditional: on failure (`r ≠ 0`), the best-effort wrapper still returns `()`, the state transition
-leaves the thread's priority unchanged (`SetpriorityTrace` with `(obs.setS2 prio).nice = obs.setS0.nice`
-and `e = (obs.setS2 prio).errno ≠ 0`), and separately a warning log is dispatched when `Warn`
-logging is enabled (`PriorityLogLevelEnabled log.Level.Warn → logged log.Level.Warn = true`).
-Hypotheses: `ThreadPrioritySpec obs canRaise`, `PriorityLogDispatchSpec logged`, the shared logging
-assumptions, `hcl`, `hp`, `hr`, `hne : r ≠ 0#i32`, and `he`.
+/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): relates `utils::setpriority`
+to the shared current-thread state `ThreadPrioState` through `SetprioritySpec s0 s1 s2 prio canRaise`:
+`errno` is cleared, then `libc::setpriority(PRIO_PROCESS, 0, prio)` fails (`s2.errno ≠ 0`), then
+`errno` is read from `s2`.
+conditional: when `s2.errno ≠ 0`, every normally returning best-effort invocation of
+`utils::setpriority prio` executes `SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise` leaving the
+thread's priority unchanged (`s2.nice = s0.nice`), and separately when `Warn` logging is enabled
+(`ExternalsMore.LogLevelEnabled log.Level.Warn`), executes `log::__private_api::log` at target
+`"keystore2::utils"` and level `Warn`, dispatching the warning log without assuming a total
+`LogPrivateApiLogSpec` premise.
 Intent: the doc comment utils.rs:852-855 (a best-effort wrapper around `setpriority` for the
 current thread: failures are logged, not returned) and the caller `self_renice`
 (utils.rs:873-879). -/
-theorem setpriority_failed (obs : ThreadPriorityObs) (canRaise : Int → Int → Prop)
-    (hprio : ThreadPrioritySpec obs canRaise)
-    (logged : log.Level → Bool) (hdispatch : PriorityLogDispatchSpec logged)
-    (prio : Std.I32) (p : Std.U32) (r e : Std.I32)
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
-    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
-    (hr : libcSetpriority p 0#u32 prio = ok r) (hne : r ≠ 0#i32)
-    (he : utils.errno_read = ok e) :
-    utils.setpriority prio = ok () ∧
-      SetpriorityTrace obs.setS0 obs.setS1 (obs.setS2 prio) prio r canRaise ∧
-      (obs.setS2 prio).nice = obs.setS0.nice ∧
-      e = (obs.setS2 prio).errno ∧
-      (PriorityLogLevelEnabled log.Level.Warn → logged log.Level.Warn = true) := by
+theorem setpriority_failed (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
+    (canRaise : Int → Int → Prop)
+    (hprio : SetprioritySpec s0 s1 s2 prio canRaise)
+    (hfail : s2.errno ≠ 0#i32)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged) :
+    utils.setpriority prio = ok () →
+      SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise ∧
+      s2.nice = s0.nice ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Warn →
+        logged (toStr "keystore2::utils") log.Level.Warn = true) := by
   sorry
 
 /-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): the statement pins the

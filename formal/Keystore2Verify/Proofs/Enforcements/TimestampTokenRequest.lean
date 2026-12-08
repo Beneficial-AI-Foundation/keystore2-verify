@@ -5,48 +5,48 @@ open Aeneas Aeneas.Std Result keystore2
 open std.sync.mpsc
 open Keystore2Verify.Externals
 
-/-- boundary(Sender::send): if the send on `sender` succeeds, `timestamp_token_request` returns
-`()` and makes exactly one send attempt on `sender`, queueing the exact secure-clock result `r`
-(either a `TimeStampToken` or its `error.Error`) produced by `get_timestamp_token challenge`.
-In the Rust source this path does not log. Hypotheses: the channel send assumption
-(`TimestampSendSpec sendObs`), the outcome `r` of `get_timestamp_token challenge`, and that
-`Sender::send sender r` returns `Ok ()`.
-Intent: enforcements.rs:242-246; the receiver at enforcements.rs:97-107 waits for this value. -/
+/-- boundary(Sender::send): when `get_timestamp_token challenge` returns `r` (either a
+`TimeStampToken` or its `error.Error`) and the receiver is present on `sender`, every normally
+returning invocation of `timestamp_token_request challenge sender` executes `Sender::send sender r`
+once, queueing `r` onto `sender` (`sendObs.attempts sender r = [.queued r]`). The returning send
+is derived by inverting the worker invocation rather than assumed independently.
+In the Rust source this path does not log.
+Intent: enforcements.rs:242-246; the receiver at enforcements.rs:97-107 reads from this channel
+when its `recv` succeeds. -/
 theorem timestamp_token_request_sent (sendObs : TimestampSendObs)
     (hsendSpec : TimestampSendSpec sendObs)
     (challenge : utils.Challenge)
     (sender : Sender (TsResult))
     (r : TsResult)
     (hget : enforcements.get_timestamp_token challenge = ok r)
-    (hsend : Sender.send sender r = ok (.Ok ())) :
-    enforcements.timestamp_token_request challenge sender = ok () ∧
-      sendObs sender r = [.queued r] := by
+    (hopen : sendObs.receiverOpen sender r = true) :
+    enforcements.timestamp_token_request challenge sender = ok () →
+      sendObs.attempts sender r = [.queued r] := by
   sorry
 
-/-- boundary(Sender::send): if the receiver has hung up, `timestamp_token_request` returns `()`,
-makes exactly one send attempt on `sender` carrying the secure-clock result `r` for `challenge`
-which is discarded on disconnection (`[.discarded r]`), and dispatches an informational log when
-`Info` logging is enabled (`LogLevelEnabled log.Level.Info → logged log.Level.Info = true`).
-The result is `()` at every logging level. Hypotheses: `TimestampSendSpec sendObs`,
-`LogDispatchSpec logged`, the outcomes of `get_timestamp_token` and `Sender::send` (`Err e`), and
-the shared logging assumptions (`LogLevelPartialCmpSpec`, `LogMaxLevelSpec`, `LogLocSpec`,
-`LogPrivateApiLogSpec`).
+/-- boundary(Sender::send): when `get_timestamp_token challenge` returns `r` and the receiver has
+hung up on `sender` (`sendObs.receiverOpen sender r = false`), every normally returning invocation
+of `timestamp_token_request challenge sender` executes `Sender::send sender r` once (receiving
+`Err r` with the exact input payload `r` and recording `[.discarded r]`), and when `Info` logging
+is enabled (`ExternalsMore.LogLevelEnabled log.Level.Info`), executes `log::__private_api::log` at
+target `"keystore2::enforcements"` and level `Info`, dispatching the informational log
+(`logged (toStr "keystore2::enforcements") log.Level.Info = true`). Both the send and the
+conditional log dispatch are derived by inverting the returning worker invocation without assuming
+`Sender::send = ok ...` or a total `LogPrivateApiLogSpec` premise.
 Intent: enforcements.rs:243-245 (a hung-up receiver is discarded and logged at `info`, not an error
 of the worker). -/
 theorem timestamp_token_request_hung_up (sendObs : TimestampSendObs)
     (hsendSpec : TimestampSendSpec sendObs)
-    (logged : log.Level → Bool) (hdispatch : LogDispatchSpec logged)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
     (challenge : utils.Challenge)
-    (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
     (sender : Sender (TsResult))
     (r : TsResult)
-    (e : SendError (TsResult))
     (hget : enforcements.get_timestamp_token challenge = ok r)
-    (hsend : Sender.send sender r = ok (.Err e)) :
-    enforcements.timestamp_token_request challenge sender = ok () ∧
-      sendObs sender r = [.discarded r] ∧
-      (LogLevelEnabled log.Level.Info → logged log.Level.Info = true) := by
+    (hclosed : sendObs.receiverOpen sender r = false) :
+    enforcements.timestamp_token_request challenge sender = ok () →
+      sendObs.attempts sender r = [.discarded r] ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Info →
+        logged (toStr "keystore2::enforcements") log.Level.Info = true) := by
   sorry
 
 /-- boundary(get_timestamp_token): if `get_timestamp_token` panics because no secure clock service

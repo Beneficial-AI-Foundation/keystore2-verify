@@ -59,13 +59,17 @@ structure AuditEnqueueObs (Ctx : Type) where
   enqueued : Ctx → Std.U32 → KeyDescriptor.KeyDescriptor → Std.U32 → Bool → List AuditJob
 
 /-- A returning call to `log_key_event` pushes exactly one fresh job onto `LOGS_HANDLER`'s
-low-priority queue whose execution attempts one write to `LOG_ID_SECURITY` with the exact event
-fields and discards the sink result (audit_log.rs:70-77). -/
+low-priority queue whose identifier was not created before the call and is distinct from every job
+identifier enqueued by any other invocation `ctx' ≠ ctx` (including overlapping concurrent calls
+under `LOGS_HANDLER`'s queue mutex), whose execution attempts one write to `LOG_ID_SECURITY` with
+the exact event fields and discards the sink result (audit_log.rs:70-77, async_task.rs:177-196). -/
 def FreshAuditEnqueue {Ctx : Type} (obs : AuditEnqueueObs Ctx) (ctx : Ctx)
     (tag : Std.U32) (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32)
     (success : Bool) (owner : Std.I32) : Prop :=
   ∃ job, obs.enqueued ctx tag key calling_app success = [job] ∧
     ¬ obs.seenBefore ctx job.id ∧
+    (∀ ctx' tag' key' app' succ' job',
+      ctx' ≠ ctx → job' ∈ obs.enqueued ctx' tag' key' app' succ' → job'.id ≠ job.id) ∧
     job.target = .security ∧
     job.event = keyEvent tag key success owner ∧
     job.writeAttempts = 1 ∧

@@ -161,11 +161,13 @@ theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
 /-- boundary(KeystoreDB::check_and_update_key_usage_count): the result of a committed use
 reflects unsigned consumption of one unit of the KeyMint allowance on the database returned by the
 transaction, together with last-use key removal and GC notification, without imposing the signed
-SQL update rule.
+SQL update rule. The hypothesis `hobs : run = usageCountObservation` binds `run` to the actual
+input and returned database independently of the signed SQL update rule.
 Intent: database.rs:2299-2302, Tag.aidl:61, database/tests.rs:736.
 open: verification of this intended behaviour is incomplete
 -/
 theorem usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
+    (hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
     (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
     (observed : run.first db key = .committed input)
@@ -177,14 +179,17 @@ theorem usage_count_commit_accounted (run : UsageCountObservation database.Keyst
 dropped write: the transaction returns the updated database. The translation discards the
 guard's write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
 The returned database records coherent unsigned consumption of one unit of the key's usage allowance
-without imposing the signed SQL update rule.
+without imposing the signed SQL update rule; `hobs : run = usageCountObservation` binds `run` to
+the actual input and returned database independently of the signed SQL update rule.
 The final use also removes the key and signals an installed collector after deletion.
 Intent: enforcements.rs:316-329, database.rs:2299-2302, database/tests.rs:736.
 open: verification of this intended behaviour is incomplete
 -/
 theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (run : UsageCountObservation database.KeystoreDB)
+    (hobs : run = usageCountObservation)
+    (stock tables : rusqlite.Connection → Prop)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)

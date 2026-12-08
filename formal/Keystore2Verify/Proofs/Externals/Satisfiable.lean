@@ -1690,14 +1690,25 @@ theorem add_receiver_satisfiable
   · exact ⟨rfl, fun _ => rfl⟩
   · exact ⟨by rw [Std.U8.ofNatCore_val_eq], fun _ => rfl⟩
 
-/-- Both queued delivery (`Ok ()`) and disconnected delivery (`Err e`) satisfy
-`TimestampSendAssumption`, and a returning log function satisfies `LogDispatchAssumption`. -/
-theorem timestamp_send_and_log_satisfiable :
-    (∃ obs send, Enforcements.TimestampSendAssumption obs send) ∧
-      ∃ logged logFn, Enforcements.LogDispatchAssumption logged logFn :=
-  ⟨⟨fun _ r => [.queued r], fun _ _ => ok (.Ok ()),
-      fun _ _ => ⟨fun _ => rfl, fun _ h => by simp at h⟩⟩,
-   ⟨fun _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
+/-- Both a connected channel (`openFlag = true`: returns `Ok ()` and records `[.queued r]`) and a
+disconnected channel (`openFlag = false`: returns `Err r` carrying the exact input payload and
+records `[.discarded r]`) satisfy `TimestampSendAssumption`, together with `ExternalsMore.LogDispatchAssumption`. -/
+theorem timestamp_send_and_log_satisfiable (openFlag : Bool) :
+    (∃ obs send, Enforcements.TimestampSendAssumption obs send ∧
+      ∀ s r, obs.receiverOpen s r = openFlag) ∧
+      ∃ logged logFn, ExternalsMore.LogDispatchAssumption logged logFn := by
+  let obs : Enforcements.TimestampSendObs :=
+    { receiverOpen := fun _ _ => openFlag,
+      attempts := fun _ r => if openFlag then [.queued r] else [.discarded r] }
+  let sendFn : std.sync.mpsc.Sender Enforcements.TsResult → Enforcements.TsResult →
+      Result (core.result.Result Unit (std.sync.mpsc.SendError Enforcements.TsResult)) :=
+    fun _ r => ok (if openFlag then .Ok () else .Err r)
+  refine ⟨⟨obs, sendFn, ?_, fun _ _ => rfl⟩,
+    ⟨fun _ _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
+  intro sender r res hsend
+  simp only [sendFn, Result.ok.injEq] at hsend
+  subst hsend
+  cases openFlag <;> simp [obs]
 
 /-- For every calling uid, every outcome of the two permission checks and every observation of
 walkable errors, the model of `get_key_descriptor_for_lookup` that follows service.rs:275-307
@@ -1867,30 +1878,53 @@ theorem context_preserves_err_satisfiable (T E C : Type) :
       ContextPreservesErrAssumption ctx :=
   ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
 
-/-- A shared current-thread state model for `getpriority` and `setpriority` (with `nice = -1`
-and `errno = 0` on get, and privileged clamped nice update on set) satisfies
-`ThreadPriorityAssumption`, and a returning logger satisfies `PriorityLogDispatchAssumption`. -/
-theorem thread_priority_and_log_satisfiable :
-    (∃ obs canRaise clearFn prioConst getFn setFn readFn,
-      Utils.ThreadPriorityAssumption obs canRaise clearFn prioConst getFn setFn readFn) ∧
-    (∃ logged logFn, Utils.PriorityLogDispatchAssumption logged logFn) := by
+/-- Independent per-invocation models satisfy `GetpriorityAssumption` (both `errno = 0` returning
+`Some (-1)` and nonzero `errno` failure) and `SetpriorityAssumption` (both successful clamped
+nice update and failure with `errno ≠ 0` leaving nice unchanged), without coupling their
+`errno_read` calls, together with `ExternalsMore.LogDispatchAssumption`. -/
+theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
+    (∃ s0 s1 s2 clearFn prioConst getFn readFn,
+      Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
+      s2.errno = 0#i32 ∧ s0.nice = -1) ∧
+    (∃ s0 s1 s2 clearFn prioConst getFn readFn,
+      Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
+      s2.errno ≠ 0#i32) ∧
+    (∃ s0 s1 s2 canRaise clearFn prioConst setFn readFn,
+      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn readFn ∧
+      s2.errno = 0#i32) ∧
+    (∃ s0 s1 s2 canRaise clearFn prioConst setFn readFn,
+      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn readFn ∧
+      s2.errno ≠ 0#i32) ∧
+    (∃ logged logFn, ExternalsMore.LogDispatchAssumption logged logFn) := by
   let s0 : Utils.ThreadPrioState := ⟨-1, 22#i32⟩
   let s1 : Utils.ThreadPrioState := ⟨-1, 0#i32⟩
-  let obs : Utils.ThreadPriorityObs :=
-    { getS0 := s0, getS1 := s1, getS2 := s1,
-      setS0 := s0, setS1 := s1,
-      setS2 := fun prio => ⟨Utils.clampNice prio.val, 0#i32⟩ }
-  refine ⟨⟨obs, fun _ _ => True, ok (), ok 0#u32, fun _ _ => ok (-1)#i32,
-      fun _ _ _ => ok 0#i32, ok 0#i32, ?_, ?_⟩,
-    ⟨fun _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
-  · intro p r e _ hp hr he
+  let s2Err : Utils.ThreadPrioState := ⟨-1, 13#i32⟩
+  let s2Ok : Utils.ThreadPrioState := ⟨Utils.clampNice prio.val, 0#i32⟩
+  have hvalid : Utils.ValidNice s0.nice := by dsimp [s0, Utils.ValidNice]; omega
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
+  · refine ⟨s0, s1, s1, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 0#i32, ?_, rfl, rfl⟩
+    intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
-    exact ⟨rfl, ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
-  · intro prio p r _ hp hr
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
+  · refine ⟨s0, s1, s2Err, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 13#i32, ?_, by decide⟩
+    intro p r e _ hp hr he
+    simp only [Result.ok.injEq] at hp hr he
+    subst hp; subst hr; subst he
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inr ⟨by decide, rfl⟩, rfl⟩⟩
+  · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ok 0#i32, ?_, rfl⟩
+    intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    refine ⟨rfl, ⟨rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩, fun h => (h rfl).elim⟩
+    refine ⟨rfl, ⟨hvalid, rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩, fun h => (h rfl).elim⟩
+  · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ok 13#i32, ?_, by decide⟩
+    intro p r _ hp hr
+    simp only [Result.ok.injEq] at hp hr
+    subst hp; subst hr
+    refine ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩, ?_⟩
+    intro _ e he
+    simp only [Result.ok.injEq] at he
+    exact he.symm
 
 /-- For every flag state `s` (both initial `false` and post-watch `true`), the monotonic
 Release/Acquire model satisfies `BootFlagAssumption`. -/
@@ -2951,8 +2985,12 @@ theorem log_key_event_satisfiable {Ctx : Type} (obs : AuditLog.AuditEnqueueObs C
   have hch : Classical.choose hex = o := by
     have h := (Classical.choose_spec hex).symm.trans ho0
     simpa [Result.ok.injEq] using h
-  refine ⟨_, rfl, Nat.lt_irrefl ctx, rfl, ?_, rfl, rfl⟩
-  simp [hex, hch]
+  refine ⟨_, rfl, Nat.lt_irrefl ctx, ?_, rfl, ?_, rfl, rfl⟩
+  · intro ctx' _ _ _ _ job' hne hmem
+    simp only [auditModelObs, List.mem_singleton] at hmem
+    subst hmem
+    exact hne
+  · simp [hex, hch]
 
 /-- `String::is_empty` as the test for the empty string satisfies the assumption about it. -/
 theorem string_is_empty_satisfiable :
@@ -3090,8 +3128,12 @@ theorem log_key_event_other_domain_satisfiable :
   have hch : Classical.choose hex = o := by
     have h := (Classical.choose_spec hex).symm.trans ho0
     simpa [Result.ok.injEq] using h
-  refine ⟨_, rfl, Nat.lt_irrefl ctx, rfl, ?_, rfl, rfl⟩
-  simp [hex, hch]
+  refine ⟨_, rfl, Nat.lt_irrefl ctx, ?_, rfl, ?_, rfl, rfl⟩
+  · intro ctx' _ _ _ _ job' hne hmem
+    simp only [WitnessB8.auditModelObs, List.mem_singleton] at hmem
+    subst hmem
+    exact hne
+  · simp [hex, hch]
 
 end Keystore2Verify.WitnessB8fix
 
