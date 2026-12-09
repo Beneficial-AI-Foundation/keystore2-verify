@@ -1821,16 +1821,17 @@ private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
 
 /-- The model maps the returned vector in order, or emits an empty vector on a query error.
 The model supplies the observed cell for the query key. The vector size fits at either pointer width because the successful query already returned a vector.
-The SQL row invariant is required only on the supported store. -/
+The SQL row invariant for the observed selection is required only on the supported store. -/
 theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
-    (table : MetricsStore.KeyEntryDomains) (supported : Prop)
+    (table : MetricsStore.KeyEntryDomains)
+    (selected : Option (List MetricsStore.SqlSelectedGroup)) (supported : Prop)
     (threshold : ∀ row ∈ MetricsStore.keysPerUidRowsOf outcome, 5 < row.2.val)
     (valid : ∀ queried, outcome = .Ok queried → supported →
-      MetricsStore.KeysPerUidRows table queried.val) :
+      MetricsStore.ObservedUidRows table selected queried.val) :
     ∃ (observe : K → Option C) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
       (∃ atoms, f = ok (.Ok atoms)) ∧
-      MetricsStore.PullKeysPerUidAssumption observe key cell outcome table supported f := by
+      MetricsStore.PullKeysPerUidAssumption observe key cell outcome table selected supported f := by
   have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
     cases outcome with
@@ -1847,6 +1848,26 @@ theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     refine List.forall₂_same.mpr fun row _ => ⟨rfl, _, rfl, ?_⟩
     rw [keysPerUidCount, Std.I32.ofInt_val_eq]
 
+/-- On a table whose APP rows all lie in the group of `g`, SQLite selects exactly that group, with a
+stored cell of one of its APP rows. -/
+private theorem selected_single_group (table : MetricsStore.KeyEntryDomains)
+    (g : MetricsStore.SqlSelectedGroup) (hpos : 0 < g.count)
+    (hcount : g.count = MetricsStore.appNamespaceCount table g.key)
+    (hrep : (some 0, g.rep) ∈ table) (hkey : g.rep.groupKey = g.key)
+    (honly : ∀ row ∈ table, row.1 = some 0 → row.2.groupKey = g.key) :
+    MetricsStore.SqlSelectedGroups table [g] := by
+  refine ⟨by simp, ?_, by simp, by simp, ?_⟩
+  · intro g' hg'
+    rw [List.mem_singleton] at hg'
+    subst hg'
+    exact ⟨hpos, hcount, hrep, hkey⟩
+  · intro gk hpos' hnot
+    exfalso
+    simp only [List.map_cons, List.map_nil, List.mem_singleton] at hnot
+    obtain ⟨row, hrow, hp⟩ := List.countP_pos_iff.mp hpos'
+    simp only [decide_eq_true_eq] at hp
+    exact hnot (hp.2.symm.trans (honly row hrow hp.1))
+
 private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
   alloc.vec.Vec.from [(0#i32, 6#usize)] (by scalar_tac)
 
@@ -1854,7 +1875,7 @@ private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
 private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
     (∃ atoms, f = ok (.Ok atoms)) ∧
     MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidZero)
-      (List.replicate 6 (some 0, .int 0)) True f := by
+      (List.replicate 6 (some 0, .int 0)) (some [⟨.num 0, .int 0, 6⟩]) True f := by
   apply pull_keys_per_uid_satisfiable
   · intro row member
     simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidZero] at member
@@ -1862,34 +1883,74 @@ private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Un
     decide
   · intro queried same _
     cases same
-    refine ⟨[(.int 0, 6)], [(0#i32, 6#usize)], ?_, ?_, ?_⟩
-    · refine ⟨by decide, ?_, by simp, by simp, ?_⟩
-      · intro g hg
-        simp at hg
-        subst g
-        decide
-      · intro ns hpos hnot
-        cases ns with
-        | int z =>
-          by_cases hz : z = 0
-          · subst hz; simp at hnot
-          · simp [MetricsStore.appNamespaceCount, List.replicate_succ, Ne.symm hz] at hpos
-        | null =>
-          simp [MetricsStore.appNamespaceCount, List.replicate_succ] at hpos
-        | other t =>
-          simp [MetricsStore.appNamespaceCount, List.replicate_succ] at hpos
-    · exact List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil
-    · simp [sixKeysForUidZero]
+    refine ⟨_, rfl, selected_single_group _ _ (by decide) (by decide) (by decide) rfl ?_,
+      [(0#i32, 6#usize)], List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil, by simp [sixKeysForUidZero]⟩
+    intro row hrow _
+    rw [List.eq_of_mem_replicate hrow]
+    rfl
 
-/-- A query error is compatible with every observed table, including on the supported store. -/
-private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains) :
+/-- A query error is compatible with every observed table and selection, including on the supported
+store: for example a NULL, out-of-range or integral REAL cell that SQLite returns fails decoding. -/
+private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains)
+    (selected : Option (List MetricsStore.SqlSelectedGroup)) :
     ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
       (∃ atoms, f = ok (.Ok atoms)) ∧
-      MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) table True f := by
+      MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) table selected True f := by
   apply pull_keys_per_uid_satisfiable
   · simp [MetricsStore.keysPerUidRowsOf]
   · intro queried impossible
     cases impossible
+
+/-- Three INTEGER `7` and three REAL `7.0` APP namespaces of the UID 7. -/
+private def mixedSevenTable : MetricsStore.KeyEntryDomains :=
+  List.replicate 3 (some 0, .int 7) ++ List.replicate 3 (some 0, .realInt 7)
+
+private def sixKeysForUidSeven : alloc.vec.Vec (Std.I32 × Std.Usize) :=
+  alloc.vec.Vec.from [(7#i32, 6#usize)] (by scalar_tac)
+
+/-- Three INTEGER `7` and three REAL `7.0` APP keys form one SQLite group of six. When SQLite returns
+the INTEGER cell for the group, the query gives the row `(7, 6)`. When it returns the REAL cell, the
+selection is the same group, no successful query output is compatible with it, and the query error
+gives an empty vector. -/
+private theorem mixed_int_real_keys_per_uid_satisfiable :
+    (∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+      (∃ atoms, f = ok (.Ok atoms)) ∧
+      MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidSeven)
+        mixedSevenTable (some [⟨.num 7, .int 7, 6⟩]) True f) ∧
+    (∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot))
+      (atoms : alloc.vec.Vec MetricsStore.Atom), f = ok (.Ok atoms) ∧ atoms.val = [] ∧
+      MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) mixedSevenTable
+        (some [⟨.num 7, .realInt 7, 6⟩]) True f) ∧
+    MetricsStore.SqlSelectedGroups mixedSevenTable [⟨.num 7, .realInt 7, 6⟩] ∧
+    ∀ rows, ¬ MetricsStore.ObservedUidRows mixedSevenTable (some [⟨.num 7, .realInt 7, 6⟩]) rows := by
+  have honly : ∀ row ∈ mixedSevenTable, row.1 = some 0 →
+      row.2.groupKey = MetricsStore.SqlNamespaceGroup.num 7 := by
+    intro row hrow _
+    simp only [mixedSevenTable, List.mem_append] at hrow
+    rcases hrow with h | h <;> rw [List.eq_of_mem_replicate h] <;> rfl
+  have hreal : MetricsStore.SqlSelectedGroups mixedSevenTable [⟨.num 7, .realInt 7, 6⟩] :=
+    selected_single_group _ _ (by decide) (by decide) (by decide) rfl honly
+  refine ⟨?_, ?_, hreal, ?_⟩
+  · apply pull_keys_per_uid_satisfiable
+    · intro row member
+      simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidSeven] at member
+      subst row
+      decide
+    · intro queried same _
+      cases same
+      exact ⟨_, rfl, selected_single_group _ _ (by decide) (by decide) (by decide) rfl honly,
+        [(7#i32, 6#usize)], List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil,
+        by simp [sixKeysForUidSeven]⟩
+  · obtain ⟨observe, f, ⟨atoms, hf⟩, hp⟩ := pull_keys_per_uid_satisfiable () () (.Err (E := Unit) ())
+      mixedSevenTable (some [⟨.num 7, .realInt 7, 6⟩]) True
+      (by simp [MetricsStore.keysPerUidRowsOf]) (fun _ h => by cases h)
+    obtain ⟨v, hv, _, hempty, _⟩ := hp.2 _ hf
+    cases hv
+    exact ⟨observe, f, atoms, hf, hempty () rfl, hp⟩
+  · rintro rows ⟨chosen, hsome, _, decoded, hdec, _⟩
+    cases hsome
+    cases hdec with
+    | cons h _ => cases h.1
 
 /-! ## Utilities and entropy -/
 
@@ -3109,41 +3170,112 @@ theorem parse_subject_satisfiable :
   · intro hs
     simp [cert.property] at hs
 
-open Classical in
-private noncomputable def auditModelObs : AuditLog.AuditEnqueueObs Nat where
-  seenBefore n id := id < n
-  enqueued n tag key calling_app success :=
-    let c : Std.I32 := { bv := calling_app.bv }
-    let o : Std.I32 :=
-      if h : ∃ v, audit_log.key_owner key.domain key.nspace c = ok v then Classical.choose h else 0#i32
-    [{ id := n, target := .security, event := AuditLog.keyEvent tag key success o,
-       structuredLogCalls := 1, discardsMacroResult := true }]
+/-- The arguments of one call of `log_key_event`: the tag, the key descriptor, the calling uid and
+the success flag. -/
+private abbrev AuditCallArgs :=
+  Std.U32 × android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor ×
+    Std.U32 × Bool
 
-/-- The contract of `log_key_event` holds for every per-call occurrence observation `obs` with a
-panicking model, and for `auditModelObs` with a returning model that enqueues one fresh
-`LOG_ID_SECURITY` job per call. -/
-theorem log_key_event_satisfiable {Ctx : Type} (obs : AuditLog.AuditEnqueueObs Ctx) :
-    (∃ f, AuditLog.LogKeyEventAssumption obs f) ∧
-      ∃ f, AuditLog.LogKeyEventAssumption auditModelObs f := by
+open Classical in
+/-- The job that the model pushes for the call `n` with the arguments `a`: the identifier `n`, and
+the owner that `key_owner` gives for the calling uid read as an `i32` (0 when it fails). -/
+private noncomputable def auditModelJob (n : Nat) (a : AuditCallArgs) : AuditLog.AuditJob :=
+  let c : Std.I32 := { bv := a.2.2.1.bv }
+  let o : Std.I32 :=
+    if h : ∃ v, audit_log.key_owner a.2.1.domain a.2.1.nspace c = ok v then Classical.choose h
+    else 0#i32
+  { id := n, target := .security, event := AuditLog.keyEvent a.1 a.2.1 a.2.2.2 o,
+    structuredLogCalls := 1, discardsMacroResult := true }
+
+/-- The call `n` of the model with the arguments `a`: when `panics` is true it panics and pushes
+nothing, otherwise it returns and pushes the job `n`. -/
+private noncomputable def auditModelInvocation (n : Nat) (panics : Bool) (a : AuditCallArgs) :
+    AuditLog.AuditInvocation :=
+  if panics then ⟨a.1, a.2.1, a.2.2.1, a.2.2.2, fail .panic, []⟩
+  else ⟨a.1, a.2.1, a.2.2.1, a.2.2.2, ok (), [auditModelJob n a]⟩
+
+/-- The model observation of a trace: `calls n` gives the arguments of the call `n` (or `none`),
+`panics n` says whether the call `n` panics, and the jobs created before the call `n` are those with
+an identifier below `n`. -/
+private noncomputable def auditModelObs (calls : Nat → Option AuditCallArgs)
+    (panics : Nat → Bool) : AuditLog.AuditEnqueueObs where
+  invocation n := (calls n).map (auditModelInvocation n (panics n))
+  seenBefore n id := id < n
+
+/-- Every call of a model trace obeys the enqueue rule of the contract: a returning call on a key of
+the domain `APP` or `SELINUX` pushes one fresh job of its own arguments, whose identifier is the
+index of the call, and a failing call panics. So the contract holds at the call `occ` for every
+`log_key_event` that has the outcome of that call at its arguments and fails only with a panic on
+those domains. -/
+private theorem auditModelObs_assumption (calls : Nat → Option AuditCallArgs) (panics : Nat → Bool)
+    (occ : Nat)
+    (f : Std.U32 → android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor →
+      Std.U32 → Bool → Result Unit)
+    (hocc : ∃ inv, (auditModelObs calls panics).invocation occ = some inv ∧
+      inv.outcome = f inv.tag inv.key inv.calling_app inv.success)
+    (hpanic : ∀ tag key calling_app success, (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      ∀ e, f tag key calling_app success = fail e → e = Error.panic) :
+    AuditLog.LogKeyEventAssumption (auditModelObs calls panics) occ f := by
   classical
-  refine ⟨⟨fun _ _ _ _ => fail .panic, fun _ _ _ _ _ _ => ⟨fun _ _ _ _ h => (fail_not_ok h).elim,
-      fun _ h => by simp only [Result.fail.injEq] at h; exact h.symm⟩⟩,
-    ⟨fun _ _ _ _ => ok (), fun ctx tag key calling_app success _ =>
-      ⟨fun c o hcast ho _ => ?_, fun _ h => (ok_not_fail h).elim⟩⟩⟩
-  have hc : (⟨calling_app.bv⟩ : Std.I32) = c := by
-    cases c
-    exact congrArg Std.IScalar.mk hcast.symm
-  have ho0 : audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok o := by rw [hc]; exact ho
-  have hex : ∃ v, audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok v := ⟨o, ho0⟩
-  have hch : Classical.choose hex = o := by
-    have h := (Classical.choose_spec hex).symm.trans ho0
-    simpa [Result.ok.injEq] using h
-  refine ⟨_, rfl, Nat.lt_irrefl ctx, ?_, rfl, ?_, rfl, rfl⟩
-  · intro ctx' _ _ _ _ job' hne hmem
-    simp only [auditModelObs, List.mem_singleton] at hmem
-    subst hmem
-    exact hne
-  · simp [hex, hch]
+  refine ⟨fun i inv hi _ => ?_, hocc, hpanic⟩
+  simp only [auditModelObs, Option.map_eq_some_iff] at hi
+  obtain ⟨a, hcall, rfl⟩ := hi
+  cases hp : panics i
+  · refine ⟨fun c o hcast ho _ => ?_, fun _ h => ?_⟩
+    · have hc : (⟨a.2.2.1.bv⟩ : Std.I32) = c := by
+        cases c
+        exact congrArg Std.IScalar.mk hcast.symm
+      have ho0 : audit_log.key_owner a.2.1.domain a.2.1.nspace ⟨a.2.2.1.bv⟩ = ok o := by
+        rw [hc]
+        simpa [auditModelInvocation, hp] using ho
+      have hex : ∃ v, audit_log.key_owner a.2.1.domain a.2.1.nspace ⟨a.2.2.1.bv⟩ = ok v :=
+        ⟨o, ho0⟩
+      have hch : Classical.choose hex = o := by
+        have h := (Classical.choose_spec hex).symm.trans ho0
+        simpa [Result.ok.injEq] using h
+      refine ⟨auditModelInvocation i false a, auditModelJob i a, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+        Nat.lt_irrefl i, ?_, rfl, ?_, rfl, rfl⟩
+      · simp [auditModelObs, hcall, hp]
+      · intro occ' inv' job' hne hinv' hmem
+        simp only [auditModelObs, Option.map_eq_some_iff] at hinv'
+        obtain ⟨a', _, rfl⟩ := hinv'
+        unfold auditModelInvocation at hmem
+        split at hmem
+        · simp at hmem
+        · simp only [List.mem_singleton] at hmem
+          subst hmem
+          exact hne
+      · simp [auditModelJob, auditModelInvocation, hex, hch]
+    · simp only [auditModelInvocation, Bool.false_eq_true, ↓reduceIte] at h
+      exact (ok_not_fail h).elim
+  · refine ⟨fun _ _ _ _ h => ?_, fun _ h => ?_⟩
+    · simp only [auditModelInvocation, ↓reduceIte] at h
+      exact (fail_not_ok h).elim
+    · simp only [auditModelInvocation, ↓reduceIte, Result.fail.injEq] at h
+      exact h.symm
+
+/-- The contract of `log_key_event` holds at every call `occ` of every model trace. The calls
+`calls` may mix tags and keys of the domains `APP` and `SELINUX` (and of other domains), and may
+repeat the same arguments; `panics` says which calls panic. When no call panics, every call returns
+and pushes one fresh `LOG_ID_SECURITY` job whose identifier is the index of the call, so repeated
+identical calls push distinct identifiers. When every call panics, no call pushes a job. Otherwise
+the trace mixes returning and panicking calls, also with identical arguments. The model
+`log_key_event` has the outcome of the call `occ`. -/
+theorem log_key_event_satisfiable (calls : Nat → Option AuditCallArgs) (panics : Nat → Bool)
+    (occ : Nat) (hocc : (calls occ).isSome) :
+    ∃ f, AuditLog.LogKeyEventAssumption (auditModelObs calls panics) occ f := by
+  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hocc
+  refine ⟨fun _ _ _ _ => if panics occ then fail .panic else ok (),
+    auditModelObs_assumption calls panics occ _
+      ⟨auditModelInvocation occ (panics occ) a, by simp [auditModelObs, ha], ?_⟩ ?_⟩
+  · unfold auditModelInvocation
+    cases panics occ <;> rfl
+  · intro _ _ _ _ _ e h
+    cases hp : panics occ
+    · simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
+      exact (ok_not_fail h).elim
+    · simp only [hp, ↓reduceIte, Result.fail.injEq] at h
+      exact h.symm
 
 /-- `String::is_empty` as the test for the empty string satisfies the assumption about it. -/
 theorem string_is_empty_satisfiable :
@@ -3261,32 +3393,24 @@ theorem status_service_specific_zero_satisfiable (M : Type) :
   ⟨fun c _ => if c = 0#i32 then ok (-2147483648)#i32 else ok c,
     fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
 
-/-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds for
-a `log_key_event` that returns for those keys with `auditModelObs`, and that fails with an error
-other than a panic for a key of any other domain: the contract says nothing about those keys. -/
-theorem log_key_event_other_domain_satisfiable :
-    ∃ f, AuditLog.LogKeyEventAssumption WitnessB8.auditModelObs f ∧
+/-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds at a
+call `occ` on a key of those domains of every returning model trace, for a `log_key_event` that
+returns for those keys and that fails with an error other than a panic for a key of any other
+domain: the contract says nothing about those keys. -/
+theorem log_key_event_other_domain_satisfiable (calls : Nat → Option WitnessB8.AuditCallArgs)
+    (occ : Nat) (a : WitnessB8.AuditCallArgs) (hocc : calls occ = some a)
+    (hd : a.2.1.domain = 0#i32 ∨ a.2.1.domain = 2#i32) :
+    ∃ f, AuditLog.LogKeyEventAssumption (WitnessB8.auditModelObs calls fun _ => false) occ f ∧
       ∀ tag (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
         calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
         f tag key calling_app success = fail .undef := by
   classical
   refine ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
-    fun ctx tag key calling_app success hd => ⟨fun c o hcast ho _ => ?_, fun _ h => by simp [hd] at h⟩,
+    WitnessB8.auditModelObs_assumption calls _ occ _
+      ⟨WitnessB8.auditModelInvocation occ false a, by simp [WitnessB8.auditModelObs, hocc], ?_⟩
+      (fun _ _ _ _ hd' _ h => by simp [hd'] at h),
     fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
-  have hc : (⟨calling_app.bv⟩ : Std.I32) = c := by
-    cases c
-    exact congrArg Std.IScalar.mk hcast.symm
-  have ho0 : audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok o := by rw [hc]; exact ho
-  have hex : ∃ v, audit_log.key_owner key.domain key.nspace ⟨calling_app.bv⟩ = ok v := ⟨o, ho0⟩
-  have hch : Classical.choose hex = o := by
-    have h := (Classical.choose_spec hex).symm.trans ho0
-    simpa [Result.ok.injEq] using h
-  refine ⟨_, rfl, Nat.lt_irrefl ctx, ?_, rfl, ?_, rfl, rfl⟩
-  · intro ctx' _ _ _ _ job' hne hmem
-    simp only [WitnessB8.auditModelObs, List.mem_singleton] at hmem
-    subst hmem
-    exact hne
-  · simp [hex, hch]
+  simp [WitnessB8.auditModelInvocation, hd]
 
 end Keystore2Verify.WitnessB8fix
 

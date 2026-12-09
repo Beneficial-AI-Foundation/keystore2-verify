@@ -91,11 +91,13 @@ Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the ou
 returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. A query error gives an empty vector on any connection.
 On a successful query through the current keystore schema of the intact file, SQLite first selects
 up to ten APP namespace groups by `ORDER BY COUNT(*) DESC LIMIT 10` (counting INTEGER and
-numerically equal integral REAL values together), Rust decodes every chosen namespace as `i32` and
-count as `usize` before testing the threshold (so any unreadable chosen group, such as `NULL` or an
-integer outside `i32`, even with count at most five, fails the whole query and yields no atoms),
-and the pull retains those with counts strictly above five in nonincreasing order, allowing ties at
-the cutoff (`KeysPerUidRows`).
+numerically equal integral REAL values together), and this execution's selection `q.selected` fixes
+the chosen groups and the stored cell that SQLite returns for each. Rust decodes every returned
+namespace cell as `i32` and count as `usize` before testing the threshold (so any unreadable chosen
+group, such as `NULL`, an integer outside `i32`, or an integral REAL representative such as `7.0`,
+even with count at most five, fails the whole query and yields no atoms), and the pull retains those
+with counts strictly above five in nonincreasing order, allowing ties at the cutoff
+(`ObservedUidRows`).
 open: verification of this intended behaviour is incomplete
 Intent: the caller `get_atoms` (metrics_store.rs:139-142) and the code of `pull_keys_per_uid`
 (metrics_store.rs:637-646: a failed query is logged and gives no atom; a count out of range is
@@ -117,7 +119,7 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
       (∀ row ∈ keysPerUidRowsOf q.outcome, 5 < row.2.val) ∧
       (∀ e, q.outcome = .Err e → v.val = []) ∧
       (∀ queried, q.outcome = .Ok queried → q.supported stock sqlOwn intact →
-        KeysPerUidRows (keyEntries q.db.conn) queried.val) := by
+        ObservedUidRows (keyEntries q.db.conn) q.selected queried.val) := by
   sorry
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`

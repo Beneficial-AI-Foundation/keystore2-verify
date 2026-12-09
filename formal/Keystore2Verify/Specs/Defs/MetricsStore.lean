@@ -527,68 +527,120 @@ def KeysPerUidAtomOf (row : Std.I32 × Std.Usize) (a : Atom) : Prop :=
       KeystoreAtomPayload.KeystoreAtomPayload.KeysPerUid { uid := row.1, key_count := k } ∧
     k.val = ((min row.2.val (2 ^ 31 - 1) : Nat) : Int)
 
-/-- Stored `namespace` cell of a `persistent.keyentry` row for SQLite `GROUP BY namespace`
-(database.rs:1046-1053, 1321-1339).
+/-- Stored `namespace` cell of a `persistent.keyentry` row, with its SQLite storage class, for
+SQLite `GROUP BY namespace` and for the `i32` decoding by `rusqlite` (database.rs:1046-1053,
+1321-1339).
 * `null`: SQL `NULL` (all NULLs form one group and fail `i32` decoding).
-* `int z`: an INTEGER, or a REAL whose numeric value is exactly the integer `z` (grouped by
-  SQLite numeric equality, per the metrics counting rule).
+* `int z`: an INTEGER holding `z` (it decodes as `i32` when `z` fits in an `i32`).
+* `realInt z`: a REAL whose numeric value is exactly the integer `z`. SQLite groups it with
+  `int z` by numeric equality (the metrics counting rule), but `rusqlite`'s `FromSql for i32`
+  rejects a REAL with `InvalidType`.
 * `other tag`: any other SQLite value (non-integral REAL, TEXT, BLOB), with distinct `tag` values
   for SQLite-distinct values (all fail `i32` decoding). -/
 inductive SqlNamespace where
   | null
   | int (z : Int)
+  | realInt (z : Int)
   | other (tag : Nat)
 deriving DecidableEq
+
+/-- The group of a stored `namespace` cell under SQLite `GROUP BY namespace` (database.rs:1323):
+an INTEGER `z` and an integral REAL `z.0` are in the one numeric group `num z`, and `NULL` and each
+`other tag` form their own groups. -/
+inductive SqlNamespaceGroup where
+  | null
+  | num (z : Int)
+  | other (tag : Nat)
+deriving DecidableEq
+
+/-- The SQLite `GROUP BY` group of a stored `namespace` cell. -/
+def SqlNamespace.groupKey : SqlNamespace → SqlNamespaceGroup
+  | .null => .null
+  | .int z => .num z
+  | .realInt z => .num z
+  | .other tag => .other tag
 
 /-- The stored domain and namespace of each keyentry at the query snapshot. Each list
 element represents one table row, including rows in any lifecycle state. For `domain`, an INTEGER
 or a REAL whose numeric value is exactly an integer gives `some` of that integer, and every other
-cell gives `none`. For `namespace`, `SqlNamespace` preserves SQL `NULL`, exact integer/integral-REAL
-values, and distinct other values under SQLite numeric equality with no text conversion. -/
+cell gives `none`. For `namespace`, `SqlNamespace` preserves SQL `NULL`, the storage class of
+INTEGER and integral REAL values, and distinct other values under SQLite numeric equality with no
+text conversion. -/
 abbrev KeyEntryDomains := List (Option Int × SqlNamespace)
 
-/-- Count the APP rows of this SQLite namespace group before limiting or decoding the results
-(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values
-contribute to the same count. -/
-def appNamespaceCount (table : KeyEntryDomains) (ns : SqlNamespace) : Nat :=
-  table.count (some 0, ns)
+/-- Count the APP rows of this SQLite `GROUP BY` group before limiting or decoding the results
+(database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values are in
+the same group `num z` and contribute to the same count. -/
+def appNamespaceCount (table : KeyEntryDomains) (gk : SqlNamespaceGroup) : Nat :=
+  table.countP (fun row => decide (row.1 = some 0 ∧ row.2.groupKey = gk))
 
 /-- Count the APP rows of this `i32` UID before grouping, limiting, or decoding the results
 (database.rs:1320-1339). APP has domain number zero. Equal INTEGER and integral REAL values
 contribute to the same count. -/
 def appKeyCount (table : KeyEntryDomains) (uid : Std.I32) : Nat :=
-  appNamespaceCount table (.int uid.val)
+  appNamespaceCount table (.num uid.val)
+
+/-- One group that `SELECT namespace, COUNT(*) ... GROUP BY namespace ORDER BY COUNT(*) DESC
+LIMIT 10` returns (database.rs:1320-1330): its `GROUP BY` group `key`, the stored cell `rep` that
+SQLite returns as column 0 for the group (the cell of one APP row of the group), and its
+`COUNT(*)` `count`. -/
+structure SqlSelectedGroup where
+  key : SqlNamespaceGroup
+  rep : SqlNamespace
+  count : Nat
+deriving DecidableEq
 
 /-- The SQLite groups selected by `WHERE domain = 0 GROUP BY namespace ORDER BY COUNT(*) DESC LIMIT 10`
 before Rust decodes any row or tests the threshold `count > 5` (database.rs:1320-1330).
-Every group has positive count matching `appNamespaceCount`, at most 10 distinct groups are chosen in
-nonincreasing count order, and any omitted nonempty APP group is excluded only when 10 groups with
-counts at least as large were chosen (ties at the cutoff are unordered). -/
-def SqlSelectedGroups (table : KeyEntryDomains) (chosen : List (SqlNamespace × Nat)) : Prop :=
+Every group has positive count matching `appNamespaceCount`, its cell `rep` is the stored cell of an
+APP row of the group, at most 10 distinct groups are chosen in nonincreasing count order, and any
+omitted nonempty APP group is excluded only when 10 groups with counts at least as large were chosen
+(ties at the cutoff are unordered). -/
+def SqlSelectedGroups (table : KeyEntryDomains) (chosen : List SqlSelectedGroup) : Prop :=
   chosen.length ≤ 10 ∧
-    (∀ g ∈ chosen, 0 < g.2 ∧ g.2 = appNamespaceCount table g.1) ∧
-    chosen.Pairwise (fun a b => b.2 ≤ a.2) ∧
-    (chosen.map Prod.fst).Nodup ∧
-    ∀ ns, 0 < appNamespaceCount table ns → ns ∉ chosen.map Prod.fst →
-      chosen.length = 10 ∧ ∀ g ∈ chosen, appNamespaceCount table ns ≤ g.2
+    (∀ g ∈ chosen,
+      0 < g.count ∧
+      g.count = appNamespaceCount table g.key ∧
+      (some 0, g.rep) ∈ table ∧
+      g.rep.groupKey = g.key) ∧
+    chosen.Pairwise (fun a b => b.count ≤ a.count) ∧
+    (chosen.map SqlSelectedGroup.key).Nodup ∧
+    ∀ gk, 0 < appNamespaceCount table gk → gk ∉ chosen.map SqlSelectedGroup.key →
+      chosen.length = 10 ∧ ∀ g ∈ chosen, appNamespaceCount table gk ≤ g.count
 
-/-- Rust decodes a SQL-selected group `(ns, count)` via `row.get::<_, i32>(0)` and
-`row.get::<_, usize>(1)` (database.rs:1333-1334). Both conversions must succeed: `ns` must be an
-integer fitting in `i32` (so `NULL`, out-of-range integers such as `2147483648`, and non-integer
-values fail) and `count` must fit in `usize`. -/
-def SqlGroupDecodable (g : SqlNamespace × Nat) (row : Std.I32 × Std.Usize) : Prop :=
-  g.1 = .int row.1.val ∧ g.2 = row.2.val
+/-- Rust decodes a SQL-selected group `g` via `row.get::<_, i32>(0)` and `row.get::<_, usize>(1)`
+(database.rs:1333-1334). Both conversions must succeed: the returned cell `g.rep` must be an
+INTEGER fitting in `i32` (so `NULL`, out-of-range integers such as `2147483648`, integral REALs
+such as `7.0`, and other values fail) and `count` must fit in `usize`. -/
+def SqlGroupDecodable (g : SqlSelectedGroup) (row : Std.I32 × Std.Usize) : Prop :=
+  g.rep = .int row.1.val ∧ g.count = row.2.val
 
-/-- Successful output of `per_uid_counts(10, 5)` on `table`: SQLite selects `chosen` via
-`ORDER BY COUNT(*) DESC LIMIT 10`, every chosen group (even those with count at most 5) decodes as
-`(uid : i32, count : usize)`, and Rust retains those with `5 < count` in the same order.
-When any chosen group fails to decode (for example `NULL` or an integer outside `i32`), no decoded
-list exists, so `KeysPerUidRows` is unsatisfiable and the whole query must fail. -/
+/-- Successful output of `per_uid_counts(10, 5)` on `table` for the SQL selection `chosen`: SQLite
+selects `chosen` via `ORDER BY COUNT(*) DESC LIMIT 10`, the returned cell of every chosen group
+(even those with count at most 5) decodes as `(uid : i32, count : usize)`, and Rust retains those
+with `5 < count` in the same order. When the returned cell of any chosen group fails to decode (for
+example `NULL`, an integer outside `i32`, or an integral REAL), no decoded list exists, so
+`SqlRowsAt` is unsatisfiable and the whole query must fail. -/
+def SqlRowsAt (table : KeyEntryDomains) (chosen : List SqlSelectedGroup)
+    (rows : List (Std.I32 × Std.Usize)) : Prop :=
+  SqlSelectedGroups table chosen ∧
+    ∃ decoded,
+      List.Forall₂ SqlGroupDecodable chosen decoded ∧
+      rows = decoded.filter (fun row => decide (5 < row.2.val))
+
+/-- Successful output of `per_uid_counts(10, 5)` on `table` for some SQL selection (`SqlRowsAt`).
+On a table whose APP groups are all REAL, every selection fails to decode, so no successful output
+exists. -/
 def KeysPerUidRows (table : KeyEntryDomains) (rows : List (Std.I32 × Std.Usize)) : Prop :=
-  ∃ chosen decoded,
-    SqlSelectedGroups table chosen ∧
-    List.Forall₂ SqlGroupDecodable chosen decoded ∧
-    rows = decoded.filter (fun row => decide (5 < row.2.val))
+  ∃ chosen, SqlRowsAt table chosen rows
+
+/-- Successful output of `per_uid_counts(10, 5)` on `table` for the SQL selection `selected` that
+the query execution produced (`SqlRowsAt`). On a group with both INTEGER and integral REAL cells,
+the selection fixes which cell SQLite returned, so the output decodes only when that cell is the
+INTEGER one. -/
+def ObservedUidRows (table : KeyEntryDomains) (selected : Option (List SqlSelectedGroup))
+    (rows : List (Std.I32 × Std.Usize)) : Prop :=
+  ∃ chosen, selected = some chosen ∧ SqlRowsAt table chosen rows
 
 /-- The callback argument supplied by the thread-local key during this metrics pull
 (metrics_store.rs:637, idealisation I3). An access that supplies no cell is observed as
@@ -598,8 +650,9 @@ noncomputable opaque keysPerUidCallbackCell :
     Option (core.cell.RefCell database.KeystoreDB) := Classical.choice inferInstance
 
 /-- The thread-local access and query observed during one metrics pull (metrics_store.rs:635-641).
-The record describes the borrow and the returned query. The pull contract selects the record
-whose key and cell agree with the independently observed callback argument. -/
+The record describes the borrow, the returned query and the SQL selection of that query execution.
+The pull contract selects the record whose key and cell agree with the independently observed
+callback argument. -/
 structure KeysPerUidQuery where
   key : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB)
   cell : core.cell.RefCell database.KeystoreDB
@@ -609,6 +662,9 @@ structure KeysPerUidQuery where
     core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut rm = ok (db, f₁, f₂)
   outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) anyhow.Error
   returned : ∃ db', database.KeystoreDB.per_uid_counts db 10#usize 5#usize = ok (outcome, db')
+  /-- The ordered groups that SQLite selected in this query execution, before `Row::get` and the
+  test `count > 5` (database.rs:1320-1339), or `none` when SQLite produced no selection. -/
+  selected : Option (List SqlSelectedGroup)
 
 /-- `sqlOwn c` observes how SQLite resolves and runs the statement prepared by
 `per_uid_counts` on connection `c` in the transaction that supplies the observed rows
@@ -633,32 +689,37 @@ def keysPerUidRowsOf {E : Type} :
 Every returning pull maps its query rows to atoms in order. The query keeps counts strictly
 above five. A failed query returns no atoms. On a successful query over the supported store,
 the counts and the ten highest eligible groups are determined by the independently observed
-keyentry table before the read.
+keyentry table before the read, and the returned rows decode the cells of the SQL selection
+`selected` of that query execution (`ObservedUidRows`).
 Intent: database.rs:1311-1343, metrics_store.rs:73-79, 139-142, 634-653.
 Domain: returning pulls, with the SQL row invariant when the query uses the current keystore
 schema on an intact file; call sites: metrics_store.rs:141. -/
 def PullKeysPerUidAssumption {K C E Err : Type} (observe : K → Option C) (key : K) (cell : C)
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
-    (table : KeyEntryDomains) (supported : Prop)
+    (table : KeyEntryDomains) (selected : Option (List SqlSelectedGroup)) (supported : Prop)
     (f : Result (core.result.Result (alloc.vec.Vec Atom) Err)) : Prop :=
   observe key = some cell ∧
   ∀ r, f = ok r → ∃ v, r = .Ok v ∧
     (∀ row ∈ keysPerUidRowsOf outcome, 5 < row.2.val) ∧
     (∀ e, outcome = .Err e → v.val = []) ∧
-    (∀ queried, outcome = .Ok queried → supported → KeysPerUidRows table queried.val) ∧
+    (∀ queried, outcome = .Ok queried → supported →
+      ObservedUidRows table selected queried.val) ∧
     List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf outcome) v.val
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
 `ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
 this pull’s observed query. The correspondence between the Rust closure’s cell and `q.cell` is assumed here. `keyEntries` observes the domain and namespace of every stored keyentry
-using the numeric projection of `KeyEntryDomains` on the borrowed connection in the same transaction snapshot as that query, before SQL selects
-its groups. A query error gives an empty vector.
+with its SQLite storage class (`KeyEntryDomains`) on the borrowed connection in the same transaction snapshot as that query, before SQL selects
+its groups. `q.selected` is the selection of groups and returned cells that SQLite made in that
+query execution. A successful query decodes every returned cell as an INTEGER; an integral REAL
+cell (or `NULL`, or an integer outside `i32`) fails the whole query. A query error gives an empty
+vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
 Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates
 this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
 def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
     (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
-  PullKeysPerUidAssumption keysPerUidCallbackCell q.key q.cell q.outcome (keyEntries q.db.conn) (q.supported stock sqlOwn intact)
+  PullKeysPerUidAssumption keysPerUidCallbackCell q.key q.cell q.outcome (keyEntries q.db.conn) q.selected (q.supported stock sqlOwn intact)
     metrics_store.pull_keys_per_uid
 
 end Contracts

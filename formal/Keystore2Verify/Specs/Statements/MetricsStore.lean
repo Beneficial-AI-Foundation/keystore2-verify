@@ -88,7 +88,7 @@ recall MetricsStore_get_atoms_keys_per_uid_ok
       (∀ row ∈ keysPerUidRowsOf q.outcome, 5 < row.2.val) ∧
       (∀ e, q.outcome = .Err e → v.val = []) ∧
       (∀ queried, q.outcome = .Ok queried → q.supported stock sqlOwn intact →
-        KeysPerUidRows (keyEntries q.db.conn) queried.val)
+        ObservedUidRows (keyEntries q.db.conn) q.selected queried.val)
 
 recall MetricsStore_get_atoms_keys_per_uid_fail
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
