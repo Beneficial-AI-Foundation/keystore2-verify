@@ -4,7 +4,7 @@ namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open core.ops.function renaming Fn → FnTrait
-open Keystore2Verify.Permission (KeyDesc AnyhowStrCtxLaw)
+open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.unbind_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
 

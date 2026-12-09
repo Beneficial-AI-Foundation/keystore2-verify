@@ -505,47 +505,6 @@ theorem check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from]
 
-/-- conditional: the access vector does not cover `perm`, the target is `ctx` (`APP` with the uid
-equal to the namespace and `getcon` returning `ctx`, or `SELINUX` with the lookup returning
-`ctx`), and the view of `ctx` as a `CStr` fails with `x`. The result is `fail x`.
-Hypotheses: the `from_str_nonconst` and `format` laws and the `context` law of
-`check_key_permission_app_getcon_err` (the message is built before the view, and the `context`
-keeps an `Ok`), and the outcomes of `getcon` or the lookup and of the view. -/
-theorem check_key_permission_app_selinux_deref_fail (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
-    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
-    (hnc : ¬ Covers perm access_vector)
-    (ctx : keystore2_selinux.Context)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_key_permission caller_uid caller_ctx perm key access_vector = fail x := by
-  obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/permission.rs:367: getcon failed.")
-  obtain ⟨a2, h2⟩ :=
-    hargs (toStr "keystore2/src/permission.rs:370: Domain::SELINUX: Failed to \
-      lookup namespace.")
-  obtain ⟨s1, f1⟩ := hfmt a1
-  obtain ⟨s2, f2⟩ := hfmt a2
-  rcases htarget with ⟨hd0, heq, hget⟩ | ⟨hd2, hlook⟩
-  · have hd : key.domain = (0#iscalar : Std.I32) := hd0
-    have hne : (caller_uid != key.nspace) = false := by simp [heq]
-    rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
-    simp [includes_false, hnc, hd, hne, hget, h1, f1, hctx.1, hc,
-      core.hint.must_use, CoreOpsTry.branch,
-      CoreOpsTry_traitFromResidualResult.from_residual,
-      FromSame.from]
-  · have hd : key.domain = (2#iscalar : Std.I32) := hd2
-    rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
-    simp [includes_false, hnc, hd, hlook, h2, f2, hctx.1, hc,
-      core.hint.must_use, CoreOpsTry.branch,
-      CoreOpsTry_traitFromResidualResult.from_residual,
-      FromSame.from]
-
 /-- conditional: the same as `check_key_permission_app_selinux_check_ok`, but the check of `perm`
 fails with `x`. The result is `fail x`. Hypotheses: the same. -/
 theorem check_key_permission_app_selinux_check_fail (walks : anyhow.Error → Prop)
@@ -581,32 +540,6 @@ theorem check_key_permission_app_selinux_check_fail (walks : anyhow.Error → Pr
   · have hd : key.domain = (2#iscalar : Std.I32) := hd2
     rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
     simp [includes_false, hnc, hd, hlook, h2, f2, hctx.1, hc, hcheck,
-      core.hint.must_use, CoreOpsTry.branch,
-      CoreOpsTry_traitFromResidualResult.from_residual,
-      FromSame.from]
-
-/-- conditional: the access vector does not cover `perm`, the domain is `BLOB`, the lookup returns
-`ctx`, and the view of `ctx` as a `CStr` fails with `x`. The result is `fail x`.
-Hypotheses: the laws of `check_key_permission_app_selinux_deref_fail`, and the outcomes of the
-lookup and of the view. -/
-theorem check_key_permission_blob_deref_fail (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
-    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
-    (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
-    (ctx : keystore2_selinux.Context)
-    (hlook : permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_key_permission caller_uid caller_ctx perm key access_vector = fail x := by
-  obtain ⟨a1, h1⟩ :=
-    hargs (toStr "keystore2/src/permission.rs:394: Domain::BLOB: Failed to \
-      lookup namespace.")
-  obtain ⟨s1, f1⟩ := hfmt a1
-  have hd : key.domain = (3#iscalar : Std.I32) := hdom
-  rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
-    simp [includes_false, hnc, hd, hlook, h1, f1, hctx.1, hc,
       core.hint.must_use, CoreOpsTry.branch,
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from]

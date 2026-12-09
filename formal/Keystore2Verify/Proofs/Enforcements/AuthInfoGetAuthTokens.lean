@@ -30,9 +30,12 @@ tokens that the request holds: `Some hat` and `tst`, and the new auth info holds
 `Token hat tst`. The returned tokens are clones; the stored ones are the originals. Hypotheses: the
 outcome of `deref` on the `Arc` of the request (it returns `ar`); the outcome of
 `AuthRequest::get_auth_tokens` on `ar` (it returns `Ok (hat, tst)`); the `context` assumption at the
-call that adds the message, which keeps an `Ok`; and the assumptions about `clone`. -/
-theorem auth_info_get_auth_tokens_waiting_ok (root : anyhow.Error → ErrRoot)
-    (hctx : Permission.AnyhowStrCtxLaw root (AuthToken × Option TimeStamp))
+call that adds the message, which keeps an `Ok` (`AnyStrCtxPreservesOkSpec`); and the assumptions
+about `clone`.
+Intent: the doc comment enforcements.rs:334-338 (the tokens of a deferred authorization are moved
+into the state `Token` for future use) and the code enforcements.rs:339-350. -/
+theorem auth_info_get_auth_tokens_waiting_ok
+    (hctx : ExternalsMore.AnyStrCtxPreservesOkSpec (AuthToken × Option TimeStamp))
     (hc : AuthTokenCloneSpec) (hc1 : OptionTimeStampCloneSpec)
     (self : enforcements.AuthInfo) (req : alloc.sync.Arc enforcements.AuthRequest)
     (ar : enforcements.AuthRequest) (hat : AuthToken) (tst : Option TimeStamp)
@@ -47,11 +50,15 @@ theorem auth_info_get_auth_tokens_waiting_ok (root : anyhow.Error → ErrRoot)
 `e`, `get_auth_tokens` returns an error with the same root cause as `e`, and leaves the auth info
 unchanged (it stays in the state `Waiting`). Hypotheses: the outcome of `deref` on the `Arc` of the
 request (it returns `ar`); the outcome of `AuthRequest::get_auth_tokens` on `ar` (it returns
-`Err e`); and the `context` assumption at the call that adds the message. -/
-theorem auth_info_get_auth_tokens_waiting_err (root : anyhow.Error → ErrRoot)
-    (hctx : Permission.AnyhowStrCtxLaw root (AuthToken × Option TimeStamp))
+`Err e`, whose cause chain can be walked: `walks e`); and the `context` law at the call that adds
+the message (`AnyWalkedStrCtxLaw`).
+Intent: the code enforcements.rs:339-343 (`auth_request.get_auth_tokens().context(..)?` returns the
+error at once, before any assignment to the state). -/
+theorem auth_info_get_auth_tokens_waiting_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ExternalsMore.AnyWalkedStrCtxLaw walks root (AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (req : alloc.sync.Arc enforcements.AuthRequest)
-    (ar : enforcements.AuthRequest) (e : anyhow.Error)
+    (ar : enforcements.AuthRequest) (e : anyhow.Error) (hwe : walks e)
     (h : self.state = Waiting req)
     (hderef : arcDeref alloc.alloc.Global req = ok ar)
     (hget : enforcements.AuthRequest.get_auth_tokens ar = ok (.Err e)) :

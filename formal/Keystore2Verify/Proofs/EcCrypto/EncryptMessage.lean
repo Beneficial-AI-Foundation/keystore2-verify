@@ -400,27 +400,6 @@ theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, h1]
 
-/-- conditional: if `generate` returns `Ok` and `public_key` fails, then `encrypt_message` returns
-the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context`
-law at line 82, and the outcomes of `generate` and `public_key`. -/
-theorem encrypt_message_fail_public_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (x : Error)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  obtain ⟨a82, h82⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:82: generate failed")
-  obtain ⟨s82, f82⟩ := hfmt a82
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg, hpk, h82, f82,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from, hc82.1]
-
 /-- conditional: if the first three steps return `Ok` and `agree_key` fails, then `encrypt_message`
 returns the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
 `context` laws at lines 82, 83 and 84, and the outcomes of the earlier calls and of this one. -/
@@ -462,69 +441,6 @@ theorem encrypt_message_fail_generate (recipient message : Slice Std.U8)
     ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
   unfold ec_crypto.ECDHPrivateKey.encrypt_message
   simp [hg]
-/-- conditional: if `generate` and `public_key` return `Ok` and `generate_salt` fails, then
-`encrypt_message` returns the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` laws at lines 82 and 83, and the outcomes of the earlier calls and of this
-one. -/
-theorem encrypt_message_fail_generate_salt (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
-    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (spk : alloc.vec.Vec Std.U8)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
-    (x : Error)
-    (hs : keystore2_crypto.generate_salt = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  obtain ⟨a82, h82⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:82: generate failed")
-  obtain ⟨s82, f82⟩ := hfmt a82
-  obtain ⟨a83, h83⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:83: public_key failed")
-  obtain ⟨s83, f83⟩ := hfmt a83
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg, hpk, hs, h82, f82, h83, f83,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from, hc82.1, hc83.1]
-/-- conditional: if `deref` of the derived key fails, then `encrypt_message` returns the same
-`fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` laws at
-lines 82, 83, 84 and 93, and the outcomes of the earlier calls and of this one. -/
-theorem encrypt_message_fail_deref_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
-    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (spk : alloc.vec.Vec Std.U8)
-    (salt : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
-    (hs : keystore2_crypto.generate_salt = ok (.Ok salt))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key k (Vec.deref salt) recipient
-      (Vec.deref spk) recipient keystore2_crypto.EcdhComputeKeyVersion.Current =
-      ok (.Ok key))
-    (x : Error)
-    (hd : zvecDeref key = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  obtain ⟨a82, h82⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:82: generate failed")
-  obtain ⟨s82, f82⟩ := hfmt a82
-  obtain ⟨a83, h83⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:83: public_key failed")
-  obtain ⟨s83, f83⟩ := hfmt a83
-  obtain ⟨a84, h84⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:84: generate_salt failed")
-  obtain ⟨s84, f84⟩ := hfmt a84
-  obtain ⟨a93, h93⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:93: agree_key failed")
-  obtain ⟨s93, f93⟩ := hfmt a93
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg, hpk, hs, ha, hd, h82, f82, h83, f83, h84, f84, h93, f93,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1]
 /-- conditional: if `aes_gcm_encrypt` fails, then `encrypt_message` returns the same `fail x`.
 Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` laws at lines 82,
 83, 84 and 93, and the outcomes of the earlier calls and of this one. -/

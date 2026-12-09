@@ -30,12 +30,6 @@ private theorem usize_sub_ok (x y : Usize) (h : y.val ≤ x.val) :
   · simp only [UScalar.val, BitVec.toNat_ofNat]
     exact Nat.mod_eq_of_lt (by simp only [UScalar.val] at hb ⊢; omega)
 
-/-- `x - y` on `usize` fails with an overflow when `x < y`. -/
-private theorem usize_sub_fail (x y : Usize) (h : x.val < y.val) :
-    x - y = fail Error.integerOverflow := by
-  show UScalar.sub x y = _
-  simp [UScalar.sub, h]
-
 /-- The value that the model of `Argument::new_debug` and `new_display` returns. -/
 private def argUnit : Argument := ()
 
@@ -226,55 +220,6 @@ theorem BootLevelKeyCache_advance_boot_level_fail_get_hkdf_key
     BootLevelKeyCache.advance_boot_level s L = fail x := by
   unfold BootLevelKeyCache.advance_boot_level
   simp [hacc, hget]
-
-/-- conditional: if the level is accessible, `get_hkdf_key` returned `Ok` with a cache `s1` whose
-current level is above `L`, then `advance_boot_level` fails with an integer overflow: the
-subtraction `L - current` underflows. Hypotheses: the outcome of `get_hkdf_key` (`hget`); the
-bound `hlt`; `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. Model limit: this is a
-conditional check on an arbitrary state returned by the opaque `get_hkdf_key`. In the Rust source
-a successful lookup never returns such a state (the call is made only when `L` is at least
-`current`, and the lookup never changes `current`), so the Rust code cannot reach this failure. -/
-theorem BootLevelKeyCache_advance_boot_level_fail_sub (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
-    (hacc : BootLevelKeyCache.level_accessible s L = ok true)
-    (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk o, s1))
-    (hlt : L.val < s1.current.val) :
-    BootLevelKeyCache.advance_boot_level s L = fail Error.integerOverflow := by
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:253: Advancing cache")
-  obtain ⟨str, hs⟩ := hfmt a
-  unfold BootLevelKeyCache.advance_boot_level
-  simp [hacc, hget, ha, hs, hctx.1 (Or.inl rfl) o str, core.hint.must_use,
-    resultBranch, usize_sub_fail L s1.current hlt]
-
-/-- conditional: if the level is accessible, `get_hkdf_key` returned `Ok` with a cache `s1` whose
-current level is at most `L`, and the queue of `s1` has fewer than `L - current` entries, then
-`advance_boot_level` panics: the shared law for `VecDeque::split_off` says the split fails when
-the offset is beyond the length. Hypotheses: the outcome of `get_hkdf_key` (`hget`); `hle`;
-`hover`; the law `ZVecQueueSplitOffLaw`; `ContextKeyLaw`; the laws `format` and
-`from_str_nonconst`. Model limit: this is a conditional check on an arbitrary state returned by
-the opaque `get_hkdf_key`. In the Rust source a successful lookup never returns such a state (it
-has grown the queue to hold an element at the requested offset), so the Rust code cannot reach
-this failure. -/
-theorem BootLevelKeyCache_advance_boot_level_fail_split_off (view : View)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
-    (hacc : BootLevelKeyCache.level_accessible s L = ok true)
-    (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk o, s1))
-    (hle : s1.current.val ≤ L.val)
-    (hover : (view s1.cache).length < L.val - s1.current.val) :
-    BootLevelKeyCache.advance_boot_level s L = fail Error.panic := by
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:253: Advancing cache")
-  obtain ⟨str, hs⟩ := hfmt a
-  obtain ⟨i1, hi1, hv1⟩ := usize_sub_ok L s1.current hle
-  unfold BootLevelKeyCache.advance_boot_level
-  simp [hacc, hget, ha, hs, hctx.1 (Or.inl rfl) o str, core.hint.must_use,
-    resultBranch, hi1, hsplit.1 s1.cache i1 (by omega)]
 
 
 end Keystore2Verify.BootLevelKeys

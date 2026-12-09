@@ -1295,14 +1295,52 @@ abbrev AnyCtxPreservesErrSpec (T : Type) : Prop :=
       anyhow.Error.Insts.AnyhowContextExtStdError
       alloc.string.String.Insts.CoreFmtDisplay)
 
+/-- `Result::context` preserves every `Ok` value without inspecting any error or cause chain when
+dropping the context cannot panic (`&str` or `String`) (anyhow 1.0.102, `src/context.rs`).
+Domain: every success value `v`, every `&str`/`String` context `c`, every `T`;
+call sites: all translated uses (not restricted). -/
+def ContextPreservesOkAssumption {T E Err C : Type}
+    (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
+  ∀ v c, context (.Ok v) c = ok (.Ok v)
+
+/-- Closed instance of `ContextPreservesOkAssumption` for `Result<T, anyhow::Error>::context`
+with a `&str` message (record `ks2-ext-core-result-result-insts-anyhowcontext-context`).
+Domain: every `v : T`, every `&str` context `c`, every `T`;
+call sites: all translated uses (not restricted). -/
+abbrev AnyStrCtxPreservesOkSpec (T : Type) : Prop :=
+  ContextPreservesOkAssumption
+    (core.result.Result.Insts.AnyhowContext.context (T := T)
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
+
+/-- Closed instance of `ContextPreservesErrAssumption` for `Result<T, anyhow::Error>::context`
+with a `&str` message (record `ks2-ext-core-result-result-insts-anyhowcontext-context`).
+Domain: every `anyhow::Error`, every `&str` context `c`, every `T`;
+call sites: all translated uses (not restricted). -/
+abbrev AnyStrCtxPreservesErrSpec (T : Type) : Prop :=
+  ContextPreservesErrAssumption
+    (core.result.Result.Insts.AnyhowContext.context (T := T)
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
+
+/-- Closed instance of `ContextPreservesOkAssumption` for `Result<T, anyhow::Error>::context`
+with an owned `String` message (record `ks2-ext-core-result-result-insts-anyhowcontext-context`).
+Domain: every `v : T`, every `String` context `c`, every `T`;
+call sites: all translated uses (not restricted). -/
+abbrev AnyStringCtxPreservesOkSpec (T : Type) : Prop :=
+  ContextPreservesOkAssumption
+    (core.result.Result.Insts.AnyhowContext.context (T := T)
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay)
+
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `r.context("..")` with a `&str` message on a result that holds an `anyhow::Error` and a
 `T`: as `AnyWalkedCtxLaw`, with a `&str` message.
 The sites include the closure of `AuthInfo::after_finish` and the unbind transaction closure; the
-call at enforcements.rs:341 is stated with the unrestricted stage C assumption
-`Permission.AnyhowStrCtxLaw`.
+call at enforcements.rs:341 is stated with `AnyStrCtxPreservesOkSpec` on its success path and with
+this law on its error path.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
-call sites: enforcements.rs:327 and database.rs:2510, 2515, 2519, 2776. -/
+call sites: all translated uses (not restricted). -/
 abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root

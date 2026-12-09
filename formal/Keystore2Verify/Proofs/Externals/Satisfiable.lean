@@ -1966,6 +1966,38 @@ theorem context_preserves_err_satisfiable (T E C : Type) :
       ContextPreservesErrAssumption ctx :=
   ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
 
+/-- One `context` model at a `&str` and at a `String` message, on the error carrier `Bool`: the
+error `true` can be walked and has the root `other`, the error `false` cannot and has another root.
+The model keeps every `Ok` (`ContextPreservesOkAssumption`, the shape of `AnyStrCtxPreservesOkSpec`
+and `AnyStringCtxPreservesOkSpec`), never turns an `Err` into an `Ok`
+(`ContextPreservesErrAssumption`, the shape of `AnyStrCtxPreservesErrSpec`), and keeps the root of
+the walkable error (`WalkedContextAssumption`, the shape of `AnyWalkedStrCtxLaw`). It wraps every
+error as `true`, so it does not keep the root of the unwalkable `false`: the unrestricted law
+`ResultContextLaw` fails for it, and the walked law does not. -/
+theorem walked_str_ctx_satisfiable (T : Type) :
+    ∃ (root : Bool → ErrRoot)
+      (ctxS : core.result.Result T Bool → Str → Result (core.result.Result T Bool))
+      (ctxO : core.result.Result T Bool → String → Result (core.result.Result T Bool)),
+      ContextPreservesOkAssumption ctxS ∧ ContextPreservesErrAssumption ctxS ∧
+      WalkedContextAssumption (fun e => e = true) root root ctxS ∧
+      ContextPreservesOkAssumption ctxO ∧ ContextPreservesErrAssumption ctxO ∧
+      WalkedContextAssumption (fun e => e = true) root root ctxO ∧
+      ¬ ResultContextLaw root root ctxS := by
+  let ctx {C : Type} : core.result.Result T Bool → C → Result (core.result.Result T Bool) :=
+    fun r _ => match r with
+      | .Ok v => ok (.Ok v)
+      | .Err _ => ok (.Err true)
+  refine ⟨fun b => if b then .other else .selinux .PermissionDenied, ctx, ctx,
+    fun _ _ => rfl, fun _ _ _ h => by simp [ctx] at h,
+    ⟨fun _ _ _ => rfl, fun x _ hx => ⟨true, rfl, by subst hx; rfl⟩⟩,
+    fun _ _ => rfl, fun _ _ _ h => by simp [ctx] at h,
+    ⟨fun _ _ _ => rfl, fun x _ hx => ⟨true, rfl, by subst hx; rfl⟩⟩, ?_⟩
+  intro h
+  obtain ⟨y, hy, hr⟩ := h.2 false (toStr "")
+  simp only [ctx, Result.ok.injEq, core.result.Result.Err.injEq] at hy
+  subst hy
+  simp at hr
+
 /-- Models satisfy the open assumptions: `GetpriorityAssumption` (`errno = 0` returning
 `Some (-1)`, nonzero `errno` failure, and a nice value that another actor changed between entry
 and the libc call, from 5 to 9, returning `Some 9`), `SetpriorityAssumption` (successful clamped

@@ -435,8 +435,8 @@ recall auth_info_get_auth_tokens_token (hc : AuthTokenCloneSpec)
     (h : self.state = Token hat tst) :
     enforcements.AuthInfo.get_auth_tokens self = ok (.Ok (some hat, tst), self)
 
-recall auth_info_get_auth_tokens_waiting_ok (root : anyhow.Error → ErrRoot)
-    (hctx : Permission.AnyhowStrCtxLaw root (AuthToken × Option TimeStamp))
+recall auth_info_get_auth_tokens_waiting_ok
+    (hctx : ExternalsMore.AnyStrCtxPreservesOkSpec (AuthToken × Option TimeStamp))
     (hc : AuthTokenCloneSpec) (hc1 : OptionTimeStampCloneSpec)
     (self : enforcements.AuthInfo) (req : alloc.sync.Arc enforcements.AuthRequest)
     (ar : enforcements.AuthRequest) (hat : AuthToken) (tst : Option TimeStamp)
@@ -446,10 +446,11 @@ recall auth_info_get_auth_tokens_waiting_ok (root : anyhow.Error → ErrRoot)
     enforcements.AuthInfo.get_auth_tokens self
       = ok (.Ok (some hat, tst), { self with state := Token hat tst })
 
-recall auth_info_get_auth_tokens_waiting_err (root : anyhow.Error → ErrRoot)
-    (hctx : Permission.AnyhowStrCtxLaw root (AuthToken × Option TimeStamp))
+recall auth_info_get_auth_tokens_waiting_err (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctx : ExternalsMore.AnyWalkedStrCtxLaw walks root (AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (req : alloc.sync.Arc enforcements.AuthRequest)
-    (ar : enforcements.AuthRequest) (e : anyhow.Error)
+    (ar : enforcements.AuthRequest) (e : anyhow.Error) (hwe : walks e)
     (h : self.state = Waiting req)
     (hderef : arcDeref alloc.alloc.Global req = ok ar)
     (hget : enforcements.AuthRequest.get_auth_tokens ar = ok (.Err e)) :

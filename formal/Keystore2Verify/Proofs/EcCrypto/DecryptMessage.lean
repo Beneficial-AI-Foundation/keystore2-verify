@@ -416,31 +416,6 @@ theorem decrypt_message_closure_ignores_error
     closureCallOnce c e1 = closureCallOnce c e2 := by
   rfl
 
-/-- conditional: if `deref` of the derived key fails, then `decrypt_message` returns the same
-`fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law
-`AnyWalkedCtxLaw` at line 117 (the call before it passes through `context`), and the outcomes of the
-earlier calls and of this one. -/
-theorem decrypt_message_fail_deref_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
-    (x : Error)
-    (hd : zvecDeref key = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x := by
-  obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:117: agree_key failed")
-  obtain ⟨s1, f1⟩ := hfmt a1
-  unfold ec_crypto.ECDHPrivateKey.decrypt_message
-  simp [hpk, ha, hd, h1, f1, hc.1,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from,
-    Result.or_else]
 /-- conditional: if the first `aes_gcm_decrypt` fails, then `decrypt_message` returns the same
 `fail x`. In the Rust source a panic is not an `Err`, so it does not reach the closure of `or_else`.
 Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law `AnyWalkedCtxLaw` at
@@ -464,43 +439,6 @@ theorem decrypt_message_fail_first_decrypt (walks : anyhow.Error → Prop)
   obtain ⟨s1, f1⟩ := hfmt a1
   unfold ec_crypto.ECDHPrivateKey.decrypt_message
   simp [hpk, ha, hd, hdec, h1, f1, hc.1,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from,
-    Result.or_else]
-/-- conditional: if `deref` of the legacy key fails, then `decrypt_message` returns the same
-`fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law
-`AnyWalkedCtxLaw` at lines 117 and 129, and the outcomes of the earlier calls and of this one. Model
-limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the
-version is used. A run in which one of these shared steps gives different outcomes in the two calls
-is outside the model. -/
-theorem decrypt_message_fail_deref_legacy_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (ks : Slice Std.U8)
-    (e1 : keystore2_crypto.error.Error)
-    (key2 : keystore2_crypto.zvec.ZVec)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
-    (hd : zvecDeref key = ok ks)
-    (hdec1 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Err e1))
-    (ha2 : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Ok key2))
-    (x : Error)
-    (hd2 : zvecDeref key2 = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x := by
-  obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:117: agree_key failed")
-  obtain ⟨s1, f1⟩ := hfmt a1
-  obtain ⟨a2, h2⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:129: agree_key failed")
-  obtain ⟨s2, f2⟩ := hfmt a2
-  unfold ec_crypto.ECDHPrivateKey.decrypt_message
-  simp [hpk, ha, hd, hdec1, ha2, hd2, h1, f1, h2, f2, hc.1,
-    closureCallOnce,
     core.hint.must_use, CoreOpsTry.branch,
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from,

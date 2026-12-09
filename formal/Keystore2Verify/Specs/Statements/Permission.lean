@@ -1049,10 +1049,11 @@ recall check_grant_permission_ok_empty (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms check_grant_permission_ok_empty
 
-recall check_grant_permission_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+recall check_grant_permission_ok
     (hfmt : AllocFmtFormatSpec)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -1098,8 +1099,9 @@ recall check_grant_permission_ok (walks : anyhow.Error → Prop) (root : anyhow.
 recall check_grant_permission_loop_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -1148,11 +1150,11 @@ recall check_grant_permission_loop_err (walks : anyhow.Error → Prop)
 #guard_msgs (whitespace := lax) in
 #print axioms check_grant_permission_loop_err
 
-recall check_grant_permission_loop_fail (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
+recall check_grant_permission_loop_fail
     (hfmt : AllocFmtFormatSpec)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -1200,9 +1202,12 @@ recall check_grant_permission_loop_fail (walks : anyhow.Error → Prop)
 #guard_msgs (whitespace := lax) in
 #print axioms check_grant_permission_loop_fail
 
-recall check_grant_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw walks root Unit)
+recall check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
+    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
+    (herrC : ExternalsMore.AnyStrCtxPreservesErrSpec keystore2_selinux.Context)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (herrU : ExternalsMore.AnyStrCtxPreservesErrSpec Unit)
+    (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
@@ -1663,35 +1668,6 @@ recall check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
 #guard_msgs (whitespace := lax) in
 #print axioms check_key_permission_blob_check_err
 
-recall check_key_permission_app_selinux_deref_fail (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
-    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
-    (hnc : ¬ Covers perm access_vector)
-    (ctx : keystore2_selinux.Context)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_key_permission caller_uid caller_ctx perm key access_vector = fail x
-
-/-- info: 'Keystore2Verify.Permission.check_key_permission_app_selinux_deref_fail' depends on axioms: [propext,
- Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
- keystore2_selinux.check_permission, keystore2_selinux.getcon,
- permission.lookup_keystore2_key_context, alloc.fmt.format, Shared0T.Insts.CoreFmtDisplay.fmt,
- Str.Insts.CoreFmtDisplay.fmt, alloc.ffi.c_str.CString, CStr, core.fmt.Arguments.from_str_nonconst,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context, error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt, keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
- keystore2_selinux.Error.Insts.CoreFmtDebug.fmt, keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms check_key_permission_app_selinux_deref_fail
-
 recall check_key_permission_app_selinux_check_fail (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -1722,32 +1698,6 @@ recall check_key_permission_app_selinux_check_fail (walks : anyhow.Error → Pro
  android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
 #guard_msgs (whitespace := lax) in
 #print axioms check_key_permission_app_selinux_check_fail
-
-recall check_key_permission_blob_deref_fail (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
-    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
-    (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
-    (ctx : keystore2_selinux.Context)
-    (hlook : permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_key_permission caller_uid caller_ctx perm key access_vector = fail x
-
-/-- info: 'Keystore2Verify.Permission.check_key_permission_blob_deref_fail' depends on axioms: [propext,
- Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
- keystore2_selinux.check_permission, keystore2_selinux.getcon,
- permission.lookup_keystore2_key_context, alloc.fmt.format, Shared0T.Insts.CoreFmtDisplay.fmt,
- Str.Insts.CoreFmtDisplay.fmt, alloc.ffi.c_str.CString, CStr, core.fmt.Arguments.from_str_nonconst,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context, error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt, keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
- keystore2_selinux.Error.Insts.CoreFmtDebug.fmt, keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms check_key_permission_blob_deref_fail
 
 recall check_key_permission_blob_manage_fail (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)

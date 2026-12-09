@@ -4,7 +4,6 @@ import Keystore2Verify.Specs.Defs.Permission
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
-open Keystore2Verify.Permission (AnyhowStrCtxLaw)
 
 /-! The four reads of this method come in this order: the metadata, the blobs, the parameters and
 the uuid. In the Rust source an error returns at once, and no later read is called. Each theorem
@@ -63,10 +62,10 @@ theorem load_key_components_ok (root : anyhow.Error → ErrRoot)
       ok (.Ok (has, kbi, cert, chain)))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
     (hu : database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents)
-    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter))
-    (h4 : AnyhowStrCtxLaw root database.Uuid) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter))
+    (h4 : ExternalsMore.AnyStrCtxPreservesOkSpec database.Uuid) :
     database.KeystoreDB.load_key_components tx load_bits key_id =
       ok (.Ok { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
                 km_uuid := u, parameters := ps, metadata := m, pure_cert := (¬ has) }) ∧
@@ -117,10 +116,10 @@ theorem load_key_components_scan_ok (root : anyhow.Error → ErrRoot)
       ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
     (hu : database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents)
-    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter))
-    (h4 : AnyhowStrCtxLaw root database.Uuid) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter))
+    (h4 : ExternalsMore.AnyStrCtxPreservesOkSpec database.Uuid) :
     ∃ has kbi cert chain, r = .Ok (has, kbi, cert, chain) ∧
       database.KeystoreDB.load_key_components tx load_bits key_id =
         ok (.Ok { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
@@ -133,15 +132,19 @@ rows it reads (`persistent.keymetadata`) are SQLite state that the model does no
 conditional: if the metadata read returns an error `x`, the result is an `Err e` with the
 same root cause as `x`. In the Rust source no other read is called. Hypotheses: the metadata
 read returns `Err x`; the `context` assumption at the first call.
+Walked errors: the error `x` of the failing call has a cause chain that can be walked
+(`walks x`, the domain of `AnyWalkedStrCtxLaw`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2776 (`KeyMetaData::load_from_db(key_id, tx).context(..)?`: an error
 of the metadata read is returned with a context). -/
 theorem load_key_components_metadata_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Err x))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyMetaData)
+    (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
   sorry
@@ -191,16 +194,21 @@ conditional: if the metadata read returns `Ok m` and the blob read returns an er
 result is an `Err e` with the same root cause as `x`. In the Rust source the parameters and the uuid
 are not read. Hypotheses: the two reads return as said; the `context` assumptions at the first two
 calls.
+Walked errors: the error `x` of the failing call has a cause chain that can be walked
+(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2778-2779 (`Self::load_blob_components(..).context(..)?`). -/
 theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
   sorry
@@ -215,13 +223,13 @@ passed on, and the parameters and the uuid are not read. Hypotheses: the two rea
 the `context` assumption at the first call (it keeps an `Ok`).
 Intent: the code database.rs:2778-2779 (`load_key_components` does not catch a panic of
 `load_blob_components`). -/
-theorem load_key_components_blob_fails (root : anyhow.Error → ErrRoot)
+theorem load_key_components_blob_fails
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (err : Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = fail err)
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData) :
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry
 
@@ -241,10 +249,13 @@ Hypotheses: the contract for `load_blob_components` with the observations `rows`
 whose index lacks the entry of a row, the query does not see that row); `load_km` and `load_public`
 of the load bits; the metadata read returns `Ok m` and the blob read returns; the `context`
 assumptions at the first two calls.
+Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
+of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
 type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
 theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
@@ -261,8 +272,9 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
     (hunk : ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1)
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → decodes tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
         root e = ErrRoot.ks Keystore2Verify.Permission.sysError) := by
@@ -281,11 +293,14 @@ of the key decodes (`decodes`): a row that does not decode can be the newest of 
 blob that `rows` does not list. The ids are distinct in keystore2's schema (`id` is the
 `INTEGER PRIMARY KEY`, database.rs:1080-1086); with two newest rows of the same id, SQLite can take
 the one that holds a blob, and the call does not fail.
+Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
+of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2239-2251 (`row.get(2).context(..)?` for the selected blobs): a key
 entry is returned only with the blobs that the load bits ask for (doc comment
 database.rs:2339-2343). -/
 theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
@@ -305,8 +320,9 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (hids : ((rows tx key_id).map Prod.fst).Nodup)
     (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
     (hmiss : ¬ LoadedBlobsPresent (rows tx key_id) km pub)
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → root e = ErrRoot.other) := by
   sorry
@@ -322,10 +338,13 @@ query without an error (`scanOk`), its root cause is that of `x`. Hypotheses as 
 `load_key_components_unknown_subcomponent`, except the premises on the rows and the outcome of
 `BlobMetaData::load_from_db` on `id`, and every blob row of the key decodes (`decodes`): a row that
 does not decode can be the newest key blob row (`MAX(id)` of its group) and is not in `rows`.
+Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
+of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2262-2268 (`BlobMetaData::load_from_db(blob_id, tx).context(..)?`):
 the key blob is returned only with its metadata. -/
 theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (r : core.result.Result BlobComponents anyhow.Error)
@@ -347,8 +366,9 @@ theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot
     (hnewest : NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
       (id, database.SubComponentType.KEY_BLOB, some b))
     (hmd : database.BlobMetaData.load_from_db id tx = ok (.Err x))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → root e = root x) := by
   sorry
@@ -361,18 +381,23 @@ conditional: if the metadata and blob reads return `Ok` and the parameter read r
 `x`, the result is an `Err e` with the same root cause as `x`. In the Rust source the uuid is
 not read. Hypotheses: the three reads return as said; the `context` assumptions at the first three
 calls.
+Walked errors: the error `x` of the failing call has a cause chain that can be walked
+(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2781-2782 (`Self::load_key_parameters(key_id, tx).context(..)?`). -/
 theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (blobs : BlobComponents) (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Err x))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents)
-    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter)) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameter))
+    (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
   sorry
@@ -385,25 +410,29 @@ Hypotheses: the three reads return as said; the `context` assumptions at the fir
 keep an `Ok`).
 Intent: the code database.rs:2781-2782 (`load_key_components` does not catch a panic of
 `load_key_parameters`). -/
-theorem load_key_components_parameters_fails (root : anyhow.Error → ErrRoot)
+theorem load_key_components_parameters_fails
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (blobs : BlobComponents) (err : Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = fail err)
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents) :
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry
 
 /-- conditional: if the first three reads return `Ok` and the uuid read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. Hypotheses: the four reads return as said;
 the `context` assumption at each call.
+Walked errors: the error `x` of the failing call has a cause chain that can be walked
+(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2784-2785 (`Self::get_key_km_uuid(tx, key_id).context(..)?`: an error
 of the uuid read is returned with a context). -/
 theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (blobs : BlobComponents)
@@ -412,10 +441,11 @@ theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
     (hu : database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err x))
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents)
-    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter))
-    (h4 : AnyhowStrCtxLaw root database.Uuid) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter))
+    (h4 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.Uuid)
+    (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
   sorry
@@ -425,7 +455,7 @@ in the read), the result fails with `err`: the panic is passed on. Hypotheses: t
 return as said; the `context` assumptions at the first three calls (they keep an `Ok`).
 Intent: the code database.rs:2784-2785 (`load_key_components` does not catch a panic of
 `get_key_km_uuid`). -/
-theorem load_key_components_uuid_fails (root : anyhow.Error → ErrRoot)
+theorem load_key_components_uuid_fails
     (tx : rusqlite.transaction.Transaction)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (m : database.KeyMetaData) (blobs : BlobComponents)
@@ -434,8 +464,8 @@ theorem load_key_components_uuid_fails (root : anyhow.Error → ErrRoot)
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
     (hu : database.KeystoreDB.get_key_km_uuid tx key_id = fail err)
-    (h1 : AnyhowStrCtxLaw root database.KeyMetaData)
-    (h2 : AnyhowStrCtxLaw root BlobComponents)
-    (h3 : AnyhowStrCtxLaw root (alloc.vec.Vec key_parameter.KeyParameter)) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter)) :
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry

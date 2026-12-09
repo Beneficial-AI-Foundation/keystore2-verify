@@ -104,7 +104,7 @@ key parameter and metadata fields, rebinds the alias, and returns a hint for the
 the comment database.rs:1957-1961 (the superseded blob is stored first so that the collector deletes
 it), and the test `test_many_rebind_same_alias` (database/tests.rs:3150), which sees one live key
 per alias. -/
-theorem store_new_key_closure_ok (root : anyhow.Error → ErrRoot)
+theorem store_new_key_closure_ok
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -128,9 +128,9 @@ theorem store_new_key_closure_ok (root : anyhow.Error → ErrRoot)
     (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
       Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
-    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec Bool) :
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx =
       ok (.Ok (b || bi.superseded_blob.isSome, g)) ∧
       b = decide (0 < updated tx g sa d ns kt) := by
@@ -141,17 +141,21 @@ of the call. conditional: if creating the key entry returns an error `e`, the tr
 of `store_new_key` returns an error with the root cause of `e`, and no other helper is called.
 Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
 `anyhow::Error`.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1953-1954 (`.context(..)?` returns at once), so that
 `with_transaction` rolls the transaction back. -/
 theorem store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
     (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
     (md : database.KeyMetaData) (a : String) (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyIdGuard)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -185,10 +189,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1962-1970 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -200,8 +208,9 @@ theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
     (hsb : bi.superseded_blob = some (sb, smd))
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
       (some smd) = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -216,10 +225,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1976-1983 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -232,8 +245,9 @@ theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
         (some smd) = ok (.Ok ()))
     (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
       (some bi.blob) (some bi.metadata) = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -248,10 +262,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1984-1987 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -268,8 +286,9 @@ theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
     (hc : ci.cert = some c)
     (hcert : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
       (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -284,10 +303,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1988-1997 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -307,8 +330,9 @@ theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
     (hc : ci.cert_chain = some c)
     (hchain : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -324,10 +348,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:1998-1999 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -347,8 +375,9 @@ theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
         (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
     (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -364,10 +393,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2000 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -388,8 +421,9 @@ theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
         (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
     (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
     (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -405,10 +439,14 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2001-2003 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new key stays (doc comment database.rs:1924-1928). -/
 theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
@@ -432,9 +470,10 @@ theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
     (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
-    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root Bool)
+    (hwe : walks e) :
     ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry

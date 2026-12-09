@@ -109,9 +109,9 @@ theorem store_new_certificate_closure_ok (root : anyhow.Error → ErrRoot)
     (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
       Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
-    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec Bool)
     (hdt : DateTimeStrCtxLaw rootDt root) :
     newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) ∧
       b = decide (0 < updated tx g sa d ns kt) := by
@@ -122,16 +122,20 @@ of the call. conditional: if creating the key entry returns an error `e`, the tr
 of `store_new_certificate` returns an error with the root cause of `e`, and no other step runs.
 Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
 `anyhow::Error`.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2032-2033 (`.context(..)?` returns at once), so that
 `with_transaction` rolls the transaction back. -/
 theorem store_new_certificate_closure_create_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
     (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyIdGuard)
+    (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
@@ -145,11 +149,15 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2034-2042 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
 theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
@@ -158,8 +166,9 @@ theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → Er
     (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
@@ -177,7 +186,7 @@ does not represent the drop (idealisation I1): the premise `dropsGuard g` says t
 returns, and the run in which it panics is not stated.
 Intent: the code database.rs:2044 (`KeyMetaData::new()` has no error path, and the closure does not
 catch a panic). -/
-theorem store_new_certificate_closure_metadata_new_fails (root : anyhow.Error → ErrRoot)
+theorem store_new_certificate_closure_metadata_new_fails
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
@@ -187,8 +196,8 @@ theorem store_new_certificate_closure_metadata_new_fails (root : anyhow.Error �
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = fail err)
     (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit) :
     newCertFn.call (d, ns, kt, u, cert, a) tx = fail err := by
   sorry
 
@@ -219,8 +228,8 @@ theorem store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Ok ()))
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Err x))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
     (hdt : DateTimeStrCtxLaw rootDt root) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = rootDt x := by
   sorry
@@ -235,11 +244,15 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2047-2049 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
 theorem store_new_certificate_closure_metadata_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (rootDt : database.DateTimeError → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
@@ -253,9 +266,10 @@ theorem store_new_certificate_closure_metadata_error (root : anyhow.Error → Er
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
     (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
     (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
-    (hdt : DateTimeStrCtxLaw rootDt root) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (hdt : DateTimeStrCtxLaw rootDt root)
+    (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
@@ -269,11 +283,15 @@ The closure returns its error after the key entry was created, so the guard `g` 
 this path; its drop locks the mutex of the key id lock and panics when that lock is poisoned
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
+Walked errors: the error `e` of the failing call has a cause chain that can be walked
+(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+`Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2051-2052 (`.context(..)?` returns at once), so that `with_transaction`
 rolls the transaction back and nothing of the new entry stays (doc comment database.rs:2009-2011).
 -/
 theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     (rootDt : database.DateTimeError → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
@@ -289,10 +307,11 @@ theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrR
     (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
     (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
-    (h1 : Keystore2Verify.Permission.AnyhowStrCtxLaw root database.KeyIdGuard)
-    (h2 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Unit)
-    (h3 : Keystore2Verify.Permission.AnyhowStrCtxLaw root Bool)
-    (hdt : DateTimeStrCtxLaw rootDt root) :
+    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root Bool)
+    (hdt : DateTimeStrCtxLaw rootDt root)
+    (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
 
