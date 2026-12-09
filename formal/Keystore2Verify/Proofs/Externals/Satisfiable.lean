@@ -1878,14 +1878,12 @@ theorem context_preserves_err_satisfiable (T E C : Type) :
       ContextPreservesErrAssumption ctx :=
   ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
 
-/-- Separate instantiations of the open assumptions are satisfiable: `GetpriorityAssumption`
-(both `errno = 0` returning `Some (-1)` and nonzero `errno` failure) and `SetpriorityAssumption`
-(both successful clamped nice update and failure with `errno ≠ 0` leaving nice unchanged), each
-with its own `readFn`, together with `ExternalsMore.LogDispatchAssumption`. The four priority
-clauses are separate existentials: they do not give one closed interpretation of the extracted
-symbols in which the returning premises of `getpriority_ok` and `setpriority_failed` both hold.
-The closed `GetprioritySpec` and `SetprioritySpec` share the nullary `utils.errno_read`
-(idealisation I3), so no such interpretation exists. -/
+/-- Models satisfy the open assumptions: `GetpriorityAssumption` (both `errno = 0` returning
+`Some (-1)` and nonzero `errno` failure), `SetpriorityAssumption` (both successful clamped nice
+update and failure with `errno ≠ 0` leaving nice unchanged) and
+`ExternalsMore.LogDispatchAssumption`. The clauses are separate existentials; one interpretation
+shared by a successful `getpriority` and a failing `setpriority` is
+`thread_priority_shared_read_satisfiable`. -/
 theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
@@ -1893,11 +1891,11 @@ theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
       s2.errno ≠ 0#i32) ∧
-    (∃ s0 s1 s2 canRaise clearFn prioConst setFn readFn,
-      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn readFn ∧
+    (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
+      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
       s2.errno = 0#i32) ∧
-    (∃ s0 s1 s2 canRaise clearFn prioConst setFn readFn,
-      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn readFn ∧
+    (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
+      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
       s2.errno ≠ 0#i32) ∧
     (∃ logged logFn, ExternalsMore.LogDispatchAssumption logged logFn) := by
   let s0 : Utils.ThreadPrioState := ⟨-1, 22#i32⟩
@@ -1916,19 +1914,47 @@ theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
     exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inr ⟨by decide, rfl⟩, rfl⟩⟩
-  · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ok 0#i32, ?_, rfl⟩
+  · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ?_, rfl⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    refine ⟨rfl, ⟨hvalid, rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩, fun h => (h rfl).elim⟩
-  · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ok 13#i32, ?_, by decide⟩
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩⟩
+  · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ?_, by decide⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    refine ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩, ?_⟩
-    intro _ e he
-    simp only [Result.ok.injEq] at he
-    exact he.symm
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+
+/-- One shared `errno_clear`, `PRIO_PROCESS` and `errno_read`, as in the closed `GetprioritySpec`
+and `SetprioritySpec`, satisfy a successful `getpriority` (`errno` 0) followed, on its post-state,
+by a failing `setpriority` (`errno ≠ 0`, nice unchanged): the failing path of `self_renice`
+(utils.rs:873-879). The returning premises of the closed wrappers hold in the same model
+(`clearFn = ok ()`, `prioConst = ok 0#u32`, `getFn 0#u32 0#u32 = ok 0#i32`, `readFn = ok 0#i32`,
+`setFn 0#u32 0#u32 prio = ok (-1)#i32`), so the premises of `getpriority_ok` and
+`setpriority_failed` hold together in one interpretation. -/
+theorem thread_priority_shared_read_satisfiable (prio : Std.I32) :
+    ∃ (g0 g1 g2 s1 s2 : Utils.ThreadPrioState) (canRaise : Int → Int → Prop)
+      (clearFn : Result Unit) (prioConst : Result Std.U32)
+      (getFn : Std.U32 → Std.U32 → Result Std.I32)
+      (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32) (readFn : Result Std.I32),
+      Utils.GetpriorityAssumption g0 g1 g2 clearFn prioConst getFn readFn ∧
+      Utils.SetpriorityAssumption g2 s1 s2 prio canRaise clearFn prioConst setFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok 0#i32 ∧
+      readFn = ok 0#i32 ∧ setFn 0#u32 0#u32 prio = ok (-1)#i32 ∧
+      g2.errno = 0#i32 ∧ s2.errno ≠ 0#i32 ∧ s2.nice = g2.nice := by
+  let g : Utils.ThreadPrioState := ⟨0, 0#i32⟩
+  let s2 : Utils.ThreadPrioState := ⟨0, 13#i32⟩
+  have hvalid : Utils.ValidNice g.nice := by dsimp [g, Utils.ValidNice]; omega
+  refine ⟨g, g, g, g, s2, fun _ _ => False, ok (), ok 0#u32, fun _ _ => ok 0#i32,
+    fun _ _ _ => ok (-1)#i32, ok 0#i32, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, by decide, rfl⟩
+  · intro p r e _ hp hr he
+    simp only [Result.ok.injEq] at hp hr he
+    subst hp; subst hr; subst he
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
+  · intro p r _ hp hr
+    simp only [Result.ok.injEq] at hp hr
+    subst hp; subst hr
+    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
 
 /-- For every flag state `s` (both initial `false` and post-watch `true`), the monotonic
 Release/Acquire model satisfies `BootFlagAssumption`. -/

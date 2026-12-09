@@ -515,7 +515,7 @@ recall setpriority_failed (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     utils.setpriority prio = ok () →
       SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise ∧
       s2.nice = s0.nice ∧
-      (∃ e : Std.I32, utils.errno_read = ok e ∧ e = s2.errno ∧ e ≠ 0#i32) ∧
+      (∃ e : Std.I32, utils.errno_read = ok e) ∧
       (ExternalsMore.LogLevelEnabled log.Level.Warn →
         logged (toStr "keystore2::utils") log.Level.Warn = true)
 

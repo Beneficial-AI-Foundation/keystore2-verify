@@ -471,13 +471,11 @@ theorem SetpriorityTrace.then_getpriority {s0 s1 s2 g1 g2 : ThreadPrioState}
     rw [hr, hget.clear_nice, hs2]
   exact ⟨by rw [hval]; unfold ValidNice clampNice; omega, hval⟩
 
-/-- Open per-invocation assumption for `utils::getpriority` (utils.rs:837-850, Linux
+/-- Open single-call assumption for `utils::getpriority` (utils.rs:837-850, Linux
 `getpriority(2)`): for one call, it ties the operations `clearFn` (`utils::errno_clear`),
 `prioConst` (`libc::PRIO_PROCESS`), `getFn` (`libc::getpriority`) and `readFn`
-(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`. The operations are parameters, and
-`readFn : Result Std.I32` is the `errno` observation of this invocation only, so distinct
-instantiations of `GetpriorityAssumption` and `SetpriorityAssumption` can pass distinct `errno`
-observations over a shared intermediate `ThreadPrioState`. The closed `GetprioritySpec` fixes these
+(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`. The operations are parameters, so
+separate calls can be described with separate functions. The closed `GetprioritySpec` fixes these
 parameters to the extracted symbols.
 Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) with nice
 values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
@@ -494,17 +492,17 @@ def GetpriorityAssumption (s0 s1 s2 : ThreadPrioState)
 `ks2-ext-libc-unix-linux-like-linux-gnu-prio-process`,
 `ks2-ext-libc-unix-linux-like-linux-gnu-getpriority`).
 Single-call closed assumption: it describes one returning call of `utils::getpriority` at the
-extracted symbols (idealisation I3), with the thread's nice value and `errno` outside that call as
-ambient state (idealisation I9). `GetprioritySpec` and `SetprioritySpec` both instantiate the same
-nullary `utils.errno_read : Result Std.I32` (Extraction/Keystore2.lean:51835), and
-`utils.getpriority` is itself a nullary constant. So in one Lean interpretation of the closed
-symbols, `getpriority_ok` (which needs `utils.errno_read = ok 0#i32`) and `setpriority_ok` (whose
-success path does not read `errno`) can both apply. A successful `getpriority` (`errno` 0) followed
-by a failed `setpriority` (`errno ≠ 0`), as on a failing path of `self_renice` (utils.rs:873-879,
-opaque in the translation), cannot hold in one closed interpretation: it needs separate `readFn`
-parameters through the open `GetpriorityAssumption` and `SetpriorityAssumption`, or separate
-interpretations. A `getpriority` after a `setpriority` is composed at the trace level
-(`SetpriorityTrace.then_getpriority`).
+extracted symbols, with the thread's nice value and `errno` outside that call as ambient state
+(idealisation I9). `utils.getpriority` and `utils.errno_read : Result Std.I32` are nullary
+constants of the translation (Extraction/Keystore2.lean:51835,51839; idealisation I3): in one Lean
+interpretation every call of `utils.getpriority` has the same value, so two closed
+`GetprioritySpec` instances in one interpretation describe one observation. A second `getpriority`
+in a history (for example after a `setpriority`) is stated over traces
+(`SetpriorityTrace.then_getpriority`) or over `GetpriorityAssumption` with separate functions.
+`SetprioritySpec` does not mention `utils.errno_read`, so a successful closed `getpriority`
+(`utils.errno_read = ok 0#i32`) and a failing closed `setpriority` (`s2.errno ≠ 0`), as on the
+failing path of `self_renice` (utils.rs:873-879, opaque in the translation), hold together in one
+interpretation (witness `WitnessB7.thread_priority_shared_read_satisfiable`).
 Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) with nice
 values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
 `errno` during the call; call sites: all translated uses (not restricted). -/
@@ -514,45 +512,36 @@ def GetprioritySpec (s0 s1 s2 : ThreadPrioState) : Prop :=
     libc.unix.linux_like.linux.gnu.getpriority
     utils.errno_read
 
-/-- Open per-invocation assumption for `utils::setpriority` (utils.rs:856-866, Linux
+/-- Open single-call assumption for `utils::setpriority` (utils.rs:856-866, Linux
 `setpriority(2)`): for one call, it ties the operations `clearFn` (`utils::errno_clear`),
 `prioConst` (`libc::PRIO_PROCESS`) and `setFn` (`libc::setpriority`) to
-`SetpriorityTrace s0 s1 s2 prio r canRaise`, and on a nonzero result it ties the `errno`
-observation `readFn` (`utils::errno_read`) to `s2.errno`. The operations are parameters, and
-`readFn : Result Std.I32` is the `errno` observation of this invocation only, so distinct
-instantiations of `SetpriorityAssumption` and `GetpriorityAssumption` can pass distinct `errno`
-observations over a shared intermediate `ThreadPrioState`. The post-state `s2` can start a
-subsequent `GetpriorityTrace s2 g1 g2` (`SetpriorityTrace.then_getpriority` on success) or a
-subsequent open `GetpriorityAssumption s2 g1 g2`. The closed `SetprioritySpec` fixes these
-parameters to the extracted symbols.
+`SetpriorityTrace s0 s1 s2 prio r canRaise`. On the failure path (`r ≠ 0`) the wrapper then reads
+`errno` (`utils::errno_read`, utils.rs:863). The read value reaches only the `warn!` text, which the
+model does not specify (idealisations I6, I10), and the Rust wrapper returns `()` whatever the
+value, so the contract does not bind `errno_read`. The post-state `s2` can start a subsequent
+`GetpriorityTrace s2 g1 g2` (`SetpriorityTrace.then_getpriority` on success). The closed
+`SetprioritySpec` fixes these parameters to the extracted symbols.
 Domain: Linux/Android calling-thread calls in `utils::setpriority` (utils.rs:856-866) with nice
 values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
 `errno` during the call; call sites: all translated uses (not restricted). -/
 def SetpriorityAssumption (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (canRaise : Int → Int → Prop)
     (clearFn : Result Unit) (prioConst : Result Std.U32)
-    (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32)
-    (readFn : Result Std.I32) : Prop :=
+    (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32) : Prop :=
   ∀ p r, clearFn = ok () → prioConst = ok p → setFn p 0#u32 prio = ok r →
-    p = 0#u32 ∧ SetpriorityTrace s0 s1 s2 prio r canRaise ∧
-    (r ≠ 0#i32 → ∀ e, readFn = ok e → e = s2.errno)
+    p = 0#u32 ∧ SetpriorityTrace s0 s1 s2 prio r canRaise
 
 /-- Closed instance of `SetpriorityAssumption` at the extracted `utils` and `libc` symbols
-(records `ks2-ext-utils-errno-clear`, `ks2-ext-utils-errno-read`,
-`ks2-ext-libc-unix-linux-like-linux-gnu-prio-process`,
+(records `ks2-ext-utils-errno-clear`, `ks2-ext-libc-unix-linux-like-linux-gnu-prio-process`,
 `ks2-ext-libc-unix-linux-like-linux-gnu-setpriority`).
-Single-call closed assumption: it describes one returning call of `utils::setpriority` at the
+Single-call closed contract: it describes one returning call of `utils::setpriority` at the
 extracted symbols (idealisation I3), with the thread's nice value and `errno` outside that call as
-ambient state (idealisation I9). `SetprioritySpec` and `GetprioritySpec` both instantiate the same
-nullary `utils.errno_read : Result Std.I32` (Extraction/Keystore2.lean:51835), and
-`utils.getpriority` is itself a nullary constant. So in one Lean interpretation of the closed
-symbols, `setpriority_ok` (whose success path does not read `errno`) and `getpriority_ok` (which
-needs `utils.errno_read = ok 0#i32`) can both apply. A successful `getpriority` (`errno` 0)
-followed by a failed `setpriority` (`errno ≠ 0`, read as `utils.errno_read = ok s2.errno`), as on a
-failing path of `self_renice` (utils.rs:873-879, opaque in the translation), cannot hold in one
-closed interpretation: it needs separate `readFn` parameters through the open
-`GetpriorityAssumption` and `SetpriorityAssumption`, or separate interpretations. A `getpriority`
-after a `setpriority` is composed at the trace level (`SetpriorityTrace.then_getpriority`).
+ambient state (idealisation I9). It does not mention `utils.errno_read`, so it places no constraint
+on the value that `getpriority` reads: a successful closed `getpriority`
+(`utils.errno_read = ok 0#i32`) and a failing closed `setpriority` (`s2.errno ≠ 0`), as on the
+failing path of `self_renice` (utils.rs:873-879, opaque in the translation), hold together in one
+interpretation (witness `WitnessB7.thread_priority_shared_read_satisfiable`). A `getpriority` after
+a `setpriority` is composed at the trace level (`SetpriorityTrace.then_getpriority`).
 Domain: Linux/Android calling-thread calls in `utils::setpriority` (utils.rs:856-866) with nice
 values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
 `errno` during the call; call sites: all translated uses (not restricted). -/
@@ -561,7 +550,6 @@ def SetprioritySpec (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
   SetpriorityAssumption s0 s1 s2 prio canRaise utils.errno_clear
     libc.unix.linux_like.linux.gnu.PRIO_PROCESS
     libc.unix.linux_like.linux.gnu.setpriority
-    utils.errno_read
 
 end ApcConstants
 

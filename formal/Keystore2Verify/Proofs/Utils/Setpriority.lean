@@ -10,9 +10,9 @@ open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
 `utils::setpriority` to the shared current-thread state `ThreadPrioState` through the assumed
 single-call contract `SetprioritySpec s0 s1 s2 prio canRaise`: `errno` is cleared (`s0 → s1`), then
 `libc::setpriority(PRIO_PROCESS, 0, prio)` runs (`s1 → s2`).
-Single-call scope (idealisation I3): `SetprioritySpec` and `GetprioritySpec` instantiate the same
-nullary `utils.errno_read`. This success path does not read `errno`, so in one interpretation this
-statement can apply together with `getpriority_ok` (which needs `utils.errno_read = ok 0#i32`).
+Single-call scope (idealisation I3): `SetprioritySpec` does not mention `utils.errno_read`, so in
+one interpretation this statement can apply together with `getpriority_ok` (which needs
+`utils.errno_read = ok 0#i32`).
 conditional: when the post-call `errno` is 0 (`s2.errno = 0`, a condition on the modelled state:
 the wrapper skips `errno_read` on success), every normally returning invocation of
 `utils::setpriority prio` executes `SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise`, updating the
@@ -37,18 +37,18 @@ theorem setpriority_ok (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
 /-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): relates one call of
 `utils::setpriority` to the shared current-thread state `ThreadPrioState` through the assumed
 single-call contract `SetprioritySpec s0 s1 s2 prio canRaise`: `errno` is cleared, then
-`libc::setpriority(PRIO_PROCESS, 0, prio)` fails (`s2.errno ≠ 0`), then `errno` is read from `s2`.
-Single-call scope (idealisation I3): `SetprioritySpec` and `GetprioritySpec` instantiate the same
-nullary `utils.errno_read`. This statement observes `utils.errno_read = ok s2.errno` with
-`s2.errno ≠ 0`, so in one interpretation it cannot apply together with `getpriority_ok` (which
-needs `utils.errno_read = ok 0#i32`); a successful `getpriority` followed by a failed `setpriority`
-(a failing path of `self_renice`) needs separate `readFn` parameters through the open
-`GetpriorityAssumption` and `SetpriorityAssumption`, or separate interpretations.
+`libc::setpriority(PRIO_PROCESS, 0, prio)` fails (`s2.errno ≠ 0`), then `errno` is read.
+Single-call scope (idealisation I3). The read value reaches only the `warn!` text, which the model
+does not specify (idealisations I6, I10), so neither `SetprioritySpec` nor this statement equates
+it with `s2.errno`. This statement is therefore not vacuous on the failing path of `self_renice`
+(utils.rs:873-879): its premises hold together with those of `getpriority_ok`
+(`utils.errno_read = ok 0#i32`) in one Lean interpretation of the closed symbols (witness
+`WitnessB7.thread_priority_shared_read_satisfiable`).
 conditional: when `s2.errno ≠ 0`, every normally returning best-effort invocation of
 `utils::setpriority prio` executes `SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise` leaving the
-thread's priority unchanged (`s2.nice = s0.nice`), and reads `errno` after the failed libc call:
-`∃ e, utils.errno_read = ok e ∧ e = s2.errno ∧ e ≠ 0#i32`. This read holds on every returning
-failure path, also when `Warn` logging is disabled. Separately, when `Warn` logging is enabled
+thread's priority unchanged (`s2.nice = s0.nice`), and reads `errno` after the failed libc call
+(`∃ e, utils.errno_read = ok e`). This read holds on every returning failure path, also when
+`Warn` logging is disabled. Separately, when `Warn` logging is enabled
 (`ExternalsMore.LogLevelEnabled log.Level.Warn`), the invocation executes
 `log::__private_api::log` at target `"keystore2::utils"` and level `Warn`, and the assumed
 `ExternalsMore.LogDispatchSpec` records the warning log, without a total `LogPrivateApiLogSpec`
@@ -64,7 +64,7 @@ theorem setpriority_failed (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     utils.setpriority prio = ok () →
       SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise ∧
       s2.nice = s0.nice ∧
-      (∃ e : Std.I32, utils.errno_read = ok e ∧ e = s2.errno ∧ e ≠ 0#i32) ∧
+      (∃ e : Std.I32, utils.errno_read = ok e) ∧
       (ExternalsMore.LogLevelEnabled log.Level.Warn →
         logged (toStr "keystore2::utils") log.Level.Warn = true) := by
   sorry

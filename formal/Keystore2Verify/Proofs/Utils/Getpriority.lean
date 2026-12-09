@@ -10,13 +10,12 @@ open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
 `utils::getpriority` to the shared current-thread state `ThreadPrioState` through the assumed
 single-call contract `GetprioritySpec s0 s1 s2`: `errno` is cleared (`s0 → s1`), then
 `libc::getpriority(PRIO_PROCESS, 0)` runs (`s1 → s2`), then `errno` is read from `s2`.
-Single-call scope (idealisation I3): `GetprioritySpec` and `SetprioritySpec` instantiate the same
-nullary `utils.errno_read`, and `utils.getpriority` is itself a nullary constant, so this statement
-describes the one observation of `utils.getpriority` in an interpretation. In one interpretation it
-can apply together with `setpriority_ok`, but not together with `setpriority_failed`, which observes
-`utils.errno_read = ok s2.errno` with `s2.errno ≠ 0`; a successful `getpriority` followed by a
-failed `setpriority` (a failing path of `self_renice`) needs separate `readFn` parameters through
-the open `GetpriorityAssumption` and `SetpriorityAssumption`, or separate interpretations.
+Single-call scope (idealisation I3): `utils.getpriority` is a nullary constant of the translation,
+so this statement describes the one observation of it in an interpretation. `SetprioritySpec` does
+not constrain `utils.errno_read`, so in one interpretation the premises of this statement hold
+together with those of `setpriority_ok` and with those of `setpriority_failed` (a successful
+`getpriority` followed by a failed `setpriority`, the failing path of `self_renice`; witness
+`WitnessB7.thread_priority_shared_read_satisfiable`).
 conditional: whenever `utils::getpriority` returns `Some r`, inverting the returning call establishes
 `GetpriorityTrace s0 s1 s2 r 0#i32`, `s2.errno = 0`, `r.val = s0.nice` (admitting `Some (-1)` when
 nice is `-1` and `errno` is 0), and `ValidNice r.val` (`-20 ≤ r.val ≤ 19`). In the Rust source
@@ -36,11 +35,11 @@ theorem getpriority_ok (s0 s1 s2 : ThreadPrioState)
 `utils::getpriority` to the shared current-thread state `ThreadPrioState` through the assumed
 single-call contract `GetprioritySpec s0 s1 s2`: `errno` is cleared, then
 `libc::getpriority(PRIO_PROCESS, 0)` runs, then `errno` is read from `s2`.
-Single-call scope (idealisation I3): `GetprioritySpec` and `SetprioritySpec` instantiate the same
-nullary `utils.errno_read`, so the nonzero `errno` that this statement observes is the one value of
-that read in an interpretation; relating distinct `errno` reads of separate calls needs separate
-`readFn` parameters through the open `GetpriorityAssumption` and `SetpriorityAssumption`, or
-separate interpretations.
+Single-call scope (idealisation I3): `utils.getpriority` and `utils.errno_read` are nullary
+constants of the translation, so this statement describes the one observation of them in an
+interpretation; relating distinct `errno` reads of separate `getpriority` calls needs separate
+`readFn` parameters through the open `GetpriorityAssumption`. `SetprioritySpec` does not constrain
+`utils.errno_read`.
 conditional: whenever `utils::getpriority` returns `None`, inverting the returning call establishes
 an `errno` `e ≠ 0` with `GetpriorityTrace s0 s1 s2 (-1)#i32 e` (`s2.nice = s0.nice` and
 `s2.errno = e ≠ 0`), and separately when `Warn` logging is enabled
