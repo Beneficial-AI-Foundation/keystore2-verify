@@ -2968,7 +2968,7 @@ private noncomputable def auditModelObs : AuditLog.AuditEnqueueObs Nat where
     let o : Std.I32 :=
       if h : ∃ v, audit_log.key_owner key.domain key.nspace c = ok v then Classical.choose h else 0#i32
     [{ id := n, target := .security, event := AuditLog.keyEvent tag key success o,
-       writeAttempts := 1, discardsSinkResult := true }]
+       structuredLogCalls := 1, discardsMacroResult := true }]
 
 /-- The contract of `log_key_event` holds for every per-call occurrence observation `obs` with a
 panicking model, and for `auditModelObs` with a returning model that enqueues one fresh

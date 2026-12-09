@@ -26,10 +26,11 @@ conditional: for a key of the domain `APP` (0) or `SELINUX` (2), every normally 
 `log_key_generated` in context `ctx` enqueues a fresh occurrence on `LOGS_HANDLER`'s low-priority
 queue (`FreshAuditEnqueue`) with the exact event payload (tag 210024, 1 or 0 for `success`, alias of
 `key` or `"none"`, and owner `o` from `key_owner` for the calling uid read as `i32`), whose job
-attempts one write to `LOG_ID_SECURITY` and discards the sink result. A failure is a panic. No
-concrete queue post-state or delivery guarantee is stated. Hypotheses: the contract of
-`log_key_event` (`LogKeyEventContract obs`); the outcome `o` of `key_owner`; the domain of `key` is
-`APP` or `SELINUX`. The case of another domain is not stated.
+invokes `structured_log!` once targeting `LOG_ID_SECURITY` with those Rust arguments and discards
+the macro result, without asserting backend context creation, `LogContext::write` reachability
+or delivery. A failure is a panic. No concrete queue post-state or delivery guarantee is stated.
+Hypotheses: the contract of `log_key_event` (`LogKeyEventContract obs`); the outcome `o` of
+`key_owner`; the domain of `key` is `APP` or `SELINUX`. The case of another domain is not stated.
 Intent: the doc comment audit_log.rs:45 ("Logs key generation event to NIAP audit log") and the
 module doc comment audit_log.rs:15-16. -/
 theorem log_key_generated_event {Ctx : Type} (obs : AuditEnqueueObs Ctx)

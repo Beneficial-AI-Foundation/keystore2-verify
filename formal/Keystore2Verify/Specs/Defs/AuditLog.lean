@@ -39,14 +39,20 @@ deriving DecidableEq
 
 /-- A single job enqueued on `LOGS_HANDLER`'s low-priority queue by a returning call to
 `log_key_event` (audit_log.rs:73-76). `id` uniquely identifies this enqueue occurrence. When the
-worker executes the job, it attempts `writeAttempts` writes to `target` with `event` and discards
-the sink result when `discardsSinkResult` is `true`. -/
+worker executes the job, it invokes the `structured_log!` macro `structuredLogCalls` times with the
+log id `target` (`LOG_ID_SECURITY`) and the Rust arguments `event` (`tag`, `i32::from(success)`,
+the alias or `"none"`, `owner`), and it discards the value that the macro returns when
+`discardsMacroResult` is `true` (`let _result`, audit_log.rs:74-75). This observes keystore2's
+invocation of `structured_log!` at audit_log.rs:75 only. It does not state that the Android
+`structured_log` crate and `liblog` below the macro create a log context, reach `LogContext::write`
+or deliver the event unchanged; for example, security logging may be disabled, or `liblog` may
+reject or alter a field. -/
 structure AuditJob where
   id : Nat
   target : AuditLogTarget
   event : AuditEvent
-  writeAttempts : Nat
-  discardsSinkResult : Bool
+  structuredLogCalls : Nat
+  discardsMacroResult : Bool
 
 /-- Per-call occurrence observation on `LOGS_HANDLER`'s low-priority queue (globals.rs:174,
 audit_log.rs:73-76). For a dynamic call context `ctx`, `seenBefore ctx` records occurrence
@@ -61,8 +67,11 @@ structure AuditEnqueueObs (Ctx : Type) where
 /-- A returning call to `log_key_event` pushes exactly one fresh job onto `LOGS_HANDLER`'s
 low-priority queue whose identifier was not created before the call and is distinct from every job
 identifier enqueued by any other invocation `ctx' ≠ ctx` (including overlapping concurrent calls
-under `LOGS_HANDLER`'s queue mutex), whose execution attempts one write to `LOG_ID_SECURITY` with
-the exact event fields and discards the sink result (audit_log.rs:70-77, async_task.rs:177-196). -/
+under `LOGS_HANDLER`'s queue mutex). When the worker executes that job, it invokes
+`structured_log!` once with `LOG_ID_SECURITY` and the exact Rust arguments
+`keyEvent tag key success owner`, and it discards the macro's result (audit_log.rs:70-77,
+async_task.rs:177-196). Whether the Android logging backend below the macro creates a log context,
+reaches `LogContext::write` or delivers the event is not stated. -/
 def FreshAuditEnqueue {Ctx : Type} (obs : AuditEnqueueObs Ctx) (ctx : Ctx)
     (tag : Std.U32) (key : KeyDescriptor.KeyDescriptor) (calling_app : Std.U32)
     (success : Bool) (owner : Std.I32) : Prop :=
@@ -72,17 +81,19 @@ def FreshAuditEnqueue {Ctx : Type} (obs : AuditEnqueueObs Ctx) (ctx : Ctx)
       ctx' ≠ ctx → job' ∈ obs.enqueued ctx' tag' key' app' succ' → job'.id ≠ job.id) ∧
     job.target = .security ∧
     job.event = keyEvent tag key success owner ∧
-    job.writeAttempts = 1 ∧
-    job.discardsSinkResult = true
+    job.structuredLogCalls = 1 ∧
+    job.discardsMacroResult = true
 
 /-- The shape of the contract of `log_key_event`, over a per-call occurrence observation `obs` on
 `LOGS_HANDLER`'s low-priority queue and the function `log_key_event`, for a key of the domain
 `APP` (0) or `SELINUX` (2): on every returning call in context `ctx`, the call enqueues a fresh
 low-priority audit job (`FreshAuditEnqueue`) carrying the exact `keyEvent` (with owner from
-`key_owner` for `calling_app` read as an `i32`), whose execution attempts one write to
-`LOG_ID_SECURITY` and discards the sink result; a failure of the call is a panic. Whether the call
-returns, the rest of the queue state, and whether or when the worker runs the job are not stated
-(idealisations I7, I9). The case of another domain is not stated.
+`key_owner` for `calling_app` read as an `i32`), whose execution invokes `structured_log!` once
+with `LOG_ID_SECURITY` and those arguments and discards the macro's result; a failure of the call
+is a panic. Whether the call returns, the rest of the queue state, and whether or when the worker
+runs the job are not stated (idealisations I7, I9). Whether the Android logging backend below the
+macro creates a log context, reaches `LogContext::write` or delivers the event is not stated. The
+case of another domain is not stated.
 The function `key_owner` that it names is called only inside the opaque `log_key_event`
 (audit_log.rs:71) and the opaque `log_key_integrity_violation` (audit_log.rs:62), so the translation
 has no call of it.
@@ -102,10 +113,12 @@ def LogKeyEventAssumption {Ctx : Type} (obs : AuditEnqueueObs Ctx)
 `ks2-ext-audit-log-log-key-event`; opaque in the translation, which cannot translate the
 `structured_log!` closure). It is `LogKeyEventAssumption` at the opaque function: for a key of
 the domain `APP` or `SELINUX`, every returning call enqueues a fresh occurrence on the low-priority
-queue of `LOGS_HANDLER` whose job attempts one write to `LOG_ID_SECURITY` with the exact event
-fields (tag, success 0 or 1, alias or `"none"`, owner) and discards the sink result; a failure is a
-panic (the lock of the queue, or the start of its worker, `AsyncTask::queue_if`). No concrete queue
-post-state or delivery guarantee is stated. The case of another domain is not stated.
+queue of `LOGS_HANDLER` whose job invokes `structured_log!` once with `LOG_ID_SECURITY` and the
+exact event fields (tag, success 0 or 1, alias or `"none"`, owner) and discards the macro's result;
+a failure is a panic (the lock of the queue, or the start of its worker, `AsyncTask::queue_if`). No
+concrete queue post-state or delivery guarantee is stated, and nothing is stated about the Android
+logging backend below the macro (log context creation, `LogContext::write`, delivery). The case of
+another domain is not stated.
 Intent: the module doc comment audit_log.rs:15-16 (audit events for NIAP compliance) and the doc
 comments of `log_key_generated`, `log_key_imported` and `log_key_deleted` (audit_log.rs:45, 50,
 55); the callers in security_level.rs pass the outcome of the operation as `success`.
