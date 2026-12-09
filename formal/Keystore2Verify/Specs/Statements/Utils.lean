@@ -468,15 +468,41 @@ recall getpriority_ok (s0 s1 s2 : ThreadPrioState)
     (hprio : GetprioritySpec s0 s1 s2) (r : Std.I32) :
     utils.getpriority = ok (some r) →
       GetpriorityTrace s0 s1 s2 r 0#i32 ∧ s2.errno = 0#i32 ∧
-      r.val = s0.nice ∧ ValidNice r.val
+      r.val = s1.nice ∧ s2.nice = s1.nice ∧ ValidNice r.val ∧
+      (EnvNiceUnchanged s0 s1 → r.val = s0.nice ∧ s2.nice = s0.nice)
+
+recall getpriority_ok_returns (s0 s1 s2 : ThreadPrioState)
+    (hprio : GetprioritySpec s0 s1 s2)
+    (p : Std.U32) (r : Std.I32)
+    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
+    (hr : libcGetpriority p 0#u32 = ok r) (he : utils.errno_read = ok 0#i32) :
+    utils.getpriority = ok (some r) ∧
+      GetpriorityTrace s0 s1 s2 r 0#i32 ∧ s2.errno = 0#i32 ∧
+      r.val = s1.nice ∧ s2.nice = s1.nice ∧ ValidNice r.val ∧
+      (EnvNiceUnchanged s0 s1 → r.val = s0.nice ∧ s2.nice = s0.nice)
 
 recall getpriority_errno (s0 s1 s2 : ThreadPrioState)
     (hprio : GetprioritySpec s0 s1 s2)
     (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged) :
     utils.getpriority = ok none →
-      ∃ e, GetpriorityTrace s0 s1 s2 (-1)#i32 e ∧ s2.errno ≠ 0#i32 ∧ s2.nice = s0.nice ∧
+      ∃ e, GetpriorityTrace s0 s1 s2 (-1)#i32 e ∧ s2.errno ≠ 0#i32 ∧
+        s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
         (ExternalsMore.LogLevelEnabled log.Level.Warn →
           logged (toStr "keystore2::utils") log.Level.Warn = true)
+
+recall getpriority_errno_returns (s0 s1 s2 : ThreadPrioState)
+    (hprio : GetprioritySpec s0 s1 s2)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
+    (hlogRet : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::utils") log.Level.Warn)
+    (p : Std.U32) (r e : Std.I32)
+    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
+    (hr : libcGetpriority p 0#u32 = ok r)
+    (he : utils.errno_read = ok e) (hne : e ≠ 0#i32) :
+    utils.getpriority = ok none ∧
+      GetpriorityTrace s0 s1 s2 (-1)#i32 e ∧ s2.errno = e ∧ s2.errno ≠ 0#i32 ∧
+      s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Warn →
+        logged (toStr "keystore2::utils") log.Level.Warn = true)
 
 recall getpriority_fail_clear (e : Error) (hcl : utils.errno_clear = fail e) :
     utils.getpriority = fail e
@@ -504,8 +530,23 @@ recall setpriority_ok (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (hsuc : s2.errno = 0#i32) :
     utils.setpriority prio = ok () →
       SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise ∧
-      (clampNice prio.val < s0.nice → canRaise s0.nice (clampNice prio.val)) ∧
-      s2.nice = clampNice prio.val ∧ ValidNice s2.nice
+      (clampNice prio.val < s1.nice → canRaise s1.nice (clampNice prio.val)) ∧
+      s2.nice = clampNice prio.val ∧ ValidNice s2.nice ∧
+      (EnvNiceUnchanged s0 s1 →
+        clampNice prio.val < s0.nice → canRaise s0.nice (clampNice prio.val))
+
+recall setpriority_ok_returns (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
+    (canRaise : Int → Int → Prop)
+    (hprio : SetprioritySpec s0 s1 s2 prio canRaise)
+    (p : Std.U32)
+    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
+    (hr : libcSetpriority p 0#u32 prio = ok 0#i32) :
+    utils.setpriority prio = ok () ∧
+      SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise ∧
+      (clampNice prio.val < s1.nice → canRaise s1.nice (clampNice prio.val)) ∧
+      s2.nice = clampNice prio.val ∧ s2.errno = 0#i32 ∧ ValidNice s2.nice ∧
+      (EnvNiceUnchanged s0 s1 →
+        clampNice prio.val < s0.nice → canRaise s0.nice (clampNice prio.val))
 
 recall setpriority_failed (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (canRaise : Int → Int → Prop)
@@ -514,8 +555,24 @@ recall setpriority_failed (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged) :
     utils.setpriority prio = ok () →
       SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise ∧
-      s2.nice = s0.nice ∧
+      s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
       (∃ e : Std.I32, utils.errno_read = ok e) ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Warn →
+        logged (toStr "keystore2::utils") log.Level.Warn = true)
+
+recall setpriority_failed_returns (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
+    (canRaise : Int → Int → Prop)
+    (hprio : SetprioritySpec s0 s1 s2 prio canRaise)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
+    (hlogRet : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::utils") log.Level.Warn)
+    (p : Std.U32) (r e : Std.I32)
+    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
+    (hr : libcSetpriority p 0#u32 prio = ok r) (hne : r ≠ 0#i32)
+    (he : utils.errno_read = ok e) :
+    utils.setpriority prio = ok () ∧
+      SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise ∧
+      s2.errno ≠ 0#i32 ∧ s2.nice = s1.nice ∧
+      (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
       (ExternalsMore.LogLevelEnabled log.Level.Warn →
         logged (toStr "keystore2::utils") log.Level.Warn = true)
 

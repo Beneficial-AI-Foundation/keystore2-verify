@@ -1339,4 +1339,56 @@ def LogDispatchSpec (logged : Str → log.Level → Bool) : Prop :=
     (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
       log.__private_api.GlobalLogger.Insts.LogLog)
 
+/-- Whether `log` level `lvl` is filtered out by either the static (`STATIC_MAX_LEVEL`) or
+runtime (`log::max_level`) guard emitted by `log::info!`/`log::warn!` (log 0.4.29). -/
+def LogLevelDisabled (lvl : log.Level) : Prop :=
+  core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+    lvl log.STATIC_MAX_LEVEL = ok false ∨
+  (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+    lvl log.STATIC_MAX_LEVEL = ok true ∧
+   ∃ lf, log.max_level = ok lf ∧
+     core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+       lvl lf = ok false)
+
+/-- Open returning-log assumption for one macro call site at `(target, lvl)`: either logging at
+`lvl` is disabled by the static or runtime level guard (so `loc` and `log` do not run), or
+logging at `lvl` is enabled and `loc` together with `logFn` at `(target, target, l)` return
+normally. The statements take it at the `warn!` sites utils.rs:847, 864 and the `info!` site
+enforcements.rs:244.
+Domain: macro sites using `GlobalLogger` and empty key-values; call sites: all translated uses
+(not restricted). -/
+def LogCallReturnsAssumption (target : Str) (lvl : log.Level)
+    (staticCmp : Result Bool) (maxLvl : Result log.LevelFilter)
+    (dynCmp : log.LevelFilter → Result Bool)
+    (locFn : Result core.panic.location.Location)
+    (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+      (Str × Str × core.panic.location.Location) → Unit → Result Unit) : Prop :=
+  (staticCmp = ok false ∨
+    (staticCmp = ok true ∧ ∃ lf, maxLvl = ok lf ∧ dynCmp lf = ok false)) ∨
+  (staticCmp = ok true ∧
+    (∃ lf, maxLvl = ok lf ∧ dynCmp lf = ok true) ∧
+    ∃ l, locFn = ok l ∧
+      ∀ (g : log.__private_api.GlobalLogger) (a : core.fmt.Arguments),
+        logFn g a lvl (target, target, l) () = ok ())
+
+/-- Closed instance of `LogCallReturnsAssumption` at the extracted `log` symbols for one macro
+call site at `(target, lvl)` (records `ks2-ext-log-level-insts-corecmppartialordlevelfilter-partial-cmp`,
+`ks2-ext-log-max-level`, `ks2-ext-log-private-api-loc`, `ks2-ext-log-private-api-log`). Covers
+both disabled logging (`LogLevelDisabled lvl`, placing no requirement on `loc` or `log`) and
+enabled returning logging at `(target, lvl)` without a total `LogPrivateApiLogSpec` premise.
+The statements take it at the `warn!` sites utils.rs:847, 864 and the `info!` site
+enforcements.rs:244.
+Domain: macro sites using `GlobalLogger` and empty key-values; call sites: all translated uses
+(not restricted). -/
+def LogCallReturnsSpec (target : Str) (lvl : log.Level) : Prop :=
+  LogCallReturnsAssumption target lvl
+    (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      lvl log.STATIC_MAX_LEVEL)
+    log.max_level
+    (fun lf => core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      lvl lf)
+    log.__private_api.loc
+    (log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+      log.__private_api.GlobalLogger.Insts.LogLog)
+
 end Keystore2Verify.ExternalsMore

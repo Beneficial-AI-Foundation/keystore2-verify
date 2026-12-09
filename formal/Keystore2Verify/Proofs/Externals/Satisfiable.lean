@@ -1690,25 +1690,52 @@ theorem add_receiver_satisfiable
   · exact ⟨rfl, fun _ => rfl⟩
   · exact ⟨by rw [Std.U8.ofNatCore_val_eq], fun _ => rfl⟩
 
-/-- Both a connected channel (`openFlag = true`: returns `Ok ()` and records `[.queued r]`) and a
-disconnected channel (`openFlag = false`: returns `Err r` carrying the exact input payload and
-records `[.discarded r]`) satisfy `TimestampSendAssumption`, together with `ExternalsMore.LogDispatchAssumption`. -/
-theorem timestamp_send_and_log_satisfiable (openFlag : Bool) :
-    (∃ obs send, Enforcements.TimestampSendAssumption obs send ∧
-      ∀ s r, obs.receiverOpen s r = openFlag) ∧
-      ∃ logged logFn, ExternalsMore.LogDispatchAssumption logged logFn := by
+/-- For every flag pair, one model satisfies `TimestampSendAssumption` with a returning `send`,
+`ExternalsMore.LogDispatchAssumption` and `ExternalsMore.LogCallReturnsAssumption` at target
+`"keystore2::enforcements"` and level `Info`, sharing one `logFn`: a connected channel
+(`openFlag = true`: returns `Ok ()` and records `[.queued r]`) or a disconnected one
+(`openFlag = false`: returns `Err r` carrying the exact input payload and records
+`[.discarded r]`), with `Info` logging enabled and returning (`logEnabled = true`) or disabled,
+where `loc` and `log` would panic (`logEnabled = false`). So the premises of the inverted and the
+forward statements about `timestamp_token_request` hold together on the open run, the hung-up run
+with logging enabled and the hung-up run with logging disabled. `core.panic.location.Location` is
+opaque in the translation; the location `loc0` that `loc` returns is a parameter. -/
+theorem timestamp_send_and_log_satisfiable (loc0 : core.panic.location.Location)
+    (openFlag logEnabled : Bool) :
+    ∃ (obs : Enforcements.TimestampSendObs)
+      (send : std.sync.mpsc.Sender Enforcements.TsResult → Enforcements.TsResult →
+        Result (core.result.Result Unit (std.sync.mpsc.SendError Enforcements.TsResult)))
+      (logged : Str → log.Level → Bool)
+      (staticCmp : Result Bool) (maxLvl : Result log.LevelFilter)
+      (dynCmp : log.LevelFilter → Result Bool)
+      (locFn : Result core.panic.location.Location)
+      (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+        (Str × Str × core.panic.location.Location) → Unit → Result Unit),
+      Enforcements.TimestampSendAssumption obs send ∧
+      ExternalsMore.LogDispatchAssumption logged logFn ∧
+      ExternalsMore.LogCallReturnsAssumption (toStr "keystore2::enforcements") log.Level.Info
+        staticCmp maxLvl dynCmp locFn logFn ∧
+      (∀ s r, obs.receiverOpen s r = openFlag) ∧
+      (∀ s r, ∃ res, send s r = ok res) ∧
+      staticCmp = ok logEnabled ∧ maxLvl = ok log.LevelFilter.Info ∧
+      dynCmp log.LevelFilter.Info = ok logEnabled := by
   let obs : Enforcements.TimestampSendObs :=
     { receiverOpen := fun _ _ => openFlag,
       attempts := fun _ r => if openFlag then [.queued r] else [.discarded r] }
   let sendFn : std.sync.mpsc.Sender Enforcements.TsResult → Enforcements.TsResult →
       Result (core.result.Result Unit (std.sync.mpsc.SendError Enforcements.TsResult)) :=
     fun _ r => ok (if openFlag then .Ok () else .Err r)
-  refine ⟨⟨obs, sendFn, ?_, fun _ _ => rfl⟩,
-    ⟨fun _ _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
-  intro sender r res hsend
-  simp only [sendFn, Result.ok.injEq] at hsend
-  subst hsend
-  cases openFlag <;> simp [obs]
+  refine ⟨obs, sendFn, fun _ _ => true, ok logEnabled, ok log.LevelFilter.Info,
+    fun _ => ok logEnabled, if logEnabled then ok loc0 else fail .panic,
+    fun _ _ _ _ _ => if logEnabled then ok () else fail .panic,
+    ?_, fun _ _ _ _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => ⟨_, rfl⟩, rfl, rfl, rfl⟩
+  · intro sender r res hsend
+    simp only [sendFn, Result.ok.injEq] at hsend
+    subst hsend
+    cases openFlag <;> simp [obs]
+  · cases logEnabled
+    · exact Or.inl (Or.inl rfl)
+    · exact Or.inr ⟨rfl, ⟨log.LevelFilter.Info, rfl, rfl⟩, loc0, rfl, fun _ _ => rfl⟩
 
 /-- For every calling uid, every outcome of the two permission checks and every observation of
 walkable errors, the model of `get_key_descriptor_for_lookup` that follows service.rs:275-307
@@ -1878,83 +1905,179 @@ theorem context_preserves_err_satisfiable (T E C : Type) :
       ContextPreservesErrAssumption ctx :=
   ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
 
-/-- Models satisfy the open assumptions: `GetpriorityAssumption` (both `errno = 0` returning
-`Some (-1)` and nonzero `errno` failure), `SetpriorityAssumption` (both successful clamped nice
-update and failure with `errno ≠ 0` leaving nice unchanged) and
-`ExternalsMore.LogDispatchAssumption`. The clauses are separate existentials; one interpretation
-shared by a successful `getpriority` and a failing `setpriority` is
-`thread_priority_shared_read_satisfiable`. -/
-theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
+/-- Models satisfy the open assumptions: `GetpriorityAssumption` (`errno = 0` returning
+`Some (-1)`, nonzero `errno` failure, and a nice value that another actor changed between entry
+and the libc call, from 5 to 9, returning `Some 9`), `SetpriorityAssumption` (successful clamped
+nice update, failure with `errno ≠ 0` leaving nice unchanged, and failure after the nice value
+changed from 5 to 9 before the libc call), and, sharing one `logFn`,
+`ExternalsMore.LogDispatchAssumption` with `ExternalsMore.LogCallReturnsAssumption` at target
+`"keystore2::utils"` and level `Warn`, with `Warn` logging enabled and returning
+(`logEnabled = true`) or disabled, where `loc` and `log` would panic (`logEnabled = false`). The
+clauses are separate existentials; one interpretation shared by a successful `getpriority` and a
+failing `setpriority` is `thread_priority_shared_read_satisfiable`.
+`core.panic.location.Location` is opaque in the translation; the location `loc0` is a
+parameter. -/
+theorem thread_priority_and_log_satisfiable (loc0 : core.panic.location.Location)
+    (prio : Std.I32) (logEnabled : Bool) :
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
       s2.errno = 0#i32 ∧ s0.nice = -1) ∧
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
       s2.errno ≠ 0#i32) ∧
+    (∃ s0 s1 s2 clearFn prioConst getFn readFn,
+      Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok 9#i32 ∧
+      readFn = ok 0#i32 ∧ s0.nice = 5 ∧ s1.nice = 9 ∧ s2.errno = 0#i32) ∧
     (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
       Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
       s2.errno = 0#i32) ∧
     (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
       Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
       s2.errno ≠ 0#i32) ∧
-    (∃ logged logFn, ExternalsMore.LogDispatchAssumption logged logFn) := by
+    (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
+      Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ setFn 0#u32 0#u32 prio = ok (-1)#i32 ∧
+      s0.nice = 5 ∧ s1.nice = 9 ∧ s2.nice = 9 ∧ s2.errno ≠ 0#i32) ∧
+    (∃ logged staticCmp maxLvl dynCmp locFn logFn,
+      ExternalsMore.LogDispatchAssumption logged logFn ∧
+      ExternalsMore.LogCallReturnsAssumption (toStr "keystore2::utils") log.Level.Warn
+        staticCmp maxLvl dynCmp locFn logFn ∧
+      staticCmp = ok logEnabled ∧ maxLvl = ok log.LevelFilter.Warn ∧
+      dynCmp log.LevelFilter.Warn = ok logEnabled) := by
   let s0 : Utils.ThreadPrioState := ⟨-1, 22#i32⟩
   let s1 : Utils.ThreadPrioState := ⟨-1, 0#i32⟩
   let s2Err : Utils.ThreadPrioState := ⟨-1, 13#i32⟩
   let s2Ok : Utils.ThreadPrioState := ⟨Utils.clampNice prio.val, 0#i32⟩
+  let c0 : Utils.ThreadPrioState := ⟨5, 22#i32⟩
+  let c1 : Utils.ThreadPrioState := ⟨9, 0#i32⟩
+  let c2Err : Utils.ThreadPrioState := ⟨9, 13#i32⟩
   have hvalid : Utils.ValidNice s0.nice := by dsimp [s0, Utils.ValidNice]; omega
-  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ _ => true, fun _ _ _ _ _ => ok (), fun _ _ _ _ _ => rfl⟩⟩
+  have hc0 : Utils.ValidNice c0.nice := by dsimp [c0, Utils.ValidNice]; omega
+  have hc1 : Utils.ValidNice c1.nice := by dsimp [c1, Utils.ValidNice]; omega
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨s0, s1, s1, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 0#i32, ?_, rfl, rfl⟩
     intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
   · refine ⟨s0, s1, s2Err, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 13#i32, ?_, by decide⟩
     intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inr ⟨by decide, rfl⟩, rfl⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, rfl, Or.inr ⟨by decide, rfl⟩, rfl⟩⟩
+  · refine ⟨c0, c1, c1, ok (), ok 0#u32, fun _ _ => ok 9#i32, ok 0#i32, ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    intro p r e _ hp hr he
+    simp only [Result.ok.injEq] at hp hr he
+    subst hp; subst hr; subst he
+    exact ⟨rfl, ⟨hc0, hc1, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
   · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ?_, rfl⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩⟩
   · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ?_, by decide⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+  · refine ⟨c0, c1, c2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl, by decide⟩
+    intro p r _ hp hr
+    simp only [Result.ok.injEq] at hp hr
+    subst hp; subst hr
+    exact ⟨rfl, ⟨hc0, hc1, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+  · refine ⟨fun _ _ => true, ok logEnabled, ok log.LevelFilter.Warn, fun _ => ok logEnabled,
+      if logEnabled then ok loc0 else fail .panic,
+      fun _ _ _ _ _ => if logEnabled then ok () else fail .panic,
+      fun _ _ _ _ _ => rfl, ?_, rfl, rfl, rfl⟩
+    cases logEnabled
+    · exact Or.inl (Or.inl rfl)
+    · exact Or.inr ⟨rfl, ⟨log.LevelFilter.Warn, rfl, rfl⟩, loc0, rfl, fun _ _ => rfl⟩
 
 /-- One shared `errno_clear`, `PRIO_PROCESS` and `errno_read`, as in the closed `GetprioritySpec`
-and `SetprioritySpec`, satisfy a successful `getpriority` (`errno` 0) followed, on its post-state,
-by a failing `setpriority` (`errno ≠ 0`, nice unchanged): the failing path of `self_renice`
-(utils.rs:873-879). The returning premises of the closed wrappers hold in the same model
-(`clearFn = ok ()`, `prioConst = ok 0#u32`, `getFn 0#u32 0#u32 = ok 0#i32`, `readFn = ok 0#i32`,
-`setFn 0#u32 0#u32 prio = ok (-1)#i32`), so the premises of `getpriority_ok` and
-`setpriority_failed` hold together in one interpretation. -/
-theorem thread_priority_shared_read_satisfiable (prio : Std.I32) :
+and `SetprioritySpec`, satisfy a successful `getpriority` (`errno` 0) that returns a nice value
+above the requested `prio` (`g2.nice > prio.val`, so `self_renice` goes on to call
+`setpriority`), followed, on its post-state, by a failing `setpriority` (`errno ≠ 0`, nice
+unchanged): the failing path of `self_renice` (utils.rs:873-879). The returning premises of the
+closed wrappers hold in the same model (`clearFn = ok ()`, `prioConst = ok 0#u32`,
+`getFn 0#u32 0#u32 = ok r` with `r.val = g2.nice`, `readFn = ok 0#i32`,
+`setFn 0#u32 0#u32 prio = ok (-1)#i32`), together with `ExternalsMore.LogDispatchAssumption` and
+`ExternalsMore.LogCallReturnsAssumption` at target `"keystore2::utils"` and level `Warn` on one
+`logFn`, with `Warn` logging enabled and returning (`logEnabled = true`) or disabled
+(`logEnabled = false`). So the premises of `getpriority_ok`, `getpriority_ok_returns`,
+`setpriority_failed` and `setpriority_failed_returns` hold together in one interpretation. The
+model's thread runs at nice 19, so every `prio` with `prio.val < 19` asks for a higher priority.
+`core.panic.location.Location` is opaque in the translation; the location `loc0` is a
+parameter. -/
+theorem thread_priority_shared_read_satisfiable (loc0 : core.panic.location.Location)
+    (prio : Std.I32) (hprio_lt : prio.val < 19) (logEnabled : Bool) :
     ∃ (g0 g1 g2 s1 s2 : Utils.ThreadPrioState) (canRaise : Int → Int → Prop)
       (clearFn : Result Unit) (prioConst : Result Std.U32)
       (getFn : Std.U32 → Std.U32 → Result Std.I32)
-      (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32) (readFn : Result Std.I32),
+      (setFn : Std.U32 → Std.U32 → Std.I32 → Result Std.I32) (readFn : Result Std.I32)
+      (logged : Str → log.Level → Bool)
+      (staticCmp : Result Bool) (maxLvl : Result log.LevelFilter)
+      (dynCmp : log.LevelFilter → Result Bool)
+      (locFn : Result core.panic.location.Location)
+      (logFn : log.__private_api.GlobalLogger → core.fmt.Arguments → log.Level →
+        (Str × Str × core.panic.location.Location) → Unit → Result Unit),
       Utils.GetpriorityAssumption g0 g1 g2 clearFn prioConst getFn readFn ∧
       Utils.SetpriorityAssumption g2 s1 s2 prio canRaise clearFn prioConst setFn ∧
-      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok 0#i32 ∧
+      ExternalsMore.LogDispatchAssumption logged logFn ∧
+      ExternalsMore.LogCallReturnsAssumption (toStr "keystore2::utils") log.Level.Warn
+        staticCmp maxLvl dynCmp locFn logFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧
+      (∃ r, getFn 0#u32 0#u32 = ok r ∧ r.val = g2.nice) ∧
       readFn = ok 0#i32 ∧ setFn 0#u32 0#u32 prio = ok (-1)#i32 ∧
-      g2.errno = 0#i32 ∧ s2.errno ≠ 0#i32 ∧ s2.nice = g2.nice := by
-  let g : Utils.ThreadPrioState := ⟨0, 0#i32⟩
-  let s2 : Utils.ThreadPrioState := ⟨0, 13#i32⟩
+      g2.errno = 0#i32 ∧ s2.errno ≠ 0#i32 ∧ s2.nice = g2.nice ∧ g2.nice > prio.val ∧
+      staticCmp = ok logEnabled ∧ maxLvl = ok log.LevelFilter.Warn ∧
+      dynCmp log.LevelFilter.Warn = ok logEnabled := by
+  let g : Utils.ThreadPrioState := ⟨19, 0#i32⟩
+  let s2 : Utils.ThreadPrioState := ⟨19, 13#i32⟩
   have hvalid : Utils.ValidNice g.nice := by dsimp [g, Utils.ValidNice]; omega
-  refine ⟨g, g, g, g, s2, fun _ _ => False, ok (), ok 0#u32, fun _ _ => ok 0#i32,
-    fun _ _ _ => ok (-1)#i32, ok 0#i32, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, by decide, rfl⟩
+  refine ⟨g, g, g, g, s2, fun _ _ => False, ok (), ok 0#u32, fun _ _ => ok 19#i32,
+    fun _ _ _ => ok (-1)#i32, ok 0#i32, fun _ _ => true,
+    ok logEnabled, ok log.LevelFilter.Warn, fun _ => ok logEnabled,
+    if logEnabled then ok loc0 else fail .panic,
+    fun _ _ _ _ _ => if logEnabled then ok () else fail .panic,
+    ?_, ?_, fun _ _ _ _ _ => rfl, ?_, rfl, rfl, ⟨19#i32, rfl, rfl⟩, rfl, rfl, rfl, by decide, rfl,
+    hprio_lt, rfl, rfl, rfl⟩
   · intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
   · intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
-    exact ⟨rfl, ⟨hvalid, rfl, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+    exact ⟨rfl, ⟨hvalid, hvalid, rfl, Or.inr ⟨rfl, rfl, by decide⟩⟩⟩
+  · cases logEnabled
+    · exact Or.inl (Or.inl rfl)
+    · exact Or.inr ⟨rfl, ⟨log.LevelFilter.Warn, rfl, rfl⟩, loc0, rfl, fun _ _ => rfl⟩
+
+/-- For every target, level and location, and for each outcome of the level guard of a `log`
+macro (disabled by the static guard, disabled by the runtime guard, or enabled with `loc` and
+`log` returning), one model of the guard, `loc` and `log` satisfies
+`ExternalsMore.LogCallReturnsAssumption` together with `ExternalsMore.LogDispatchAssumption` on
+the same `logFn`. When logging is disabled, `loc` and `log` panic in the model, which the
+assumption allows because the macro does not call them. -/
+theorem log_call_returns_satisfiable (target : Str) (lvl : log.Level)
+    (loc0 : core.panic.location.Location) (staticOn dynOn : Bool) :
+    ∃ logged staticCmp maxLvl dynCmp locFn logFn,
+      ExternalsMore.LogDispatchAssumption logged logFn ∧
+      ExternalsMore.LogCallReturnsAssumption target lvl staticCmp maxLvl dynCmp locFn logFn ∧
+      staticCmp = ok staticOn ∧ maxLvl = ok log.LevelFilter.Trace ∧
+      dynCmp log.LevelFilter.Trace = ok dynOn := by
+  refine ⟨fun _ _ => true, ok staticOn, ok log.LevelFilter.Trace, fun _ => ok dynOn,
+    if staticOn && dynOn then ok loc0 else fail .panic,
+    fun _ _ _ _ _ => if staticOn && dynOn then ok () else fail .panic,
+    fun _ _ _ _ _ => rfl, ?_, rfl, rfl, rfl⟩
+  cases staticOn <;> cases dynOn
+  · exact Or.inl (Or.inl rfl)
+  · exact Or.inl (Or.inl rfl)
+  · exact Or.inl (Or.inr ⟨rfl, log.LevelFilter.Trace, rfl, rfl⟩)
+  · exact Or.inr ⟨rfl, ⟨log.LevelFilter.Trace, rfl, rfl⟩, loc0, rfl, fun _ _ => rfl⟩
 
 /-- For every flag state `s` (both initial `false` and post-watch `true`), the monotonic
 Release/Acquire model satisfies `BootFlagAssumption`. -/

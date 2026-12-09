@@ -413,16 +413,24 @@ def ValidNice (n : Int) : Prop :=
 def clampNice (p : Int) : Int :=
   max (-20) (min 19 p)
 
+/-- No other thread or process changed this thread's nice value between states `a` and `b`. -/
+def EnvNiceUnchanged (a b : ThreadPrioState) : Prop :=
+  b.nice = a.nice
+
 /-- Ordered current-thread libc effects for `utils::getpriority` (utils.rs:837-850):
-1. the incoming thread nice value is in Linux's `[-20, 19]` range (`ValidNice s0.nice`);
-2. `errno_clear` zeroes `errno` without changing `nice` (`s0 → s1`);
+1. the thread nice value at wrapper entry is in Linux's `[-20, 19]` range (`ValidNice s0.nice`);
+2. `errno_clear` zeroes `errno` and writes no nice value (`s0 → s1`). Another thread or process
+   may change this thread's nice value between entry and the libc call (utils.rs:871-872), so
+   `s1.nice` is the value at the libc call, also in `[-20, 19]`, and can differ from `s0.nice`;
+   `EnvNiceUnchanged s0 s1` states that no such change happened;
 3. `libc::getpriority(PRIO_PROCESS, 0)` runs on `s1`, leaving `nice` unchanged (`s2.nice = s1.nice`),
    and either succeeds (`s2.errno = 0`, `r.val = s1.nice`, admitting `r = -1`) or fails
    (`s2.errno ≠ 0`, `r = -1`);
-4. `errno_read` reads `e = s2.errno` after step 3. -/
+4. `errno_read` reads `e = s2.errno` after step 3 (`errno` is thread-local, so no other actor
+   changes it). -/
 structure GetpriorityTrace (s0 s1 s2 : ThreadPrioState) (r e : Std.I32) : Prop where
   valid_nice : ValidNice s0.nice
-  clear_nice : s1.nice = s0.nice
+  valid_libc_nice : ValidNice s1.nice
   clear_errno : s1.errno = 0#i32
   libc_nice : s2.nice = s1.nice
   libc_outcome :
@@ -431,25 +439,54 @@ structure GetpriorityTrace (s0 s1 s2 : ThreadPrioState) (r e : Std.I32) : Prop w
   read_after_libc : e = s2.errno
 
 /-- Ordered current-thread libc effects for `utils::setpriority prio` (utils.rs:856-866):
-1. the incoming thread nice value is in Linux's `[-20, 19]` range (`ValidNice s0.nice`);
-2. `errno_clear` zeroes `errno` without changing `nice` (`s0 → s1`);
+1. the thread nice value at wrapper entry is in Linux's `[-20, 19]` range (`ValidNice s0.nice`);
+2. `errno_clear` zeroes `errno` and writes no nice value (`s0 → s1`). Another thread or process
+   may change this thread's nice value between entry and the libc call (utils.rs:871-872), so
+   `s1.nice` is the value at the libc call, also in `[-20, 19]`, and can differ from `s0.nice`;
+   `EnvNiceUnchanged s0 s1` states that no such change happened;
 3. `libc::setpriority(PRIO_PROCESS, 0, prio)` runs on `s1`:
    * on success (`r = 0`), raising priority (`clampNice prio.val < s1.nice`) requires `canRaise`,
      `s2.nice = clampNice prio.val`, and `s2.errno = 0`;
-   * on failure (`r = -1`), `s2.nice = s1.nice` and `s2.errno ≠ 0`. -/
+   * on failure (`r = -1`), the call writes no nice value (`s2.nice = s1.nice`) and
+     `s2.errno ≠ 0`. -/
 structure SetpriorityTrace (s0 s1 s2 : ThreadPrioState) (prio r : Std.I32)
     (canRaise : Int → Int → Prop) : Prop where
   valid_nice : ValidNice s0.nice
-  clear_nice : s1.nice = s0.nice
+  valid_libc_nice : ValidNice s1.nice
   clear_errno : s1.errno = 0#i32
   libc_outcome :
     (r = 0#i32 ∧ (clampNice prio.val < s1.nice → canRaise s1.nice (clampNice prio.val)) ∧
       s2.nice = clampNice prio.val ∧ s2.errno = 0#i32) ∨
     (r = (-1)#i32 ∧ s2.nice = s1.nice ∧ s2.errno ≠ 0#i32)
 
+/-- No-interference corollary of `GetpriorityTrace` on success: when no other actor changes the
+nice value between entry `s0` and the libc call `s1`, the returned value and the post-call nice
+value equal `s0.nice`. -/
+theorem GetpriorityTrace.nice_eq_entry_of_no_env {s0 s1 s2 : ThreadPrioState} {r : Std.I32}
+    (ht : GetpriorityTrace s0 s1 s2 r 0#i32) (hnoenv : EnvNiceUnchanged s0 s1) :
+    r.val = s0.nice ∧ s2.nice = s0.nice := by
+  have hq : s1.nice = s0.nice := hnoenv
+  rcases ht.libc_outcome with ⟨_, hr⟩ | ⟨hne, _⟩
+  · exact ⟨hr.trans hq, ht.libc_nice.trans hq⟩
+  · exact absurd ht.read_after_libc.symm hne
+
+/-- No-interference corollary of `SetpriorityTrace` on failure: when no other actor changes the
+nice value between entry `s0` and the libc call `s1`, the post-call nice value equals
+`s0.nice`. -/
+theorem SetpriorityTrace.fail_nice_eq_entry_of_no_env {s0 s1 s2 : ThreadPrioState}
+    {prio : Std.I32} {canRaise : Int → Int → Prop}
+    (ht : SetpriorityTrace s0 s1 s2 prio (-1)#i32 canRaise) (hnoenv : EnvNiceUnchanged s0 s1) :
+    s2.nice = s0.nice := by
+  have hq : s1.nice = s0.nice := hnoenv
+  rcases ht.libc_outcome with ⟨h0, _⟩ | ⟨_, hnice, _⟩
+  · exact absurd h0 (by decide)
+  · exact hnice.trans hq
+
 /-- Sequential composition of a successful `setpriority` trace followed by a successful `getpriority`
-trace starting from the `setpriority` post-state `s2` on the same `ThreadPrioState` carrier:
-the subsequent `getpriority` returns `clampNice prio.val` within `[-20, 19]`.
+trace starting from the `setpriority` post-state `s2` on the same `ThreadPrioState` carrier, when
+no other actor changes the nice value between `s2` and the `getpriority` libc call `g1`
+(`EnvNiceUnchanged s2 g1`): the subsequent `getpriority` returns `clampNice prio.val` within
+`[-20, 19]`.
 This composes traces, not two closed `utils.getpriority` calls in one interpretation:
 `utils.getpriority` is a nullary constant of the translation, so two returning closed calls with
 different results (one before and one after a `setpriority`) cannot both occur in one Lean
@@ -457,7 +494,8 @@ interpretation (idealisation I3; see `GetprioritySpec`). -/
 theorem SetpriorityTrace.then_getpriority {s0 s1 s2 g1 g2 : ThreadPrioState}
     {prio r : Std.I32} {canRaise : Int → Int → Prop}
     (hset : SetpriorityTrace s0 s1 s2 prio 0#i32 canRaise)
-    (hget : GetpriorityTrace s2 g1 g2 r 0#i32) :
+    (hget : GetpriorityTrace s2 g1 g2 r 0#i32)
+    (hnoenv : EnvNiceUnchanged s2 g1) :
     ValidNice r.val ∧ r.val = clampNice prio.val := by
   have hs2 : s2.nice = clampNice prio.val := by
     rcases hset.libc_outcome with ⟨_, _, hnice, _⟩ | ⟨hneg, _, _⟩
@@ -467,19 +505,23 @@ theorem SetpriorityTrace.then_getpriority {s0 s1 s2 g1 g2 : ThreadPrioState}
     rcases hget.libc_outcome with ⟨_, hrv⟩ | ⟨hne, _⟩
     · exact hrv
     · exact absurd hget.read_after_libc.symm hne
+  have hq : g1.nice = s2.nice := hnoenv
   have hval : r.val = clampNice prio.val := by
-    rw [hr, hget.clear_nice, hs2]
+    rw [hr, hq, hs2]
   exact ⟨by rw [hval]; unfold ValidNice clampNice; omega, hval⟩
 
 /-- Open single-call assumption for `utils::getpriority` (utils.rs:837-850, Linux
 `getpriority(2)`): for one call, it ties the operations `clearFn` (`utils::errno_clear`),
 `prioConst` (`libc::PRIO_PROCESS`), `getFn` (`libc::getpriority`) and `readFn`
-(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`. The operations are parameters, so
+(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`, which separates a change of the nice value by another actor
+before the libc call (`s1.nice ≠ s0.nice`) from the value that the libc call reads. The operations
+are parameters, so
 separate calls can be described with separate functions. The closed `GetprioritySpec` fixes these
 parameters to the extracted symbols.
 Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) with nice
-values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
-`errno` during the call; call sites: all translated uses (not restricted). -/
+values in `[-20, 19]`, where another thread or process may change this thread's nice value
+between wrapper entry and the libc call (`s0` to `s1`, utils.rs:871-872) and thread-local `errno`
+changes only by this thread; call sites: all translated uses (not restricted). -/
 def GetpriorityAssumption (s0 s1 s2 : ThreadPrioState)
     (clearFn : Result Unit) (prioConst : Result Std.U32)
     (getFn : Std.U32 → Std.U32 → Result Std.I32)
@@ -504,8 +546,9 @@ in a history (for example after a `setpriority`) is stated over traces
 failing path of `self_renice` (utils.rs:873-879, opaque in the translation), hold together in one
 interpretation (witness `WitnessB7.thread_priority_shared_read_satisfiable`).
 Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) with nice
-values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
-`errno` during the call; call sites: all translated uses (not restricted). -/
+values in `[-20, 19]`, where another thread or process may change this thread's nice value
+between wrapper entry and the libc call (`s0` to `s1`, utils.rs:871-872) and thread-local `errno`
+changes only by this thread; call sites: all translated uses (not restricted). -/
 def GetprioritySpec (s0 s1 s2 : ThreadPrioState) : Prop :=
   GetpriorityAssumption s0 s1 s2 utils.errno_clear
     libc.unix.linux_like.linux.gnu.PRIO_PROCESS
@@ -515,15 +558,19 @@ def GetprioritySpec (s0 s1 s2 : ThreadPrioState) : Prop :=
 /-- Open single-call assumption for `utils::setpriority` (utils.rs:856-866, Linux
 `setpriority(2)`): for one call, it ties the operations `clearFn` (`utils::errno_clear`),
 `prioConst` (`libc::PRIO_PROCESS`) and `setFn` (`libc::setpriority`) to
-`SetpriorityTrace s0 s1 s2 prio r canRaise`. On the failure path (`r ≠ 0`) the wrapper then reads
+`SetpriorityTrace s0 s1 s2 prio r canRaise`; the trace separates a change of the nice value by
+another actor before the libc call (`s1.nice ≠ s0.nice`) from the write of the libc call itself
+(`s1 → s2`). On the failure path (`r ≠ 0`) the wrapper then reads
 `errno` (`utils::errno_read`, utils.rs:863). The read value reaches only the `warn!` text, which the
 model does not specify (idealisations I6, I10), and the Rust wrapper returns `()` whatever the
 value, so the contract does not bind `errno_read`. The post-state `s2` can start a subsequent
-`GetpriorityTrace s2 g1 g2` (`SetpriorityTrace.then_getpriority` on success). The closed
+`GetpriorityTrace s2 g1 g2` (`SetpriorityTrace.then_getpriority` on success, when no other actor
+changes the nice value in between, `EnvNiceUnchanged s2 g1`). The closed
 `SetprioritySpec` fixes these parameters to the extracted symbols.
 Domain: Linux/Android calling-thread calls in `utils::setpriority` (utils.rs:856-866) with nice
-values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
-`errno` during the call; call sites: all translated uses (not restricted). -/
+values in `[-20, 19]`, where another thread or process may change this thread's nice value
+between wrapper entry and the libc call (`s0` to `s1`, utils.rs:871-872) and thread-local `errno`
+changes only by this thread; call sites: all translated uses (not restricted). -/
 def SetpriorityAssumption (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (canRaise : Int → Int → Prop)
     (clearFn : Result Unit) (prioConst : Result Std.U32)
@@ -543,8 +590,9 @@ failing path of `self_renice` (utils.rs:873-879, opaque in the translation), hol
 interpretation (witness `WitnessB7.thread_priority_shared_read_satisfiable`). A `getpriority` after
 a `setpriority` is composed at the trace level (`SetpriorityTrace.then_getpriority`).
 Domain: Linux/Android calling-thread calls in `utils::setpriority` (utils.rs:856-866) with nice
-values in `[-20, 19]` and no concurrent external modification of this thread's nice value or
-`errno` during the call; call sites: all translated uses (not restricted). -/
+values in `[-20, 19]`, where another thread or process may change this thread's nice value
+between wrapper entry and the libc call (`s0` to `s1`, utils.rs:871-872) and thread-local `errno`
+changes only by this thread; call sites: all translated uses (not restricted). -/
 def SetprioritySpec (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
     (canRaise : Int → Int → Prop) : Prop :=
   SetpriorityAssumption s0 s1 s2 prio canRaise utils.errno_clear

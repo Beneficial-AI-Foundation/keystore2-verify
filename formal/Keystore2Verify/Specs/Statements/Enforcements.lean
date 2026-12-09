@@ -206,6 +206,18 @@ recall timestamp_token_request_sent (sendObs : TimestampSendObs)
     enforcements.timestamp_token_request challenge sender = ok () →
       sendObs.attempts sender r = [.queued r]
 
+recall timestamp_token_request_sent_returns (sendObs : TimestampSendObs)
+    (hsendSpec : TimestampSendSpec sendObs)
+    (challenge : utils.Challenge)
+    (sender : Sender TsResult)
+    (r : TsResult)
+    (res : core.result.Result Unit (SendError TsResult))
+    (hget : enforcements.get_timestamp_token challenge = ok r)
+    (hsend : Sender.send sender r = ok res)
+    (hopen : sendObs.receiverOpen sender r = true) :
+    enforcements.timestamp_token_request challenge sender = ok () ∧
+      sendObs.attempts sender r = [.queued r]
+
 recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
     (hsendSpec : TimestampSendSpec sendObs)
     (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
@@ -215,6 +227,22 @@ recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
     (hget : enforcements.get_timestamp_token challenge = ok r)
     (hclosed : sendObs.receiverOpen sender r = false) :
     enforcements.timestamp_token_request challenge sender = ok () →
+      sendObs.attempts sender r = [.discarded r] ∧
+      (ExternalsMore.LogLevelEnabled log.Level.Info →
+        logged (toStr "keystore2::enforcements") log.Level.Info = true)
+
+recall timestamp_token_request_hung_up_returns (sendObs : TimestampSendObs)
+    (hsendSpec : TimestampSendSpec sendObs)
+    (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
+    (hlogRet : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::enforcements") log.Level.Info)
+    (challenge : utils.Challenge)
+    (sender : Sender TsResult)
+    (r : TsResult)
+    (res : core.result.Result Unit (SendError TsResult))
+    (hget : enforcements.get_timestamp_token challenge = ok r)
+    (hsend : Sender.send sender r = ok res)
+    (hclosed : sendObs.receiverOpen sender r = false) :
+    enforcements.timestamp_token_request challenge sender = ok () ∧
       sendObs.attempts sender r = [.discarded r] ∧
       (ExternalsMore.LogLevelEnabled log.Level.Info →
         logged (toStr "keystore2::enforcements") log.Level.Info = true)
