@@ -1878,10 +1878,14 @@ theorem context_preserves_err_satisfiable (T E C : Type) :
       ContextPreservesErrAssumption ctx :=
   ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
 
-/-- Independent per-invocation models satisfy `GetpriorityAssumption` (both `errno = 0` returning
-`Some (-1)` and nonzero `errno` failure) and `SetpriorityAssumption` (both successful clamped
-nice update and failure with `errno ≠ 0` leaving nice unchanged), without coupling their
-`errno_read` calls, together with `ExternalsMore.LogDispatchAssumption`. -/
+/-- Separate instantiations of the open assumptions are satisfiable: `GetpriorityAssumption`
+(both `errno = 0` returning `Some (-1)` and nonzero `errno` failure) and `SetpriorityAssumption`
+(both successful clamped nice update and failure with `errno ≠ 0` leaving nice unchanged), each
+with its own `readFn`, together with `ExternalsMore.LogDispatchAssumption`. The four priority
+clauses are separate existentials: they do not give one closed interpretation of the extracted
+symbols in which the returning premises of `getpriority_ok` and `setpriority_failed` both hold.
+The closed `GetprioritySpec` and `SetprioritySpec` share the nullary `utils.errno_read`
+(idealisation I3), so no such interpretation exists. -/
 theorem thread_priority_and_log_satisfiable (prio : Std.I32) :
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
