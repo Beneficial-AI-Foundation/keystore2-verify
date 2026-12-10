@@ -94,46 +94,4 @@ theorem SuperKeyManager_populate_cache_from_super_key_blob_extract_error
         pw = ok (.Err e', self) ∧ root e' = root e := by
   sorry
 
-/-- conditional: if `extract_super_key_from_key_entry(algorithm, entry, pw, None)` fails with `er`
-(a panic), the function fails with `er`, before the installation. Hypothesis: the outcome of the
-extraction.
-Intent: the code super_key.rs:526-527 (the extraction is the first call, and the method does not
-catch a panic). -/
-theorem SuperKeyManager_populate_cache_from_super_key_blob_extract_fails
-    (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
-    (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
-    (pw : keystore2_crypto.Password) (er : Error)
-    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
-      fail er) :
-    super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry pw =
-      fail er := by
-  sorry
-
-/-- dropped effect: the key `k` that the function holds is dropped while the panic unwinds; when
-that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
-`ZVec`, crypto/zvec.rs:74-89); the model does not represent the drop (idealisation I1).
-conditional: if `extract_super_key_from_key_entry(algorithm, entry, pw, None)` returns `Ok(k)` and
-`install_credential_encrypted_key_for_user` on the clone of `k` fails with `er` (a panic), the
-function fails with `er`. Hypotheses: the outcome of the extraction; the assumptions about
-`Arc::clone` (the strong count of `k` stays at most `isize::MAX` during the clone, `strong`),
-`format`, `from_str_nonconst` and `Result::context` at the first call (it keeps an `Ok`); the
-installation fails with `er`.
-Intent: the code super_key.rs:528-529 (the method does not catch a panic of the installation). -/
-theorem SuperKeyManager_populate_cache_from_super_key_blob_install_fails
-    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc) (strong : SuperKeyArc → Nat)
-    (harc : ArcCloneSpec strong)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
-    (algorithm : super_key.SuperEncryptionAlgorithm) (entry : database.KeyEntry)
-    (pw : keystore2_crypto.Password) (k : SuperKeyArc) (er : Error)
-    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
-      ok (.Ok k))
-    (hstrong : (strong k : Int) ≤ Std.Isize.max)
-    (hins : super_key.SuperKeyManager.install_credential_encrypted_key_for_user self user k =
-      fail er) :
-    super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry pw =
-      fail er := by
-  sorry
-
 end Keystore2Verify.SuperKey

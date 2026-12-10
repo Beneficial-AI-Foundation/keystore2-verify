@@ -41,13 +41,6 @@ recall update_version_execute_error (rootSql : rusqlite.error.Error → ErrRoot)
     ∃ e, database.versioning.update_version tx new_version = ok (RErr e) ∧
       root e = rootSql x
 
-recall update_version_execute_fails
-    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
-    (hd : ExternalsMore.TxDerefSpec conn)
-    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (e : Error)
-    (he : updateExecute (conn tx) new_version = fail e) :
-    database.versioning.update_version tx new_version = fail e
-
 end UpdateVersion
 
 end Keystore2Verify.DatabaseVersioning

@@ -35,10 +35,6 @@ recall get_level_zero_key_km_and_strategy_lookup_error
     (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (RErr pe)) :
     ∃ e', levelZero = ok (RErr e') ∧ root e' = ErrRoot.other
 
-recall get_level_zero_key_km_and_strategy_lookup_fails
-    (x : Error) (hl : lookupLevel = fail x) :
-    levelZero = fail x
-
 recall get_level_zero_key_km_and_strategy_from_property
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)

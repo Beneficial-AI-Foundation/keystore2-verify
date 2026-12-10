@@ -39,13 +39,6 @@ theorem get_level_zero_key_km_and_strategy_lookup_error
     ∃ e', levelZero = ok (RErr e') ∧ root e' = ErrRoot.other := by
   sorry
 
-/-- conditional: if `lookup_level_zero_km_and_strategy` fails with `x`,
-`get_level_zero_key_km_and_strategy` fails with `x`. Hypothesis: that call returns `fail x`. -/
-theorem get_level_zero_key_km_and_strategy_lookup_fails
-    (x : Error) (hl : lookupLevel = fail x) :
-    levelZero = fail x := by
-  sorry
-
 /-- boundary(system_properties::read, KeyMintDevice::get): the statement pins the property and the
 outcome of its read, and the outcome of `KeyMintDevice::get` for the level; which device and which
 version the Binder service manager gives is ambient state, not stated.

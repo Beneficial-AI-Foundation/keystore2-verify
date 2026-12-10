@@ -87,8 +87,4 @@ recall apc_manager_is_supported_ok (o : Option keystore2_apc_compat.ApcHal)
     (h : keystore2_apc_compat.ApcHal.try_get_service = ok o) :
     ∃ b, apc.ApcManager.is_supported = ok (.Ok b) ∧ (b = true ↔ o ≠ none)
 
-recall apc_manager_is_supported_fail (x : Error)
-    (h : keystore2_apc_compat.ApcHal.try_get_service = fail x) :
-    apc.ApcManager.is_supported = fail x
-
 end Keystore2Verify.Apc

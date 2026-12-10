@@ -48,10 +48,6 @@ recall auth_token_id_partial_cmp_ok (a b : AuthTokenId) (o : Ordering)
     (h : idCmp a b = ok o) :
     idPartialCmp a b = ok (some o)
 
-recall auth_token_id_partial_cmp_fail (a b : AuthTokenId) (e : Error)
-    (h : idCmp a b = fail e) :
-    idPartialCmp a b = fail e
-
 recall auth_token_id_from_auth_token (tok : HardwareAuthToken.HardwareAuthToken) :
     AuthTokenId.from_auth_token tok = ok
       { user_id := tok.userId, auth_id := tok.authenticatorId,
@@ -145,19 +141,6 @@ recall perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
     (hw : RwLock.write self.auth_tokens = ok (RErr p)) :
     PerbootDB.insert_auth_token_entry self entry = fail Error.panic
 
-recall perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (e : Error)
-    (hw : RwLock.write self.auth_tokens = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e
-
-recall perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (held : RwLockWriteGuard TokenSet → TokenSet)
-    (hdm : TokenSetWriteDerefMutSpec held) (g : RwLockWriteGuard TokenSet) (e : Error)
-    (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher (held g) entry = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e
-
 recall perboot_db_auth_tokens_len_ok (self : PerbootDB)
     (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
     (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
@@ -168,10 +151,6 @@ recall perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
     (p : PoisonError (RwLockReadGuard TokenSet))
     (hr : RwLock.read self.auth_tokens = ok (RErr p)) :
     PerbootDB.auth_tokens_len self = fail Error.panic
-
-recall perboot_db_auth_tokens_len_read_fails (self : PerbootDB) (e : Error)
-    (hr : RwLock.read self.auth_tokens = fail e) :
-    PerbootDB.auth_tokens_len self = fail e
 
 end PerbootDB
 

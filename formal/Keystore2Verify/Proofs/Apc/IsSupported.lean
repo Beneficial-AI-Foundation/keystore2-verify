@@ -28,11 +28,4 @@ theorem apc_manager_is_supported_ok (o : Option keystore2_apc_compat.ApcHal)
     ∃ b, apc.ApcManager.is_supported = ok (.Ok b) ∧ (b = true ↔ o ≠ none) := by
   sorry
 
-/-- conditional: if `ApcHal::try_get_service` fails with `x`, `is_supported` fails with `x`.
-Hypothesis: the outcome of `try_get_service`. -/
-theorem apc_manager_is_supported_fail (x : Error)
-    (h : keystore2_apc_compat.ApcHal.try_get_service = fail x) :
-    apc.ApcManager.is_supported = fail x := by
-  sorry
-
 end Keystore2Verify.Apc

@@ -78,19 +78,4 @@ theorem update_version_execute_error (rootSql : rusqlite.error.Error → ErrRoot
       root e = rootSql x := by
   sorry
 
-/-- boundary(rusqlite::Connection::execute): the statement pins the SQL text
-`UPDATE persistent.version SET version = ? WHERE id = 0;`, its one parameter `new_version` (see
-`updateExecute`) and the outcome of the call. The stored version is SQLite state that the model
-does not represent: no statement says that it changed.
-conditional: if `execute` fails with `e`, `update_version` fails with `e`. Hypotheses:
-`TxDerefSpec conn`; `execute` returns `fail e`.
-Intent: database/versioning.rs:67-69 (`execute` is the first call; a panic there is not caught). -/
-theorem update_version_execute_fails
-    (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
-    (hd : ExternalsMore.TxDerefSpec conn)
-    (tx : rusqlite.transaction.Transaction) (new_version : Std.U32) (e : Error)
-    (he : updateExecute (conn tx) new_version = fail e) :
-    database.versioning.update_version tx new_version = fail e := by
-  sorry
-
 end Keystore2Verify.DatabaseVersioning

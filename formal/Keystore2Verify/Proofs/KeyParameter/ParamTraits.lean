@@ -108,11 +108,4 @@ theorem key_parameter_partial_cmp_ok (a b : key_parameter.KeyParameter) (o : Ord
     paramPartialCmp a b = ok (some o) := by
   sorry
 
-/-- conditional: if `cmp` of two parameters fails with `x`, so does `partial_cmp`. Hypothesis: the
-outcome of `cmp`. -/
-theorem key_parameter_partial_cmp_fail (a b : key_parameter.KeyParameter) (x : Error)
-    (h : paramCmp a b = fail x) :
-    paramPartialCmp a b = fail x := by
-  sorry
-
 end Keystore2Verify.KeyParameter

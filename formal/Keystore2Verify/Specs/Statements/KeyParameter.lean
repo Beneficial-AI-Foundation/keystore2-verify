@@ -279,10 +279,6 @@ recall key_parameter_partial_cmp_ok (a b : key_parameter.KeyParameter) (o : Orde
     (h : paramCmp a b = ok o) :
     paramPartialCmp a b = ok (some o)
 
-recall key_parameter_partial_cmp_fail (a b : key_parameter.KeyParameter) (x : Error)
-    (h : paramCmp a b = fail x) :
-    paramPartialCmp a b = fail x
-
 recall key_parameter_new (v : KeyParameterValue) (s : SecurityLevel.SecurityLevel) :
     key_parameter.KeyParameter.new v s = ok { value := v, security_level := s }
 

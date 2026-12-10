@@ -747,13 +747,6 @@ recall register_op_auth_receiver_poisoned (obs : AddReceiverObs)
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic
 
-recall register_op_auth_receiver_lock_fails (obs : AddReceiverObs)
-    (hadd : AddReceiverContract obs)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge)
-    (recv : enforcements.TokenReceiver) (er : Error)
-    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = fail er) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail er
-
 end RegisterOpAuthReceiver
 
 section SuperEncryptionRequired

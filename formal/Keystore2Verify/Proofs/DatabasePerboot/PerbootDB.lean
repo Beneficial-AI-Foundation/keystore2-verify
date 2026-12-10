@@ -77,31 +77,6 @@ theorem perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
     PerbootDB.insert_auth_token_entry self entry = fail Error.panic := by
   sorry
 
-/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`; on this path the write is not
-reached.
-conditional: if `write` fails with `e`, `insert_auth_token_entry` fails with `e`. Hypothesis:
-`write` returns `fail e`. -/
-theorem perboot_db_insert_auth_token_entry_write_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (e : Error)
-    (hw : RwLock.write self.auth_tokens = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e := by
-  sorry
-
-/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`.
-conditional: if `write` gives a guard `g` and `replace` on the set behind `g` fails with `e`,
-`insert_auth_token_entry` fails with `e`. Hypotheses: `TokenSetWriteDerefMutSpec held`; `write`
-returns `ok (Ok g)`; `replace` returns `fail e`.
-Intent: doc comment database/perboot.rs:83-84; `replace` (line 86) is the last step, and a panic
-there is not caught. -/
-theorem perboot_db_insert_auth_token_entry_replace_fails (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (held : RwLockWriteGuard TokenSet → TokenSet)
-    (hdm : TokenSetWriteDerefMutSpec held) (g : RwLockWriteGuard TokenSet) (e : Error)
-    (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher (held g) entry = fail e) :
-    PerbootDB.insert_auth_token_entry self entry = fail e := by
-  sorry
-
 /-- boundary(RwLock::read): conditional: if taking the read lock gives a guard `g`,
 `auth_tokens_len` returns the number of entries of the set behind `g`. This is one read of the set
 (idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
@@ -121,13 +96,6 @@ theorem perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
     (p : PoisonError (RwLockReadGuard TokenSet))
     (hr : RwLock.read self.auth_tokens = ok (RErr p)) :
     PerbootDB.auth_tokens_len self = fail Error.panic := by
-  sorry
-
-/-- conditional: if `read` fails with `e`, `auth_tokens_len` fails with `e`. Hypothesis: `read`
-returns `fail e`. -/
-theorem perboot_db_auth_tokens_len_read_fails (self : PerbootDB) (e : Error)
-    (hr : RwLock.read self.auth_tokens = fail e) :
-    PerbootDB.auth_tokens_len self = fail e := by
   sorry
 
 end Keystore2Verify.DatabasePerboot

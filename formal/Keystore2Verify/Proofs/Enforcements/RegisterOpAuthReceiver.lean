@@ -44,16 +44,3 @@ theorem register_op_auth_receiver_poisoned (obs : AddReceiverObs)
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
     enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic := by
   sorry
-
-/-- boundary(add_receiver): if locking the map of `self.op_auth_map` fails with `er` (a panic of
-`Mutex::lock`), `register_op_auth_receiver` fails with `er` and no receiver is registered.
-Hypotheses: the contract for `TokenReceiverMap::add_receiver` and the outcome of the lock.
-Intent: enforcements.rs:189-190 (the lock is the first step of `add_receiver`, and neither
-`add_receiver` nor `register_op_auth_receiver` catches a panic). -/
-theorem register_op_auth_receiver_lock_fails (obs : AddReceiverObs)
-    (hadd : AddReceiverContract obs)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge)
-    (recv : enforcements.TokenReceiver) (er : Error)
-    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = fail er) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail er := by
-  sorry

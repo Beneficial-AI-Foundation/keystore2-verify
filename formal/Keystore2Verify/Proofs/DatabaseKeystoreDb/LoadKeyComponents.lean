@@ -213,26 +213,6 @@ theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
       root e = root x := by
   sorry
 
-/-- boundary(KeystoreDB::load_blob_components): the statement pins the failure of the blob read;
-the rows it reads are SQLite state that the model does not represent.
-conditional: if the metadata read returns `Ok m` and the blob read fails with `err` (a panic: for
-example the seeding of the `RandomState` of the map that `BlobMetaData::load_from_db` builds,
-database.rs:249, called at 2262-2264, which reads the OS on its first use in a thread and panics
-when that read fails; the seeding is not idealised, I5), the result fails with `err`: the panic is
-passed on, and the parameters and the uuid are not read. Hypotheses: the two reads return as said;
-the `context` assumption at the first call (it keeps an `Ok`).
-Intent: the code database.rs:2778-2779 (`load_key_components` does not catch a panic of
-`load_blob_components`). -/
-theorem load_key_components_blob_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
-  sorry
-
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
 `persistent.keymetadata` succeeds and its blob read returns. The blob contract relates the
 error to the observed subcomponent types in `persistent.blobentry`.

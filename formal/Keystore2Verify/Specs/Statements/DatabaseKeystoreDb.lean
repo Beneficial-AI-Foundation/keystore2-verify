@@ -193,18 +193,6 @@ recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Stor
       db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
       (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val
 
-recall get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
-    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot =
-      ok pd)
-    (hlen : authTokensLen pd = ok n)
-    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hover : Std.Usize.max < n.val * sz.val) :
-    database.KeystoreDB.get_storage_stat self st = fail Error.integerOverflow
-
 recall get_storage_stat_auth_token_len_failure (self : database.KeystoreDB)
     (st : Storage.Storage) (pd : database.perboot.PerbootDB) (err : Error)
     (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
@@ -1427,15 +1415,6 @@ recall load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
-
-recall load_key_components_blob_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
 
 recall load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)

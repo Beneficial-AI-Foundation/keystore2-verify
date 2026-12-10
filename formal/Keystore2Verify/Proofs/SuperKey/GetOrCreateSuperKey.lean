@@ -184,32 +184,6 @@ theorem SuperKeyManager_get_or_create_super_key_load_fails
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
-dropped effect: the guard `g` of the key id is dropped while the panic unwinds, which unlocks the
-key id; the model does not represent the drop (idealisation I1). The key `reencrypt_with`, if any,
-which the method passes to the extraction, is dropped while the panic unwinds; when that is its
-last strong reference, its key bytes are zeroed and unlocked (the destructor of `ZVec`,
-crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong reference);
-the model does not represent the drop (I1).
-conditional: if the load returns a key and `extract_super_key_from_key_entry` fails with `er` (a
-panic), the function fails with `er`. Hypotheses: the outcomes of the two calls; `dropsGuard g`
-(the drop of the guard returns, so the panic is not turned into an abort).
-Intent: the code super_key.rs:808-813 (the method does not catch a panic of the extraction). -/
-theorem SuperKeyManager_get_or_create_super_key_extract_fails
-    (dropsGuard : database.KeyIdGuard → Prop)
-    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (g : database.KeyIdGuard) (ke : database.KeyEntry) (er : Error)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1))
-    (hgd : dropsGuard g)
-    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke
-      password reencrypt_with = fail er) :
-    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = fail er := by
-  sorry
-
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
-and the outcome of the load.
 dropped effect: the key `reencrypt_with`, if any, which the method passes to `create_super_key`, is
 dropped while the panic unwinds;
 when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of

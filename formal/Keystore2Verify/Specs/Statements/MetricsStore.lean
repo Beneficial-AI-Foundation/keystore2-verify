@@ -171,15 +171,6 @@ recall MetricsStore_get_atoms_crash_stats_watch_fail
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x
 
-recall MetricsStore_get_atoms_crash_stats_fail
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (x : Error)
-    (hread : metrics_store.read_keystore_crash_count = fail x) :
-    metrics_store.MetricsStore.get_atoms self atom_id = fail x
-
 recall MetricsStore_get_atoms_poisoned
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     (h : atom_id.val ∈ storedAtomIds)

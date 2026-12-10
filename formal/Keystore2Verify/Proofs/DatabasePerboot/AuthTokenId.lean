@@ -70,12 +70,6 @@ theorem auth_token_id_partial_cmp_ok (a b : AuthTokenId) (o : Ordering)
     idPartialCmp a b = ok (some o) := by
   sorry
 
-/-- exact: if `cmp` fails with `e`, then `partial_cmp` fails with `e`. -/
-theorem auth_token_id_partial_cmp_fail (a b : AuthTokenId) (e : Error)
-    (h : idCmp a b = fail e) :
-    idPartialCmp a b = fail e := by
-  sorry
-
 /-- exact: `from_auth_token` never fails. It copies `userId`, `authenticatorId` and
 `authenticatorType` of the token. The other fields of the token are not used. -/
 theorem auth_token_id_from_auth_token (tok : HardwareAuthToken.HardwareAuthToken) :

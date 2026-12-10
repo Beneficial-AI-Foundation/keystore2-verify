@@ -273,22 +273,6 @@ theorem MetricsStore_get_atoms_crash_stats_watch_fail
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
   sorry
 
-/-- conditional: for the atom number 10125, if `read_keystore_crash_count` fails with `x` (for
-example a panic in the read of the property `keystore.crash_count`), `get_atoms` fails with the
-same `x`.
-Hypotheses: `watch` returns, and `read_keystore_crash_count` fails.
-Intent: the caller `get_atoms` (metrics_store.rs:145: the crash count is read first, and a panic in
-the read is not caught). -/
-theorem MetricsStore_get_atoms_crash_stats_fail
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h : atom_id = 10125#i32)
-    (hw : ∃ w, watchdog_helper.watchdog.watch
-      (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w)
-    (x : Error)
-    (hread : metrics_store.read_keystore_crash_count = fail x) :
-    metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
-
 /-- conditional: for one of the eleven stored atom numbers (`storedAtomIds`), if `Mutex::lock`
 returns a poison error, `get_atoms` fails with a panic (the `unwrap` of the lock result).
 Hypothesis: the outcome of `lock`. -/

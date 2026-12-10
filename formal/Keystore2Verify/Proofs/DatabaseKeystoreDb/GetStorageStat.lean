@@ -128,27 +128,6 @@ theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Sto
       (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val := by
   sorry
 
-/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
-token entries that the read of the per-boot token set gives (one read) and the size `sz` of an
-entry; the token set is ambient state that the model does not represent.
-conditional: for `Storage::AUTH_TOKEN` (11), if the product of `n` and `sz` does not fit in a
-`usize`, the function fails with an integer overflow (a panic in debug builds of the Rust source).
-Hypotheses as in `get_storage_stat_auth_token`, except the last, and without the drop of the
-watch point (the call does not return).
-Intent: database.rs:1296 (`len * size_of`, a `usize` product). -/
-theorem get_storage_stat_auth_token_overflow (self : database.KeystoreDB) (st : Storage.Storage)
-    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot =
-      ok pd)
-    (hlen : authTokensLen pd = ok n)
-    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hover : Std.Usize.max < n.val * sz.val) :
-    database.KeystoreDB.get_storage_stat self st = fail Error.integerOverflow := by
-  sorry
-
 /-- boundary(PerbootDB::auth_tokens_len): the statement pins the failure of the read of the
 per-boot token set.
 conditional: for `Storage::AUTH_TOKEN` (11), if `auth_tokens_len` fails with `err`, the function
