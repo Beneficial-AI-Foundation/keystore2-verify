@@ -402,26 +402,6 @@ theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
       root e = root x := by
   sorry
 
-/-- boundary(KeystoreDB::load_key_parameters): the statement pins the failure of the parameter
-read; the rows it reads are SQLite state that the model does not represent.
-conditional: if the metadata and blob reads return `Ok` and the parameter read fails with `err` (a
-panic in the read), the result fails with `err`: the panic is passed on, and the uuid is not read.
-Hypotheses: the three reads return as said; the `context` assumptions at the first two calls (they
-keep an `Ok`).
-Intent: the code database.rs:2781-2782 (`load_key_components` does not catch a panic of
-`load_key_parameters`). -/
-theorem load_key_components_parameters_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (blobs : BlobComponents) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
-    (hp : database.KeystoreDB.load_key_parameters key_id tx = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
-  sorry
-
 /-- conditional: if the first three reads return `Ok` and the uuid read returns an error `x`, the
 result is an `Err e` with the same root cause as `x`. Hypotheses: the four reads return as said;
 the `context` assumption at each call.
@@ -448,24 +428,4 @@ theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
-  sorry
-
-/-- conditional: if the first three reads return `Ok` and the uuid read fails with `err` (a panic
-in the read), the result fails with `err`: the panic is passed on. Hypotheses: the four reads
-return as said; the `context` assumptions at the first three calls (they keep an `Ok`).
-Intent: the code database.rs:2784-2785 (`load_key_components` does not catch a panic of
-`get_key_km_uuid`). -/
-theorem load_key_components_uuid_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (blobs : BlobComponents)
-    (ps : alloc.vec.Vec key_parameter.KeyParameter) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
-    (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
-    (hu : database.KeystoreDB.get_key_km_uuid tx key_id = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
-    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter)) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
   sorry

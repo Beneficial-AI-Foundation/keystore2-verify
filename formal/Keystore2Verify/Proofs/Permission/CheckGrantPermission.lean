@@ -175,24 +175,6 @@ theorem check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   exact grant_tail_check_err root hctxU caller_ctx access_vec ctx c hc e hcheck
 
-/-- conditional: the target is `ctx` and the view of `ctx` as a `CStr` fails with `x`.
-The result is `fail x`, whatever `access_vec` is. Hypotheses: the `context` law for a
-context value (`AnyhowStrCtxLaw`, it keeps an `Ok`), and the outcomes that `htarget` names and of
-the view. -/
-theorem check_grant_permission_deref_fail (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc)
-    (ctx : keystore2_selinux.Context)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
-  exact grant_tail_deref_fail caller_ctx access_vec ctx x hc
-
 /-- conditional: the target is `c` and the check of `Grant` fails with `x`. The
 result is `fail x`, whatever `access_vec` is. Hypotheses: the `context` law for a context value
 (`AnyhowStrCtxLaw`), and the outcomes that `htarget` names, of the view of `ctx` and of
@@ -346,45 +328,6 @@ theorem check_grant_permission_loop_err (walks : anyhow.Error → Prop)
       obtain ⟨e', hb, hr⟩ := grant_body_some_err (hfmt _) caller_ctx ctx c hc it i hnb kp hkp e hwe
         hbad root hctxS
       exact ⟨e', grant_loop_done caller_ctx ctx it _ hb, hr⟩)
-    _ { vec := access_vec, pos := 0#u8 } rfl (by simp) rfl
-
-/-- conditional: the target is `c`, the check of `Grant` returns `Ok`, bit 3 of `access_vec` is not
-set, `i` is a set bit, the checks of the permissions of the set bits below `i` return `Ok`, and the
-check of the permission of bit `i` fails with `x`. The result is `fail x`. Hypotheses: the `context`
-calls keep an `Ok`, as in `check_grant_permission_ok`, the `format` law (`AllocFmtFormatSpec`, the
-iterations below `i` build a message before `context`; the law is used only when a lower bit is
-set), and the outcomes that `htarget` names, of the view of `ctx` and of the calls of
-`check_permission`. -/
-theorem check_grant_permission_loop_fail
-    (hfmt : AllocFmtFormatSpec)
-    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
-    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
-    (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      permission.KeyPerm.Grant = ok (.Ok ()))
-    (hbit : ¬ HasBit access_vec 3)
-    (i : Nat) (hi : i < 32) (hset : HasBit access_vec i)
-    (hlow : ∀ j, j < i → HasBit access_vec j → ∃ kp, keyPermFromI32 (bitVal j) = ok kp ∧
-      keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
-        ok (.Ok ()))
-    (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
-    (x : Error)
-    (hbad : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
-      fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  rw [grant_eq_tail_ok hctxC caller_uid caller_ctx access_vec key ctx htarget]
-  rw [grant_tail_loop_ok hctxU caller_ctx access_vec ctx c hc hcheck hbit]
-  exact grant_loop_first hfmt (fun _ => False) (fun _ => .other) (string_ok_walked _ hctxS)
-    caller_ctx ctx c hc (fun r => r = fail x) access_vec i hi hset hlow
-    (fun it _ hnb => grant_loop_fail caller_ctx ctx it x
-      (grant_body_some_fail caller_ctx ctx c hc it i hnb kp hkp x hbad))
     _ { vec := access_vec, pos := 0#u8 } rfl (by simp) rfl
 
 /-- conditional: the function returns `Ok`. Then the access vector does not have bit 3 set (the

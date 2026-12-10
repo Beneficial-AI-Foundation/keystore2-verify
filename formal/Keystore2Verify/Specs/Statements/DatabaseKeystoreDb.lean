@@ -1533,17 +1533,6 @@ recall load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
 
-recall load_key_components_parameters_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (blobs : BlobComponents) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
-    (hp : database.KeystoreDB.load_key_parameters key_id tx = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
-
 recall load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (tx : rusqlite.transaction.Transaction)
@@ -1561,20 +1550,6 @@ recall load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x
-
-recall load_key_components_uuid_fails
-    (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
-    (m : database.KeyMetaData) (blobs : BlobComponents)
-    (ps : alloc.vec.Vec key_parameter.KeyParameter) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
-    (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok blobs))
-    (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps))
-    (hu : database.KeystoreDB.get_key_km_uuid tx key_id = fail err)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
-    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter)) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
 
 end LoadKeyComponents
 

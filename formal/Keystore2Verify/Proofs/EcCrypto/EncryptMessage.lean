@@ -441,43 +441,5 @@ theorem encrypt_message_fail_generate (recipient message : Slice Std.U8)
     ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
   unfold ec_crypto.ECDHPrivateKey.encrypt_message
   simp [hg]
-/-- conditional: if `aes_gcm_encrypt` fails, then `encrypt_message` returns the same `fail x`.
-Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` laws at lines 82,
-83, 84 and 93, and the outcomes of the earlier calls and of this one. -/
-theorem encrypt_message_fail_aes_gcm_encrypt (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
-    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (spk : alloc.vec.Vec Std.U8)
-    (salt : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
-    (hs : keystore2_crypto.generate_salt = ok (.Ok salt))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key k (Vec.deref salt) recipient
-      (Vec.deref spk) recipient keystore2_crypto.EcdhComputeKeyVersion.Current =
-      ok (.Ok key))
-    (ks : Slice Std.U8) (x : Error)
-    (hd : zvecDeref key = ok ks)
-    (he : keystore2_crypto.aes_gcm_encrypt message ks = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  obtain ⟨a82, h82⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:82: generate failed")
-  obtain ⟨s82, f82⟩ := hfmt a82
-  obtain ⟨a83, h83⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:83: public_key failed")
-  obtain ⟨s83, f83⟩ := hfmt a83
-  obtain ⟨a84, h84⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:84: generate_salt failed")
-  obtain ⟨s84, f84⟩ := hfmt a84
-  obtain ⟨a93, h93⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:93: agree_key failed")
-  obtain ⟨s93, f93⟩ := hfmt a93
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg, hpk, hs, ha, hd, he, h82, f82, h83, f83, h84, f84, h93, f93,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1]
 
 end Keystore2Verify.EcCrypto

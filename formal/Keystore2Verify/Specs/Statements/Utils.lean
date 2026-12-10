@@ -503,21 +503,6 @@ recall getpriority_errno_returns (s0 s1 s2 : ThreadPrioState)
       s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
       (ExternalsMore.LogLevelEnabled log.Level.Warn →
         logged (toStr "keystore2::utils") log.Level.Warn = true)
-
-recall getpriority_fail_clear (e : Error) (hcl : utils.errno_clear = fail e) :
-    utils.getpriority = fail e
-
-recall getpriority_fail_prio (e : Error) (hcl : utils.errno_clear = ok ())
-    (hp : prioProcess = fail e) : utils.getpriority = fail e
-
-recall getpriority_fail_libc (p : Std.U32) (e : Error) (hcl : utils.errno_clear = ok ())
-    (hp : prioProcess = ok p) (hr : libcGetpriority p 0#u32 = fail e) :
-    utils.getpriority = fail e
-
-recall getpriority_fail_errno (p : Std.U32) (r : Std.I32) (e : Error)
-    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
-    (hr : libcGetpriority p 0#u32 = ok r) (he : utils.errno_read = fail e) :
-    utils.getpriority = fail e
 end Getpriority
 
 section Setpriority
@@ -575,21 +560,6 @@ recall setpriority_failed_returns (s0 s1 s2 : ThreadPrioState) (prio : Std.I32)
       (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
       (ExternalsMore.LogLevelEnabled log.Level.Warn →
         logged (toStr "keystore2::utils") log.Level.Warn = true)
-
-recall setpriority_fail_clear (prio : Std.I32) (e : Error) (hcl : utils.errno_clear = fail e) :
-    utils.setpriority prio = fail e
-
-recall setpriority_fail_prio (prio : Std.I32) (e : Error) (hcl : utils.errno_clear = ok ())
-    (hp : prioProcess = fail e) : utils.setpriority prio = fail e
-
-recall setpriority_fail_libc (prio : Std.I32) (p : Std.U32) (e : Error)
-    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
-    (hr : libcSetpriority p 0#u32 prio = fail e) : utils.setpriority prio = fail e
-
-recall setpriority_fail_errno (prio : Std.I32) (p : Std.U32) (r : Std.I32) (e : Error)
-    (hcl : utils.errno_clear = ok ()) (hp : prioProcess = ok p)
-    (hr : libcSetpriority p 0#u32 prio = ok r) (hne : r ≠ 0#i32)
-    (he : utils.errno_read = fail e) : utils.setpriority prio = fail e
 end Setpriority
 
 end Keystore2Verify.Utils

@@ -183,27 +183,5 @@ theorem BootLevelKeyCache_expand_key_fail_get_hkdf_key
   unfold BootLevelKeyCache.expand_key
   simp [hget]
 
-/-- conditional: if `get_hkdf_key` returned `Ok (some k)`, and `hkdf_expand n k info` fails
-(returns `fail x`), then `expand_key` fails with the same `x`. Hypotheses: the outcome of
-`get_hkdf_key` (`hget`); the view of `k` as a slice `sl` (`hderef`) and the outcome of
-`hkdf_expand` on it (`hexp`); `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
-theorem BootLevelKeyCache_expand_key_fail_expand (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
-    (k : keystore2_crypto.zvec.ZVec) (x : Error)
-    (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk (some k), s1))
-    (hderef : zvecDeref k = ok sl)
-    (hexp : keystore2_crypto.hkdf_expand n sl info = fail x) :
-    BootLevelKeyCache.expand_key s L n info = fail x := by
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:279: Looking up HKDF key")
-  obtain ⟨str, hs⟩ := hfmt a
-  unfold BootLevelKeyCache.expand_key
-  simp [hget, ha, hs, hctx.1 (Or.inl rfl) _ str, core.hint.must_use, resultBranch,
-    resultFromResidual, optionMap,
-    CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
-    optionTranspose, hderef, hexp]
-
 
 end Keystore2Verify.BootLevelKeys

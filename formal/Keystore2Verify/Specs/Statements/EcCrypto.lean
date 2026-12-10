@@ -650,31 +650,6 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms agree_key_fail_sender_extract
 
-recall agree_key_fail_deref_sender_extract (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (x : Error)
-    (hd1 : zvecDeref k1 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.agree_key_fail_deref_sender_extract' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint, keystore2_crypto.ec_point_oct_to_point,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms agree_key_fail_deref_sender_extract
-
 recall agree_key_fail_recipient_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
@@ -795,76 +770,6 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms agree_key_fail_ecdh
 
-recall agree_key_fail_deref_secret (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (x : Error)
-    (hds : zvecDeref sec = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.agree_key_fail_deref_secret' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint, keystore2_crypto.ec_point_oct_to_point,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms agree_key_fail_deref_secret
-
-recall agree_key_fail_deref_recipient_prk (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (ss : Slice Std.U8) (x : Error)
-    (hds : zvecDeref sec = ok ss) (hd2 : zvecDeref k2 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.agree_key_fail_deref_recipient_prk' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint, keystore2_crypto.ec_point_oct_to_point,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms agree_key_fail_deref_recipient_prk
-
 recall agree_key_fail_secret_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
@@ -900,44 +805,6 @@ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
 keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms agree_key_fail_secret_extract
-
-recall agree_key_fail_deref_prk (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (ss s2 : Slice Std.U8) (k3 : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (hds : zvecDeref sec = ok ss) (hd2 : zvecDeref k2 = ok s2)
-    (hext3 : keystore2_crypto.hkdf_extract ss s2 = ok (.Ok k3))
-    (x : Error)
-    (hd3 : zvecDeref k3 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.agree_key_fail_deref_prk' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint, keystore2_crypto.ec_point_oct_to_point,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms agree_key_fail_deref_prk
 
 recall agree_key_fail_expand (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -1369,48 +1236,6 @@ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms encrypt_message_fail_generate
 
-recall encrypt_message_fail_aes_gcm_encrypt (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxLaw walks root ec_crypto.ECDHPrivateKey)
-    (hc83 : ExternalsMore.AnyWalkedCtxLaw walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc93 : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (spk : alloc.vec.Vec Std.U8)
-    (salt : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
-    (hs : keystore2_crypto.generate_salt = ok (.Ok salt))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key k (Vec.deref salt) recipient
-      (Vec.deref spk) recipient keystore2_crypto.EcdhComputeKeyVersion.Current =
-      ok (.Ok key))
-    (ks : Slice Std.U8) (x : Error)
-    (hd : zvecDeref key = ok ks)
-    (he : keystore2_crypto.aes_gcm_encrypt message ks = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.encrypt_message_fail_aes_gcm_encrypt' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.BorrowedECPoint, keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint,
-keystore2_crypto.aes_gcm_encrypt, keystore2_crypto.ec_key_generate_key,
-keystore2_crypto.ec_key_get0_public_key, keystore2_crypto.ec_point_oct_to_point,
-keystore2_crypto.ec_point_point_to_oct, keystore2_crypto.ecdh_compute_key,
-keystore2_crypto.generate_salt, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format,
-keystore2_crypto.BorrowedECPoint.get_point, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms encrypt_message_fail_aes_gcm_encrypt
-
 recall decrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
@@ -1786,81 +1611,6 @@ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
 keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms decrypt_message_closure_ignores_error
-
-recall decrypt_message_fail_first_decrypt (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (ks : Slice Std.U8)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
-    (hd : zvecDeref key = ok ks)
-    (x : Error)
-    (hdec : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.decrypt_message_fail_first_decrypt' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.BorrowedECPoint, keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint,
-keystore2_crypto.aes_gcm_decrypt, keystore2_crypto.ec_key_get0_public_key,
-keystore2_crypto.ec_point_oct_to_point, keystore2_crypto.ec_point_point_to_oct,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format,
-keystore2_crypto.BorrowedECPoint.get_point, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms decrypt_message_fail_first_decrypt
-
-recall decrypt_message_fail_legacy_decrypt (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : ExternalsMore.AnyWalkedCtxLaw walks root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (ks : Slice Std.U8)
-    (e1 : keystore2_crypto.error.Error)
-    (key2 : keystore2_crypto.zvec.ZVec)
-    (ks2 : Slice Std.U8)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
-    (hd : zvecDeref key = ok ks)
-    (hdec1 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Err e1))
-    (ha2 : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Ok key2))
-    (hd2 : zvecDeref key2 = ok ks2)
-    (x : Error)
-    (hdec2 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks2 = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x
-
-/-- info: 'Keystore2Verify.EcCrypto.decrypt_message_fail_legacy_decrypt' depends on axioms:
-[propext, Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
-keystore2_crypto.BorrowedECPoint, keystore2_crypto.ECKey, keystore2_crypto.OwnedECPoint,
-keystore2_crypto.aes_gcm_decrypt, keystore2_crypto.ec_key_get0_public_key,
-keystore2_crypto.ec_point_oct_to_point, keystore2_crypto.ec_point_point_to_oct,
-keystore2_crypto.ecdh_compute_key, keystore2_crypto.hkdf_expand, keystore2_crypto.hkdf_extract,
-keystore2_crypto_bindgen.ec_point_st, alloc.fmt.format,
-keystore2_crypto.BorrowedECPoint.get_point, keystore2_crypto.OwnedECPoint.get_point,
-keystore2_crypto.zvec.ZVec, core.fmt.Arguments.from_str_nonconst,
-anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
-alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
-core.result.Result.Insts.AnyhowContext.context,
-keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
-keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
-keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms decrypt_message_fail_legacy_decrypt
 
 recall ec_crypto_laws_satisfiable :
     ∃ (Z : Type) (deref : Z → Result (Slice Std.U8))

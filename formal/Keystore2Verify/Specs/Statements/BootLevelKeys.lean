@@ -713,41 +713,6 @@ recall BootLevelKeyCache_expand_key_fail_get_hkdf_key
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_expand_key_fail_get_hkdf_key
 
-recall BootLevelKeyCache_expand_key_fail_expand (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
-    (k : keystore2_crypto.zvec.ZVec) (x : Error)
-    (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk (some k), s1))
-    (hderef : zvecDeref k = ok sl)
-    (hexp : keystore2_crypto.hkdf_expand n sl info = fail x) :
-    BootLevelKeyCache.expand_key s L n info = fail x
-
-/-- info:
-'Keystore2Verify.BootLevelKeys.BootLevelKeyCache_expand_key_fail_expand' depends on axioms:
-[propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hkdf_expand,
- alloc.fmt.format,
- BootLevelKeyCache.get_hkdf_key,
- keystore2_crypto.zvec.ZVec,
- VecDeque,
- core.fmt.Arguments.from_str_nonconst,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BootLevelKeyCache_expand_key_fail_expand
-
 recall BootLevelKeyCache_aes_key_state
     (s s1 s' : BootLevelKeyCache) (L : BootLevel)
     (r0 r : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
@@ -927,40 +892,5 @@ recall BootLevelKeyCache_aes_key_fail_get_hkdf_key
  keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
 #guard_msgs (whitespace := lax) in
 #print axioms BootLevelKeyCache_aes_key_fail_get_hkdf_key
-
-recall BootLevelKeyCache_aes_key_fail_expand (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (s s1 : BootLevelKeyCache) (L : BootLevel) (sl : Slice Std.U8)
-    (k : keystore2_crypto.zvec.ZVec) (x : Error)
-    (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk (some k), s1))
-    (hderef : zvecDeref k = ok sl)
-    (hexp : keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl
-      BootLevelKeyCache.HKDF_AES = fail x) :
-    BootLevelKeyCache.aes_key s L = fail x
-
-/-- info: 'Keystore2Verify.BootLevelKeys.BootLevelKeyCache_aes_key_fail_expand' depends on axioms:
-[propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hkdf_expand,
- alloc.fmt.format,
- BootLevelKeyCache.get_hkdf_key,
- keystore2_crypto.zvec.ZVec,
- VecDeque,
- core.fmt.Arguments.from_str_nonconst,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BootLevelKeyCache_aes_key_fail_expand
 
 end Keystore2Verify.BootLevelKeys

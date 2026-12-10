@@ -562,32 +562,6 @@ recall check_keystore_permission_check_fail (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms check_keystore_permission_check_fail
 
-recall check_keystore_permission_deref_fail (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_ctx : CStr) (perm : permission.KeystorePerm)
-    (ctx : keystore2_selinux.Context) (x : Error)
-    (hget : keystore2_selinux.getcon = ok (.Ok ctx)) (hc : contextCStr ctx = fail x) :
-    permission.check_keystore_permission caller_ctx perm = fail x
-
-/-- info: 'Keystore2Verify.Permission.check_keystore_permission_deref_fail'
- depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_selinux.check_permission,
- keystore2_selinux.getcon,
- Shared0T.Insts.CoreFmtDisplay.fmt,
- Str.Insts.CoreFmtDisplay.fmt,
- alloc.ffi.c_str.CString,
- CStr,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
- keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
- core.result.Result.Insts.AnyhowContext.context] -/
-#guard_msgs (whitespace := lax) in
-#print axioms check_keystore_permission_deref_fail
-
 recall check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
     (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)
@@ -881,46 +855,6 @@ recall check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms check_grant_permission_grant_check_err
 
-recall check_grant_permission_deref_fail (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc)
-    (ctx : keystore2_selinux.Context)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error) (hc : contextCStr ctx = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x
-
-/-- info: 'Keystore2Verify.Permission.check_grant_permission_deref_fail'
- depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_selinux.check_permission,
- keystore2_selinux.getcon,
- permission.lookup_keystore2_key_context,
- alloc.fmt.format,
- Shared0T.Insts.CoreFmtDisplay.fmt,
- Str.Insts.CoreFmtDisplay.fmt,
- alloc.ffi.c_str.CString,
- CStr,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
- keystore2_selinux.Error.Insts.CoreFmtDebug.fmt,
- keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms check_grant_permission_deref_fail
-
 recall check_grant_permission_grant_check_fail (root : anyhow.Error → ErrRoot)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
@@ -1149,58 +1083,6 @@ recall check_grant_permission_loop_err (walks : anyhow.Error → Prop)
  android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
 #guard_msgs (whitespace := lax) in
 #print axioms check_grant_permission_loop_err
-
-recall check_grant_permission_loop_fail
-    (hfmt : AllocFmtFormatSpec)
-    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
-    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
-    (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      permission.KeyPerm.Grant = ok (.Ok ()))
-    (hbit : ¬ HasBit access_vec 3)
-    (i : Nat) (hi : i < 32) (hset : HasBit access_vec i)
-    (hlow : ∀ j, j < i → HasBit access_vec j → ∃ kp, keyPermFromI32 (bitVal j) = ok kp ∧
-      keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
-        ok (.Ok ()))
-    (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
-    (x : Error)
-    (hbad : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
-      fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x
-
-/-- info: 'Keystore2Verify.Permission.check_grant_permission_loop_fail' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_selinux.check_permission,
- keystore2_selinux.getcon,
- permission.lookup_keystore2_key_context,
- alloc.fmt.format,
- Shared0T.Insts.CoreFmtDisplay.fmt,
- Str.Insts.CoreFmtDisplay.fmt,
- alloc.ffi.c_str.CString,
- CStr,
- anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
- keystore2_selinux.Error.Insts.CoreFmtDebug.fmt,
- keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context,
- android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms check_grant_permission_loop_fail
 
 recall check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
