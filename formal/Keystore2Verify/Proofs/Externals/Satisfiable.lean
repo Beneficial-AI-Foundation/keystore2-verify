@@ -788,17 +788,12 @@ theorem find_auth_token_entry_satisfiable (P : Type)
     ∃ find, FindAuthTokenEntryAssumption inst tokens find := by
   classical
   refine ⟨fun pd p =>
-    if ∃ perr, std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr) then fail .panic
-    else if (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) then
+    if (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) then
       ok (((tokens pd).filter (fun x => decide (inst.call p x = ok true))).argmax
-        (fun x => x.time_received.val)) else fail .panic, fun pd p perr h => ?_, ?_⟩
-  · exact ite_eq_left ⟨perr, h⟩
+        (fun x => x.time_received.val)) else fail .panic,
+    fun pd p hall => ⟨_, ite_eq_left hall⟩, ?_⟩
   intro pd p o h
   dsimp only at h
-  by_cases hpo : ∃ perr, std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)
-  · rw [ite_eq_left hpo] at h
-    exact absurd h (by simp)
-  rw [ite_eq_right hpo] at h
   by_cases hall : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b
   · rw [ite_eq_left hall, Result.ok.injEq] at h
     subst h

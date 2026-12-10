@@ -1469,26 +1469,27 @@ inductive AuthTokenPredicate : {P : Type} → core.ops.function.Fn P database.Au
 /-- Unproved assumption about keystore2 code: `PerbootDB::find_auth_token_entry`
 (database/perboot.rs:90-98), over the predicate instance `inst`, the observation `tokens` of the
 entries in the token set when the call reads it, and the function `find`:
-* when the read lock of the token set is poisoned, the call panics (`unwrap`,
-  database/perboot.rs:94);
+* when the predicate returns a `Bool` on every entry of `tokens pd`, the call returns:
+  `find pd p = ok o` for some `o`;
 * when the call returns `o`, `o` is `None` exactly when the predicate returns `false` on every
   entry, and `o = Some x` means that `x` is an entry, the predicate returns `true` on it, and no
   entry on which it returns `true` has a later `time_received` (entries with the same time are
   allowed). The entry returned is a clone of the stored one: the statement holds for predicates
   that give a clone the answer they give the entry.
-Nothing is said about other runs that do not return (a panic of the predicate).
+Nothing is said about other runs (a panic of the predicate).
 Intent: the doc comment database/perboot.rs:88-89 ("Locate an auth token entry which matches the
-predicate with the most recent update time") and the test `find_auth_token_entry_returns_latest`
-(database/tests.rs:2522-2555), where the entry inserted last wins over entries with a later token
-timestamp.
-Domain: the predicates in `AuthTokenPredicate`, runs that return and runs on a poisoned lock;
-call sites: database.rs:3029 (through `FindAuthTokenEntryContract`). -/
+predicate with the most recent update time"); the comment on the lock, database/perboot.rs:68-70
+(only a panic while the write lock is held poisons it, and the only writer inserts a ready entry,
+so the `unwrap` of the read lock does not panic); and the test
+`find_auth_token_entry_returns_latest` (database/tests.rs:2522-2555), where the entry inserted last
+wins over entries with a later token timestamp.
+Domain: the predicates in `AuthTokenPredicate`, runs on which the predicate returns on every entry
+and runs that return; call sites: database.rs:3029 (through `FindAuthTokenEntryContract`). -/
 def FindAuthTokenEntryAssumption {P : Type}
     (inst : core.ops.function.Fn P database.AuthTokenEntry Bool)
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
     (find : database.perboot.PerbootDB → P → Result (Option database.AuthTokenEntry)) : Prop :=
-  (∀ pd p perr, std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr) →
-    find pd p = fail .panic) ∧
+  (∀ pd p, (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) → ∃ o, find pd p = ok o) ∧
   ∀ pd p o, find pd p = ok o →
     (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
     ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
@@ -1499,9 +1500,9 @@ def FindAuthTokenEntryAssumption {P : Type}
 `FindAuthTokenEntryAssumption` at the opaque function, for the predicates that keystore2 passes in
 the translated code (`AuthTokenPredicate`). A predicate that tells a stored entry from its clone (by
 the capacity of a vector, for example) is outside the domain.
-Intent: database/perboot.rs:88-89; database/tests.rs:2522-2555.
-Domain: the predicates in `AuthTokenPredicate`, runs that return and runs on a poisoned lock;
-call sites: database.rs:3029 (`KeystoreDB::find_auth_token_entry`). -/
+Intent: database/perboot.rs:68-70, 88-89; database/tests.rs:2522-2555.
+Domain: the predicates in `AuthTokenPredicate`, runs on which the predicate returns on every entry
+and runs that return; call sites: database.rs:3029 (`KeystoreDB::find_auth_token_entry`). -/
 def FindAuthTokenEntryContract
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry) : Prop :=
   ∀ (P : Type) (inst : core.ops.function.Fn P database.AuthTokenEntry Bool),

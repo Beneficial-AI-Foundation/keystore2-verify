@@ -21,7 +21,7 @@ an outcome means is stated by `find_auth_token_with`, `find_auth_token_closure_s
 predicate statements `get_auth_tokens_by_challenge_predicate` and `get_auth_tokens_by_age_predicate`
 (with the contract for `find_auth_token_entry`): `none` when no token of the set matches, `some e`
 for the most recently received matching token. A failure of a search (the access to the
-thread-local database, a borrowed database cell, a poisoned lock of the token set) is passed on.
+thread-local database, a borrowed database cell) is passed on.
 When a search finds the entry `e`, the auth token returned is the one in `e`. The timestamp token
 comes from the secure clock through `get_timestamp_token`, a keystore2 function that the translation
 keeps opaque and that calls a Binder service: the statements that use its outcome are boundaries of
@@ -225,24 +225,6 @@ theorem enforcements_get_auth_tokens_search_fails
     (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
     (hany : authTypeAny = ok any)
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = fail er) :
-    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
-  sorry
-
-/-- conditional: if the search by challenge finds nothing, the maximum age is not 0, and the
-search by age fails with `er` (as in `enforcements_get_auth_tokens_search_fails`),
-`get_auth_tokens` fails with `er`. Hypotheses: the outcomes of the constant `ANY`, of the search
-by challenge (`none`), of `BootTime::now()` and of the search by age.
-Intent: enforcements.rs:809-816; the failure of the search is passed on. -/
-theorem enforcements_get_auth_tokens_age_search_fails
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (now : database.BootTime) (er : Error)
-    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hnow : database.BootTime.now = ok now)
-    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
   sorry

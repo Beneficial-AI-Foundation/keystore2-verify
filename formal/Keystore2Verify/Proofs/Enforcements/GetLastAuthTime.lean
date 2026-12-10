@@ -33,9 +33,9 @@ theorem get_last_auth_time_some (self : enforcements.Enforcements) (sid : utils.
   sorry
 
 /-- conditional: if the search for a token that satisfies `(sid, auth_type)` fails with `er` (a
-panic when the thread-local database cannot be accessed, when its cell is mutably borrowed, or when
-the lock of the token set is poisoned), `get_last_auth_time` fails with `er`. Hypothesis: the
-outcome of `find_auth_token` with the predicate for `sid` and `auth_type`.
+panic when the thread-local database cannot be accessed or when its cell is mutably borrowed),
+`get_last_auth_time` fails with `er`. Hypothesis: the outcome of `find_auth_token` with the
+predicate for `sid` and `auth_type`.
 Intent: enforcements.rs:846; the failure of the search is passed on. -/
 theorem get_last_auth_time_search_fails (self : enforcements.Enforcements)
     (sid : utils.SecureUserId) (auth_type : AuthType) (er : Error)
