@@ -1551,14 +1551,14 @@ recall find_auth_token_entry_newest {F : Type}
     (inst : FnTrait F database.AuthTokenEntry Bool)
     (self : database.KeystoreDB) (p : F) (pd : database.perboot.PerbootDB)
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
-    (o : Option database.AuthTokenEntry)
     (hp : AuthTokenPredicate inst)
     (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
     (hfind : FindAuthTokenEntryContract tokens)
-    (hres : database.KeystoreDB.find_auth_token_entry inst self p = ok o) :
-    (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
-    ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
-      ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val
+    (htot : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) :
+    ∃ o, database.KeystoreDB.find_auth_token_entry inst self p = ok o ∧
+      (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
+      ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
+        ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val
 
 end FindAuthTokenEntry
 

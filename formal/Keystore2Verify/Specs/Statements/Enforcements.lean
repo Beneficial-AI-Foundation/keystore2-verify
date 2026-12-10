@@ -561,11 +561,12 @@ recall find_auth_token_closure_search {F : Type}
     (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
     (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
     (hfind : FindAuthTokenEntryContract tokens)
-    (o : Option database.AuthTokenEntry) (hres : (findOnce hfn).call_once p c = ok o) :
-    (o = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
-    ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
-      ∀ y ∈ tokens pd, hfn.call p y = ok true →
-        y.time_received.val ≤ x.time_received.val
+    (htot : ∀ x ∈ tokens pd, ∃ b, hfn.call p x = ok b) :
+    ∃ o, (findOnce hfn).call_once p c = ok o ∧
+      (o = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
+      ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
+        ∀ y ∈ tokens pd, hfn.call p y = ok true →
+          y.time_received.val ≤ x.time_received.val
 
 recall find_auth_token_closure_borrow_panics {F : Type}
     (hfn : Fn F database.AuthTokenEntry Bool) (p : F)

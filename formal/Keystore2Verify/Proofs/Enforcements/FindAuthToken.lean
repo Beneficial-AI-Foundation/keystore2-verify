@@ -58,13 +58,14 @@ theorem find_auth_token_tls_panics {F : Type}
 /-- boundary(Arc::deref): the statement pins the per-boot state `pd` behind the shared `Arc` of the
 database `kd` (the model shows no contents of an `Arc`); the token set in it is process-wide state
 that the statement reads through `tokens` (one read, idealisation I3).
-conditional: when the closure of `find_auth_token` returns `o` on the database cell `c`, `o` is
-`None` exactly when the predicate is false on every token of the per-boot token set, and
-`Some x` only for a matching token `x` such that no matching token was received later. Hypotheses:
-the outcomes of `RefCell::borrow` on `c` and of `deref` of the borrow (`kd`), of the `Arc` deref of
-the per-boot database of `kd` (`pd`); the contract for `find_auth_token_entry`
-(`FindAuthTokenEntryContract`, with the observation `tokens` of the token set); and the outcome
-`o` of the closure.
+conditional: when the predicate returns a `Bool` on every token of the per-boot token set, the
+closure of `find_auth_token` returns some `o` on the database cell `c`; `o` is `None` exactly when
+the predicate is false on every token of the per-boot token set, and `Some x` only for a matching
+token `x` such that no matching token was received later. Hypotheses: the outcomes of
+`RefCell::borrow` on `c` and of `deref` of the borrow (`kd`), of the `Arc` deref of the per-boot
+database of `kd` (`pd`); the contract for `find_auth_token_entry` (`FindAuthTokenEntryContract`,
+with the observation `tokens` of the token set); and the predicate returns a `Bool` on every token
+of `tokens pd`.
 Intent: the doc comment database/perboot.rs:88-89 and the test
 `find_auth_token_entry_returns_latest` (database/tests.rs:2522-2555). -/
 theorem find_auth_token_closure_search {F : Type}
@@ -75,11 +76,12 @@ theorem find_auth_token_closure_search {F : Type}
     (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
     (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
     (hfind : FindAuthTokenEntryContract tokens)
-    (o : Option database.AuthTokenEntry) (hres : (findOnce hfn).call_once p c = ok o) :
-    (o = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
-    ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
-      ∀ y ∈ tokens pd, hfn.call p y = ok true →
-        y.time_received.val ≤ x.time_received.val := by
+    (htot : ∀ x ∈ tokens pd, ∃ b, hfn.call p x = ok b) :
+    ∃ o, (findOnce hfn).call_once p c = ok o ∧
+      (o = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
+      ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
+        ∀ y ∈ tokens pd, hfn.call p y = ok true →
+          y.time_received.val ≤ x.time_received.val := by
   sorry
 
 /-- conditional: the closure of `find_auth_token` panics when the database cell `c` is mutably
