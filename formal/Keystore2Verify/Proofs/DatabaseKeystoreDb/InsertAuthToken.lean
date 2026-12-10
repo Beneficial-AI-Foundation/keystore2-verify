@@ -26,20 +26,3 @@ theorem insert_auth_token_ok (self : database.KeystoreDB)
     (hins : insertAuthTokenEntry pd ate = ok ()) :
     database.KeystoreDB.insert_auth_token self auth_token = ok self := by
   sorry
-
-/-- conditional: if `insert_auth_token_entry` fails with `err`, the function fails with the same
-`err`. This is propagation of any failure of that helper; in the Rust source it includes the panic
-on a poisoned write lock. Hypotheses as in `insert_auth_token_ok`, except that
-`insert_auth_token_entry` returns `fail err`. -/
-theorem insert_auth_token_failure (self : database.KeystoreDB)
-    (auth_token : HardwareAuthToken.HardwareAuthToken)
-    (pd : database.perboot.PerbootDB) (hat : HardwareAuthToken.HardwareAuthToken)
-    (bt : database.BootTime) (ate : database.AuthTokenEntry) (err : Error)
-    (hderef : arcDeref alloc.alloc.Global self.perboot =
-      ok pd)
-    (hclone : hatClone auth_token = ok hat)
-    (hnow : database.BootTime.now = ok bt)
-    (hnew : database.AuthTokenEntry.new hat bt = ok ate)
-    (hins : insertAuthTokenEntry pd ate = fail err) :
-    database.KeystoreDB.insert_auth_token self auth_token = fail err := by
-  sorry

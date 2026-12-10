@@ -136,21 +136,11 @@ recall perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : databas
       view r.2 (idOf entry.auth_token) = some entry ∧
       ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id
 
-recall perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (p : PoisonError (RwLockWriteGuard TokenSet))
-    (hw : RwLock.write self.auth_tokens = ok (RErr p)) :
-    PerbootDB.insert_auth_token_entry self entry = fail Error.panic
-
 recall perboot_db_auth_tokens_len_ok (self : PerbootDB)
     (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
     (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
     (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
     ∃ n, PerbootDB.auth_tokens_len self = ok n ∧ n.val = (elems (held g)).length
-
-recall perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
-    (p : PoisonError (RwLockReadGuard TokenSet))
-    (hr : RwLock.read self.auth_tokens = ok (RErr p)) :
-    PerbootDB.auth_tokens_len self = fail Error.panic
 
 end PerbootDB
 

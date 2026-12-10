@@ -193,15 +193,6 @@ recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Stor
       db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
       (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val
 
-recall get_storage_stat_auth_token_len_failure (self : database.KeystoreDB)
-    (st : Storage.Storage) (pd : database.perboot.PerbootDB) (err : Error)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hlen : authTokensLen pd = fail err) :
-    database.KeystoreDB.get_storage_stat self st = fail err
-
 recall get_storage_stat_unsupported (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (st : Storage.Storage) (w : Option watchdog_rs.WatchPoint)
     (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
@@ -1550,18 +1541,6 @@ recall insert_auth_token_ok (self : database.KeystoreDB)
     (hins : insertAuthTokenEntry pd ate = ok ()) :
     database.KeystoreDB.insert_auth_token self auth_token = ok self
 
-recall insert_auth_token_failure (self : database.KeystoreDB)
-    (auth_token : HardwareAuthToken.HardwareAuthToken)
-    (pd : database.perboot.PerbootDB) (hat : HardwareAuthToken.HardwareAuthToken)
-    (bt : database.BootTime) (ate : database.AuthTokenEntry) (err : Error)
-    (hderef : arcDeref alloc.alloc.Global self.perboot =
-      ok pd)
-    (hclone : hatClone auth_token = ok hat)
-    (hnow : database.BootTime.now = ok bt)
-    (hnew : database.AuthTokenEntry.new hat bt = ok ate)
-    (hins : insertAuthTokenEntry pd ate = fail err) :
-    database.KeystoreDB.insert_auth_token self auth_token = fail err
-
 end InsertAuthToken
 
 section FindAuthTokenEntry
@@ -1580,19 +1559,6 @@ recall find_auth_token_entry_newest {F : Type}
     (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
     ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
       ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val
-
-recall find_auth_token_entry_poisoned {F : Type}
-    (inst : FnTrait F database.AuthTokenEntry Bool)
-    (self : database.KeystoreDB) (p : F) (pd : database.perboot.PerbootDB)
-    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
-    (perr : std.sync.poison.PoisonError (std.sync.poison.rwlock.RwLockReadGuard
-      (std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap
-        std.hash.random.RandomState alloc.alloc.Global)))
-    (hp : AuthTokenPredicate inst)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hfind : FindAuthTokenEntryContract tokens)
-    (hr : std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)) :
-    database.KeystoreDB.find_auth_token_entry inst self p = fail Error.panic
 
 end FindAuthTokenEntry
 

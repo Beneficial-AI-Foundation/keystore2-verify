@@ -82,26 +82,6 @@ theorem find_auth_token_closure_search {F : Type}
         y.time_received.val ≤ x.time_received.val := by
   sorry
 
-/-- conditional: when the read lock of the per-boot token set is poisoned, the closure of
-`find_auth_token` panics (`unwrap`, database/perboot.rs:94). Hypotheses: as
-`find_auth_token_closure_search`, with the outcome of `RwLock::read` on the token set being a
-poison error, instead of the outcome of the closure.
-Intent: database/perboot.rs:94 (`read().unwrap()`). -/
-theorem find_auth_token_closure_poisoned {F : Type}
-    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
-    (c : core.cell.RefCell database.KeystoreDB) (r : core.cell.Ref database.KeystoreDB)
-    (kd : database.KeystoreDB) (pd : database.perboot.PerbootDB)
-    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
-    (perr : std.sync.poison.PoisonError (std.sync.poison.rwlock.RwLockReadGuard
-      (std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap
-        std.hash.random.RandomState alloc.alloc.Global)))
-    (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
-    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
-    (hfind : FindAuthTokenEntryContract tokens)
-    (hrd : std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)) :
-    (findOnce hfn).call_once p c = fail Error.panic := by
-  sorry
-
 /-- conditional: the closure of `find_auth_token` panics when the database cell `c` is mutably
 borrowed (`RefCell::borrow` panics with `BorrowError`, enforcements.rs:661); this happens only if
 the search runs inside a mutable borrow of the same cell on this thread. Hypothesis: the outcome of

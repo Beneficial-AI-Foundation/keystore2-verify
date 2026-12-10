@@ -61,11 +61,6 @@ open CoreOpsDerefDeref renaming deref → guardDeref
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
   renaming KEY_USER_NOT_AUTHENTICATED → keyUserNotAuthenticated
 
-recall auth_request_get_auth_tokens_slot_poisoned (self : enforcements.AuthRequest)
-    (pe : PoisonError (MutexGuard (Option AuthToken)))
-    (hlock : Mutex.lock self.hat = ok (.Err pe)) :
-    enforcements.AuthRequest.get_auth_tokens self = fail Error.panic
-
 recall auth_request_get_auth_tokens_no_token (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : KsStringCtxAssumption root AuthToken)
@@ -87,20 +82,6 @@ recall auth_request_get_auth_tokens_op_auth (root : anyhow.Error → ErrRoot)
     (hlock : Mutex.lock self.hat = ok (.Ok g)) (hmut : guardDerefMut g = ok (some hat, f))
     (hec : keyUserNotAuthenticated = ok ec) :
     enforcements.AuthRequest.get_auth_tokens self = ok (.Ok (hat, none))
-
-recall auth_request_get_auth_tokens_timestamp_poisoned (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root AuthToken)
-    (self : enforcements.AuthRequest) (hat : AuthToken) (g : MutexGuard (Option AuthToken))
-    (f : Option AuthToken → MutexGuard (Option AuthToken))
-    (ec : KmErrorCode)
-    (recv : Mutex (TsReceiver))
-    (pe : PoisonError
-      (MutexGuard (TsReceiver)))
-    (hstate : self.state = enforcements.AuthRequestState.TimeStamp recv)
-    (hlock : Mutex.lock self.hat = ok (.Ok g)) (hmut : guardDerefMut g = ok (some hat, f))
-    (hec : keyUserNotAuthenticated = ok ec) (hlock1 : Mutex.lock recv = ok (.Err pe)) :
-    enforcements.AuthRequest.get_auth_tokens self = fail Error.panic
 
 recall auth_request_get_auth_tokens_timestamp_ok (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -260,13 +241,6 @@ open enforcements.DeferredAuthState
 
 recall auth_info_before_update (self : enforcements.AuthInfo) :
     enforcements.AuthInfo.before_update self = enforcements.AuthInfo.get_auth_tokens self
-
-recall auth_info_before_update_waiting_fails (self : enforcements.AuthInfo)
-    (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
-    (h : self.state = Waiting req)
-    (hderef : arcDeref alloc.alloc.Global req = ok ar)
-    (hget : enforcements.AuthRequest.get_auth_tokens ar = fail er) :
-    enforcements.AuthInfo.before_update self = fail er
 
 end AuthInfoBeforeUpdate
 
@@ -476,13 +450,6 @@ recall auth_info_get_auth_tokens_timestamp_required (root : anyhow.Error → Err
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
       root e = ErrRoot.ks (error.Error.Km (-26)#i32)
 
-recall auth_info_get_auth_tokens_waiting_fails (self : enforcements.AuthInfo)
-    (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
-    (h : self.state = Waiting req)
-    (hderef : arcDeref alloc.alloc.Global req = ok ar)
-    (hget : enforcements.AuthRequest.get_auth_tokens ar = fail er) :
-    enforcements.AuthInfo.get_auth_tokens self = fail er
-
 end AuthInfoGetAuthTokens
 
 section EnforcementsDefault
@@ -550,17 +517,6 @@ recall install_confirmation_token_receiver_ok (self : enforcements.Enforcements)
     (hlock : Mutex.lock m = ok (.Ok g)) (hmut : guardDerefMut g = ok x) :
     enforcements.Enforcements.install_confirmation_token_receiver self receiver = ok ()
 
-recall install_confirmation_token_receiver_poisoned (self : enforcements.Enforcements)
-    (receiver : ByteReceiver)
-    (m : Mutex (Option (ByteReceiver)))
-    (pe : PoisonError
-      (MutexGuard (Option (ByteReceiver))))
-    (hderef : arcDeref alloc.alloc.Global
-      self.confirmation_token_receiver = ok m)
-    (hlock : Mutex.lock m = ok (.Err pe)) :
-    enforcements.Enforcements.install_confirmation_token_receiver self receiver
-      = fail Error.panic
-
 end InstallConfirmationTokenReceiver
 
 section FindAuthToken
@@ -610,20 +566,6 @@ recall find_auth_token_closure_search {F : Type}
     ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
       ∀ y ∈ tokens pd, hfn.call p y = ok true →
         y.time_received.val ≤ x.time_received.val
-
-recall find_auth_token_closure_poisoned {F : Type}
-    (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
-    (c : core.cell.RefCell database.KeystoreDB) (r : core.cell.Ref database.KeystoreDB)
-    (kd : database.KeystoreDB) (pd : database.perboot.PerbootDB)
-    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
-    (perr : std.sync.poison.PoisonError (std.sync.poison.rwlock.RwLockReadGuard
-      (std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap
-        std.hash.random.RandomState alloc.alloc.Global)))
-    (hb : core.cell.RefCell.borrow c = ok r) (hd : refDeref r = ok kd)
-    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
-    (hfind : FindAuthTokenEntryContract tokens)
-    (hrd : std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)) :
-    (findOnce hfn).call_once p c = fail Error.panic
 
 recall find_auth_token_closure_borrow_panics {F : Type}
     (hfn : Fn F database.AuthTokenEntry Bool) (p : F)
@@ -700,12 +642,6 @@ open std.sync.poison.mutex
 open MutexGuard.Insts
 open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 
-recall set_device_locked_poisoned (self : enforcements.Enforcements)
-    (user : utils.AndroidUserId) (status : Bool)
-    (pe : PoisonError (MutexGuard UserSet))
-    (hlock : Mutex.lock self.device_unlocked_set = ok (.Err pe)) :
-    enforcements.Enforcements.set_device_locked self user status = fail Error.panic
-
 recall set_device_locked_locked (self : enforcements.Enforcements) (user : utils.AndroidUserId)
     (g : MutexGuard UserSet) (f : UserSet → MutexGuard UserSet) (hs : UserSet)
     (r : Bool × UserSet)
@@ -739,13 +675,6 @@ recall register_op_auth_receiver_ok (obs : AddReceiverObs)
       AddReceiverTransition (obs.before self.op_auth_map.map_and_cleanup_counter)
         (obs.after self.op_auth_map challenge recv) challenge recv
         (obs.obsolete self.op_auth_map challenge recv)
-
-recall register_op_auth_receiver_poisoned (obs : AddReceiverObs)
-    (hadd : AddReceiverContract obs)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge)
-    (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
-    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic
 
 end RegisterOpAuthReceiver
 

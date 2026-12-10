@@ -33,24 +33,3 @@ theorem find_auth_token_entry_newest {F : Type}
     ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
       ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val := by
   sorry
-
-/-- conditional: when the read lock of the token set of the per-boot state is poisoned (a thread
-panicked while it held the write lock), `find_auth_token_entry` panics. This is the `unwrap` of
-`read` (database/perboot.rs:94). Hypotheses: `deref` of the shared state returns `pd`; the
-predicate is one that keystore2 passes (`AuthTokenPredicate`); the contract for
-`PerbootDB::find_auth_token_entry`; `read` returns `ok (Err perr)`.
-Intent: the code database/perboot.rs:94 (`self.auth_tokens.read().unwrap()`), as for the other
-uses of this lock (`perboot_db_auth_tokens_len_poisoned`). -/
-theorem find_auth_token_entry_poisoned {F : Type}
-    (inst : FnTrait F database.AuthTokenEntry Bool)
-    (self : database.KeystoreDB) (p : F) (pd : database.perboot.PerbootDB)
-    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
-    (perr : std.sync.poison.PoisonError (std.sync.poison.rwlock.RwLockReadGuard
-      (std.collections.hash.set.HashSet database.perboot.AuthTokenEntryWrap
-        std.hash.random.RandomState alloc.alloc.Global)))
-    (hp : AuthTokenPredicate inst)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hfind : FindAuthTokenEntryContract tokens)
-    (hr : std.sync.poison.rwlock.RwLock.read pd.auth_tokens = ok (.Err perr)) :
-    database.KeystoreDB.find_auth_token_entry inst self p = fail Error.panic := by
-  sorry

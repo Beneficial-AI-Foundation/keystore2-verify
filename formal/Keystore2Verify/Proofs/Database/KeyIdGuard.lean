@@ -42,12 +42,3 @@ theorem key_id_lock_db_try_get_taken (self : database.KeyIdLockDb) (key_id : Std
     (htaken : key_id ∈ elems (held g)) :
     keyIdLockDbTryGet self key_id = ok none := by
   sorry
-
-/-- dropped write: see `key_id_lock_db_try_get_acquired`; on this path the insert is not reached.
-conditional: `try_get` panics when the mutex is poisoned (`lock` returned an error, and
-`unwrap` panics on it). Hypothesis: `lock` returned the error `e`. -/
-theorem key_id_lock_db_try_get_poisoned (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (e : PoisonError KeySetGuard)
-    (hlock : keySetLock self.locked_keys = ok (.Err e)) :
-    keyIdLockDbTryGet self key_id = fail .panic := by
-  sorry

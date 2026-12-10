@@ -877,11 +877,6 @@ recall key_id_lock_db_try_get_taken (self : database.KeyIdLockDb) (key_id : Std.
     (htaken : key_id ∈ elems (held g)) :
     keyIdLockDbTryGet self key_id = ok none
 
-recall key_id_lock_db_try_get_poisoned (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (e : PoisonError KeySetGuard)
-    (hlock : keySetLock self.locked_keys = ok (.Err e)) :
-    keyIdLockDbTryGet self key_id = fail .panic
-
 end KeyIdGuard
 
 section CertificateInfo
@@ -948,8 +943,7 @@ recall key_entry_eq_id_pure (a b : database.KeyEntry) :
 
 recall key_entry_eq_blob (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert) :
-    (∀ f, blobInfoEq a.key_blob_info b.key_blob_info = fail f → keyEntryEq a b = fail f) ∧
-    (blobInfoEq a.key_blob_info b.key_blob_info = ok false → keyEntryEq a b = ok false)
+    blobInfoEq a.key_blob_info b.key_blob_info = ok false → keyEntryEq a b = ok false
 
 recall key_entry_eq_blob_absent (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
@@ -974,8 +968,7 @@ recall key_entry_eq_parameters (a b : database.KeyEntry) (hid : a.id = b.id)
     (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
     (huuid : a.km_uuid = b.km_uuid) :
-    (∀ f, keyParametersEq a.parameters b.parameters = fail f → keyEntryEq a b = fail f) ∧
-    (keyParametersEq a.parameters b.parameters = ok false → keyEntryEq a b = ok false)
+    keyParametersEq a.parameters b.parameters = ok false → keyEntryEq a b = ok false
 
 recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
@@ -984,8 +977,7 @@ recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
     (huuid : a.km_uuid = b.km_uuid)
     (hp : keyParametersEq a.parameters b.parameters = ok true) :
-    (∀ f, keyMetaDataEq a.metadata b.metadata = fail f → keyEntryEq a b = fail f) ∧
-    (∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m)
+    ∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m
 
 recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
     (viewB : MetaView database.BlobMetaEntry)

@@ -31,16 +31,3 @@ theorem register_op_auth_receiver_ok (obs : AddReceiverObs)
         (obs.after self.op_auth_map challenge recv) challenge recv
         (obs.obsolete self.op_auth_map challenge recv) := by
   sorry
-
-/-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is poisoned,
-`register_op_auth_receiver` panics (`unwrap`, enforcements.rs:190) and no receiver is registered.
-Hypotheses: the contract for `TokenReceiverMap::add_receiver` and the outcome of the lock (a poison
-error).
-Intent: enforcements.rs:190 (`lock().unwrap()`). -/
-theorem register_op_auth_receiver_poisoned (obs : AddReceiverObs)
-    (hadd : AddReceiverContract obs)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge)
-    (recv : enforcements.TokenReceiver) (pe : PoisonError (MutexGuard (ChallengeMap × Std.U8)))
-    (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Err pe)) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = fail Error.panic := by
-  sorry

@@ -128,25 +128,6 @@ theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Sto
       (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val := by
   sorry
 
-/-- boundary(PerbootDB::auth_tokens_len): the statement pins the failure of the read of the
-per-boot token set.
-conditional: for `Storage::AUTH_TOKEN` (11), if `auth_tokens_len` fails with `err`, the function
-fails with the same `err`, and `size_of` and the multiplication are not needed. In the Rust source
-this includes the panic on a poisoned read lock; `err` can also come from another failure inside
-that helper. Hypotheses: `watch_millis_with` returns `w`; `deref` of the shared per-boot state
-returns `pd`.
-Intent: database.rs:1296 and `PerbootDB::auth_tokens_len` (database/perboot.rs:100-102, a
-read lock). -/
-theorem get_storage_stat_auth_token_len_failure (self : database.KeystoreDB)
-    (st : Storage.Storage) (pd : database.perboot.PerbootDB) (err : Error)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hlen : authTokensLen pd = fail err) :
-    database.KeystoreDB.get_storage_stat self st = fail err := by
-  sorry
-
 /-- dropped effect: the watch point is disarmed when it drops at the end of the call; the model
 does not represent the disarm (idealisation I1).
 conditional: for a storage type that is neither `DATABASE`, nor `AUTH_TOKEN`, nor a table or

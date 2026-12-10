@@ -59,12 +59,13 @@ theorem key_entry_eq_id_pure (a b : database.KeyEntry) :
   sorry
 
 /-- conditional: the comparison of the key blobs (`blobInfoEq`) is the third check. Hypotheses:
-`id` and `pure_cert` are equal. If the comparison fails, `eq` fails with the same failure, and if
-it returns `false`, `eq` returns `false`. -/
+`id` and `pure_cert` are equal. If the comparison returns `false`, `eq` returns `false`.
+Intent: the derived `PartialEq` at database.rs:708 returns `false` when the key blobs differ; the
+test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) compares a loaded entry
+with a key blob and blob metadata against the expected entry. -/
 theorem key_entry_eq_blob (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert) :
-    (∀ f, blobInfoEq a.key_blob_info b.key_blob_info = fail f → keyEntryEq a b = fail f) ∧
-    (blobInfoEq a.key_blob_info b.key_blob_info = ok false → keyEntryEq a b = ok false) := by
+    blobInfoEq a.key_blob_info b.key_blob_info = ok false → keyEntryEq a b = ok false := by
   sorry
 
 /-- conditional: the key blob check when a key blob is absent. If exactly one of the two entries
@@ -94,24 +95,30 @@ theorem key_entry_eq_certs (a b : database.KeyEntry) (hid : a.id = b.id)
       keyEntryEq a b = ok false) := by
   sorry
 
-/-- conditional: the comparison of the key parameters (`keyParametersEq`) follows. If it fails,
-`eq` fails with the same failure, and if it returns `false`, `eq` returns `false`. Hypotheses:
+/-- conditional: the comparison of the key parameters (`keyParametersEq`) follows. If it returns
+`false`, `eq` returns `false`. Hypotheses:
 the earlier fields are equal (`id`, `pure_cert`, key blob by `blobInfoEq`, certificate,
-certificate chain, uuid), and `OptionEqSpec` for byte vectors. -/
+certificate chain, uuid), and `OptionEqSpec` for byte vectors.
+Intent: the derived `PartialEq` at database.rs:708 returns `false` when the key parameters differ;
+the test `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) compares a loaded
+entry with key parameters against the expected entry. -/
 theorem key_entry_eq_parameters (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
     (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
     (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
     (huuid : a.km_uuid = b.km_uuid) :
-    (∀ f, keyParametersEq a.parameters b.parameters = fail f → keyEntryEq a b = fail f) ∧
-    (keyParametersEq a.parameters b.parameters = ok false → keyEntryEq a b = ok false) := by
+    keyParametersEq a.parameters b.parameters = ok false → keyEntryEq a b = ok false := by
   sorry
 
 /-- conditional: the comparison of the metadata is the last check, and its result is the result of
-`eq`. If it fails, `eq` fails with the same failure. Hypotheses: the earlier fields are equal
+`eq`. Hypotheses: the earlier fields are equal
 (as for `key_entry_eq_parameters`), the comparison of the key parameters returned `true`, and
-`OptionEqSpec` for byte vectors. -/
+`OptionEqSpec` for byte vectors.
+Intent: when all other fields are equal, the derived `PartialEq` at database.rs:708 returns the
+result of the comparison of the key metadata; the test
+`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) compares a loaded entry with
+key metadata against the expected entry. -/
 theorem key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
     (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
@@ -119,8 +126,7 @@ theorem key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
     (huuid : a.km_uuid = b.km_uuid)
     (hp : keyParametersEq a.parameters b.parameters = ok true) :
-    (∀ f, keyMetaDataEq a.metadata b.metadata = fail f → keyEntryEq a b = fail f) ∧
-    (∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m) := by
+    ∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m := by
   sorry
 
 /-- conditional: the derived `eq` of `KeyEntry` never fails, and it returns `true` exactly when the

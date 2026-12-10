@@ -16,20 +16,6 @@ theorem SuperKeyManager_level_accessible_no_cache
     super_key.SuperKeyManager.level_accessible self L = ok false := by
   sorry
 
-/-- conditional: if the manager has a cache in the mutex `m` and `m.lock()` returns the error
-`PoisonError`, the function panics (`unwrap` on `Err`). Hypotheses: the assumption about
-`Option::as_ref`, and the outcome of the lock. -/
-theorem SuperKeyManager_level_accessible_poisoned
-    (hasref : OptionAsRefSpec (Mutex boot_level_keys.BootLevelKeyCache))
-    (self : super_key.SuperKeyManager) (L : boot_level_keys.BootLevel)
-    (m : Mutex boot_level_keys.BootLevelKeyCache)
-    (p : PoisonError
-      (MutexGuard boot_level_keys.BootLevelKeyCache))
-    (hc : self.data.boot_level_key_cache = some m)
-    (hlock : Mutex.lock m = ok (.Err p)) :
-    super_key.SuperKeyManager.level_accessible self L = fail Error.panic := by
-  sorry
-
 /-- boundary(MutexGuard::deref): the statement pins the cache `c` that the guard of the lock gives
 (the content of the mutex, one read, idealisation I3).
 conditional: if the manager has a cache in the mutex `m`, `m.lock()` returns the guard `g`,

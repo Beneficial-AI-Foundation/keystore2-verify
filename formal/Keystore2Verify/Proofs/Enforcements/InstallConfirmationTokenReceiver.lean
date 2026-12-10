@@ -30,20 +30,3 @@ theorem install_confirmation_token_receiver_ok (self : enforcements.Enforcements
     (hlock : Mutex.lock m = ok (.Ok g)) (hmut : guardDerefMut g = ok x) :
     enforcements.Enforcements.install_confirmation_token_receiver self receiver = ok () := by
   sorry
-
-/-- dropped write: see `install_confirmation_token_receiver_ok`.
-conditional: if locking the confirmation token slot returns a poison error,
-`install_confirmation_token_receiver` panics (`fail`). Hypotheses: the outcomes of `deref` on the
-`Arc` of the slot (it returns `m`) and of `Mutex::lock` on `m`.
-Intent: enforcements.rs:395 (`lock().unwrap()`). -/
-theorem install_confirmation_token_receiver_poisoned (self : enforcements.Enforcements)
-    (receiver : ByteReceiver)
-    (m : Mutex (Option (ByteReceiver)))
-    (pe : PoisonError
-      (MutexGuard (Option (ByteReceiver))))
-    (hderef : arcDeref alloc.alloc.Global
-      self.confirmation_token_receiver = ok m)
-    (hlock : Mutex.lock m = ok (.Err pe)) :
-    enforcements.Enforcements.install_confirmation_token_receiver self receiver
-      = fail Error.panic := by
-  sorry

@@ -215,8 +215,8 @@ theorem enforcements_get_auth_tokens_by_age_clock_panics
   sorry
 
 /-- conditional: if the search by challenge fails with `er` (a panic when the thread-local
-database cannot be accessed, `find_auth_token_tls_panics`, when its cell is mutably borrowed, or
-when the lock of the token set is poisoned, `find_auth_token_closure_poisoned`),
+database cannot be accessed, `find_auth_token_tls_panics`, or when its cell is mutably borrowed,
+`find_auth_token_closure_borrow_panics`),
 `get_auth_tokens` fails with `er`. Hypotheses: the outcomes of the constant `ANY` and of the search
 by challenge.
 Intent: enforcements.rs:799-801; the failure of the search is passed on. -/

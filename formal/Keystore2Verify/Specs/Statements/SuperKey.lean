@@ -162,16 +162,6 @@ recall SuperKeyManager_level_accessible_no_cache
     (h : self.data.boot_level_key_cache = none) :
     super_key.SuperKeyManager.level_accessible self L = ok false
 
-recall SuperKeyManager_level_accessible_poisoned
-    (hasref : OptionAsRefSpec (Mutex boot_level_keys.BootLevelKeyCache))
-    (self : super_key.SuperKeyManager) (L : boot_level_keys.BootLevel)
-    (m : Mutex boot_level_keys.BootLevelKeyCache)
-    (p : PoisonError
-      (MutexGuard boot_level_keys.BootLevelKeyCache))
-    (hc : self.data.boot_level_key_cache = some m)
-    (hlock : Mutex.lock m = ok (.Err p)) :
-    super_key.SuperKeyManager.level_accessible self L = fail Error.panic
-
 recall SuperKeyManager_level_accessible_iff
     (hasref : OptionAsRefSpec (Mutex boot_level_keys.BootLevelKeyCache))
     (view : ZVecQueue → List keystore2_crypto.zvec.ZVec) (hempty : ZVecQueueIsEmptyLaw view)

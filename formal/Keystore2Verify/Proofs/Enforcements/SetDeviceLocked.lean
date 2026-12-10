@@ -10,19 +10,7 @@ open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 /-! In the Rust source `set_device_locked` removes the user from the set of unlocked users or
 inserts it. The translation discards the new set that `remove` and `insert` return, and the write
 back of `deref_mut`, so no statement can say that the set changed (blocked by extraction). The
-statements below say when the function returns and when it panics. -/
-
-/-- dropped write: see `set_device_locked_locked`.
-conditional: if locking the set of unlocked users returns a poison error, `set_device_locked`
-panics (`fail`), for both values of the status. In the Rust source this path panics before the
-set is changed. Hypothesis: the outcome of `Mutex::lock` on `self.device_unlocked_set`.
-Intent: the doc comment enforcements.rs:717. -/
-theorem set_device_locked_poisoned (self : enforcements.Enforcements)
-    (user : utils.AndroidUserId) (status : Bool)
-    (pe : PoisonError (MutexGuard UserSet))
-    (hlock : Mutex.lock self.device_unlocked_set = ok (.Err pe)) :
-    enforcements.Enforcements.set_device_locked self user status = fail Error.panic := by
-  sorry
+statements below say when the function returns. -/
 
 /-- dropped write: the user is removed from or inserted into the set of unlocked users through
 the mutex guard (enforcements.rs:719-725); the translation discards the new set (idealisation

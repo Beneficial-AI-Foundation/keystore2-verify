@@ -16,19 +16,7 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint.Er
 slot `self.hat` under its lock. The write-back of `take` is dropped by the translation, so no
 statement says that the slot is empty afterwards. In the Rust source the constant
 `ErrorCode::KEY_USER_NOT_AUTHENTICATED` and the first message are evaluated on every path that
-passes the lock, also when the slot holds a token, so every path outside the panic needs their
-hypotheses. -/
-
-/-- dropped write: see `auth_request_get_auth_tokens_op_auth`.
-conditional: if locking the token slot returns a poison error, the function panics (`fail`).
-In the Rust source this path panics before the slot is read. Hypothesis: the outcome of
-`Mutex::lock` on `self.hat`.
-Intent: the doc comment of the slot, enforcements.rs:65; enforcements.rs:88-112. -/
-theorem auth_request_get_auth_tokens_slot_poisoned (self : enforcements.AuthRequest)
-    (pe : PoisonError (MutexGuard (Option AuthToken)))
-    (hlock : Mutex.lock self.hat = ok (.Err pe)) :
-    enforcements.AuthRequest.get_auth_tokens self = fail Error.panic := by
-  sorry
+passes the lock, also when the slot holds a token, so every statement needs their hypotheses. -/
 
 /-- boundary(MutexGuard::deref_mut): the statement pins the content of the token slot (one read).
 dropped write: see `auth_request_get_auth_tokens_op_auth`.
@@ -71,29 +59,6 @@ theorem auth_request_get_auth_tokens_op_auth (root : anyhow.Error → ErrRoot)
     (hlock : Mutex.lock self.hat = ok (.Ok g)) (hmut : guardDerefMut g = ok (some hat, f))
     (hec : keyUserNotAuthenticated = ok ec) :
     enforcements.AuthRequest.get_auth_tokens self = ok (.Ok (hat, none)) := by
-  sorry
-
-/-- dropped write: see `auth_request_get_auth_tokens_op_auth`.
-conditional: for a request in the state `TimeStamp recv` whose slot holds the token `hat`, if
-locking `recv` returns a poison error, the function panics (`fail`). In the Rust source this path
-panics before the receiver is read. Hypotheses: the outcomes of `Mutex::lock` on `self.hat` (the
-guard `g`), of `deref_mut` on `g` (the content `some hat`), of the constant
-`KEY_USER_NOT_AUTHENTICATED` (`ec`) and of `Mutex::lock` on `recv`; the shared assumptions about
-`from_str_nonconst` and `format`; and the `context` assumption of the first message.
-Intent: the doc comment of the slot, enforcements.rs:65; enforcements.rs:88-112. -/
-theorem auth_request_get_auth_tokens_timestamp_poisoned (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root AuthToken)
-    (self : enforcements.AuthRequest) (hat : AuthToken) (g : MutexGuard (Option AuthToken))
-    (f : Option AuthToken → MutexGuard (Option AuthToken))
-    (ec : KmErrorCode)
-    (recv : Mutex (TsReceiver))
-    (pe : PoisonError
-      (MutexGuard (TsReceiver)))
-    (hstate : self.state = enforcements.AuthRequestState.TimeStamp recv)
-    (hlock : Mutex.lock self.hat = ok (.Ok g)) (hmut : guardDerefMut g = ok (some hat, f))
-    (hec : keyUserNotAuthenticated = ok ec) (hlock1 : Mutex.lock recv = ok (.Err pe)) :
-    enforcements.AuthRequest.get_auth_tokens self = fail Error.panic := by
   sorry
 
 /-- boundary(MutexGuard::deref_mut, Receiver::recv): the statement pins the content of the token

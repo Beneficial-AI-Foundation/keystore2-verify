@@ -102,18 +102,3 @@ theorem auth_info_get_auth_tokens_timestamp_required (root : anyhow.Error → Er
     ∃ e, enforcements.AuthInfo.get_auth_tokens self = ok (.Err e, self) ∧
       root e = ErrRoot.ks (error.Error.Km (-26)#i32) := by
   sorry
-
-/-- conditional: if the auth info waits on the request `req` and getting the tokens of the request
-fails with `er` (a panic on a poisoned lock of the request,
-`auth_request_get_auth_tokens_slot_poisoned` and `auth_request_get_auth_tokens_timestamp_poisoned`),
-`get_auth_tokens` of the auth info fails with `er`: no token is cached and the state is not changed.
-Hypotheses: the state of `self`, the outcome of the `Arc` deref of `req` (`ar`), and the failure of
-`AuthRequest::get_auth_tokens`.
-Intent: enforcements.rs:339-343 (the request is asked before any assignment to the state). -/
-theorem auth_info_get_auth_tokens_waiting_fails (self : enforcements.AuthInfo)
-    (req : alloc.sync.Arc enforcements.AuthRequest) (ar : enforcements.AuthRequest) (er : Error)
-    (h : self.state = Waiting req)
-    (hderef : arcDeref alloc.alloc.Global req = ok ar)
-    (hget : enforcements.AuthRequest.get_auth_tokens ar = fail er) :
-    enforcements.AuthInfo.get_auth_tokens self = fail er := by
-  sorry

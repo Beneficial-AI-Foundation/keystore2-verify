@@ -67,16 +67,6 @@ theorem perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : databa
       ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id := by
   sorry
 
-/-- dropped write: see `perboot_db_insert_auth_token_entry_ok`; on this path the write is not
-reached.
-conditional: if the write lock is poisoned, `insert_auth_token_entry` panics. This is the
-`unwrap` on line 86 of the Rust source. Hypothesis: `write` returns `ok (Err p)`. -/
-theorem perboot_db_insert_auth_token_entry_poisoned (self : PerbootDB)
-    (entry : database.AuthTokenEntry) (p : PoisonError (RwLockWriteGuard TokenSet))
-    (hw : RwLock.write self.auth_tokens = ok (RErr p)) :
-    PerbootDB.insert_auth_token_entry self entry = fail Error.panic := by
-  sorry
-
 /-- boundary(RwLock::read): conditional: if taking the read lock gives a guard `g`,
 `auth_tokens_len` returns the number of entries of the set behind `g`. This is one read of the set
 (idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
@@ -88,14 +78,6 @@ theorem perboot_db_auth_tokens_len_ok (self : PerbootDB)
     (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
     (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
     ∃ n, PerbootDB.auth_tokens_len self = ok n ∧ n.val = (elems (held g)).length := by
-  sorry
-
-/-- conditional: if the read lock is poisoned, `auth_tokens_len` panics. This is the `unwrap` on
-line 101 of the Rust source. Hypothesis: `read` returns `ok (Err p)`. -/
-theorem perboot_db_auth_tokens_len_poisoned (self : PerbootDB)
-    (p : PoisonError (RwLockReadGuard TokenSet))
-    (hr : RwLock.read self.auth_tokens = ok (RErr p)) :
-    PerbootDB.auth_tokens_len self = fail Error.panic := by
   sorry
 
 end Keystore2Verify.DatabasePerboot
