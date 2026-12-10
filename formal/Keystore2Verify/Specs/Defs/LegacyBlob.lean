@@ -224,12 +224,12 @@ open anyhow.context.ext.StdError
 
 /-- The `context` assumption for a `legacy_blob::Error` (class `other`).
 Domain: `legacy_blob::Error` inputs, a `String` context; call sites: legacy_blob.rs:355, 360. -/
-abbrev LegacyErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+abbrev LegacyErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket legacyErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `FromUtf8Error` (class `other`).
 Domain: `FromUtf8Error` inputs, a `String` context; call sites: legacy_blob.rs:363. -/
-abbrev Utf8ErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+abbrev Utf8ErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
 
 /-- The `context` assumption for an `io::Error` with a `String` message (record
@@ -239,21 +239,21 @@ root cause of the `io::Error` `x`, stated only for an error that a `std::fs` cal
 returned (`ExternalsMore.IoFromFs`); `ExternalsMore.IoRootSpec` gives the class `other` for it.
 Domain: errors in `IoFromFs` and every `T`; call sites: legacy_blob.rs:842, 995, 1021, 1027,
 1172. -/
-abbrev IoErrCtxLaw (rootIo : IoError → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) :
+abbrev IoErrCtxSpec (rootIo : IoError → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) :
     Prop :=
   ExternalsMore.IoContextAssumption rootIo root (context (T := T) (Blanket ioErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `legacy_blob::Error`, seen through the finer observation
 `detail`: the root cause of the new error is that `legacy_blob::Error`.
 Domain: `legacy_blob::Error` inputs; call sites: legacy_blob.rs:355, 360. -/
-abbrev LegacyErrDetailCtxLaw (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
+abbrev LegacyErrDetailCtxSpec (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.legacy detail
     (context (T := T) (Blanket legacyErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `FromUtf8Error`, seen through the finer observation `detail`:
 the root cause of the new error is that `FromUtf8Error`.
 Domain: `FromUtf8Error` inputs; call sites: legacy_blob.rs:363. -/
-abbrev Utf8ErrDetailCtxLaw (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
+abbrev Utf8ErrDetailCtxSpec (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.ResultContextObsAssumption ExternalsMore.ErrDetail.utf8 detail
     (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
 
@@ -266,21 +266,21 @@ one walk to the next could show two root causes; in the model an external call i
 its arguments (idealisation I3), and the premise `walks` leaves such an error out.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `String` context; call sites:
 legacy_blob.rs:707, 821. -/
-abbrev AnyDetailCtxLaw (walks : anyhow.Error → Prop)
+abbrev AnyDetailCtxSpec (walks : anyhow.Error → Prop)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walks detail detail
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError StringDisplay)
 
 /-- The `context` assumption for a `keystore2::error::Error` (class `ks`).
-The database statements use the same instance through `DatabaseKeystoreDb.KsErrCtxLaw`.
+The database statements use the same instance through `DatabaseKeystoreDb.KsErrCtxSpec`.
 Domain: `keystore2::error::Error` inputs, a `String` context; call sites: legacy_blob.rs:714, 1335. -/
-abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root (context (T := T) (Blanket ksErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `keystore2_crypto::zvec::Error` (class `other`).
 Domain: `keystore2_crypto::zvec::Error` inputs, a `String` context; call sites:
 legacy_blob.rs:1330. -/
-abbrev ZVecErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+abbrev ZVecErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket zvecErrorInst) StringDisplay)
 
 end
@@ -1250,7 +1250,7 @@ noncomputable abbrev zvecSlice : keystore2_crypto.zvec.ZVec → Result (Slice St
 /-- The outcome `out` of a decryption step whose call returned `r`, with the classifiers `root`
 and `detail` and the observation `walks`: a plaintext `z` whose slice view is `s` gives `Ok` of
 (`wrap` of) a blob with the flags `flags` and a value `v` for which `mk z s v` holds; an error `x`
-whose cause chain can be walked (`walks x`, the premise of `AnyDetailCtxLaw`) gives an error with
+whose cause chain can be walked (`walks x`, the premise of `AnyDetailCtxSpec`) gives an error with
 the root cause of `x` (and the same `detail`) whose cause chain can be walked too (`context` adds
 one link in front of the chain of `x`); a panic of the call is passed on. -/
 def DecryptOutcome {Err T : Type} (root : Err → ErrRoot) (detail : Err → ExternalsMore.ErrDetail)

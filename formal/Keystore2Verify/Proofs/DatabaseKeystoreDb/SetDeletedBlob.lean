@@ -73,7 +73,7 @@ theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
       (blob, blob_metadata) self
       (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
       database.KeystoreDB.with_transaction deletedBlobFn self
         (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) =

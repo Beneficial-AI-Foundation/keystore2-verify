@@ -11,7 +11,7 @@ open rusqlite.transaction.Transaction.Insts renaming CoreOpsDerefDerefConnection
 
 recall update_version_one_row (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (walksSql : rusqlite.error.Error → Prop)
-    (hCtx : RusqliteCtxLaw walksSql rootSql root)
+    (hCtx : RusqliteCtxSpec walksSql rootSql root)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32)
@@ -20,7 +20,7 @@ recall update_version_one_row (rootSql : rusqlite.error.Error → ErrRoot)
 
 recall update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (walksSql : rusqlite.error.Error → Prop)
-    (hCtx : RusqliteCtxLaw walksSql rootSql root)
+    (hCtx : RusqliteCtxSpec walksSql rootSql root)
     (hfe : AnyhowFormatErrSpec root) (hmu : AnyhowMustUseSpec)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
@@ -32,7 +32,7 @@ recall update_version_no_row_updated (rootSql : rusqlite.error.Error → ErrRoot
 
 recall update_version_execute_error (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot) (walksSql : rusqlite.error.Error → Prop)
-    (hCtx : RusqliteCtxLaw walksSql rootSql root)
+    (hCtx : RusqliteCtxSpec walksSql rootSql root)
     (conn : rusqlite.transaction.Transaction → rusqlite.Connection)
     (hd : ExternalsMore.TxDerefSpec conn)
     (tx : rusqlite.transaction.Transaction) (new_version : Std.U32)

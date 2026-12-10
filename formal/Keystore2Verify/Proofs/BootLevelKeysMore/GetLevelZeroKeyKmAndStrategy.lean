@@ -54,7 +54,7 @@ KeyMint device and the strategy whatever the versions are). -/
 theorem get_level_zero_key_km_and_strategy_from_property
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM) (hlk : LookupLevelZeroContract root)
     (p : String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk (some p)))
     (level : SecurityLevel.SecurityLevel) (strategy : boot_level_keys.DenyLaterStrategy)
     (hs : levelStrategyOf p = some (level, strategy)) (dev : KM)
@@ -77,7 +77,7 @@ the `?` at boot_level_keys.rs:94. -/
 theorem get_level_zero_key_km_and_strategy_from_property_get_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM) (hlk : LookupLevelZeroContract root)
     (p : String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk (some p)))
     (level : SecurityLevel.SecurityLevel) (strategy : boot_level_keys.DenyLaterStrategy)
     (hs : levelStrategyOf p = some (level, strategy)) (e : anyhow.Error)
@@ -117,7 +117,7 @@ probing) and the `?` at boot_level_keys.rs:99. -/
 theorem get_level_zero_key_km_and_strategy_tee_get_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM) (hlk : LookupLevelZeroContract root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
     (sl : SecurityLevel.SecurityLevel) (hT : teeLevel = ok sl) (e : anyhow.Error)
@@ -158,7 +158,7 @@ KeyMint from 4.1 on supports it, and it is the more secure strategy). -/
 theorem get_level_zero_key_km_and_strategy_tee_new_enough
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM) (hlk : LookupLevelZeroContract root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
     (sl : SecurityLevel.SecurityLevel) (tee : KM) (hT : teeLevel = ok sl)
@@ -188,8 +188,8 @@ means that there is no device) and the `?` at boot_level_keys.rs:104. -/
 theorem get_level_zero_key_km_and_strategy_strongbox_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM)
-    (hCtx2 : ExternalsMore.AnyWalkedCtxLaw walks root (Option KM))
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM)
+    (hCtx2 : ExternalsMore.AnyWalkedCtxSpec walks root (Option KM))
     (hlk : LookupLevelZeroContract root) (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
@@ -221,7 +221,7 @@ KeyMaster 4.1). -/
 theorem get_level_zero_key_km_and_strategy_strongbox_get_fails
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM) (hlk : LookupLevelZeroContract root)
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM) (hlk : LookupLevelZeroContract root)
     (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
@@ -251,8 +251,8 @@ Intent: the doc comment of `get_or_none` (raw_device.rs:82-83) and the doc comme
 theorem get_level_zero_key_km_and_strategy_no_strongbox
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM)
-    (hCtx2 : ExternalsMore.AnyWalkedCtxLaw walks root (Option KM))
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM)
+    (hCtx2 : ExternalsMore.AnyWalkedCtxSpec walks root (Option KM))
     (hlk : LookupLevelZeroContract root) (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
@@ -284,8 +284,8 @@ secure strategy, supported from KeyMaster 4.1 on). -/
 theorem get_level_zero_key_km_and_strategy_strongbox_new_enough
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM)
-    (hCtx2 : ExternalsMore.AnyWalkedCtxLaw walks root (Option KM))
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM)
+    (hCtx2 : ExternalsMore.AnyWalkedCtxSpec walks root (Option KM))
     (hlk : LookupLevelZeroContract root) (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)
@@ -318,8 +318,8 @@ fallback when no device supports `EARLY_BOOT_ONLY`). -/
 theorem get_level_zero_key_km_and_strategy_strongbox_too_old
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
     (hArg : CoreFmtArgumentsFromStrNonconstSpec)
-    (hCtx : ExternalsMore.AnyWalkedCtxLaw walks root KM)
-    (hCtx2 : ExternalsMore.AnyWalkedCtxLaw walks root (Option KM))
+    (hCtx : ExternalsMore.AnyWalkedCtxSpec walks root KM)
+    (hCtx2 : ExternalsMore.AnyWalkedCtxSpec walks root (Option KM))
     (hlk : LookupLevelZeroContract root) (hgon : KmGetOrNoneContract walks root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
     (hn : p.bind levelStrategyOf = none)

@@ -152,7 +152,7 @@ theorem load_key_entry_other_error (root : anyhow.Error → ErrRoot) {T0 : Type}
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
@@ -244,7 +244,7 @@ theorem load_key_entry_permission_denied (root : anyhow.Error → ErrRoot) {T0 :
     (hacc : access self key key_type caller_uid = .Ok acc)
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
     ∃ e'', database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
         check_permission = ok (.Err e'', self1) ∧ root e'' = root e ∧ DbFrame self self1 := by
   sorry
@@ -348,7 +348,7 @@ theorem load_key_entry_loop_other_error (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid check_permission = ok (.Err e, self1))
     (hlk : IsLockedErrorContract walks code) (hfinal : FinalError walks code e)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry)) :
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
     (∃ e', database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type
         load_bits caller_uid = ok (.Err e', self1) ∧ root e' = root e) ∧
     LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid

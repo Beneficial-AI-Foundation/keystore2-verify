@@ -222,8 +222,8 @@ section PopulateCacheFromSuperKeyBlob
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
 
 recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
-    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
+    (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxSpec walks root SuperKeyArc)
+    (hc2 : ExternalsMore.AnyWalkedCtxSpec walks root Unit) (strong : SuperKeyArc → Nat)
     (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
@@ -250,7 +250,7 @@ recall SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Erro
 
 recall SuperKeyManager_populate_cache_from_super_key_blob_extract_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
+    (hc1 : ExternalsMore.AnyWalkedCtxSpec walks root SuperKeyArc)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
     (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps)

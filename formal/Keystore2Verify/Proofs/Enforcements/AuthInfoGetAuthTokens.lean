@@ -50,13 +50,13 @@ theorem auth_info_get_auth_tokens_waiting_ok
 `e`, `get_auth_tokens` returns an error with the same root cause as `e`, and leaves the auth info
 unchanged (it stays in the state `Waiting`). Hypotheses: the outcome of `deref` on the `Arc` of the
 request (it returns `ar`); the outcome of `AuthRequest::get_auth_tokens` on `ar` (it returns
-`Err e`, whose cause chain can be walked: `walks e`); and the `context` law at the call that adds
-the message (`AnyWalkedStrCtxLaw`).
+`Err e`, whose cause chain can be walked: `walks e`); and the `context` assumption at the call that adds
+the message (`AnyWalkedStrCtxSpec`).
 Intent: the code enforcements.rs:339-343 (`auth_request.get_auth_tokens().context(..)?` returns the
 error at once, before any assignment to the state). -/
 theorem auth_info_get_auth_tokens_waiting_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ExternalsMore.AnyWalkedStrCtxLaw walks root (AuthToken × Option TimeStamp))
+    (hctx : ExternalsMore.AnyWalkedStrCtxSpec walks root (AuthToken × Option TimeStamp))
     (self : enforcements.AuthInfo) (req : alloc.sync.Arc enforcements.AuthRequest)
     (ar : enforcements.AuthRequest) (e : anyhow.Error) (hwe : walks e)
     (h : self.state = Waiting req)

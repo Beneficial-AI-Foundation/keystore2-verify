@@ -29,7 +29,7 @@ return: nothing is stated about it (idealisation I7).
 It is the only translated call of `context` at this instance (a `usize` result, a `rusqlite::Error`
 and a `&str` message).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database/versioning.rs:68. -/
-abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
+abbrev RusqliteCtxSpec (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := Std.Usize) (Blanket rusqliteErrorError)

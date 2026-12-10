@@ -44,7 +44,7 @@ may not return; such a run is not stated (idealisation I7).
 Intent: raw_device.rs:150-157 returns the guard and entry from the internal key lookup. -/
 theorem lookup_from_desc_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (db db1 : database.KeystoreDB) (key_desc : KeyDescriptor.KeyDescriptor)
     (key_type : database.KeyType) (k : Std.U32)
     (hk : rustutils.android.users.AID_KEYSTORE = ok k)
@@ -66,7 +66,7 @@ Intent: raw_device.rs:156-157 adds context to the error returned by `load_key_en
 theorem lookup_from_desc_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry))
     (db db1 : database.KeystoreDB) (key_desc : KeyDescriptor.KeyDescriptor)
     (key_type : database.KeyType) (k : Std.U32)
     (hk : rustutils.android.users.AID_KEYSTORE = ok k)

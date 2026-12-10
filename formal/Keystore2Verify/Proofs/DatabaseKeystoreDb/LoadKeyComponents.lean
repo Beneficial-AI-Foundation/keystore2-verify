@@ -133,7 +133,7 @@ conditional: if the metadata read returns an error `x`, the result is an `Err e`
 same root cause as `x`. In the Rust source no other read is called. Hypotheses: the metadata
 read returns `Err x`; the `context` assumption at the first call.
 Walked errors: the error `x` of the failing call has a cause chain that can be walked
-(`walks x`, the domain of `AnyWalkedStrCtxLaw`).
+(`walks x`, the domain of `AnyWalkedStrCtxSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2776 (`KeyMetaData::load_from_db(key_id, tx).context(..)?`: an error
 of the metadata read is returned with a context). -/
@@ -143,7 +143,7 @@ theorem load_key_components_metadata_error (root : anyhow.Error → ErrRoot)
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
     (x : anyhow.Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Err x))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyMetaData)
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyMetaData)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
@@ -179,7 +179,7 @@ theorem blob_components_type_decode_error (root : anyhow.Error → ErrRoot)
     (hc : OnKeystoreConn stock tx) (ho : sqlOwn tx) (hi : intact tx)
     (hr : typeReads.reached tx key lb = some (row, sql))
     (md : database.KeyMetaData) (hm : database.KeyMetaData.load_from_db key tx = ok (.Ok md))
-    (walks : anyhow.Error → Prop) (hmeta : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyMetaData)
+    (walks : anyhow.Error → Prop) (hmeta : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyMetaData)
     (hctx : BlobErrorContextSpec walks root typeReads.cause)
     (hwalk : ∀ x, r = .Err x → walks x)
     (hret : database.KeystoreDB.load_blob_components key lb tx = ok r) :
@@ -195,7 +195,7 @@ result is an `Err e` with the same root cause as `x`. In the Rust source the par
 are not read. Hypotheses: the two reads return as said; the `context` assumptions at the first two
 calls.
 Walked errors: the error `x` of the failing call has a cause chain that can be walked
-(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks x`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2778-2779 (`Self::load_blob_components(..).context(..)?`). -/
@@ -207,7 +207,7 @@ theorem load_key_components_blob_error (root : anyhow.Error → ErrRoot)
     (hm : database.KeyMetaData.load_from_db key_id tx = ok (.Ok m))
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root BlobComponents)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
@@ -230,7 +230,7 @@ whose index lacks the entry of a row, the query does not see that row); `load_km
 of the load bits; the metadata read returns `Ok m` and the blob read returns; the `context`
 assumptions at the first two calls.
 Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
-of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
+of `AnyWalkedStrCtxSpec`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2253-2256 (`_ => Err(KsError::sys()).context("Unknown subcomponent
 type.")?`): a blob row of a type that keystore2 does not define is a system error, not a key. -/
@@ -253,7 +253,7 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
     (hb : database.KeystoreDB.load_blob_components key_id load_bits tx = ok r)
     (hunk : ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root BlobComponents)
     (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → decodes tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
@@ -274,7 +274,7 @@ blob that `rows` does not list. The ids are distinct in keystore2's schema (`id`
 `INTEGER PRIMARY KEY`, database.rs:1080-1086); with two newest rows of the same id, SQLite can take
 the one that holds a blob, and the call does not fail.
 Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
-of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
+of `AnyWalkedStrCtxSpec`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2239-2251 (`row.get(2).context(..)?` for the selected blobs): a key
 entry is returned only with the blobs that the load bits ask for (doc comment
@@ -301,7 +301,7 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     (hknown : ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1)
     (hmiss : ¬ LoadedBlobsPresent (rows tx key_id) km pub)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root BlobComponents)
     (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → root e = ErrRoot.other) := by
@@ -319,7 +319,7 @@ query without an error (`scanOk`), its root cause is that of `x`. Hypotheses as 
 `BlobMetaData::load_from_db` on `id`, and every blob row of the key decodes (`decodes`): a row that
 does not decode can be the newest key blob row (`MAX(id)` of its group) and is not in `rows`.
 Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain
-of `AnyWalkedStrCtxLaw`); the `context` call on the metadata keeps an `Ok`.
+of `AnyWalkedStrCtxSpec`); the `context` call on the metadata keeps an `Ok`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2262-2268 (`BlobMetaData::load_from_db(blob_id, tx).context(..)?`):
 the key blob is returned only with its metadata. -/
@@ -347,7 +347,7 @@ theorem load_key_components_blob_metadata_error (root : anyhow.Error → ErrRoot
       (id, database.SubComponentType.KEY_BLOB, some b))
     (hmd : database.BlobMetaData.load_from_db id tx = ok (.Err x))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root BlobComponents)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root BlobComponents)
     (hwalk : ∀ x, r = .Err x → walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       (scanOk tx key_id → root e = root x) := by
@@ -362,7 +362,7 @@ conditional: if the metadata and blob reads return `Ok` and the parameter read r
 not read. Hypotheses: the three reads return as said; the `context` assumptions at the first three
 calls.
 Walked errors: the error `x` of the failing call has a cause chain that can be walked
-(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks x`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2781-2782 (`Self::load_key_parameters(key_id, tx).context(..)?`). -/
@@ -376,7 +376,7 @@ theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
     (hp : database.KeystoreDB.load_key_parameters key_id tx = ok (.Err x))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
-    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (alloc.vec.Vec key_parameter.KeyParameter))
+    (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (alloc.vec.Vec key_parameter.KeyParameter))
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by
@@ -386,7 +386,7 @@ theorem load_key_components_parameters_error (root : anyhow.Error → ErrRoot)
 result is an `Err e` with the same root cause as `x`. Hypotheses: the four reads return as said;
 the `context` assumption at each call.
 Walked errors: the error `x` of the failing call has a cause chain that can be walked
-(`walks x`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks x`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2784-2785 (`Self::get_key_km_uuid(tx, key_id).context(..)?`: an error
@@ -404,7 +404,7 @@ theorem load_key_components_uuid_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyMetaData)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec BlobComponents)
     (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec (alloc.vec.Vec key_parameter.KeyParameter))
-    (h4 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.Uuid)
+    (h4 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.Uuid)
     (hwx : walks x) :
     ∃ e, database.KeystoreDB.load_key_components tx load_bits key_id = ok (.Err e) ∧
       root e = root x := by

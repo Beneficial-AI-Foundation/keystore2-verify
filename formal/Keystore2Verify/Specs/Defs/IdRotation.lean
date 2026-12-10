@@ -25,7 +25,7 @@ open alloc.string.String.Insts renaming CoreFmtDisplay → StringDisplay
 root cause of the `io::Error` `x`, stated only for an error that a `std::fs` call of keystore2
 returned (`ExternalsMore.IoFromFs`); `ExternalsMore.IoRootSpec` gives the class `other` for it.
 The sites below are the calls where the statements about `had_factory_reset_since_id_rotation`
-take it; the statements about `legacy_blob.rs` take the same instance as `LegacyBlob.IoErrCtxLaw`
+take it; the statements about `legacy_blob.rs` take the same instance as `LegacyBlob.IoErrCtxSpec`
 at their own calls.
 Domain: errors in `IoFromFs` and every `T`; call sites: id_rotation.rs:76, 83, 86. -/
 abbrev IoCtxAssumption (rootIo : core.io.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)

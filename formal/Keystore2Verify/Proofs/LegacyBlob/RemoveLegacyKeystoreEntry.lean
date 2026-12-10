@@ -29,7 +29,7 @@ theorem remove_legacy_keystore_entry_prefixed (hlog : LogSpecs) (hik : IsKeystor
 of `remove_file`.
 conditional: if the file is removed and the empty-directory step succeeds,
 `remove_legacy_keystore_entry` returns `Ok true`. Hypotheses: the outcome of `fs::remove_file`; the
-outcome of `remove_user_dir_if_empty`; the string-context law; and the
+outcome of `remove_user_dir_if_empty`; the string-context assumption; and the
 assumption about `format`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:839.
@@ -37,7 +37,7 @@ Intent: the doc comment legacy_blob.rs:832 ("Remove a legacy keystore entry by t
 owner uid") and the caller legacykeystore/lib.rs:528-533, which deletes the entry after importing
 it. -/
 theorem remove_legacy_keystore_entry_removed (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -64,7 +64,7 @@ Intent: the code legacy_blob.rs:846-848 (the error of the clean-up is returned w
 the doc comment of `remove_keystore_entry` (legacy_blob.rs:1099-1100), which counts the removal
 of the user directory as part of the deletion. -/
 theorem remove_legacy_keystore_entry_dir_err (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
@@ -118,7 +118,7 @@ Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem remove_legacy_keystore_entry_io_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root Bool)
+    (hctx : IoErrCtxSpec rootIo root Bool)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)

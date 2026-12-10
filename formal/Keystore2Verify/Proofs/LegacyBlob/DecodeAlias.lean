@@ -16,9 +16,9 @@ downcasts to `Error::BadEncoding`). -/
 theorem decode_alias_bad_encoding (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hmsg : MessageSpecs)
-    (hctx : LegacyErrCtxLaw root String)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : LegacyErrDetailCtxLaw detail String)
-    (nm : Str)
+    (hctx : LegacyErrCtxSpec root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hdet : LegacyErrDetailCtxSpec detail String) (nm : Str)
     (hbad : decodeNat none (nm.val.map (·.val)) [] = none) :
     ∃ e, decode_alias nm = ok (.Err e) ∧ root e = ErrRoot.other ∧
       detail e = .legacy legacy_blob.Error.BadEncoding := by
@@ -28,11 +28,14 @@ theorem decode_alias_bad_encoding (root : anyhow.Error → ErrRoot)
 `decode_alias` returns the decoded string. The string has the bytes that the decoder `decodeNat`
 produces. Hypotheses: the assumptions about the byte iterator of a string, about `from_utf8`, the
 message assumptions, and the assumption `ResultContextLaw` about `context` for a
-`FromUtf8Error`. -/
+`FromUtf8Error`.
+Intent: the doc comment legacy_blob.rs:335-338 (the function fails on an invalid encoding, and on a
+valid one whose result is not valid UTF-8) and the test `decode_encode_alias_test`
+(legacy_blob/tests.rs:45: the encoded alias decodes to `Ok` of the alias). -/
 theorem decode_alias_ok (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
-    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (nm : Str) (acc : List Nat)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxSpec root String) (nm : Str) (acc : List Nat)
     (hdec : decodeNat none (nm.val.map (·.val)) [] = some acc)
     (hvalid : ∃ s, (utf8Bytes s).map (·.val) = acc) :
     ∃ s, decode_alias nm = ok (.Ok s) ∧ (utf8Bytes s).map (·.val) = acc := by
@@ -47,8 +50,8 @@ downcasts to `FromUtf8Error`). -/
 theorem decode_alias_invalid_utf8 (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
-    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String)
-    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : Utf8ErrDetailCtxLaw detail String)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxSpec root String)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (hdet : Utf8ErrDetailCtxSpec detail String)
     (nm : Str) (acc : List Nat)
     (hdec : decodeNat none (nm.val.map (·.val)) [] = some acc)
     (hvalid : ¬ ∃ s, (utf8Bytes s).map (·.val) = acc) :
@@ -68,7 +71,7 @@ function reverses the encoding described in `encode_alias`"). -/
 theorem decode_alias_encoded (root : anyhow.Error → ErrRoot)
     (view : StrBytesIter → List Std.U8)
     (hbytes : StrBytesSpec view) (hnext : BytesNextSpec view) (hutf : StringFromUtf8Spec)
-    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxLaw root String) (a : String) (nm : Str)
+    (hmsg : MessageSpecs) (hctx : Utf8ErrCtxSpec root String) (a : String) (nm : Str)
     (hnm : nm.val = encodeAlias (utf8Bytes a)) (hlen : 2 * nm.val.length ≤ Std.Isize.max) :
     decode_alias nm = ok (.Ok a) := by
   sorry

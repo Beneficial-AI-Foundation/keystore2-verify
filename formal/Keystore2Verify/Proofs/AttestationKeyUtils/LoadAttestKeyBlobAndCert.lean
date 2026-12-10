@@ -39,7 +39,7 @@ the blob from the entry. -/
 theorem load_attest_key_blob_and_cert_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry))
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (hd : key.domain ≠ 3#i32) (e : anyhow.Error) (hwalk : walks e)
     (hload : loadKeyEntry loadCheck db key database.KeyType.Client
@@ -78,7 +78,7 @@ Intent: attestation_key_utils.rs:116-119 (an attestation key entry without a Key
 rejected with `Rc(INVALID_ARGUMENT)`, "KM blob was missing"). -/
 theorem load_attest_key_blob_and_cert_no_blob (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (hd : key.domain ≠ 3#i32) (g : database.KeyIdGuard) (entry : database.KeyEntry)
@@ -106,7 +106,7 @@ Intent: attestation_key_utils.rs:120-123 (an attestation key entry without a cer
 rejected with `Rc(INVALID_ARGUMENT)`, "cert was missing"). -/
 theorem load_attest_key_blob_and_cert_no_cert (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
@@ -130,7 +130,7 @@ Intent: attestation_key_utils.rs:106-124 returns the guard from the load alongsi
 certificate and blob metadata taken from the entry. -/
 theorem load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)

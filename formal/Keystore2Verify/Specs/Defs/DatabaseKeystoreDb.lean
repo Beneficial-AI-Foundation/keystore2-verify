@@ -45,7 +45,7 @@ kinds of call in these methods start from a keystore2 error or from a `rusqlite`
 Domain: every keystore2 error (no variant of `error::Error` has a source, error.rs, so the context
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
-abbrev KsErrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextLaw (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
@@ -59,7 +59,7 @@ I3). A call that blocks forever (the capture of a backtrace for the new error, w
 that another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:2491
 (`delete_received_grants`), 2530 (`get_key_km_uuid`), 3129 (`pragma`). -/
-abbrev RusqliteCtxLaw (walksSql : rusqlite.error.Error → Prop)
+abbrev RusqliteCtxSpec (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := T) (StdBlanket RusqliteErrorError) StringDisplay)
@@ -170,8 +170,8 @@ return: nothing is stated about it (idealisation I7).
 Domain: `rusqlite` errors whose cause chain can be walked; call sites: database.rs:3050 (the
 transaction closure of `load_key_descriptor`, at `T = Option<KeyDescriptor>`);
 database/versioning.rs:68 (`update_version`, whose statements take the same assumption as
-`DatabaseVersioning.RusqliteCtxLaw`). -/
-def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
+`DatabaseVersioning.RusqliteCtxSpec`). -/
+def RusqliteStrCtxSpec (walksSql : rusqlite.error.Error → Prop)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ExternalsMore.WalkedContextAssumption walksSql rootSql root
     (context (T := T) (StdBlanket RusqliteErrorError)
@@ -182,7 +182,7 @@ def RusqliteStrCtxLaw (walksSql : rusqlite.error.Error → Prop)
 Domain: every `DateTimeError` and every `&str` context (the one translated use is
 database.rs:2046, the transaction closure of `store_new_certificate`);
 call sites: all translated uses (not restricted). -/
-abbrev DateTimeStrCtxLaw (rootDt : database.DateTimeError → ErrRoot)
+abbrev DateTimeStrCtxSpec (rootDt : database.DateTimeError → ErrRoot)
     (root : anyhow.Error → ErrRoot) : Prop :=
   ResultContextLaw rootDt root
     (context (T := database.DateTime)

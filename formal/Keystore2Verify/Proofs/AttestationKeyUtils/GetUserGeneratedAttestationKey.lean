@@ -16,7 +16,7 @@ Intent: attestation_key_utils.rs:87-92 propagates the load error before parsing 
 theorem get_user_generated_attestation_key_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (e : anyhow.Error) (hwalk : walks e) (hload : loadAttest key caller_uid db = ok (.Err e, db1)) :
@@ -54,7 +54,7 @@ Intent: the body attestation_key_utils.rs:91-92 and the doc comment of
 the attestation key load with `ExtractSubjectFailed`. -/
 theorem get_user_generated_attestation_key_parse_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)
@@ -82,7 +82,7 @@ Intent: the body attestation_key_utils.rs:81-96 and the doc comment of
 passes these bytes to KeyMint as `issuerSubjectName` (security_level.rs:732-750). -/
 theorem get_user_generated_attestation_key_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)

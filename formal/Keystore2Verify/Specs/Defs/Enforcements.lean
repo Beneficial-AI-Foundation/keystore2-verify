@@ -531,8 +531,8 @@ def CheckAndUpdateKeyUsageCountContract (run : UsageCountObservation database.Ke
 observations `walksE` and `walks` of the errors whose cause chain can be walked: an `Err x` whose
 cause chain can be walked becomes an `Err e` whose cause chain can be walked. It is stated
 together with `ExternalsMore.WalkedContextAssumption` at the same call, which gives the root cause
-of `e`. Source: anyhow 1.0.102 (see `AnyStrCtxKeepsWalkLaw`).
-Domain: errors whose cause chain can be walked, at the closed instance `AnyStrCtxKeepsWalkLaw`;
+of `e`. Source: anyhow 1.0.102 (see `AnyStrCtxKeepsWalkSpec`).
+Domain: errors whose cause chain can be walked, at the closed instance `AnyStrCtxKeepsWalkSpec`;
 call sites: enforcements.rs:327. -/
 def CtxKeepsWalkAssumption {T E Err C : Type} (walksE : E → Prop) (walks : Err → Prop)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -547,10 +547,10 @@ that holds an `anyhow::Error` and a `T` keeps a cause chain that can be walked
 `ContextError` (`src/error.rs` 357-364) whose `source` is the wrapped error (`src/context.rs`
 152-158), so the cause chain of the new error is the context followed by the cause chain of the
 old one, and its walk returns when that of the old one does. The site is the call in the closure
-of `AuthInfo::after_finish`, where statements take it with `ExternalsMore.AnyWalkedStrCtxLaw`.
+of `AuthInfo::after_finish`, where statements take it with `ExternalsMore.AnyWalkedStrCtxSpec`.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
 call sites: enforcements.rs:327. -/
-abbrev AnyStrCtxKeepsWalkLaw (walks : anyhow.Error → Prop) (T : Type) : Prop :=
+abbrev AnyStrCtxKeepsWalkSpec (walks : anyhow.Error → Prop) (T : Type) : Prop :=
   CtxKeepsWalkAssumption walks walks
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))

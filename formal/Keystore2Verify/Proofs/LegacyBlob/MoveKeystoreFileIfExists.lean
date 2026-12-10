@@ -25,7 +25,7 @@ moved from the source name to the destination name, which is overwritten silentl
 `test_move_keystore_entry` (legacy_blob/tests.rs:639-690). -/
 theorem move_keystore_file_if_exists_ok (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root Unit)
+    (hctx : IoErrCtxSpec rootIo root Unit)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
@@ -47,7 +47,7 @@ Intent: legacy_blob.rs:1153-1156 specifies moving the file if it exists and succ
 when the source is absent. The test at legacy_blob/tests.rs:653-670 exercises the absent-source
 case with a temporary-directory callback. The production callbacks are at legacy_blob.rs:1202, 1216. -/
 theorem move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root Unit)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root Unit)
     (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
@@ -83,7 +83,7 @@ Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem move_keystore_file_if_exists_err (root : anyhow.Error → ErrRoot)
     (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root Unit) (hkeq : IoKindEqSpec)
+    (hctx : IoErrCtxSpec rootIo root Unit) (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)

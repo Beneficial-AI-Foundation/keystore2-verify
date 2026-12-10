@@ -84,7 +84,7 @@ theorem get_key_km_uuid_found (rootSql : rusqlite.error.Error → ErrRoot)
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hc : cell row 0#usize = some v) (hv : vref v = .blob bs) (hl : bs.length = 16)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid) :
     ∃ u, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧ u.val = bs := by
   sorry
 
@@ -111,7 +111,7 @@ theorem get_key_km_uuid_no_row (rootSql : rusqlite.error.Error → ErrRoot)
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) (hwn : walksSql noRows) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid) (hwn : walksSql noRows) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other := by
   sorry
@@ -139,7 +139,7 @@ theorem get_key_km_uuid_error (rootSql : rusqlite.error.Error → ErrRoot)
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) (hwx : walksSql x) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid) (hwx : walksSql x) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = rootSql x := by
   sorry
@@ -178,7 +178,7 @@ theorem get_key_km_uuid_bad_column (rootSql : rusqlite.error.Error → ErrRoot)
       (∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
       ((¬ ∃ bs, vref v = .blob bs) → ExternalsMore.Utf8Ok (colName row 0#usize)))
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : RusqliteCtxLaw walksSql rootSql root database.Uuid) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid) :
     ∃ e, database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err e) ∧
       root e = ErrRoot.other := by
   sorry

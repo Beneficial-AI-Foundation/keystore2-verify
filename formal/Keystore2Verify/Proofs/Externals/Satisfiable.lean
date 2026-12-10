@@ -1566,7 +1566,7 @@ theorem entry_decrypt_closure_satisfiable (K : Type)
 
 /-- The `context` assumption seen through one observation `obs` of the errors of the input and of
 the output, for the errors whose cause chain can be walked (`walks`), as
-`LegacyBlob.AnyDetailCtxLaw` uses it for `anyhow::Error`: the context that returns its input
+`LegacyBlob.AnyDetailCtxSpec` uses it for `anyhow::Error`: the context that returns its input
 satisfies it. -/
 theorem same_obs_context_satisfiable (T E C O : Type) (walks : E → Prop) (obs : E → O) :
     ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
@@ -1966,9 +1966,9 @@ error `true` can be walked and has the root `other`, the error `false` cannot an
 The model keeps every `Ok` (`ContextPreservesOkAssumption`, the shape of `AnyStrCtxPreservesOkSpec`
 and `AnyStringCtxPreservesOkSpec`), never turns an `Err` into an `Ok`
 (`ContextPreservesErrAssumption`, the shape of `AnyStrCtxPreservesErrSpec`), and keeps the root of
-the walkable error (`WalkedContextAssumption`, the shape of `AnyWalkedStrCtxLaw`). It wraps every
-error as `true`, so it does not keep the root of the unwalkable `false`: the unrestricted law
-`ResultContextLaw` fails for it, and the walked law does not. -/
+the walkable error (`WalkedContextAssumption`, the shape of `AnyWalkedStrCtxSpec`). It wraps every
+error as `true`, so it does not keep the root of the unwalkable `false`: the unrestricted assumption
+`ResultContextLaw` fails for it, and the walked assumption does not. -/
 theorem walked_str_ctx_satisfiable (T : Type) :
     ∃ (root : Bool → ErrRoot)
       (ctxS : core.result.Result T Bool → Str → Result (core.result.Result T Bool))

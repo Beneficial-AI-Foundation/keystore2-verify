@@ -34,7 +34,7 @@ legacy_blob.rs:1015.
 Intent: doc comment legacy_blob.rs:1011-1012 (all entries of the user, the unchanged file names). -/
 theorem list_user_ok (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (hctx : IoErrCtxSpec rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8)
     (hto : OsStrToStrSpec osBytes)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
@@ -75,7 +75,7 @@ Intent: the Binder conversion at error.rs:277-288: a failure to read a directory
 keystore2 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_entry_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
+    (hctx : IoErrCtxSpec rootIo root std.fs.DirEntry) (hts : StrToStringSpec)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8)
     (hto : OsStrToStrSpec osBytes)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
@@ -127,7 +127,7 @@ Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_open_err (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (rootIo : IoError → ErrRoot)
-    (hctx : IoErrCtxLaw rootIo root (alloc.vec.Vec String))
+    (hctx : IoErrCtxSpec rootIo root (alloc.vec.Vec String))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) (e : IoError)

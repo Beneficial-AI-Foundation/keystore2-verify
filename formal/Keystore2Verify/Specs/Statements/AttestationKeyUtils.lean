@@ -12,7 +12,7 @@ open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
 recall get_user_generated_attestation_key_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (e : anyhow.Error) (hwalk : walks e) (hload : loadAttest key caller_uid db = ok (.Err e, db1)) :
@@ -26,7 +26,7 @@ recall get_user_generated_attestation_key_load_fail
 
 recall get_user_generated_attestation_key_parse_err (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)
@@ -41,7 +41,7 @@ recall get_user_generated_attestation_key_parse_err (root : anyhow.Error → Err
 
 recall get_user_generated_attestation_key_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
       database.BlobMetaData))
     (hcrypto : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
     (subject : List Std.U8 → Option (List Std.U8)) (hps : ParseSubjectSpec subject)
@@ -75,7 +75,7 @@ recall load_attest_key_blob_and_cert_blob (root : anyhow.Error → ErrRoot)
 recall load_attest_key_blob_and_cert_load_err (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (database.KeyIdGuard × database.KeyEntry))
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (hd : key.domain ≠ 3#i32) (e : anyhow.Error) (hwalk : walks e)
     (hload : loadKeyEntry loadCheck db key database.KeyType.Client
@@ -92,7 +92,7 @@ recall load_attest_key_blob_and_cert_load_fail
 
 recall load_attest_key_blob_and_cert_no_blob (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
     (hd : key.domain ≠ 3#i32) (g : database.KeyIdGuard) (entry : database.KeyEntry)
@@ -105,7 +105,7 @@ recall load_attest_key_blob_and_cert_no_blob (root : anyhow.Error → ErrRoot)
 
 recall load_attest_key_blob_and_cert_no_cert (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)
@@ -120,7 +120,7 @@ recall load_attest_key_blob_and_cert_no_cert (root : anyhow.Error → ErrRoot)
 
 recall load_attest_key_blob_and_cert_ok (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
+    (hany : ExternalsMore.AnyWalkedCtxSpec (fun _ => False) root (database.KeyIdGuard × database.KeyEntry))
     (hks : KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
     (hks2 : KsCtxAssumption root (alloc.vec.Vec Std.U8))
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db db1 : database.KeystoreDB)

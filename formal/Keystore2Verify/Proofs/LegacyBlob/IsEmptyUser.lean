@@ -44,7 +44,7 @@ legacy_blob.rs:994.
 Intent: the doc comment of `is_empty_user` (legacy_blob.rs:986-987: the user is empty when the
 directory has no entry). -/
 theorem is_empty_user_dir (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root std.fs.ReadDir)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
@@ -71,7 +71,7 @@ legacy_blob.rs:994.
 Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem is_empty_user_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxLaw rootIo root std.fs.ReadDir)
+    (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root std.fs.ReadDir)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view) (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)

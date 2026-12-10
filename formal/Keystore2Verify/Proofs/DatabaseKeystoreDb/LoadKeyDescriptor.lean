@@ -153,7 +153,7 @@ theorem load_key_descriptor_closure_found (rootSql : rusqlite.error.Error → Er
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hrow : descriptorRow.call_once () row = ok (.Ok k))
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
+    (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc)) :
     descriptorFn.call key_id tx = ok (.Ok (false, some k)) := by
   sorry
 
@@ -179,7 +179,7 @@ theorem load_key_descriptor_closure_no_row (rootSql : rusqlite.error.Error → E
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow)
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
+    (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc)) :
     descriptorFn.call key_id tx = ok (.Ok (false, none)) := by
   sorry
 
@@ -207,7 +207,7 @@ theorem load_key_descriptor_closure_error (rootSql : rusqlite.error.Error → Er
       (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x))
     (hx : x ≠ noRows) (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
+    (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
   sorry
 
@@ -242,7 +242,7 @@ theorem load_key_descriptor_closure_row_error (rootSql : rusqlite.error.Error �
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row))
     (hrow : descriptorRow.call_once () row = ok (.Err x)) (hnr : DescriptorRowGetSpec noRows)
     (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
+    (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = rootSql x := by
   sorry
 
@@ -290,7 +290,7 @@ theorem load_key_descriptor_closure_null_column (rootSql : rusqlite.error.Error 
       (∃ v0 v1, ∃ i : Std.I64, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
         Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max ∧ cell row 1#usize = some v1 ∧
         vref v1 = .null ∧ ExternalsMore.Utf8Ok (colName row 1#usize)))
-    (hctx : RusqliteStrCtxLaw walksSql rootSql root (Option KeyDesc)) :
+    (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc)) :
     ∃ e, descriptorFn.call key_id tx = ok (.Err e) ∧ root e = ErrRoot.other := by
   sorry
 
@@ -327,7 +327,7 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
       self database.TransactionBehavior.Deferred r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root (Option KeyDesc))
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (Option KeyDesc))
     (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
       database.KeystoreDB.with_transaction descriptorFn self .Deferred key_id =
         ok (.Err e, db1) → walks e)

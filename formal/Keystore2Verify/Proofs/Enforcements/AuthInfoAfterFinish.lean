@@ -36,7 +36,7 @@ key after a successful finish). -/
 theorem auth_info_after_finish_updated (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (hctx : AnyWalkedCtxSpec walks root Unit)
     (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -63,7 +63,7 @@ context (enforcements.rs:324-329). -/
 theorem auth_info_after_finish_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyWalkedCtxLaw walks root Unit)
+    (hctx : AnyWalkedCtxSpec walks root Unit)
     (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -135,12 +135,12 @@ and the write-back of the borrow are discarded (idealisation I2). This exhausted
 `deref_mut` of the borrow (`kd`); that `check_and_update_key_usage_count kd key_id` returns; the
 contract for that function (`CheckAndUpdateKeyUsageCountContract`) with the observation `run`; and
 the two `context` assumptions at the `&str` message, for errors whose cause chain can be walked
-(`AnyWalkedStrCtxLaw`: the root cause is kept; `AnyStrCtxKeepsWalkLaw`: the walk is kept).
+(`AnyWalkedStrCtxSpec`: the root cause is kept; `AnyStrCtxKeepsWalkSpec`: the walk is kept).
 Intent: the test `test_check_and_update_key_usage_count_with_exhausted_limited_use_key`
 (database/tests.rs:759); the doc comment database.rs:2299-2302. -/
 theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
+    (hkeep : AnyStrCtxKeepsWalkSpec walks Unit)
     (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
     (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
@@ -186,7 +186,7 @@ Intent: enforcements.rs:316-329, database.rs:2299-2302, database/tests.rs:736.
 open: verification of this intended behaviour is incomplete
 -/
 theorem after_finish_closure_used (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
     (run : UsageCountObservation database.KeystoreDB)
     (hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop)
@@ -221,8 +221,8 @@ Intent: the doc comment enforcements.rs:316-319 and the `context` and `?` of enf
 (the hook passes the error of the update on); database.rs:2306-2336 and 1597-1604 (the error of the
 attempt is returned with contexts). -/
 theorem after_finish_closure_tx_err (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxLaw walks root Unit)
-    (hkeep : AnyStrCtxKeepsWalkLaw walks Unit)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
+    (hkeep : AnyStrCtxKeepsWalkSpec walks Unit)
     (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
     (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)

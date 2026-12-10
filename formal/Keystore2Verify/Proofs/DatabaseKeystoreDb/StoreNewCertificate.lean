@@ -34,7 +34,7 @@ theorem store_new_certificate_no_alias (root : anyhow.Error → ErrRoot)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxLaw root database.KeyIdGuard) :
+    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
     ∃ e, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
         ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
   sorry
@@ -52,7 +52,7 @@ theorem store_new_certificate_bad_domain (root : anyhow.Error → ErrRoot)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxLaw root database.KeyIdGuard) :
+    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
     ∃ e, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
         ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
   sorry
@@ -72,7 +72,7 @@ theorem store_new_certificate_has_blob (root : anyhow.Error → ErrRoot)
     (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
     (hblob : key.blob = some b)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxLaw root database.KeyIdGuard) :
+    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
     ∃ e, database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
         ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
   sorry
@@ -112,7 +112,7 @@ theorem store_new_certificate_closure_ok (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
     (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec Bool)
-    (hdt : DateTimeStrCtxLaw rootDt root) :
+    (hdt : DateTimeStrCtxSpec rootDt root) :
     newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Ok (b, g)) ∧
       b = decide (0 < updated tx g sa d ns kt) := by
   sorry
@@ -123,7 +123,7 @@ of `store_new_certificate` returns an error with the root cause of `e`, and no o
 Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
 `anyhow::Error`.
 Walked errors: the error `e` of the failing call has a cause chain that can be walked
-(`walks e`, the domain of `AnyWalkedStrCtxLaw`).
+(`walks e`, the domain of `AnyWalkedStrCtxSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2032-2033 (`.context(..)?` returns at once), so that
 `with_transaction` rolls the transaction back. -/
@@ -134,7 +134,7 @@ theorem store_new_certificate_closure_create_error (root : anyhow.Error → ErrR
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
     (e : anyhow.Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyIdGuard)
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyIdGuard)
     (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
@@ -150,7 +150,7 @@ this path; its drop locks the mutex of the key id lock and panics when that lock
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Walked errors: the error `e` of the failing call has a cause chain that can be walked
-(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks e`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2034-2042 (`.context(..)?` returns at once), so that `with_transaction`
@@ -167,7 +167,7 @@ theorem store_new_certificate_closure_set_blob_error (root : anyhow.Error → Er
     (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
       (some cert) none = ok (.Err e))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
@@ -230,7 +230,7 @@ theorem store_new_certificate_closure_now_error (root : anyhow.Error → ErrRoot
     (hnew : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Err x))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (hdt : DateTimeStrCtxLaw rootDt root) :
+    (hdt : DateTimeStrCtxSpec rootDt root) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = rootDt x := by
   sorry
 
@@ -245,7 +245,7 @@ this path; its drop locks the mutex of the key id lock and panics when that lock
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Walked errors: the error `e` of the failing call has a cause chain that can be walked
-(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks e`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2047-2049 (`.context(..)?` returns at once), so that `with_transaction`
@@ -267,8 +267,8 @@ theorem store_new_certificate_closure_metadata_error (root : anyhow.Error → Er
     (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
     (hmeta : database.KeyMetaData.store_in_db m1 g tx = ok (.Err e))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
-    (hdt : DateTimeStrCtxLaw rootDt root)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (hdt : DateTimeStrCtxSpec rootDt root)
     (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
@@ -284,7 +284,7 @@ this path; its drop locks the mutex of the key id lock and panics when that lock
 (database.rs:629-636), which the translation does not represent (idealisation I1): the premise
 `dropsGuard g` says that the drop returns, and the run in which it panics is not stated.
 Walked errors: the error `e` of the failing call has a cause chain that can be walked
-(`walks e`, the domain of `AnyWalkedStrCtxLaw`); the `context` calls before it keep an
+(`walks e`, the domain of `AnyWalkedStrCtxSpec`); the `context` calls before it keep an
 `Ok` (`AnyStrCtxPreservesOkSpec`).
 message text not specified (idealisation I6)
 Intent: the code database.rs:2051-2052 (`.context(..)?` returns at once), so that `with_transaction`
@@ -309,8 +309,8 @@ theorem store_new_certificate_closure_rebind_error (root : anyhow.Error → ErrR
     (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root Bool)
-    (hdt : DateTimeStrCtxLaw rootDt root)
+    (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root Bool)
+    (hdt : DateTimeStrCtxSpec rootDt root)
     (hwe : walks e) :
     ∃ e', newCertFn.call (d, ns, kt, u, cert, a) tx = ok (.Err e') ∧ root e' = root e := by
   sorry
@@ -355,7 +355,7 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
       (key.domain, key.nspace, key_type, km_uuid, cert, a)
       self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root database.KeyIdGuard)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard)
     (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
       database.KeystoreDB.with_transaction newCertFn self
         (.Immediate (toStr "TX_store_new_certificate")) (key.domain, key.nspace, key_type, km_uuid, cert, a) =

@@ -4,7 +4,7 @@ import Keystore2Verify.Specs.Defs.EcCrypto
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
-open Keystore2Verify.ExternalsMore (AnyWalkedCtxLaw)
+open Keystore2Verify.ExternalsMore (AnyWalkedCtxSpec)
 open legacy_blob.LegacyBlobLoader
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
 open Aeneas.Std.alloc.vec.Vec renaming deref → vecDeref
@@ -13,7 +13,7 @@ open keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error renaming try_
 /-! In each theorem `load_super_key` reads the file `<root>/user_<user>/.masterkey`
 (`superKeyFileBytes`) with `read_generic_blob`, whose contract relates its outcome to the partial
 observation `file` of those bytes: each theorem requires the exact outcome at that path (`some`).
-The `context` assumption for an `anyhow::Error` (`AnyWalkedCtxLaw`) keeps the root cause of an
+The `context` assumption for an `anyhow::Error` (`AnyWalkedCtxSpec`) keeps the root cause of an
 error of `read_generic_blob`, whose cause chain the contract says can be walked (`walks`). The
 path is built by the external functions of `PathSpecs`, and twice its bytes are at most
 `isize::MAX` bytes (idealisation I5). Where the file is read, `bs` are its bytes and its header is
@@ -28,7 +28,7 @@ assumptions.
 Intent: the result type of `load_super_key` (legacy_blob.rs:1313-1314: `Option<ZVec>`) and the
 caller legacy_importer.rs:719-742 (`None` gives `KEY_NOT_FOUND`: no legacy super key to import). -/
 theorem load_super_key_absent (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -50,7 +50,7 @@ loading super key."), the code of `new_from_stream` (457-460: the error of the c
 returned with a context) and the test `read_golden_key_blob_too_short_test`
 (legacy_blob/tests.rs:138-145). -/
 theorem load_super_key_read_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -71,7 +71,7 @@ the bytes `bs` of the file, and the value 8 of the constant `VALUE_CORRUPTED` (`
 Intent: the code of `new_from_stream` (legacy_blob.rs:384-387, 462-470: "Super key without salt
 for key derivation."). -/
 theorem load_super_key_corrupted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -114,7 +114,7 @@ user's super key; the test vectors `SUPERKEY` (version 3, type
 (legacy_blob/test_utils/legacy_blob_test_vectors.rs:269-306), which `test_legacy_blobs`
 (legacy_blob/tests.rs:177-297) writes as `user_0/.masterkey`. -/
 theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -157,7 +157,7 @@ crypto error; and the message assumptions.
 Intent: the code legacy_blob.rs:1322-1324 ("Failed to derive key from password.") and
 crypto/lib.rs:209-219 (the checks of the salt and the key size, then `ZVec::new(out_len)?`). -/
 theorem load_super_key_derive_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -198,7 +198,7 @@ Intent: the code legacy_blob.rs:1325-1326 ("while trying to decrypt legacy super
 crypto/lib.rs:105-139 (`DecryptionFailed` when `AES_gcm_decrypt` returns false, after
 `ZVec::new(data.len())?`). -/
 theorem load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -238,7 +238,7 @@ and of `try_from`; the assumption about `try_from`; the `context` assumptions fo
 Intent: the comment legacy_blob.rs:1329 ("In 2019 we had some unencrypted super keys due to
 b/141955555") and the caller legacy_importer.rs:719-735, which stores the returned key. -/
 theorem load_super_key_unencrypted (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -246,7 +246,7 @@ theorem load_super_key_unencrypted (root : anyhow.Error → ErrRoot) (hmsg : Mes
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec) (hzt : ZVecTryFromVecSpec)
+    (hz : ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec) (hzt : ZVecTryFromVecSpec)
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs)
     (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
@@ -265,7 +265,7 @@ and `ZVec::try_from` returns an error `e`, `load_super_key` returns an error who
 `Err e` of `try_from`.
 Intent: the code legacy_blob.rs:1330 ("Trying to convert key into ZVec"). -/
 theorem load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -273,7 +273,7 @@ theorem load_super_key_try_from_err (root : anyhow.Error → ErrRoot) (hmsg : Me
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hz : ZVecErrCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hz : ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec)
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs)
     (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
@@ -296,7 +296,7 @@ assumptions.
 Intent: the code legacy_blob.rs:1333-1336 ("Found wrong blob type in legacy super key blob
 file."), with `new_from_stream` (457-460: an unencrypted Keymaster blob is read as `Decrypted`). -/
 theorem load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxLaw walks root (Option legacy_blob.Blob))
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
     (hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
@@ -304,7 +304,7 @@ theorem load_super_key_wrong_type (root : anyhow.Error → ErrRoot) (hmsg : Mess
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hks : KsErrCtxLaw root (Option keystore2_crypto.zvec.ZVec))
+    (hks : KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec))
     (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
     (hhdr : BlobHeaderOk bs)
     (hwt : (∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨

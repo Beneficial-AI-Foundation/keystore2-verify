@@ -754,7 +754,7 @@ records the assessment against the pinned sources for the text at `14c32731`.
 | `DatabaseKeystoreDb.OptionalSpec` | Results of the descriptor query, including the distinguished no-rows error. Call in database.rs:3049. | `WitnessB4.query_row_laws_satisfiable`, `WitnessC2.descriptor_row_laws_satisfiable` | Observer-only. |
 | `Utils.MultiuserGetUserIdSpec` | Every unsigned 32-bit UID. Call in utils.rs:84. | `WitnessB7.multiuser_get_user_id_satisfiable` | No counterexample found. |
 | `MetricsStore.U64Ilog10Spec` | Positive unsigned 64-bit inputs. Call in metrics_store.rs:780. | `WitnessReconW.metrics_arithmetic_satisfiable` | No counterexample found. |
-| `MetricsStore.U64PowSpec` | Base 10, exponents 1 through 20. Call in metrics_store.rs:781. | `WitnessReconW.metrics_arithmetic_satisfiable` | No counterexample found for the earlier law, which allowed any failure on overflow. |
+| `MetricsStore.U64PowSpec` | Base 10, exponents 1 through 20. Call in metrics_store.rs:781. | `WitnessReconW.metrics_arithmetic_satisfiable` | No counterexample found for the earlier assumption, which allowed any failure on overflow. |
 | `MetricsStore.U32Ilog10Spec` | Unsigned 32-bit values of at least 101. Call in metrics_store.rs:798. | `WitnessReconW.metrics_arithmetic_satisfiable` | No counterexample found. |
 | `MetricsStore.U32PowSpec` | Base 10, exponents 2 through 9. Call in metrics_store.rs:798. | `WitnessReconW.metrics_arithmetic_satisfiable` | No counterexample found. |
 

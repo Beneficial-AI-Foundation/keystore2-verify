@@ -212,7 +212,7 @@ theorem grant_tail_loop_ok (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
   simp [hc', hcheck, hctxU, hb, hbf, tryBranch,
     key_perm_set_into_iter]
 
-/-- As `grant_tail_loop_ok`, from the full `&str` context law. -/
+/-- As `grant_tail_loop_ok`, from the full `&str` context assumption. -/
 theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
     (hctxU : AnyhowStrCtxLaw root Unit)
     (caller_ctx : CStr) (av : permission.KeyPermSet)
@@ -224,7 +224,7 @@ theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
       permission.check_grant_permission_loop0 { vec := av, pos := 0#u8 } caller_ctx ctx :=
   grant_tail_loop_ok hctxU.1 caller_ctx av ctx c hc hcheck hbit
 
-/-- A `String` context that keeps every `Ok` is the walked `String` law on the empty walk
+/-- A `String` context that keeps every `Ok` is the walked `String` context assumption on the empty walk
 predicate: no error is in its error clause. -/
 theorem string_ok_walked (root : anyhow.Error → ErrRoot)
     (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit) :

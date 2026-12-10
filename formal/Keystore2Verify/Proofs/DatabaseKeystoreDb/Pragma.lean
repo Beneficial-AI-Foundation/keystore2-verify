@@ -46,7 +46,7 @@ theorem pragma_value (rootSql : rusqlite.error.Error → ErrRoot)
     (hfound : foundU self.conn sv = some (.row row))
     (hrow : (pragmaRow inst).call_once () row = ok (.Ok v))
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
     database.KeystoreDB.pragma inst self nm = ok (.Ok v, self) := by
   sorry
 
@@ -83,7 +83,7 @@ theorem pragma_row_error (rootSql : rusqlite.error.Error → ErrRoot)
     (hfound : foundU self.conn sv = some (.row row))
     (hrow : (pragmaRow inst).call_once () row = ok (.Err x))
     (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
     ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = rootSql x := by
   sorry
 
@@ -116,7 +116,7 @@ theorem pragma_no_row (rootSql : rusqlite.error.Error → ErrRoot)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
     (hfound : foundU self.conn sv = some .noRow)
     (walksSql : rusqlite.error.Error → Prop) (hwn : walksSql noRows)
-    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
     ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = ErrRoot.other := by
   sorry
 
@@ -150,7 +150,7 @@ theorem pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
     (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
     (hfound : foundU self.conn sv = some (.failed x))
     (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteCtxLaw walksSql rootSql root T) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
     ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = rootSql x := by
   sorry
 

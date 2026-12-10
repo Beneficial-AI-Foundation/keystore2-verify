@@ -371,10 +371,10 @@ another thread never releases) does not return: nothing is stated about it (idea
 Idealisation: allocation never fails.
 Domain: the success clause at String and borrowed str, the error clause for stable returning cause chains; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
-`DatabaseKeystoreDb.RusqliteStrCtxLaw`, `DatabaseKeystoreDb.RusqliteCtxLaw` and
-`DatabaseVersioning.RusqliteCtxLaw`); database.rs:2779 (through
+`DatabaseKeystoreDb.RusqliteStrCtxSpec`, `DatabaseKeystoreDb.RusqliteCtxSpec` and
+`DatabaseVersioning.RusqliteCtxSpec`); database.rs:2779 (through
 `DatabaseKeystoreDb.BlobErrorContextSpec`); legacy_blob.rs:707, 821 (through
-`LegacyBlob.AnyDetailCtxLaw`). See also the sites under `AnyWalkedCtxLaw` and `AnyWalkedStrCtxLaw`. -/
+`LegacyBlob.AnyDetailCtxSpec`). See also the sites under `AnyWalkedCtxSpec` and `AnyWalkedStrCtxSpec`. -/
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -758,7 +758,7 @@ error: an `Ok v` stays `Ok v` (the context is dropped, so this is stated only fo
 never fails.
 Domain: errors in `IoFromFs`, the `Ok` case at context types in `DropSafe`; call sites:
 id_rotation.rs:76, 83, 86 (through `IdRotation.IoCtxAssumption`); legacy_blob.rs:842, 995, 1021,
-1027, 1172 (through `LegacyBlob.IoErrCtxLaw`). -/
+1027, 1172 (through `LegacyBlob.IoErrCtxSpec`). -/
 def IoContextAssumption {T C Err : Type} (rootIo : core.io.error.Error → ErrRoot)
     (root : Err → ErrRoot)
     (context : core.result.Result T core.io.error.Error → C →
@@ -1271,7 +1271,7 @@ preserves every successful value. Error branches use the returning stable walk o
 received by the context, including the error returned by `with_transaction` at an outer wrap.
 Domain: `String` context at every success type `T`, and errors with a stable returning cause walk;
 call sites: all translated uses (not restricted). -/
-abbrev AnyWalkedCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+abbrev AnyWalkedCtxSpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
@@ -1335,13 +1335,13 @@ abbrev AnyStringCtxPreservesOkSpec (T : Type) : Prop :=
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `r.context("..")` with a `&str` message on a result that holds an `anyhow::Error` and a
-`T`: as `AnyWalkedCtxLaw`, with a `&str` message.
+`T`: as `AnyWalkedCtxSpec`, with a `&str` message.
 The sites include the closure of `AuthInfo::after_finish` and the unbind transaction closure; the
 call at enforcements.rs:341 is stated with `AnyStrCtxPreservesOkSpec` on its success path and with
-this law on its error path.
+this assumption on its error path.
 Domain: `anyhow::Error` inputs whose cause chain can be walked, a `&str` context, every `T`;
 call sites: all translated uses (not restricted). -/
-abbrev AnyWalkedStrCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+abbrev AnyWalkedStrCtxSpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   WalkedContextAssumption walks root root
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError

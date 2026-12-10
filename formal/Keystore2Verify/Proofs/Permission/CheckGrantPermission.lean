@@ -252,7 +252,7 @@ The result is `Ok`. The set may be empty: the result is the same, and
 no `KeyPerm` give two checks of `KeyPerm::None`: the statement covers the runs in which both give
 the same answer (`Ok`). A run in which the policy answer changes between the two calls is outside
 the model. Hypotheses: the `context` calls with a `&str` message at a context value and at `()`
-keep an `Ok` (`AnyStrCtxPreservesOkSpec`), the `format` law (`AllocFmtFormatSpec`, the loop builds a
+keep an `Ok` (`AnyStrCtxPreservesOkSpec`), the `format` assumption (`AllocFmtFormatSpec`, the loop builds a
 message in every iteration), the `context` call for `()` with a `String` message keeps an `Ok`
 (`AnyStringCtxPreservesOkSpec`), and the outcomes `htarget` names and of the view of `ctx` and of
 the calls of `check_permission`. No error reaches a `context` call on this path. -/
@@ -289,9 +289,9 @@ each other. For a bit that is no `KeyPerm`, this says `i` is the
 lowest such set bit. The result is an error with the same root
 cause as `e`. In the Rust source this path returns at the first failing check, so the bits above
 `i` do not matter to the result. Hypotheses: the `&str` `context` calls keep an `Ok`
-(`AnyStrCtxPreservesOkSpec`, as in `check_grant_permission_ok`), the `context` law for `()` with a
+(`AnyStrCtxPreservesOkSpec`, as in `check_grant_permission_ok`), the `context` assumption for `()` with a
 `String` message on an error whose cause chain can be walked (`AnyhowStringCtxLaw`, used for the
-error `e` with `walks e`), the `format` law (`AllocFmtFormatSpec`, the failing iteration builds its
+error `e` with `walks e`), the `format` assumption (`AllocFmtFormatSpec`, the failing iteration builds its
 message before `context`), and the outcomes that `htarget` names and of the calls of
 `check_permission`. -/
 theorem check_grant_permission_loop_err (walks : anyhow.Error → Prop)
@@ -340,7 +340,7 @@ other domains build an error through `context`, and a failed `getcon`, lookup, `
 loop check goes to `from_residual`. Hypotheses: the `context` calls on an `anyhow::Error` result
 keep an `Ok` (`AnyStrCtxPreservesOkSpec` for a context value and for `()` with a `&str` message,
 `AnyStringCtxPreservesOkSpec` for `()` with a `String` message) and never turn an `Err` into an `Ok`
-(`AnyStrCtxPreservesErrSpec`, `AnyCtxPreservesErrSpec`), the `context` laws for a SELinux error with
+(`AnyStrCtxPreservesErrSpec`, `AnyCtxPreservesErrSpec`), the `context` assumptions for a SELinux error with
 a `&str` message (`SelinuxStrCtxLaw`) and for a keystore2 error with a `String` message
 (`KsStringCtxLaw`), and the outcome of the call. -/
 theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)

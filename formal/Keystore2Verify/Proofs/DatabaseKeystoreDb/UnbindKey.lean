@@ -36,8 +36,8 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.
     (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat)
     (hflag : RemoveKeyRowsFlagContract deleted)
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Ok g))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
-    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
       g = decide (0 < deleted tx acc.key_id) := by
   sorry
@@ -54,7 +54,7 @@ theorem unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (wa
     (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
     (x : Error)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo)
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x := by
   sorry
@@ -76,7 +76,7 @@ theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : any
     (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -95,7 +95,7 @@ theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks
     (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
     (caller_uid : utils.AppUid) (check_permission : T0) (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -120,8 +120,8 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxLaw walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxLaw walks root Unit)
-    (h3 : ExternalsMore.AnyWalkedStrCtxLaw walks root (Bool × Unit)) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   sorry
@@ -165,7 +165,7 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
       (key, key_type, caller_uid, check_permission) self
       (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
       database.KeystoreDB.with_transaction (unbindFn inst) self
         (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) =

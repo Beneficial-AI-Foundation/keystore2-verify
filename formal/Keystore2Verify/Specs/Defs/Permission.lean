@@ -137,7 +137,7 @@ a `T`. The new error has the root cause of the old one when the cause chain of t
 be walked (`walks`). -/
 abbrev AnyhowStringCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
-  ExternalsMore.AnyWalkedCtxLaw walks root T
+  ExternalsMore.AnyWalkedCtxSpec walks root T
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(selinux_error).context("..")`. The root cause of the new error is the SELinux

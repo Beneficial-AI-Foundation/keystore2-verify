@@ -14,7 +14,7 @@ open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDe
 recall get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hany : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error) (hwalk : walks e)
     (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Err e)) :
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e
@@ -43,8 +43,8 @@ recall get_app_uids_affected_by_sid_ok
 recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
-    (hany2 : AnyWalkedCtxLaw walks root (alloc.vec.Vec utils.AppUid))
+    (hany : AnyWalkedCtxSpec walks root Unit)
+    (hany2 : AnyWalkedCtxSpec walks root (alloc.vec.Vec utils.AppUid))
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -59,7 +59,7 @@ recall get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
 recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
+    (hany : AnyWalkedCtxSpec walks root Unit)
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -77,7 +77,7 @@ recall get_app_uids_affected_by_sid_perm_fails (user : utils.AndroidUserId)
 recall get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
+    (hany : AnyWalkedCtxSpec walks root Unit)
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)

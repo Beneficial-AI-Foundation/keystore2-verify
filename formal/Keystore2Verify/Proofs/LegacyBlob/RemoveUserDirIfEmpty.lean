@@ -22,7 +22,7 @@ Intent: the doc comment of the caller `remove_keystore_entry` (legacy_blob.rs:10
 removes the user_<uid> directory on the last migration"): an empty directory of the user is
 removed, and a failed removal is not an error of the caller. -/
 theorem remove_user_dir_if_empty_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (pview : std.path.Path → List Std.U8)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Bool) (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok true))
@@ -39,7 +39,7 @@ Intent: legacy_blob.rs:1230-1235 skips removal and returns `Ok(())` when `is_emp
 `Ok false`. A first iterator item can be an entry or an error. Failure to open the directory
 follows the separate error path (legacy_blob.rs:988-997). -/
 theorem remove_user_dir_if_empty_not_empty (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (his : is_empty_user self user = ok (.Ok false)) :
     remove_user_dir_if_empty self user = ok (.Ok ()) := by
   sorry
@@ -49,7 +49,7 @@ error with the same root cause. In the Rust source this path returns before the 
 removed. The cause chain of the observed error `e` returns the same root on every walk.
 Intent: legacy_blob.rs:1231-1233 propagates the directory-check error before attempting removal. -/
 theorem remove_user_dir_if_empty_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxLaw walks root Bool) (self : legacy_blob.LegacyBlobLoader)
+    (walks : anyhow.Error → Prop) (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Bool) (self : legacy_blob.LegacyBlobLoader)
     (user : utils.AndroidUserId) (e : anyhow.Error)
     (hwalk : walks e) (his : is_empty_user self user = ok (.Err e)) :
     ∃ e', remove_user_dir_if_empty self user = ok (.Err e') ∧ root e' = root e := by

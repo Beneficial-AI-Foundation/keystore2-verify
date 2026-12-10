@@ -29,7 +29,7 @@ Intent: maintenance.rs:395-400 requires `MANAGE_USERS` before querying the datab
 theorem get_app_uids_affected_by_sid_denied (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxLaw walks root Unit)
+    (hany : ExternalsMore.AnyWalkedCtxSpec walks root Unit)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId) (e : anyhow.Error) (hwalk : walks e)
     (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Err e)) :
     ∃ e', getAppUids user sid = ok (.Err e') ∧ root e' = root e := by
@@ -80,14 +80,14 @@ closure returns an error `e` on `c` whose cause chain can be walked,
 of keystore2). Hypotheses: the outcomes of the permission check and of `DB`, the assumption about
 `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`, the outcome `Err e` of the closure on `c`
 and `walks e`; `format` and `from_str_nonconst` do not fail; the assumptions about `context` for an
-`anyhow::Error` (`AnyWalkedCtxLaw`).
+`anyhow::Error` (`AnyWalkedCtxSpec`).
 Intent: the AIDL doc comment IKeystoreMaintenance.aidl:122-138; the error is passed on with a
 context (maintenance.rs:399-400). -/
 theorem get_app_uids_affected_by_sid_db_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
-    (hany2 : AnyWalkedCtxLaw walks root (alloc.vec.Vec utils.AppUid))
+    (hany : AnyWalkedCtxSpec walks root Unit)
+    (hany2 : AnyWalkedCtxSpec walks root (alloc.vec.Vec utils.AppUid))
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -111,7 +111,7 @@ Intent: the initialiser of `DB` panics on these failures (globals.rs:69, 77, 85)
 theorem get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
+    (hany : AnyWalkedCtxSpec walks root Unit)
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)
@@ -145,7 +145,7 @@ its closure on. -/
 theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : AnyWalkedCtxLaw walks root Unit)
+    (hany : AnyWalkedCtxSpec walks root Unit)
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
     (hwith : DbWithSpec cell)

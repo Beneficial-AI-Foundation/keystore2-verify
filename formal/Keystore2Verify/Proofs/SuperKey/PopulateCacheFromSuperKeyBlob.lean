@@ -43,8 +43,8 @@ the database), the doc comment of `UserSuperKeys::credential_encrypted` (super_k
 unlocked the key stays in memory) and `lookup_key` (super_key.rs:391-395: a key is found by its
 database id through the key index: `Arc::downgrade` of the installed key, super_key.rs:293-295). -/
 theorem SuperKeyManager_populate_cache_from_super_key_blob_ok (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
-    (hc2 : ExternalsMore.AnyWalkedCtxLaw walks root Unit) (strong : SuperKeyArc → Nat)
+    (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxSpec walks root SuperKeyArc)
+    (hc2 : ExternalsMore.AnyWalkedCtxSpec walks root Unit) (strong : SuperKeyArc → Nat)
     (harc : ArcCloneSpec strong)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
@@ -80,7 +80,7 @@ Intent: the `?` at super_key.rs:527 (a failed extraction is passed on with a con
 is installed). -/
 theorem SuperKeyManager_populate_cache_from_super_key_blob_extract_error
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    (hc1 : ExternalsMore.AnyWalkedCtxLaw walks root SuperKeyArc)
+    (hc1 : ExternalsMore.AnyWalkedCtxSpec walks root SuperKeyArc)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
     (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
     (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps)

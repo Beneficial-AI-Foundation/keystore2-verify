@@ -36,7 +36,7 @@ theorem delete_received_grants_deleted (rootSql : rusqlite.error.Error → ErrRo
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Ok n))
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root Std.Usize) :
     ∃ b, database.KeystoreDB.delete_received_grants tx user = ok (.Ok b) ∧
       (b = true ↔ n.val ≠ 0) := by
   sorry
@@ -62,7 +62,7 @@ theorem delete_received_grants_error (rootSql : rusqlite.error.Error → ErrRoot
       Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
       (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Err x))
     (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteCtxLaw walksSql rootSql root Std.Usize) :
+    (hctx : RusqliteCtxSpec walksSql rootSql root Std.Usize) :
     ∃ e, database.KeystoreDB.delete_received_grants tx user = ok (.Err e) ∧
       root e = rootSql x := by
   sorry
