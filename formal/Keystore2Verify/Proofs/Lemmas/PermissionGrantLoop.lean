@@ -49,7 +49,8 @@ theorem grant_body_some_ok (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt
     (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
     (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
       = ok (.Ok ()))
-    (root : anyhow.Error → ErrRoot) (hctxS : AnyhowStringCtxLaw root Unit) :
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hctxS : AnyhowStringCtxLaw walks root Unit) :
     ∃ it', permission.check_grant_permission_loop0.body caller_ctx target it
       = ok (.cont it') ∧ it'.vec = it.vec ∧ it'.pos.val = i + 1 := by
   obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
@@ -71,25 +72,25 @@ theorem grant_body_some_err (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fm
     (hc : contextCStr target = ok c)
     (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)
     (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
-    (e : anyhow.Error)
+    (e : anyhow.Error) (hwe : walks e)
     (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
       = ok (.Err e))
-    (root : anyhow.Error → ErrRoot) (hctxS : AnyhowStringCtxLaw root Unit) :
+    (root : anyhow.Error → ErrRoot) (hctxS : AnyhowStringCtxLaw walks root Unit) :
     ∃ e', permission.check_grant_permission_loop0.body caller_ctx target it
       = ok (.done (.Err e')) ∧ root e' = root e := by
   obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
   rw [hk0] at hkp; simp only [Result.ok.injEq] at hkp; subst hkp
   have hc' : contextCStr target = ok c := hc
-  choose f hf1 hf2 using hctxS.2
   obtain ⟨s, hs⟩ := hfmt
-  refine ⟨f e s, ?_, hf2 _ _⟩
+  obtain ⟨e', he', hre'⟩ := hctxS.2 e s hwe
+  refine ⟨e', ?_, hre'⟩
   unfold permission.check_grant_permission_loop0.body
   rw [hn]
   simp [hc', hchk, argNewDebug, argumentsNew, core.hint.must_use,
     tryBranch,
     fromResidual]
   erw [Std.bind_ok, Std.bind_ok, hs]
-  simp [hf1]
+  simp [he']
 
 /-- A step of the loop at a set bit whose check fails with `x` fails with `x`. -/
 theorem grant_body_some_fail
@@ -147,8 +148,9 @@ theorem grant_loop_fail (caller_ctx : CStr) (target : keystore2_selinux.Context)
   simp [h]
 
 /-- If every set bit at the position or above passes its check, the loop returns `Ok`. -/
-theorem grant_loop_ok (hfmt : AllocFmtFormatSpec) (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw root Unit)
+theorem grant_loop_ok (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c) :
     ∀ (k : Nat) (it : permission.perm.IntoIter), 32 - it.pos.val = k → it.pos.val ≤ 32 →
@@ -165,7 +167,7 @@ theorem grant_loop_ok (hfmt : AllocFmtFormatSpec) (root : anyhow.Error → ErrRo
     · obtain ⟨i, hi⟩ := exists_nextBit _ _ hex
       obtain ⟨kp, hkp, hchk⟩ := hall i hi.1 hi.2.1 hi.2.2.1
       obtain ⟨it', hb, hv, hp⟩ := grant_body_some_ok (hfmt _) caller_ctx target c hc it i hi kp
-        hkp hchk root hctxS
+        hkp hchk walks root hctxS
       rw [grant_loop_cont caller_ctx target it it' hb]
       have hi1 := hi.1
       have hi2 := hi.2.1
@@ -179,8 +181,9 @@ theorem grant_loop_ok (hfmt : AllocFmtFormatSpec) (root : anyhow.Error → ErrRo
 /-- The first failing set bit `i` ends the loop: if every set bit below `i` passes, and the
 loop that starts at the position of the lowest set bit `i` satisfies `Q`, then so does the loop
 from any earlier position at which no set bit below `i` is skipped. -/
-theorem grant_loop_first (hfmt : AllocFmtFormatSpec) (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw root Unit)
+theorem grant_loop_first (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hctxS : AnyhowStringCtxLaw walks root Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c)
     (Q : Result (core.result.Result Unit anyhow.Error) → Prop) (s : permission.KeyPermSet)
@@ -206,7 +209,7 @@ theorem grant_loop_first (hfmt : AllocFmtFormatSpec) (root : anyhow.Error → Er
     · have hlt : i' < i := by omega
       obtain ⟨kp, hkp, hchk⟩ := hlow i' hlt (hvec ▸ hi'.2.2.1)
       obtain ⟨it', hb, hv, hp⟩ := grant_body_some_ok (hfmt _) caller_ctx target c hc it i'
-        hi' kp hkp hchk root hctxS
+        hi' kp hkp hchk walks root hctxS
       rw [grant_loop_cont caller_ctx target it it' hb]
       have h1 := hi'.1
       exact ih (i - it'.pos.val) (by omega) it' rfl (by omega) (hv.trans hvec)
@@ -234,9 +237,38 @@ theorem grant_body_fmt (caller_ctx : CStr) (target : keystore2_selinux.Context) 
   obtain ⟨s, hs, -⟩ := hb
   exact ⟨s, hs⟩
 
+private theorem grant_body_some_err_not_ok
+    (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
+    (hc : contextCStr target = ok c)
+    (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)
+    (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp)
+    (e : anyhow.Error)
+    (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
+      = ok (.Err e))
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
+    (b : ControlFlow permission.perm.IntoIter (core.result.Result Unit anyhow.Error))
+    (hb : permission.check_grant_permission_loop0.body caller_ctx target it = ok b) :
+    ∃ e', b = .done (.Err e') := by
+  obtain ⟨kp0, it', hk0, hn, -, -⟩ := into_iter_next_some it i hi
+  rw [hk0] at hkp; simp only [Result.ok.injEq] at hkp; subst hkp
+  have hc' : contextCStr target = ok c := hc
+  unfold permission.check_grant_permission_loop0.body at hb
+  rw [hn] at hb
+  simp [hc', hchk, argNewDebug, argumentsNew, core.hint.must_use] at hb
+  erw [Std.bind_ok, Std.bind_ok] at hb
+  simp only [bind_eq_ok_iff] at hb
+  obtain ⟨s, -, r1, hr1, cf, hcf, hb⟩ := hb
+  cases r1 with
+  | Ok u => cases u; exact absurd hr1 (herr e s ())
+  | Err e' =>
+    simp [tryBranch] at hcf; subst hcf
+    simp [fromResidual] at hb
+    exact ⟨e', hb.symm⟩
+
 /-- If the loop returns `Ok`, every set bit at the position or above passed its check. -/
-theorem grant_loop_inv (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw root Unit)
+theorem grant_loop_inv (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c) :
     ∀ (k : Nat) (it : permission.perm.IntoIter), 32 - it.pos.val = k → it.pos.val ≤ 32 →
@@ -278,14 +310,14 @@ theorem grant_loop_inv (root : anyhow.Error → ErrRoot)
     have hfmt := grant_body_fmt caller_ctx target c hc it i hi kp r hr hkp b hb
     cases r with
     | Err e =>
-      obtain ⟨e', hb', -⟩ := grant_body_some_err hfmt caller_ctx target c hc it i hi kp hkp e hr
-        root hctxS
-      rw [grant_loop_done caller_ctx target it _ hb'] at hloop
+      obtain ⟨e', rfl⟩ := grant_body_some_err_not_ok caller_ctx target c hc it i hi kp hkp e hr
+        herr b hb
+      rw [grant_loop_done caller_ctx target it _ hb] at hloop
       simp at hloop
     | Ok u =>
       cases u
       obtain ⟨it', hb', hv', hp'⟩ := grant_body_some_ok hfmt caller_ctx target c hc it i hi kp
-        hkp hr root hctxS
+        hkp hr walks root hctxS
       rw [grant_loop_cont caller_ctx target it it' hb'] at hloop
       by_cases hji : j = i
       · subst hji; exact ⟨kp, hkp, hr⟩

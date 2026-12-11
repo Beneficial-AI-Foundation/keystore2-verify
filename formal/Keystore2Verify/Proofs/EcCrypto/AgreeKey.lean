@@ -8,10 +8,6 @@ open core.result.Result.Insts.CoreOpsTry renaming branch → resultBranch
 open core.result.Result.Insts.CoreOpsTry_traitFromResidualResult renaming
   from_residual → resultFromResidual
 
-/-! The three cases where a successful HKDF extract is followed by a failing view of that
-result describe the unconstrained extraction only. `HkdfExtractLenLaw` requires that same view
-to succeed, so none of the three cases is a path under the length law. -/
-
 /-- conditional: if the six calls of `agree_key` all return `Ok`, in this order: extract (sender
 key, salt), extract (recipient key, first output), `ec_point_oct_to_point other` with `get_point`,
 `ecdh_compute_key` (with `version`), extract (secret, second output), expand (32 bytes, info
@@ -353,27 +349,6 @@ theorem agree_key_fail_sender_extract (self : ec_crypto.ECDHPrivateKey)
   unfold ec_crypto.ECDHPrivateKey.agree_key
   simp [hext1, core.hint.must_use, resultBranch]
 
-/-- conditional: if `deref` of the output of the first extract (the first call is `Ok`) fails, then
-`agree_key` returns the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` law `CryptoCtxLaw` at `ZVec` (the first call passes through `context`), and
-the outcomes of the first call and of this one. -/
-theorem agree_key_fail_deref_sender_extract (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (x : Error)
-    (hd1 : zvecDeref k1 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x := by
-  obtain ⟨a1, h1⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:63: hkdf_extract on sender_public_key failed")
-  obtain ⟨t1, g1⟩ := hfmt a1
-  have hz1 := hz.1
-  unfold ec_crypto.ECDHPrivateKey.agree_key
-  simp [hext1, hd1, hz1, h1, g1, core.hint.must_use, resultBranch]
-
 /-- conditional: if the second extract fails, then `agree_key` returns the same `fail x`.
 Hypotheses: the shared laws for `from_str_nonconst` and `format`, the `context` law `CryptoCtxLaw`
 at `ZVec` (the first call passes through `context`), and the outcomes of the earlier calls and of
@@ -495,85 +470,6 @@ theorem agree_key_fail_ecdh (root : anyhow.Error → ErrRoot)
   simp [hext1, hd1, hext2, hoct, hgp, hecdh, hz1, hp1, h1, g1, h2, g2, h3, g3,
     core.hint.must_use, resultBranch]
 
-/-- conditional: if `deref` of the ECDH secret fails, then `agree_key` returns the same `fail x`.
-Hypotheses: the shared laws for `from_str_nonconst`, `format` and `context` (the calls before it
-pass through `context`), and the outcomes of the earlier calls and of this one. -/
-theorem agree_key_fail_deref_secret (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (x : Error)
-    (hds : zvecDeref sec = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x := by
-  obtain ⟨a1, h1⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:63: hkdf_extract on sender_public_key failed")
-  obtain ⟨a2, h2⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:65: hkdf_extract on recipient_public_key failed")
-  obtain ⟨a3, h3⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:67: ec_point_oct_to_point failed")
-  obtain ⟨a4, h4⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:69: ecdh_compute_key failed")
-  obtain ⟨t1, g1⟩ := hfmt a1
-  obtain ⟨t2, g2⟩ := hfmt a2
-  obtain ⟨t3, g3⟩ := hfmt a3
-  obtain ⟨t4, g4⟩ := hfmt a4
-  have hz1 := hz.1
-  have hp1 := hp.1
-  unfold ec_crypto.ECDHPrivateKey.agree_key
-  simp [hext1, hd1, hext2, hoct, hgp, hecdh, hds, hz1, hp1, h1, g1, h2, g2, h3, g3, h4, g4,
-    core.hint.must_use, resultBranch]
-
-/-- conditional: if `deref` of the output of the second extract (the `deref` of the secret is `Ok`)
-fails, then `agree_key` returns the same `fail x`. Hypotheses: the shared laws for
-`from_str_nonconst`, `format` and `context` (the calls before it pass through `context`), and the
-outcomes of the earlier calls and of this one. -/
-theorem agree_key_fail_deref_recipient_prk (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (ss : Slice Std.U8) (x : Error)
-    (hds : zvecDeref sec = ok ss) (hd2 : zvecDeref k2 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x := by
-  obtain ⟨a1, h1⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:63: hkdf_extract on sender_public_key failed")
-  obtain ⟨a2, h2⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:65: hkdf_extract on recipient_public_key failed")
-  obtain ⟨a3, h3⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:67: ec_point_oct_to_point failed")
-  obtain ⟨a4, h4⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:69: ecdh_compute_key failed")
-  obtain ⟨t1, g1⟩ := hfmt a1
-  obtain ⟨t2, g2⟩ := hfmt a2
-  obtain ⟨t3, g3⟩ := hfmt a3
-  obtain ⟨t4, g4⟩ := hfmt a4
-  have hz1 := hz.1
-  have hp1 := hp.1
-  unfold ec_crypto.ECDHPrivateKey.agree_key
-  simp [hext1, hd1, hext2, hoct, hgp, hecdh, hds, hd2, hz1, hp1, h1, g1, h2, g2, h3, g3, h4, g4,
-    core.hint.must_use, resultBranch]
-
 /-- conditional: if the third extract fails, then `agree_key` returns the same `fail x`.
 Hypotheses: the shared laws for `from_str_nonconst`, `format` and `context` (the calls before it
 pass through `context`), and the outcomes of the earlier calls and of this one. -/
@@ -613,50 +509,6 @@ theorem agree_key_fail_secret_extract (root : anyhow.Error → ErrRoot)
   unfold ec_crypto.ECDHPrivateKey.agree_key
   simp [hext1, hd1, hext2, hoct, hgp, hecdh, hds, hd2, hext3, hz1, hp1, h1, g1, h2, g2, h3, g3,
     h4, g4, core.hint.must_use, resultBranch]
-
-/-- conditional: if `deref` of the output of the third extract fails, then `agree_key` returns the
-same `fail x`. Hypotheses: the shared laws for `from_str_nonconst`, `format` and `context` (the
-calls before it pass through `context`), and the outcomes of the earlier calls and of this one. -/
-theorem agree_key_fail_deref_prk (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 : keystore2_crypto.zvec.ZVec)
-    (s1 : Slice Std.U8)
-    (k2 : keystore2_crypto.zvec.ZVec)
-    (p : keystore2_crypto.OwnedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (sec : keystore2_crypto.zvec.ZVec)
-    (ss s2 : Slice Std.U8) (k3 : keystore2_crypto.zvec.ZVec)
-    (hext1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
-    (hd1 : zvecDeref k1 = ok s1)
-    (hext2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
-    (hoct : keystore2_crypto.ec_point_oct_to_point other = ok (.Ok p))
-    (hgp : keystore2_crypto.OwnedECPoint.get_point p = ok eps)
-    (hecdh : keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec))
-    (hds : zvecDeref sec = ok ss) (hd2 : zvecDeref k2 = ok s2)
-    (hext3 : keystore2_crypto.hkdf_extract ss s2 = ok (.Ok k3))
-    (x : Error)
-    (hd3 : zvecDeref k3 = fail x) :
-    ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version = fail x := by
-  obtain ⟨a1, h1⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:63: hkdf_extract on sender_public_key failed")
-  obtain ⟨a2, h2⟩ :=
-    hargs (toStr "keystore2/src/ec_crypto.rs:65: hkdf_extract on recipient_public_key failed")
-  obtain ⟨a3, h3⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:67: ec_point_oct_to_point failed")
-  obtain ⟨a4, h4⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:69: ecdh_compute_key failed")
-  obtain ⟨a5, h5⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:70: hkdf_extract on secret failed")
-  obtain ⟨t1, g1⟩ := hfmt a1
-  obtain ⟨t2, g2⟩ := hfmt a2
-  obtain ⟨t3, g3⟩ := hfmt a3
-  obtain ⟨t4, g4⟩ := hfmt a4
-  obtain ⟨t5, g5⟩ := hfmt a5
-  have hz1 := hz.1
-  have hp1 := hp.1
-  unfold ec_crypto.ECDHPrivateKey.agree_key
-  simp [hext1, hd1, hext2, hoct, hgp, hecdh, hds, hd2, hext3, hd3, hz1, hp1, h1, g1, h2, g2, h3,
-    g3, h4, g4, h5, g5, core.hint.must_use, resultBranch]
 
 /-- conditional: if `hkdf_expand` fails, then `agree_key` returns the same `fail x`. Hypotheses:
 the shared laws for `from_str_nonconst`, `format` and `context` (the calls before it pass through
