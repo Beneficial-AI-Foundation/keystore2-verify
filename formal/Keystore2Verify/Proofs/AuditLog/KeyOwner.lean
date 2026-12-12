@@ -20,11 +20,11 @@ theorem key_owner_selinux (nspace : Std.I64) (uid : Std.I32) :
 
 /-- conditional: for every other domain (`GRANT`, `BLOB`, `KEY_ID` and any other number),
 `key_owner` returns 0, and `nspace` and `uid` are ignored. Before returning, the Rust source
-writes an information log line. Hypotheses: the logging calls do not fail
-(`LogLevelPartialCmpSpec`, `LogMaxLevelSpec`, `LogLocSpec`, `LogPrivateApiLogSpec`). Whether the
-line is written is not modelled.
-Intent: keystore2/src/audit_log.rs:34-43 (every domain other than `APP` and `SELINUX` logs an
-information line and returns `0`). -/
+calls `info!` (an information log line is written only when `Info` is enabled). Hypotheses: the
+logging calls do not fail (`LogLevelPartialCmpSpec`, `LogMaxLevelSpec`, `LogLocSpec`,
+`LogPrivateApiLogSpec`). Whether the line is written is not modelled.
+Intent: keystore2/src/audit_log.rs:34-43 (every domain other than `APP` and `SELINUX` calls
+`info!`, writing an information log line only when `Info` is enabled, and returns `0`). -/
 theorem key_owner_other (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec)
     (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec)
     (domain : Domain.Domain) (h0 : domain ≠ 0#i32) (h2 : domain ≠ 2#i32)
