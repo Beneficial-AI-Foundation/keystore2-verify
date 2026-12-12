@@ -3,6 +3,7 @@ import Keystore2Verify.Specs.Defs.Externals
 namespace Keystore2Verify.AuditLog
 open Aeneas Aeneas.Std Result keystore2
 open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.Externals
 
 /-- exact: for the domain `APP` (0), `key_owner` returns `uid`. The namespace is ignored. -/
 theorem key_owner_app (nspace : Std.I64) (uid : Std.I32) :
@@ -21,7 +22,9 @@ theorem key_owner_selinux (nspace : Std.I64) (uid : Std.I32) :
 `key_owner` returns 0, and `nspace` and `uid` are ignored. Before returning, the Rust source
 writes an information log line. Hypotheses: the logging calls do not fail
 (`LogLevelPartialCmpSpec`, `LogMaxLevelSpec`, `LogLocSpec`, `LogPrivateApiLogSpec`). Whether the
-line is written is not modelled. -/
+line is written is not modelled.
+Intent: keystore2/src/audit_log.rs:34-43 (every domain other than `APP` and `SELINUX` logs an
+information line and returns `0`). -/
 theorem key_owner_other (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec)
     (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec)
     (domain : Domain.Domain) (h0 : domain ≠ 0#i32) (h2 : domain ≠ 2#i32)

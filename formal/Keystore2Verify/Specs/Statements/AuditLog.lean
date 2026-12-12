@@ -8,6 +8,7 @@ namespace Keystore2Verify.AuditLog
 section KeyOwner
 open Aeneas Aeneas.Std Result keystore2
 open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.Externals
 
 recall key_owner_app (nspace : Std.I64) (uid : Std.I32) :
     audit_log.key_owner (0#i32 : Domain.Domain) nspace uid = ok uid
