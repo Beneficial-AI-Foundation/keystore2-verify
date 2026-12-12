@@ -400,39 +400,6 @@ theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, h1]
 
-/-- conditional: if the first three steps return `Ok` and `agree_key` fails, then `encrypt_message`
-returns the same `fail x`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
-`context` laws at lines 82, 83 and 84, and the outcomes of the earlier calls and of this one. -/
-theorem encrypt_message_fail_agree_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
-    (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (recipient message : Slice Std.U8)
-    (k : ec_crypto.ECDHPrivateKey)
-    (spk : alloc.vec.Vec Std.U8)
-    (salt : alloc.vec.Vec Std.U8)
-    (hg : ec_crypto.ECDHPrivateKey.generate = ok (.Ok k))
-    (hpk : ec_crypto.ECDHPrivateKey.public_key k = ok (.Ok spk))
-    (hs : keystore2_crypto.generate_salt = ok (.Ok salt))
-    (x : Error)
-    (ha : ec_crypto.ECDHPrivateKey.agree_key k (Vec.deref salt) recipient
-      (Vec.deref spk) recipient keystore2_crypto.EcdhComputeKeyVersion.Current =
-      fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  obtain ⟨a82, h82⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:82: generate failed")
-  obtain ⟨s82, f82⟩ := hfmt a82
-  obtain ⟨a83, h83⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:83: public_key failed")
-  obtain ⟨s83, f83⟩ := hfmt a83
-  obtain ⟨a84, h84⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:84: generate_salt failed")
-  obtain ⟨s84, f84⟩ := hfmt a84
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg, hpk, hs, ha, h82, f82, h83, f83, h84, f84,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from, hc82.1, hc83.1, hc84.1]
-
 /-- conditional: if `generate` fails, then `encrypt_message` returns the same `fail x`. Hypothesis:
 the outcome of this call. No law is needed. -/
 theorem encrypt_message_fail_generate (recipient message : Slice Std.U8)

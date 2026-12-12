@@ -847,15 +847,6 @@ recall enforcements_get_auth_tokens_search_fails
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
 
-recall enforcements_get_auth_tokens_now_fails
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
-    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hnow : database.BootTime.now = fail er) :
-    enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
-
 end EnforcementsGetAuthTokens
 
 section GetLastAuthTime

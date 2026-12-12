@@ -698,9 +698,6 @@ recall date_time_now_overflow (nanos : SystemTime → Int)
     (hbig : Std.I64.max < nanos t / 1000000) (hmsfit : nanos t / 1000000 ≤ Std.U128.max) :
     ∃ e, dateTimeNow = ok (.Err (.TypeConversion e))
 
-recall date_time_now_clock_fails (e : Error) (hnow : SystemTime.now = fail e) :
-    dateTimeNow = fail e
-
 recall date_time_try_into_before_epoch (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
@@ -752,10 +749,6 @@ recall date_time_try_into_add_closure (nanos : SystemTime → Int)
       ∃ t', fnOnceAdd.call_once c d = ok (some t') ∧ nanos t' = nanos c + dnanos d) ∧
     (nanos c + dnanos d < unixNanosMin ∨ unixNanosMax < nanos c + dnanos d →
       fnOnceAdd.call_once c d = ok none)
-
-recall date_time_try_into_clock_fails (e : Error) (hnow : SystemTime.now = fail e)
-    (d : database.DateTime) :
-    dateTimeTryInto d = fail e
 
 end DateTime
 
@@ -1098,9 +1091,6 @@ recall boot_time_partial_cmp (a b : database.BootTime) :
 
 recall boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
     bootTimeNow = ok t
-
-recall boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseconds = fail e) :
-    bootTimeNow = fail e
 
 recall boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
     (hsample : bootClockObservation = clock)

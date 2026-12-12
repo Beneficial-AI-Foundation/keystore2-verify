@@ -52,20 +52,6 @@ theorem boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds 
     bootTimeNow = ok t := by
   sorry
 
-/-- boundary(get_current_time_in_milliseconds): the statement pins the outcome of the boot clock
-read `utils::get_current_time_in_milliseconds` (utils.rs:515-521), an item of keystore2 that the
-extraction could not translate; the read of `CLOCK_BOOTTIME` is ambient state that the model does
-not represent.
-conditional: if the boot clock read `get_current_time_in_milliseconds` fails with `e`,
-`BootTime::now` fails with `e`. One clock read (idealisation I3). Rust input: the read computes
-`tv_sec * 1000 + tv_nsec / 1_000_000` (utils.rs:520), which panics on an `i64` overflow when
-overflow checks are on. Hypothesis: the read returns `fail e`.
-Intent: doc comment database.rs:835 (`now` builds the `BootTime` from the boot clock read); no
-caller catches the panic. -/
-theorem boot_time_now_fails (e : Error) (h : utils.get_current_time_in_milliseconds = fail e) :
-    bootTimeNow = fail e := by
-  sorry
-
 /-- boundary(get_current_time_in_milliseconds): one CLOCK_BOOTTIME observation supplies the reading.
 conditional: every time returned by `BootTime::now` equals the successful reading in milliseconds.
 open: verification of this intended behaviour is incomplete

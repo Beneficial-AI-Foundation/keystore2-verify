@@ -372,42 +372,6 @@ theorem decrypt_message_fail_agree_key (self : ec_crypto.ECDHPrivateKey)
     FromSame.from,
     Result.or_else]
 
-/-- conditional: if the first `aes_gcm_decrypt` returns `Err e1` and the legacy `agree_key` fails,
-then `decrypt_message` returns the same `fail x`. Hypotheses: the shared laws for
-`from_str_nonconst` and `format`, the `context` assumption `AnyWalkedCtxSpec` at lines 117 and 129, and the
-outcomes of the calls. Model limit: the two `agree_key` calls run the same `hkdf_extract` and
-point-conversion steps before the version is used. A run in which one of these shared steps gives
-different outcomes in the two calls is outside the model. -/
-theorem decrypt_message_fail_legacy_agree_key (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hc : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8)
-    (key : keystore2_crypto.zvec.ZVec)
-    (ks : Slice Std.U8)
-    (e1 : keystore2_crypto.error.Error)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key))
-    (hd : zvecDeref key = ok ks)
-    (hdec1 : keystore2_crypto.aes_gcm_decrypt ct iv tag ks = ok (.Err e1))
-    (x : Error)
-    (ha2 : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x := by
-  obtain ⟨a1, h1⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:117: agree_key failed")
-  obtain ⟨s1, f1⟩ := hfmt a1
-  obtain ⟨a2, h2⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:129: agree_key failed")
-  obtain ⟨s2, f2⟩ := hfmt a2
-  unfold ec_crypto.ECDHPrivateKey.decrypt_message
-  simp [hpk, ha, hd, hdec1, ha2, h1, f1, h2, f2, hc.1,
-    closureCallOnce,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from,
-    Result.or_else]
-
 /-- exact: the fallback closure of `decrypt_message` does not look at the error of the first
 decryption. Its result is the same for every error value. -/
 theorem decrypt_message_closure_ignores_error

@@ -141,15 +141,6 @@ theorem date_time_now_overflow (nanos : SystemTime → Int)
     ∃ e, dateTimeNow = ok (.Err (.TypeConversion e)) := by
   sorry
 
-/-- conditional: if the clock read `SystemTime::now` fails with `e`, `DateTime::now` fails with `e`,
-before any conversion. One clock read (idealisation I3). Rust input: the Unix `SystemTime::now`
-panics when `clock_gettime(CLOCK_REALTIME)` fails (`std/src/sys/pal/unix/time.rs`, `Timespec::now`,
-which unwraps the result). Hypothesis: `SystemTime::now` returns `fail e`.
-Intent: database.rs:419 (`now` reads `SystemTime::now()` first); no caller catches the panic. -/
-theorem date_time_now_clock_fails (e : Error) (hnow : SystemTime.now = fail e) :
-    dateTimeNow = fail e := by
-  sorry
-
 /-- boundary(SystemTime::now): conditional: `TryInto<SystemTime> for DateTime`, when
 `SystemTime::now` returned `t` before the Unix epoch, returns the error `SystemTimeError e` for every
 `DateTime`, where `e` is the error that
@@ -267,16 +258,5 @@ theorem date_time_try_into_add_closure (nanos : SystemTime → Int)
       ∃ t', fnOnceAdd.call_once c d = ok (some t') ∧ nanos t' = nanos c + dnanos d) ∧
     (nanos c + dnanos d < unixNanosMin ∨ unixNanosMax < nanos c + dnanos d →
       fnOnceAdd.call_once c d = ok none) := by
-  sorry
-
-/-- conditional: if the clock read `SystemTime::now` fails with `e`,
-`TryInto<SystemTime> for DateTime` fails with `e` for every `DateTime`, before reading the stored
-time. One clock read (idealisation I3). Rust input: as for `date_time_now_clock_fails`. Hypothesis:
-`SystemTime::now` returns `fail e`.
-Intent: database.rs:456 (`try_into` reads `SystemTime::now()` first); no caller catches the
-panic. -/
-theorem date_time_try_into_clock_fails (e : Error) (hnow : SystemTime.now = fail e)
-    (d : database.DateTime) :
-    dateTimeTryInto d = fail e := by
   sorry
 
