@@ -3,32 +3,24 @@ import Keystore2Verify.Proofs.AuditLog.LogKeyGenerated
 import Keystore2Verify.Proofs.AuditLog.LogKeyImported
 import Keystore2Verify.Proofs.AuditLog.LogKeyDeleted
 
-namespace Keystore2Verify.AuditLog
-
-section KeyOwner
-open Aeneas Aeneas.Std Result keystore2
+namespace keystore2.audit_log
+open Aeneas Aeneas.Std Result
 open android_system_keystore2.aidl.android.system.keystore2
 open Keystore2Verify.Externals
 
-recall key_owner_app (nspace : Std.I64) (uid : Std.I32) :
-    audit_log.key_owner (0#i32 : Domain.Domain) nspace uid
-      ⦃ (result : Std.I32) =>
-      result = uid ⦄
+recall key_owner_spec (domain : Domain.Domain) (nspace : Std.I64) (uid : Std.I32)
+    (hcmp : domain ≠ 0#i32 → domain ≠ 2#i32 → LogLevelPartialCmpSpec)
+    (hmax : domain ≠ 0#i32 → domain ≠ 2#i32 → LogMaxLevelSpec)
+    (hloc : domain ≠ 0#i32 → domain ≠ 2#i32 → LogLocSpec)
+    (hlog : domain ≠ 0#i32 → domain ≠ 2#i32 → LogPrivateApiLogSpec) :
+    key_owner domain nspace uid ⦃ (result : Std.I32) =>
+      (domain = 0#i32 → result = uid) ∧
+      (domain = 2#i32 → result.bv = nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ result.val < 0) ∧
+      (domain ≠ 0#i32 → domain ≠ 2#i32 → result = 0#i32) ⦄
 
-recall key_owner_selinux (nspace : Std.I64) (uid : Std.I32) :
-    audit_log.key_owner (2#i32 : Domain.Domain) nspace uid
-      ⦃ (result : Std.I32) =>
-      result.bv = nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ result.val < 0 ⦄
+end keystore2.audit_log
 
-recall key_owner_other (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec)
-    (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec)
-    (domain : Domain.Domain) (h0 : domain ≠ 0#i32) (h2 : domain ≠ 2#i32)
-    (nspace : Std.I64) (uid : Std.I32) :
-    audit_log.key_owner domain nspace uid
-      ⦃ (result : Std.I32) =>
-      result = 0#i32 ⦄
-
-end KeyOwner
+namespace Keystore2Verify.AuditLog
 
 section LogKeyGenerated
 open Aeneas Aeneas.Std Result keystore2

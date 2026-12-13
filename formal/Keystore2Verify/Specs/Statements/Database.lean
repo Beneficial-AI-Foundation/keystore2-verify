@@ -1176,73 +1176,33 @@ recall key_entry_default_seed_panics
     (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
     keyEntryDefault = fail .panic
 
-recall key_entry_eq_id_pure (a b : database.KeyEntry) :
-    (a.id ≠ b.id → keyEntryEq a b = ok false) ∧
-    (a.id = b.id → a.pure_cert ≠ b.pure_cert → keyEntryEq a b = ok false)
-
-recall key_entry_eq_blob (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert)
-    (hbi : blobInfoEq a.key_blob_info b.key_blob_info = ok false) :
-    keyEntryEq a b ⦃ (result : Bool) =>
-      result = false ⦄
-
-recall key_entry_eq_blob_absent (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert)
-    (hopt : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
-      (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq)) :
-    (a.key_blob_info.isSome ≠ b.key_blob_info.isSome → keyEntryEq a b = ok false) ∧
-    (a.key_blob_info = none → b.key_blob_info = none →
-      blobInfoEq a.key_blob_info b.key_blob_info = ok true)
-
-recall key_entry_eq_certs (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert)
-    (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
-    (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8)) :
-    (a.cert ≠ b.cert → keyEntryEq a b = ok false) ∧
-    (a.cert = b.cert → a.cert_chain ≠ b.cert_chain → keyEntryEq a b = ok false) ∧
-    (a.cert = b.cert → a.cert_chain = b.cert_chain → a.km_uuid ≠ b.km_uuid →
-      keyEntryEq a b = ok false)
-
-recall key_entry_eq_parameters (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert)
-    (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
-    (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
-    (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
-    (huuid : a.km_uuid = b.km_uuid)
-    (hkp : keyParametersEq a.parameters b.parameters = ok false) :
-    keyEntryEq a b ⦃ (result : Bool) =>
-      result = false ⦄
-
-recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert)
-    (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
-    (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
-    (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
-    (huuid : a.km_uuid = b.km_uuid)
-    (hp : keyParametersEq a.parameters b.parameters = ok true)
-    (m : Bool) (hm : keyMetaDataEq a.metadata b.metadata = ok m) :
-    keyEntryEq a b ⦃ (result : Bool) =>
-      result = m ⦄
-
-recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
-    (viewB : MetaView database.BlobMetaEntry)
-    (hk : HashMapEqSpec viewK database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry)
-    (hb : HashMapEqSpec viewB database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
-    (hpair : ExternalsMore.BlobInfoPairEqSpec)
-    (hoptB : OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
-      (core.cmp.PartialEqVec core.cmp.PartialEqU8) blobMetaDataEq))
-    (hoptC : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
-    (hkp : ∀ x y : key_parameter.KeyParameter, ∃ r,
-      key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter.eq x y = ok r ∧
-        (r = true ↔ x = y))
-    (a b : database.KeyEntry) :
-    keyEntryEq a b ⦃ (result : Bool) =>
-      result = true ↔ a.id = b.id ∧ a.pure_cert = b.pure_cert ∧
-        blobInfoEqv viewB a.key_blob_info b.key_blob_info ∧ a.cert = b.cert ∧
-        a.cert_chain = b.cert_chain ∧ a.km_uuid = b.km_uuid ∧ a.parameters = b.parameters ∧
-        metaEqv viewK a.metadata.data b.metadata.data ⦄
-
 end Keystore2Verify.Database
+
+namespace keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
+
+recall eq_spec (self other : database.KeyEntry) (b_blob b_params b_meta : Bool)
+    (hbi : self.id = other.id → self.pure_cert = other.pure_cert →
+      blobInfoEq self.key_blob_info other.key_blob_info = ok b_blob)
+    (hoptC : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+      OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
+    (hkp : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+      self.cert = other.cert → self.cert_chain = other.cert_chain →
+      self.km_uuid = other.km_uuid →
+      keyParametersEq self.parameters other.parameters = ok b_params)
+    (hkm : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+      self.cert = other.cert → self.cert_chain = other.cert_chain →
+      self.km_uuid = other.km_uuid → b_params = true →
+      keyMetaDataEq self.metadata other.metadata = ok b_meta) :
+    eq self other ⦃ (result : Bool) =>
+      result = (decide (self.id = other.id) && decide (self.pure_cert = other.pure_cert) &&
+        b_blob && decide (self.cert = other.cert) &&
+        decide (self.cert_chain = other.cert_chain) && decide (self.km_uuid = other.km_uuid) &&
+        b_params && b_meta) ⦄
+
+end keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry
 
 namespace keystore2.database.SubComponentType.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
