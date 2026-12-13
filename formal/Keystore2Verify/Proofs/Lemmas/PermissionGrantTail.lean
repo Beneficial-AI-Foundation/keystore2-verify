@@ -92,6 +92,30 @@ noncomputable def grantTail (caller_ctx : CStr) (access_vec : permission.KeyPerm
     fromResidual
       Unit (core.convert.FromSame anyhow.Error) residual
 
+/-- Once the target context is known, `check_grant_permission` is `grantTail`. Only the success
+clause of the `&str` context at the target context is used. -/
+theorem grant_eq_tail_ok
+    (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
+    (caller_uid : utils.AppUid) (caller_ctx : CStr)
+    (access_vec : permission.KeyPermSet) (key : KeyDesc)
+    (ctx : keystore2_selinux.Context)
+    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+      (key.domain = domainSelinux ∧
+        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) :
+    permission.check_grant_permission caller_uid caller_ctx access_vec key =
+      grantTail caller_ctx access_vec ctx := by
+  unfold ExternalsMore.AnyStrCtxPreservesOkSpec ExternalsMore.ContextPreservesOkAssumption at hctxC
+  rcases htarget with ⟨hd, hu, hg⟩ | ⟨hd, hl⟩
+  · have hd' : key.domain = 0#iscalar := hd
+    unfold permission.check_grant_permission
+    simp [hd', hu, hg, hctxC, tryBranch, grantTail]
+    rfl
+  · have hd' : key.domain = 2#iscalar := hd
+    unfold permission.check_grant_permission
+    simp [hd', hl, hctxC, tryBranch, grantTail]
+    rfl
+
 theorem grant_eq_tail (root : anyhow.Error → ErrRoot)
     (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
@@ -102,16 +126,8 @@ theorem grant_eq_tail (root : anyhow.Error → ErrRoot)
       (key.domain = domainSelinux ∧
         permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) :
     permission.check_grant_permission caller_uid caller_ctx access_vec key =
-      grantTail caller_ctx access_vec ctx := by
-  rcases htarget with ⟨hd, hu, hg⟩ | ⟨hd, hl⟩
-  · have hd' : key.domain = 0#iscalar := hd
-    unfold permission.check_grant_permission
-    simp [hd', hu, hg, hctxC.1, tryBranch, grantTail]
-    rfl
-  · have hd' : key.domain = 2#iscalar := hd
-    unfold permission.check_grant_permission
-    simp [hd', hl, hctxC.1, tryBranch, grantTail]
-    rfl
+      grantTail caller_ctx access_vec ctx :=
+  grant_eq_tail_ok hctxC.1 caller_uid caller_ctx access_vec key ctx htarget
 /-- `includes` of `KeyPerm::Grant` never fails; it is `true` exactly when bit 3 is set. -/
 theorem grant_includes (s : permission.KeyPermSet) :
     ∃ b, permission.KeyPermSet.includes
@@ -177,6 +193,26 @@ theorem grant_tail_in_set (root : anyhow.Error → ErrRoot)
 
 /-- If `Grant` passes and bit 3 of the access vector is clear, `grantTail` runs the loop over the
 permissions of the access vector. -/
+theorem grant_tail_loop_ok (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (caller_ctx : CStr) (av : permission.KeyPermSet)
+    (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c)
+    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+      permission.KeyPerm.Grant = ok (.Ok ()))
+    (hbit : ¬ HasBit av 3) :
+    grantTail caller_ctx av ctx =
+      permission.check_grant_permission_loop0 { vec := av, pos := 0#u8 } caller_ctx ctx := by
+  unfold ExternalsMore.AnyStrCtxPreservesOkSpec ExternalsMore.ContextPreservesOkAssumption at hctxU
+  have hc' : contextCStr ctx = ok c := hc
+  obtain ⟨b, hb, hiff⟩ := grant_includes av
+  have hbf : b = false := by
+    cases b
+    · rfl
+    · exact absurd (hiff.1 rfl) hbit
+  unfold grantTail
+  simp [hc', hcheck, hctxU, hb, hbf, tryBranch,
+    key_perm_set_into_iter]
+
+/-- As `grant_tail_loop_ok`, from the full `&str` context assumption. -/
 theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
     (hctxU : AnyhowStrCtxLaw root Unit)
     (caller_ctx : CStr) (av : permission.KeyPermSet)
@@ -185,20 +221,22 @@ theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
       permission.KeyPerm.Grant = ok (.Ok ()))
     (hbit : ¬ HasBit av 3) :
     grantTail caller_ctx av ctx =
-      permission.check_grant_permission_loop0 { vec := av, pos := 0#u8 } caller_ctx ctx := by
-  have hc' : contextCStr ctx = ok c := hc
-  obtain ⟨b, hb, hiff⟩ := grant_includes av
-  have hbf : b = false := by
-    cases b
-    · rfl
-    · exact absurd (hiff.1 rfl) hbit
-  unfold grantTail
-  simp [hc', hcheck, hctxU.1, hb, hbf, tryBranch,
-    key_perm_set_into_iter]
+      permission.check_grant_permission_loop0 { vec := av, pos := 0#u8 } caller_ctx ctx :=
+  grant_tail_loop_ok hctxU.1 caller_ctx av ctx c hc hcheck hbit
+
+/-- A `String` context that keeps every `Ok` is the walked `String` context assumption on the empty walk
+predicate: no error is in its error clause. -/
+theorem string_ok_walked (root : anyhow.Error → ErrRoot)
+    (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit) :
+    AnyhowStringCtxLaw (fun _ => False) root Unit :=
+  ⟨fun _ => hokS, fun _ _ hf => hf.elim⟩
 
 /-- If `grantTail` returns `Ok`, bit 3 is clear, `Grant` passed, and every set bit passed. -/
 theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hctxS : AnyhowStringCtxLaw root Unit)
+    (hokU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (herrU : ExternalsMore.AnyStrCtxPreservesErrSpec Unit)
+    (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
+    (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (hsel : SelinuxStrCtxLaw root)
     (caller_ctx : CStr) (av : permission.KeyPermSet) (ctx : keystore2_selinux.Context)
     (h : grantTail caller_ctx av ctx = ok (.Ok ())) :
@@ -208,7 +246,7 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
       ∀ i, i < 32 → HasBit av i → ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
         keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
           ok (.Ok ()) := by
-  choose fU hfU1 hfU2 using hctxU.2
+  unfold ExternalsMore.AnyStrCtxPreservesOkSpec ExternalsMore.ContextPreservesOkAssumption at hokU
   choose fS hfS1 hfS2 using hsel.2
   unfold grantTail at h
   simp only [bind_eq_ok_iff] at h
@@ -216,13 +254,14 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
   have hc' : contextCStr ctx = ok c := hc
   cases r2 with
   | Err e =>
-    rw [hfU1] at hr3
-    simp only [Result.ok.injEq] at hr3; subst hr3
-    simp [tryBranch] at hcf1; subst hcf1
-    simp [fromResidual] at h
+    cases r3 with
+    | Ok v => exact absurd hr3 (herrU e _ v)
+    | Err e' =>
+      simp [tryBranch] at hcf1; subst hcf1
+      simp [fromResidual] at h
   | Ok u =>
     cases u
-    rw [hctxU.1] at hr3
+    rw [hokU] at hr3
     simp only [Result.ok.injEq] at hr3; subst hr3
     simp [tryBranch] at hcf1; subst hcf1
     obtain ⟨b, hb, hiff⟩ := grant_includes av
@@ -235,13 +274,13 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
       simp [hbf, key_perm_set_into_iter] at h
       refine ⟨hbit, c, hc', hr2, ?_⟩
       intro i hi hb
-      exact grant_loop_inv root hctxS caller_ctx ctx c hc' _ { vec := av, pos := 0#u8 } rfl
-        (by simp) h i (by simp) hi hb
+      exact grant_loop_inv (fun _ => False) root (string_ok_walked root hokS) herr caller_ctx ctx c
+        hc' _ { vec := av, pos := 0#u8 } rfl (by simp) h i (by simp) hi hb
 
 /-- If the function returns `Ok`, the target context came from `getcon` (domain `APP`, uid equal
 to the namespace) or from the lookup (domain `SELINUX`). -/
 theorem grant_front_inv (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (herrC : ExternalsMore.AnyStrCtxPreservesErrSpec keystore2_selinux.Context)
     (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (av : permission.KeyPermSet) (key : KeyDesc)
@@ -250,7 +289,6 @@ theorem grant_front_inv (root : anyhow.Error → ErrRoot)
         keystore2_selinux.getcon = ok (.Ok ctx)) ∨
       (key.domain = domainSelinux ∧
         permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) := by
-  choose fC hfC1 hfC2 using hctxC.2
   choose fS hfS1 hfS2 using hsel.2
   choose fK hfK1 hfK2 using hks.2
   unfold permission.check_grant_permission at h
@@ -265,10 +303,11 @@ theorem grant_front_inv (root : anyhow.Error → ErrRoot)
       cases r with
       | Ok ctx => exact ⟨ctx, Or.inl ⟨hd', hu, hr⟩⟩
       | Err e =>
-        rw [hfC1] at hr1
-        simp only [Result.ok.injEq] at hr1; subst hr1
-        simp [tryBranch] at hcf; subst hcf
-        simp [fromResidual] at h
+        cases r1 with
+        | Ok v => exact absurd hr1 (herrC e _ v)
+        | Err e' =>
+          simp [tryBranch] at hcf; subst hcf
+          simp [fromResidual] at h
     · exfalso
       have hu' : (caller_uid != key.nspace) = true := by simpa using hu
       simp only [hu', ite_true] at h
@@ -280,10 +319,11 @@ theorem grant_front_inv (root : anyhow.Error → ErrRoot)
     cases r with
     | Ok ctx => exact ⟨ctx, Or.inr ⟨hd', hr⟩⟩
     | Err e =>
-      rw [hfC1] at hr1
-      simp only [Result.ok.injEq] at hr1; subst hr1
-      simp [tryBranch] at hcf; subst hcf
-      simp [fromResidual] at h
+      cases r1 with
+      | Ok v => exact absurd hr1 (herrC e _ v)
+      | Err e' =>
+        simp [tryBranch] at hcf; subst hcf
+        simp [fromResidual] at h
   · exfalso
     simp [error.Error.sys, argNewDebug, argumentsNew,
       core.hint.must_use] at h

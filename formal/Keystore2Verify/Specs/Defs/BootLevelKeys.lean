@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `boot_level_keys`
@@ -17,11 +18,12 @@ abbrev View := ZVecQueue → List keystore2_crypto.zvec.ZVec
 def BytesAre (b : List Std.U8) (text : String) : Prop :=
   b.map (fun x => x.val) = text.toList.map Char.toNat
 
-/-- The shared law `ResultContextLaw` for the call `Result::context` that the cache uses on the
-result of `get_hkdf_key` and of `expand_key`: an `Ok (Option ZVec)` of `anyhow::Error` stays `Ok`,
-and an `Err` keeps its root cause. The message type is `String`. -/
-def ContextKeyLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  AnyCtxLaw root (Option keystore2_crypto.zvec.ZVec)
+/-- The walked-context assumption `AnyWalkedCtxSpec` for the call `Result::context` that the cache uses on
+the result of `get_hkdf_key` and of `expand_key`: an `Ok (Option ZVec)` of `anyhow::Error` stays
+`Ok` for any `String` context, and an `Err e` with a stable returning cause walk (`walks e`) keeps
+its root cause. The message type is `String`. -/
+def ContextKeyLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
+  ExternalsMore.AnyWalkedCtxSpec walks root (Option keystore2_crypto.zvec.ZVec)
 
 /-- The shared law `ResultContextLaw` for the call `Result::context` that `expand_key` uses on the
 result of `hkdf_expand`: an `Ok` stays `Ok`, and an `Err x` of `keystore2_crypto::error::Error`

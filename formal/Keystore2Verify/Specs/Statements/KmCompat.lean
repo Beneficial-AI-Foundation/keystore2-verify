@@ -1,0 +1,96 @@
+import Keystore2Verify.Proofs.KmCompat.KeyImportDataNew
+import Keystore2Verify.Proofs.KmCompat.WrapKeyblob
+import Keystore2Verify.Proofs.KmCompat.UnwrapKeyblob
+import Keystore2Verify.Proofs.KmCompat.Detectors
+
+namespace Keystore2Verify.KmCompat
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open keystore2.core.slice.Slice renaming starts_with → sliceStartsWith
+open keystore2.Shared0Slice.Insts.CoreCmpPartialEqVec renaming eq → sliceVecEq
+open km_compat renaming wrap_keyblob → wrapKeyblob, unwrap_keyblob → unwrapKeyblob
+
+recall key_import_data_new_pkcs8 (key_data : Slice Std.U8) :
+    km_compat.KeyImportData.new 1#i32 key_data = ok (.Ok (.Pkcs8 key_data))
+
+recall key_import_data_new_raw (key_data : Slice Std.U8) :
+    km_compat.KeyImportData.new 3#i32 key_data = ok (.Ok (.Raw key_data))
+
+recall key_import_data_new_err (key_format : Std.I32) (key_data : Slice Std.U8)
+    (code : binder.Status → Std.I32)
+    (h1 : key_format ≠ 1#i32) (h3 : key_format ≠ 3#i32)
+    (hec : ExternalsMore.KmErrorCodesSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code) :
+    ∃ s, km_compat.KeyImportData.new key_format key_data = ok (.Err s) ∧
+      binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32
+
+recall wrap_keyblob_ok (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (root : anyhow.Error → ErrRoot) (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (keyblob : Slice Std.U8)
+    (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
+    (hcap : km_compat.KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max)
+    (tag : alloc.vec.Vec Std.U8)
+    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY keyblob = ok (.Ok tag)) :
+    ∃ v, wrapKeyblob keyblob = ok (.Ok v) ∧
+      v.val = km_compat.KEYBLOB_PREFIX.val ++ keyblob.val ++ tag.val
+
+recall wrap_keyblob_err (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (root : anyhow.Error → ErrRoot) (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (keyblob : Slice Std.U8)
+    (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
+    (hcap : km_compat.KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max)
+    (x : keystore2_crypto.error.Error)
+    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY keyblob = ok (.Err x)) :
+    ∃ e, wrapKeyblob keyblob = ok (.Err e) ∧
+      root e = ErrRoot.crypto keystore2_crypto.error.Error.HmacSha256Failed
+
+recall unwrap_keyblob_raw_no_prefix (hstart : CoreSliceStartsWithSpec)
+    (keyblob : Slice Std.U8) (hpre : ¬ km_compat.KEYBLOB_PREFIX.val <+: keyblob.val) :
+    unwrapKeyblob keyblob = ok (.Raw keyblob)
+
+recall unwrap_keyblob_raw_short (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
+    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
+    (hn : HmacSha256LenSpec)
+    (hshort : (unwrapRest keyblob).length < 32) :
+    unwrapKeyblob keyblob = ok (.Raw keyblob)
+
+recall unwrap_keyblob_wrapped (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
+    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
+    (hn : HmacSha256LenSpec)
+    (hlen : 32 ≤ (unwrapRest keyblob).length)
+    (heq : Shared0SliceEqSpec) (inner want : Slice Std.U8) (tag : alloc.vec.Vec Std.U8)
+    (hinner : inner.val = unwrapInner keyblob 32)
+    (hwant : want.val = unwrapTag keyblob 32)
+    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Ok tag))
+    (htag : want.val = tag.val) :
+    unwrapKeyblob keyblob = ok (.Wrapped inner)
+
+recall unwrap_keyblob_raw_tag_differs (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
+    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
+    (hn : HmacSha256LenSpec)
+    (hlen : 32 ≤ (unwrapRest keyblob).length)
+    (heq : Shared0SliceEqSpec) (inner want : Slice Std.U8) (tag : alloc.vec.Vec Std.U8)
+    (hinner : inner.val = unwrapInner keyblob 32)
+    (hwant : want.val = unwrapTag keyblob 32)
+    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Ok tag))
+    (htag : want.val ≠ tag.val) :
+    unwrapKeyblob keyblob = ok (.Raw keyblob)
+
+recall unwrap_keyblob_raw_hmac_err (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
+    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
+    (hn : HmacSha256LenSpec)
+    (hlen : 32 ≤ (unwrapRest keyblob).length)
+    (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec) (hloc : LogLocSpec)
+    (hlog : LogPrivateApiLogSpec) (inner : Slice Std.U8)
+    (x : keystore2_crypto.error.Error)
+    (hinner : inner.val = unwrapInner keyblob 32)
+    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Err x)) :
+    unwrapKeyblob keyblob = ok (.Raw keyblob)
+
+recall key_mint_v1_new (sec_level : SecurityLevel.SecurityLevel) :
+    km_compat.KeyMintV1.new sec_level = ok { sec_level := sec_level }
+
+recall keymaster_new (sec_level : SecurityLevel.SecurityLevel) :
+    km_compat.Keymaster.new sec_level = ok { v1 := { sec_level := sec_level } }
+
+end Keystore2Verify.KmCompat

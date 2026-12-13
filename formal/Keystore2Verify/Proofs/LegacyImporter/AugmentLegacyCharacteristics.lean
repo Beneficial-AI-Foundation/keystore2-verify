@@ -1,0 +1,43 @@
+import Keystore2Verify.Specs.Defs.LegacyImporter
+
+namespace Keystore2Verify.LegacyImporter
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.RemoteProvisioning
+open legacy_importer renaming
+  augment_legacy_characteristics_file_with_key_characteristics → augmentLegacy
+open key_parameter.KeyParameterValue.Insts
+  renaming CoreCmpPartialEqKeyParameterValue → valueEqInst
+open legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
+  renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → augClosure
+
+/-- conditional: the result is `from_km` followed by those parameters of `legacy`, in order, whose
+value is not equal (`eqv`) to the value of any element already in the vector, including a
+parameter pushed earlier in the same call (`augmentList`). Only the value is compared, not the
+security level. A parameter that repeats a value is skipped, and for an empty `legacy` the result
+is `from_km`. `legacy` is a vector of key parameters, the one type that keystore2 passes (the
+parameters of a characteristics file, legacy_importer.rs:488-489, 577-578), iterated by the
+`IntoIterator` of `Vec`. Hypotheses: `eqv` is the result of the equality of two parameter values,
+which never fails; the assumption about `Iter::any` (`CoreSliceIterAnySpec`) for the closure of
+this function; and a byte bound for each push that must grow the buffer. At such a push the
+capacity equals the current length. Doubling it or reserving the minimum for the first allocation
+requires at most `max 4 (2 * (augmentList eqv from_km.val legacy.val).length)` elements of
+`sz` bytes. A vector with spare capacity can retain a larger allocation. The bound excludes the
+capacity-overflow panic above `isize::MAX` bytes (idealisation I5).
+Intent: the doc comment legacy_importer.rs:890-895 ("augments the former with entries from the
+latter only if no equivalent entry is present ignoring the security level of enforcement"). -/
+theorem augment_legacy_characteristics
+    (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
+    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
+    (hany : CoreSliceIterAnySpec
+      (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
+    (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
+      Std.Isize.max) :
+    ∃ v, augmentLegacy (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)
+        from_km legacy = ok v ∧
+      v.val = augmentList eqv from_km.val legacy.val := by
+  sorry
+
+end Keystore2Verify.LegacyImporter

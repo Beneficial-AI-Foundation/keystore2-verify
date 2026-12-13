@@ -98,19 +98,6 @@ theorem check_keystore_permission_check_fail (root : anyhow.Error → ErrRoot)
   unfold permission.check_keystore_permission
   simp [hget, hctx.1, tryBranch, hc', hcheck]
 
-/-- conditional: if `getcon` returns the context `ctx` and the view of `ctx` as a `CStr` fails with
-`x`, the function returns the same `fail x`. Hypotheses: the `context` law of
-`check_keystore_permission_ok`, and the outcomes of `getcon` and of the view. -/
-theorem check_keystore_permission_deref_fail (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_ctx : CStr) (perm : permission.KeystorePerm)
-    (ctx : keystore2_selinux.Context) (x : Error)
-    (hget : keystore2_selinux.getcon = ok (.Ok ctx)) (hc : contextCStr ctx = fail x) :
-    permission.check_keystore_permission caller_ctx perm = fail x := by
-  have hc' : contextCStr ctx = fail x := hc
-  unfold permission.check_keystore_permission
-  simp [hget, hctx.1, tryBranch, hc']
-
 
 /-- Successful authorization used the returned context and a successful check of this permission. -/
 theorem check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)

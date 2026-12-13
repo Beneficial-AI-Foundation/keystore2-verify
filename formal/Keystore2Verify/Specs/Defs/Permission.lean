@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
 # Definitions for the statements about `permission.rs`
@@ -132,9 +133,11 @@ abbrev AnyhowStrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
 /-- A call `r.context(s)` with a `String` message on a result that holds an `anyhow::Error` and
-a `T`. The new error has the root cause of the old one. -/
-abbrev AnyhowStringCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  AnyCtxLaw root T
+a `T`. The new error has the root cause of the old one when the cause chain of the old error can
+be walked (`walks`). -/
+abbrev AnyhowStringCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (T : Type) : Prop :=
+  ExternalsMore.AnyWalkedCtxSpec walks root T
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(selinux_error).context("..")`. The root cause of the new error is the SELinux
