@@ -1,11 +1,25 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.Blob.impl renaming value → implValue
-/-- exact: `value` never fails. It returns the payload of the blob. In Rust it is a reference; the
+/-!
+# Spec theorems for `keystore2::legacy_blob::Blob::value`
+
+`value` never fails. It returns the payload of the blob (a reference in Rust, the value in the
+translation).
+
+Source: "keystore2/src/legacy_blob.rs"
+-/
+
+namespace keystore2.legacy_blob.Blob.impl
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::Blob}::value`**
+
+exact: `value` never fails. It returns the payload of the blob. In Rust it is a reference; the
 translation returns the value. -/
-theorem blob_value (b : legacy_blob.Blob) : implValue b = ok b.value := by
+@[step]
+theorem value_spec (self : legacy_blob.Blob) :
+    value self ⦃ (result : legacy_blob.BlobValue) =>
+      result = self.value ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyBlob
+end keystore2.legacy_blob.Blob.impl

@@ -1,13 +1,33 @@
 import Keystore2Verify.Specs.Defs.Globals
 
-namespace Keystore2Verify.Globals
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+/-!
+# Spec theorem for `keystore2::globals::DevicesMap::dev_by_sec_level`
 
-/-- conditional: if `uuid_by_sec_level` maps `sec` to `uuid`, and `devices_by_uuid` maps `uuid` to
-the device `dev` with the hardware information `hw`, the function returns `Some((dev, hw, uuid))`.
-The map is not changed (the Rust takes `&self`). Hypotheses: the assumptions for `HashMap::get` on
-both maps (read through `entsS` and `entsD`), for `Option::and_then` at the closure of this
-function, and for the clones of the handle and of the hardware information.
+`dev_by_sec_level` looks up a device by its security level: it finds the UUID of the level in
+`uuid_by_sec_level` and then the device of that UUID with `dev_by_uuid`, and it returns `None` when
+the level has no UUID or the UUID has no device. The closure that it passes to `Option::and_then`
+is `dev_by_uuid` on the captured map.
+
+Source: "keystore2/src/globals.rs"
+-/
+
+namespace keystore2.globals.DevicesMap
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Globals
+
+/-- **Spec theorem for `keystore2::globals::{keystore2::globals::DevicesMap<T>}::dev_by_sec_level`**
+
+conditional: if `uuid_by_sec_level` maps `sec_level` to `uuid`, and `devices_by_uuid` maps `uuid`
+to the device `dev` with the hardware information `hw`, the function returns
+`Some((dev, hw, uuid))`. If `sec_level` is not a key of `uuid_by_sec_level`, the function returns
+`None`. If `uuid_by_sec_level` maps `sec_level` to a `uuid` that is not a key of `devices_by_uuid`
+(a dangling entry), the function returns `None`. The map is not changed (the Rust takes `&self`).
+Hypotheses: the assumptions for `HashMap::get` on `uuid_by_sec_level` (read through `entsS`) and
+for `Option::and_then` at the closure of this function, whose `None` case is stated at this closure
+(it borrows the map, so dropping it unused runs no code); on the path where `sec_level` has a UUID,
+the assumption for `HashMap::get` on `devices_by_uuid` (read through `entsD`); on the path where
+that UUID has a device, the assumptions for the clones of the handle and of the hardware
+information.
 The device handle is a clone: it is stated through the Binder object `ident` it refers to, for a
 stored handle that satisfies `issued` (a handle that the generated
 `FromIBinder::try_from` or `new_binder` returned) and whose native Binder objects (the
@@ -16,54 +36,35 @@ stored handle that satisfies `issued` (a handle that the generated
 and that run is not stated (a resource limit, idealisation I5). The device type `T` is
 universe-polymorphic, so the statement covers keystore2's `dyn IKeyMintDevice`.
 Intent: the caller `get_keymint_device` (globals.rs:345-352) returns the device registered for the
-security level, and Binder calls on the clone reach that device. -/
-theorem DevicesMap_dev_by_sec_level_found {T : Type _} {β : Type} (inst : binder.FromIBinder T)
+security level, and Binder calls on the clone reach that device; the doc comment of the caller
+(globals.rs:338-339: a device from the cache, or else a new connection) and its code
+(globals.rs:345-350). -/
+@[step]
+theorem dev_by_sec_level_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (entsS : Entries SecLevel database.Uuid) (entsD : Entries database.Uuid (Device T))
-    (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
+    (hS : SecLevelGetSpec entsS) (hand : DevBySecLevelAndThenSpec inst)
     (issued : binder.Strong T → Prop) (ident : binder.Strong T → β)
     (weak : binder.Strong T → Nat)
-    (hdev : StrongCloneSpec inst issued ident weak) (hhw : KmHwInfoCloneSpec)
-    (self : globals.DevicesMap T) (sec : SecLevel) (uuid : database.Uuid)
-    (dev : binder.Strong T) (hw : KmHwInfo)
-    (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
-    (hd : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid) (hp : issued dev)
-    (hweak : weak dev ≤ 0xfffff) :
-    ∃ dev', globals.DevicesMap.dev_by_sec_level inst self sec = ok (some (dev', hw, uuid)) ∧
-      issued dev' ∧ ident dev' = ident dev := by
+    (self : DevicesMap T) (sec_level : SecLevel)
+    (hD : ∀ uuid, (sec_level, uuid) ∈ entsS self.uuid_by_sec_level → DevicesGetSpec entsD)
+    (h_clone : ∀ uuid dev hw, (sec_level, uuid) ∈ entsS self.uuid_by_sec_level →
+      (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid →
+      StrongCloneSpec inst issued ident weak ∧ KmHwInfoCloneSpec ∧ issued dev ∧
+        weak dev ≤ 0xfffff) :
+    dev_by_sec_level inst self sec_level ⦃ (result :
+        Option (binder.Strong T × KmHwInfo × database.Uuid)) =>
+      (∀ uuid dev hw, (sec_level, uuid) ∈ entsS self.uuid_by_sec_level →
+        (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid →
+        ∃ dev', result = some (dev', hw, uuid) ∧ issued dev' ∧ ident dev' = ident dev) ∧
+      ((∀ uuid, (sec_level, uuid) ∉ entsS self.uuid_by_sec_level) → result = none) ∧
+      (∀ uuid, (sec_level, uuid) ∈ entsS self.uuid_by_sec_level →
+        (∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) → result = none) ⦄ := by
   sorry
 
-/-- conditional: if `sec` is not a key of `uuid_by_sec_level`, the function returns `None`.
-Hypotheses: the assumptions for `HashMap::get` on `uuid_by_sec_level` and for `Option::and_then` at
-the closure of this function, whose `None` case is stated at this closure (it borrows the map, so
-dropping it unused runs no code). Stated at the device type of keystore2, `dyn IKeyMintDevice`.
-Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
-cache, or else a new connection) and its code (globals.rs:345-350). -/
-theorem DevicesMap_dev_by_sec_level_unknown
-    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
-    (entsS : Entries SecLevel database.Uuid) (hS : SecLevelGetSpec entsS)
-    (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel)
-    (hs : ∀ u, (sec, u) ∉ entsS self.uuid_by_sec_level) :
-    globals.DevicesMap.dev_by_sec_level inst self sec = ok none := by
-  sorry
+end keystore2.globals.DevicesMap
 
-/-- conditional: if `uuid_by_sec_level` maps `sec` to a `uuid` that is not a key of
-`devices_by_uuid` (a dangling entry), the function returns `None`. Hypotheses: the assumptions for
-`HashMap::get` on both maps and for `Option::and_then` at the closure of this function, whose
-`None` case is stated at this closure (it borrows the map). Stated at the device type of keystore2,
-`dyn IKeyMintDevice`.
-Intent: the doc comment of the caller `get_keymint_device` (globals.rs:338-339: a device from the
-cache, or else a new connection) and its code (globals.rs:345-350). -/
-theorem DevicesMap_dev_by_sec_level_dangling
-    (inst : binder.FromIBinder ExternalsMore.KeyMintDevice)
-    (entsS : Entries SecLevel database.Uuid)
-    (entsD : Entries database.Uuid (Device ExternalsMore.KeyMintDevice))
-    (hS : SecLevelGetSpec entsS) (hD : DevicesGetSpec entsD) (hand : DevBySecLevelAndThenSpec inst)
-    (self : globals.DevicesMap ExternalsMore.KeyMintDevice) (sec : SecLevel) (uuid : database.Uuid)
-    (hs : (sec, uuid) ∈ entsS self.uuid_by_sec_level)
-    (hd : ∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) :
-    globals.DevicesMap.dev_by_sec_level inst self sec = ok none := by
-  sorry
+namespace Keystore2Verify.Globals
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
 open globals.DevicesMap.dev_by_sec_level.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid → bySecLevelFnOnce

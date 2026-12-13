@@ -19,823 +19,1003 @@ import Keystore2Verify.Proofs.Database.DoGc
 import Keystore2Verify.Proofs.Database.BootTime
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
 
+namespace keystore2.database.TransactionBehavior.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+recall clone_spec (self : database.TransactionBehavior) :
+    clone self ⦃ (result : database.TransactionBehavior) =>
+      result = self ⦄
+
+end keystore2.database.TransactionBehavior.Insts.CoreCloneClone
+
+namespace keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
+open Aeneas Aeneas.Std Result
+
+recall from_spec (val : database.TransactionBehavior) :
+    «from» val ⦃ (result : rusqlite.transaction.TransactionBehavior) =>
+      (val = .Deferred → result = .Deferred) ∧
+      (∀ s, val = .Immediate s → result = .Immediate) ⦄
+
+end keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
+
+namespace keystore2.database.KeyMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database Keystore2Verify.Externals
+
+recall db_tag_spec (self : database.KeyMetaEntry) :
+    db_tag self ⦃ (result : Std.I64) =>
+      result.val = keyMetaEntryRank self ⦄
+
+recall new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
+    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
+    (walksSql : rusqlite.error.Error → Prop)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (colName : ExternalsMore.ColNames)
+    (hgetD : db_tag = 0#i64 ∨ db_tag = 1#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hgetV : db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hcolD : db_tag = 0#i64 ∨ db_tag = 1#i64 → sqlColumn cell vref data ≠ none →
+      DateTimeFromSqlContract vref fsk)
+    (hcolV : db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 → sqlColumn cell vref data ≠ none →
+      ExternalsMore.VecU8FromSqlSpec vref fsk)
+    (hok0 : db_tag = 0#i64 → ∀ v,
+      database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.creationDate.inst (.Ok v) () =
+        ok (.Ok v))
+    (hok1 : db_tag = 1#i64 → ∀ v,
+      database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.attestationExpirationDate.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok2 : db_tag = 2#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.attestationMacedPublicKey.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok3 : db_tag = 3#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.attestationRawPubKey.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok4 : db_tag = 4#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.sec1PublicKey.inst
+        (.Ok v) () = ok (.Ok v))
+    (hctx0 : db_tag = 0#i64 → (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+      RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root .creationDate)
+    (hctx1 : db_tag = 1#i64 → (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+      RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
+        .attestationExpirationDate)
+    (hctx2 : db_tag = 2#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+        .attestationMacedPublicKey)
+    (hctx3 : db_tag = 3#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+        .attestationRawPubKey)
+    (hctx4 : db_tag = 4#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+        .sec1PublicKey)
+    (hargs : ((db_tag = 0#i64 ∨ db_tag = 1#i64) ∧
+        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+      ((db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64) ∧
+        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      CoreFmtArgumentsFromStrNonconstSpec)
+    (hfmt : ((db_tag = 0#i64 ∨ db_tag = 1#i64) ∧
+        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+      ((db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64) ∧
+        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
+      db_tag.val < 0 ∨ 4 < db_tag.val → AllocFmtFormatSpec)
+    (hnew : db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowAdhocNewSpec root)
+    (hmu : db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowMustUseSpec)
+    (hname : ∀ c, sqlColumn cell vref data = some c →
+      ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (db_tag = 0#i64 ∨ db_tag = 1#i64 → ∃ i, c = .integer i) ∧
+      (db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 → ∃ bs, c = .blob bs)) :
+    new_from_sql db_tag data
+      ⦃ (result : core.result.Result database.KeyMetaEntry anyhow.Error) =>
+      match result with
+      | .Ok entry =>
+          0 ≤ db_tag.val ∧ db_tag.val ≤ 4 ∧
+          (db_tag = 0#i64 → ∃ i, sqlColumn cell vref data = some (.integer i) ∧
+            entry = .CreationDate i) ∧
+          (db_tag = 1#i64 → ∃ i, sqlColumn cell vref data = some (.integer i) ∧
+            entry = .AttestationExpirationDate i) ∧
+          (db_tag = 2#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .AttestationMacedPublicKey v ∧ v.val = bs) ∧
+          (db_tag = 3#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .AttestationRawPubKey v ∧ v.val = bs) ∧
+          (db_tag = 4#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .Sec1PublicKey v ∧ v.val = bs)
+      | .Err e =>
+          root e = ErrRoot.other ∧
+          (db_tag = 0#i64 ∨ db_tag = 1#i64 →
+            ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∧
+          (db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 →
+            ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ⦄
+
+end keystore2.database.KeyMetaEntry
+
+namespace keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.KeyMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry
+
+namespace keystore2.database.KeyMetaEntry.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall cmp_spec (self other : database.KeyMetaEntry)
+    (h : keyMetaEntryRank self = keyMetaEntryRank other → 2 ≤ keyMetaEntryRank self →
+      VecU8CmpSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = keyMetaEntryCmp self other ⦄
+
+end keystore2.database.KeyMetaEntry.Insts.CoreCmpOrd
+
+namespace keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialOrdKeyMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall partial_cmp_spec (self other : database.KeyMetaEntry)
+    (h : keyMetaEntryRank self = keyMetaEntryRank other → 2 ≤ keyMetaEntryRank self →
+      VecU8CmpSpec) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (keyMetaEntryCmp self other) ⦄
+
+end keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialOrdKeyMetaEntry
+
+namespace keystore2.database.KeyMetaData.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database
+
+recall default_spec (view : MetaView database.KeyMetaEntry)
+    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
+    default ⦃ (result : database.KeyMetaData) =>
+      ∀ k, view result.data k = none ⦄
+
+end keystore2.database.KeyMetaData.Insts.CoreDefaultDefault
+
+namespace keystore2.database.KeyMetaData.Insts.CoreCmpPartialEqKeyMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall eq_spec (self other : database.KeyMetaData) (view : MetaView database.KeyMetaEntry)
+    (heq : HashMapEqSpec view database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ ∀ k, (view self.data k = none ∧ view other.data k = none) ∨
+        ∃ x y, view self.data k = some x ∧ view other.data k = some y ∧ x = y ⦄
+
+end keystore2.database.KeyMetaData.Insts.CoreCmpPartialEqKeyMetaData
+
+namespace keystore2.database.KeyMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall add_spec (self : database.KeyMetaData) (entry : database.KeyMetaEntry)
+    (view : MetaView database.KeyMetaEntry) (hins : HashMapInsertSpec view) :
+    add self entry ⦃ (result : database.KeyMetaData) =>
+      ∃ t, database.KeyMetaEntry.db_tag entry = ok t ∧ view result.data t = some entry ∧
+        ∀ j, j ≠ t → view result.data j = view self.data j ⦄
+
+recall creation_date_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    creation_date self ⦃ (result : Option database.DateTime) =>
+      ∀ v, result = some v ↔ view self.data 0#i64 = some (.CreationDate v) ⦄
+
+recall attestation_expiration_date_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_expiration_date self ⦃ (result : Option database.DateTime) =>
+      ∀ v, result = some v ↔
+        view self.data 1#i64 = some (.AttestationExpirationDate v) ⦄
+
+recall attestation_maced_public_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_maced_public_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔
+        view self.data 2#i64 = some (.AttestationMacedPublicKey v) ⦄
+
+recall attestation_raw_pub_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_raw_pub_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 3#i64 = some (.AttestationRawPubKey v) ⦄
+
+recall sec1_public_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    sec1_public_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 4#i64 = some (.Sec1PublicKey v) ⦄
+
+end keystore2.database.KeyMetaData
+
 namespace Keystore2Verify.Database
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
-
-section TransactionBehavior
-open database.TransactionBehavior.Insts.CoreCloneClone renaming clone → txBehaviorClone
-open rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
-  renaming «from» → rusqliteFromTxBehavior
-
-recall transaction_behavior_clone (x : database.TransactionBehavior) :
-    txBehaviorClone x = ok x
-
-recall transaction_behavior_from_deferred :
-    rusqliteFromTxBehavior .Deferred = ok .Deferred
-
-recall transaction_behavior_from_immediate (s : Str) :
-    rusqliteFromTxBehavior (.Immediate s) = ok .Immediate
-
-end TransactionBehavior
-
-section KeyMetaEntry
-open database.KeyMetaEntry renaming db_tag → keyMetaEntryDbTag
-open database.KeyMetaEntry renaming new_from_sql → keyMetaEntryNewFromSql
-open database.utils.SqlField renaming get → sqlFieldGet
-open database.DateTime.Insts renaming RusqliteTypesFrom_sqlFromSql → dateTimeFromSql
-open alloc.vec.VecU8.Insts renaming RusqliteTypesFrom_sqlFromSql → vecU8FromSql
-open database.KeyMetaEntry.Insts
-open CoreCmpPartialEqKeyMetaEntry renaming eq → keyMetaEntryEq
-open CoreCmpOrd renaming cmp → keyMetaEntryCmpFn
-open CoreCmpPartialOrdKeyMetaEntry renaming partial_cmp → keyMetaEntryPartialCmp
-
-recall key_meta_entry_db_tag :
-    (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.CreationDate x) = ok 0#i64) ∧
-    (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.AttestationExpirationDate x) = ok 1#i64) ∧
-    (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.AttestationMacedPublicKey x) = ok 2#i64) ∧
-    (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.AttestationRawPubKey x) = ok 3#i64) ∧
-    (∀ x, keyMetaEntryDbTag (database.KeyMetaEntry.Sec1PublicKey x) = ok 4#i64)
-
-recall key_meta_entry_new_from_sql_creation_date
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
-      .creationDate)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : DateTimeFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ i, sqlColumn cell vref data = some (.integer i) →
-      keyMetaEntryNewFromSql 0#i64 data = ok (.Ok (.CreationDate i))) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, keyMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ i, c = .integer i) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, keyMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        keyMetaEntryNewFromSql 0#i64 data = fail .panic))
-
-recall key_meta_entry_new_from_sql_attestation_expiration_date
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
-      .attestationExpirationDate)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : DateTimeFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ i, sqlColumn cell vref data = some (.integer i) →
-      keyMetaEntryNewFromSql 1#i64 data = ok (.Ok (.AttestationExpirationDate i))) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, keyMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ i, c = .integer i) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, keyMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        keyMetaEntryNewFromSql 1#i64 data = fail .panic))
-
-recall key_meta_entry_new_from_sql_attestation_maced_public_key
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .attestationMacedPublicKey)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, keyMetaEntryNewFromSql 2#i64 data = ok (.Ok (.AttestationMacedPublicKey v)) ∧
-        v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, keyMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, keyMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        keyMetaEntryNewFromSql 2#i64 data = fail .panic))
-
-recall key_meta_entry_new_from_sql_attestation_raw_pub_key
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .attestationRawPubKey)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, keyMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AttestationRawPubKey v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, keyMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, keyMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        keyMetaEntryNewFromSql 3#i64 data = fail .panic))
-
-recall key_meta_entry_new_from_sql_sec1_public_key
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .sec1PublicKey)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, keyMetaEntryNewFromSql 4#i64 data = ok (.Ok (.Sec1PublicKey v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, keyMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, keyMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        keyMetaEntryNewFromSql 4#i64 data = fail .panic))
-
-recall key_meta_entry_new_from_sql_unknown_tag
-    (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hnew : AnyhowAdhocNewSpec root)
-    (hmu : AnyhowMustUseSpec)
-    (tag : Std.I64) (data : database.utils.SqlField) (h : tag.val < 0 ∨ 4 < tag.val) :
-    ∃ e, keyMetaEntryNewFromSql tag data = ok (.Err e) ∧ root e = ErrRoot.other
-
-recall key_meta_entry_eq (a b : database.KeyMetaEntry) :
-    ∃ r, keyMetaEntryEq a b = ok r ∧ (r = true ↔ a = b)
-
-recall key_meta_entry_cmp_variants (a b : database.KeyMetaEntry)
-    (h : keyMetaEntryRank a ≠ keyMetaEntryRank b) :
-    keyMetaEntryCmpFn a b = ok (compare (keyMetaEntryRank a) (keyMetaEntryRank b))
-
-recall key_meta_entry_cmp (h : VecU8CmpSpec)
-    (a b : database.KeyMetaEntry) :
-    keyMetaEntryCmpFn a b = ok (keyMetaEntryCmp a b)
-
-recall key_meta_entry_partial_cmp (h : VecU8CmpSpec) (a b : database.KeyMetaEntry) :
-    keyMetaEntryPartialCmp a b = ok (some (keyMetaEntryCmp a b))
-
-end KeyMetaEntry
-
-section KeyMetaData
-open database.KeyMetaEntry renaming db_tag → keyMetaEntryDbTag
-open database.KeyMetaData renaming add → keyMetaDataAdd
 open database.KeyMetaData.Insts
-open database.KeyMetaEntry.Insts
 open CoreDefaultDefault renaming default → keyMetaDataDefault
-open CoreCmpPartialEqKeyMetaData renaming eq → keyMetaDataEq
-open database.KeyMetaData renaming creation_date → kmdCreationDate
-open database.KeyMetaData renaming attestation_expiration_date → kmdAttestationExpirationDate
-open database.KeyMetaData renaming attestation_maced_public_key → kmdAttestationMacedPublicKey
-open database.KeyMetaData renaming attestation_raw_pub_key → kmdAttestationRawPubKey
-open database.KeyMetaData renaming sec1_public_key → kmdSec1PublicKey
-
-recall key_meta_data_add (view : MetaView database.KeyMetaEntry)
-    (hins : HashMapInsertSpec view) (self : database.KeyMetaData)
-    (e : database.KeyMetaEntry) :
-    ∃ t md, keyMetaEntryDbTag e = ok t ∧ keyMetaDataAdd self e = ok md ∧
-      view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
 
 recall key_meta_data_default_seed_panics
     (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
     (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
     keyMetaDataDefault = fail .panic
 
-recall key_meta_data_default (view : MetaView database.KeyMetaEntry)
-    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
+end Keystore2Verify.Database
+
+namespace keystore2.database.BlobMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database Keystore2Verify.Externals
+
+recall db_tag_spec (self : database.BlobMetaEntry) :
+    db_tag self ⦃ (result : Std.I64) =>
+      result.val = blobMetaEntryRank self ⦄
+
+recall new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
+    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
+    (walksSql : rusqlite.error.Error → Prop)
+    (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (colName : ExternalsMore.ColNames)
+    (hget0 : db_tag = 0#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hgetV : db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hget4 : db_tag = 4#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hget6 : db_tag = 6#i64 →
+      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+        I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+          I32.Insts.RusqliteTypesFrom_sqlFromSql))
+    (hcol0 : db_tag = 0#i64 → sqlColumn cell vref data ≠ none →
+      EncryptedByFromSqlContract vref fsk)
+    (hcolV : db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+      sqlColumn cell vref data ≠ none → ExternalsMore.VecU8FromSqlSpec vref fsk)
+    (hcol4 : db_tag = 4#i64 → sqlColumn cell vref data ≠ none → UuidFromSqlContract vref fsk)
+    (hcol6 : db_tag = 6#i64 → sqlColumn cell vref data ≠ none →
+      ExternalsMore.I32FromSqlSpec vref fsk)
+    (hok0 : db_tag = 0#i64 → ∀ v,
+      database.utils.SqlField.get database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.encryptedBy.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok1 : db_tag = 1#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.salt.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok2 : db_tag = 2#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.iv.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok3 : db_tag = 3#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.aeadTag.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok4 : db_tag = 4#i64 → ∀ v,
+      database.utils.SqlField.get database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.kmUuid.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok5 : db_tag = 5#i64 → ∀ v,
+      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.publicKey.inst
+        (.Ok v) () = ok (.Ok v))
+    (hok6 : db_tag = 6#i64 → ∀ v,
+      database.utils.SqlField.get I32.Insts.RusqliteTypesFrom_sqlFromSql data =
+        ok (.Ok v) →
+      core.result.Result.Insts.AnyhowContext.with_context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.maxBootLevel.inst
+        (.Ok v) () = ok (.Ok v))
+    (hctx0 : db_tag = 0#i64 → sqlColumn cell vref data ≠ some .null →
+      (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+      RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root .encryptedBy)
+    (hctx1 : db_tag = 1#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .salt)
+    (hctx2 : db_tag = 2#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .iv)
+    (hctx3 : db_tag = 3#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .aeadTag)
+    (hctx4 : db_tag = 4#i64 →
+      (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) →
+      RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root .kmUuid)
+    (hctx5 : db_tag = 5#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .publicKey)
+    (hctx6 : db_tag = 6#i64 →
+      (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+        i.val < Std.I32.min ∨ Std.I32.max < i.val) →
+      RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root .maxBootLevel)
+    (hargs : (db_tag = 0#i64 ∧ sqlColumn cell vref data ≠ some .null ∧
+        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+      ((db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64) ∧
+        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
+      (db_tag = 4#i64 ∧ ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) ∨
+      (db_tag = 6#i64 ∧ ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+          i.val < Std.I32.min ∨ Std.I32.max < i.val) →
+      CoreFmtArgumentsFromStrNonconstSpec)
+    (hfmt : (db_tag = 0#i64 ∧ sqlColumn cell vref data ≠ some .null ∧
+        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+      ((db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64) ∧
+        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
+      (db_tag = 4#i64 ∧ ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) ∨
+      (db_tag = 6#i64 ∧ ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+          i.val < Std.I32.min ∨ Std.I32.max < i.val) ∨
+      db_tag.val < 0 ∨ 6 < db_tag.val → AllocFmtFormatSpec)
+    (hnew : db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowAdhocNewSpec root)
+    (hmu : db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowMustUseSpec)
+    (hname : ∀ c, sqlColumn cell vref data = some c →
+      ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (db_tag = 0#i64 → c = .null ∨ ∃ i, c = .integer i) ∧
+      (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 ∨
+        db_tag = 5#i64 → ∃ bs, c = .blob bs) ∧
+      (db_tag = 6#i64 → ∃ i, c = .integer i)) :
+    new_from_sql db_tag data
+      ⦃ (result : core.result.Result database.BlobMetaEntry anyhow.Error) =>
+      match result with
+      | .Ok entry =>
+          0 ≤ db_tag.val ∧ db_tag.val ≤ 6 ∧
+          (db_tag = 0#i64 →
+            (sqlColumn cell vref data = some .null ∧ entry = .EncryptedBy .Password) ∨
+            ∃ i, sqlColumn cell vref data = some (.integer i) ∧
+              entry = .EncryptedBy (.KeyId i)) ∧
+          (db_tag = 1#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .Salt v ∧ v.val = bs) ∧
+          (db_tag = 2#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .Iv v ∧ v.val = bs) ∧
+          (db_tag = 3#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .AeadTag v ∧ v.val = bs) ∧
+          (db_tag = 4#i64 → ∃ bs u, sqlColumn cell vref data = some (.blob bs) ∧
+            bs.length = 16 ∧ entry = .KmUuid u ∧ u.val = bs) ∧
+          (db_tag = 5#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .PublicKey v ∧ v.val = bs) ∧
+          (db_tag = 6#i64 → ∃ (i : Std.I64) (x : Std.I32),
+            sqlColumn cell vref data = some (.integer i) ∧ Std.I32.min ≤ i.val ∧
+            i.val ≤ Std.I32.max ∧ entry = .MaxBootLevel x ∧ x.val = i.val)
+      | .Err e =>
+          root e = ErrRoot.other ∧
+          (db_tag = 0#i64 → sqlColumn cell vref data ≠ some .null ∧
+            ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∧
+          (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+            ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∧
+          (db_tag = 4#i64 → ∀ bs, sqlColumn cell vref data = some (.blob bs) →
+            bs.length ≠ 16) ∧
+          (db_tag = 6#i64 → ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+            i.val < Std.I32.min ∨ Std.I32.max < i.val) ⦄
+
+end keystore2.database.BlobMetaEntry
+
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.BlobMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry
+
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall cmp_spec (self other : database.BlobMetaEntry)
+    (h : blobMetaEntryRank self = blobMetaEntryRank other →
+      blobMetaEntryRank self ∈ [1, 2, 3, 5] → VecU8CmpSpec)
+    (harr : blobMetaEntryRank self = blobMetaEntryRank other → blobMetaEntryRank self = 4 →
+      ArrayU8Cmp16Spec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = blobMetaEntryCmp self other ⦄
+
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
+
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialOrdBlobMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall partial_cmp_spec (self other : database.BlobMetaEntry)
+    (h : blobMetaEntryRank self = blobMetaEntryRank other →
+      blobMetaEntryRank self ∈ [1, 2, 3, 5] → VecU8CmpSpec)
+    (harr : blobMetaEntryRank self = blobMetaEntryRank other → blobMetaEntryRank self = 4 →
+      ArrayU8Cmp16Spec) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (blobMetaEntryCmp self other) ⦄
+
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialOrdBlobMetaEntry
+
+namespace keystore2.database.BlobMetaData.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database
+
+recall default_spec (view : MetaView database.BlobMetaEntry)
+    (hdef : HashMapDefaultSpec database.BlobMetaEntry view)
     (hseed : ExternalsMore.HasherSeeded) :
-    ∃ md, keyMetaDataDefault = ok md ∧ ∀ k, view md.data k = none
+    default ⦃ (result : database.BlobMetaData) =>
+      ∀ k, view result.data k = none ⦄
 
-recall key_meta_data_eq (view : MetaView database.KeyMetaEntry)
-    (heq : HashMapEqSpec view CoreCmpPartialEqKeyMetaEntry) (a b : database.KeyMetaData) :
-    ∃ r, keyMetaDataEq a b = ok r ∧
-      (r = true ↔ ∀ k, (view a.data k = none ∧ view b.data k = none) ∨
-        ∃ x y, view a.data k = some x ∧ view b.data k = some y ∧ x = y)
+end keystore2.database.BlobMetaData.Insts.CoreDefaultDefault
 
-recall key_meta_data_creation_date (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdCreationDate self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 0#i64 = some (.CreationDate v)
+namespace keystore2.database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall key_meta_data_attestation_expiration_date (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationExpirationDate self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 1#i64 = some (.AttestationExpirationDate v)
+recall eq_spec (self other : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (heq : HashMapEqSpec view database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ ∀ k, (view self.data k = none ∧ view other.data k = none) ∨
+        ∃ x y, view self.data k = some x ∧ view other.data k = some y ∧ x = y ⦄
 
-recall key_meta_data_attestation_maced_public_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationMacedPublicKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 2#i64 = some (.AttestationMacedPublicKey v)
+end keystore2.database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
 
-recall key_meta_data_attestation_raw_pub_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationRawPubKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 3#i64 = some (.AttestationRawPubKey v)
+namespace keystore2.database.BlobMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall key_meta_data_sec1_public_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdSec1PublicKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 4#i64 = some (.Sec1PublicKey v)
+recall add_spec (self : database.BlobMetaData) (entry : database.BlobMetaEntry)
+    (view : MetaView database.BlobMetaEntry) (hins : HashMapInsertSpec view) :
+    add self entry ⦃ (result : database.BlobMetaData) =>
+      ∃ t, database.BlobMetaEntry.db_tag entry = ok t ∧ view result.data t = some entry ∧
+        ∀ j, j ≠ t → view result.data j = view self.data j ⦄
 
-end KeyMetaData
+recall encrypted_by_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    encrypted_by self ⦃ (result : Option database.EncryptedBy) =>
+      ∀ v, result = some v ↔ view self.data 0#i64 = some (.EncryptedBy v) ⦄
 
-section BlobMetaEntry
-open database.BlobMetaEntry renaming db_tag → blobMetaEntryDbTag
-open database.BlobMetaEntry renaming new_from_sql → blobMetaEntryNewFromSql
-open database.utils.SqlField renaming get → sqlFieldGet
-open database.EncryptedBy.Insts renaming RusqliteTypesFrom_sqlFromSql → encryptedByFromSql
-open I32.Insts renaming RusqliteTypesFrom_sqlFromSql → i32FromSql
-open database.Uuid.Insts renaming RusqliteTypesFrom_sqlFromSql → uuidFromSql
-open alloc.vec.VecU8.Insts renaming RusqliteTypesFrom_sqlFromSql → vecU8FromSql
-open database.BlobMetaEntry.Insts
-open CoreCmpPartialEqBlobMetaEntry renaming eq → blobMetaEntryEq
-open CoreCmpOrd renaming cmp → blobMetaEntryCmpFn
-open CoreCmpPartialOrdBlobMetaEntry renaming partial_cmp → blobMetaEntryPartialCmp
+recall salt_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    salt self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 1#i64 = some (.Salt v) ⦄
 
-recall blob_meta_entry_db_tag :
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.EncryptedBy x) = ok 0#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.Salt x) = ok 1#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.Iv x) = ok 2#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.AeadTag x) = ok 3#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.KmUuid x) = ok 4#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.PublicKey x) = ok 5#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.MaxBootLevel x) = ok 6#i64)
+recall iv_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    iv self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 2#i64 = some (.Iv v) ⦄
 
-recall blob_meta_entry_new_from_sql_encrypted_by
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root
-      .encryptedBy)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : EncryptedByFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (sqlColumn cell vref data = some .null →
-      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy .Password))) ∧
-    (∀ i, sqlColumn cell vref data = some (.integer i) →
-      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy (.KeyId i)))) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ (c = .null ∨ ∃ i, c = .integer i)) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 0#i64 data = fail .panic))
+recall aead_tag_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    aead_tag self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 3#i64 = some (.AeadTag v) ⦄
 
-recall blob_meta_entry_new_from_sql_salt
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .salt)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 1#i64 data = fail .panic))
+recall km_uuid_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    km_uuid self ⦃ (result : Option database.Uuid) =>
+      ∀ v, result = some v ↔ view self.data 4#i64 = some (.KmUuid v) ⦄
 
-recall blob_meta_entry_new_from_sql_iv
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .iv)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 2#i64 data = fail .panic))
+recall public_key_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    public_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 5#i64 = some (.PublicKey v) ⦄
 
-recall blob_meta_entry_new_from_sql_aead_tag
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .aeadTag)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 3#i64 data = fail .panic))
+recall max_boot_level_spec (self : database.BlobMetaData) (view : MetaView database.BlobMetaEntry)
+    (hget : HashMapGetSpec view) :
+    max_boot_level self ⦃ (result : Option Std.I32) =>
+      ∀ v, result = some v ↔ view self.data 6#i64 = some (.MaxBootLevel v) ⦄
 
-recall blob_meta_entry_new_from_sql_km_uuid
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root
-      .kmUuid)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : UuidFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length = 16 →
-      ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16 →
-      ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 4#i64 data = fail .panic))
+end keystore2.database.BlobMetaData
 
-recall blob_meta_entry_new_from_sql_public_key
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .publicKey)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 5#i64 data = fail .panic))
-
-recall blob_meta_entry_new_from_sql_max_boot_level
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root
-      .maxBootLevel)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.I32FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-      Std.I32.min ≤ i.val → i.val ≤ Std.I32.max →
-      ∃ x, blobMetaEntryNewFromSql 6#i64 data = ok (.Ok (.MaxBootLevel x)) ∧ x.val = i.val) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-      i.val < Std.I32.min ∨ Std.I32.max < i.val →
-      ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ i, c = .integer i) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 6#i64 data = fail .panic))
-
-recall blob_meta_entry_new_from_sql_unknown_tag
-    (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hnew : AnyhowAdhocNewSpec root)
-    (hmu : AnyhowMustUseSpec)
-    (tag : Std.I64) (data : database.utils.SqlField) (h : tag.val < 0 ∨ 6 < tag.val) :
-    ∃ e, blobMetaEntryNewFromSql tag data = ok (.Err e) ∧ root e = ErrRoot.other
-
-recall blob_meta_entry_eq (a b : database.BlobMetaEntry) :
-    ∃ r, blobMetaEntryEq a b = ok r ∧ (r = true ↔ a = b)
-
-recall blob_meta_entry_cmp_variants (a b : database.BlobMetaEntry)
-    (h : blobMetaEntryRank a ≠ blobMetaEntryRank b) :
-    blobMetaEntryCmpFn a b = ok (compare (blobMetaEntryRank a) (blobMetaEntryRank b))
-
-recall blob_meta_entry_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
-    (a b : database.BlobMetaEntry) :
-    blobMetaEntryCmpFn a b = ok (blobMetaEntryCmp a b)
-
-recall blob_meta_entry_partial_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
-    (a b : database.BlobMetaEntry) :
-    blobMetaEntryPartialCmp a b = ok (some (blobMetaEntryCmp a b))
-
-end BlobMetaEntry
-
-section BlobMetaData
-open database.BlobMetaEntry renaming db_tag → blobMetaEntryDbTag
-open database.BlobMetaData renaming add → blobMetaDataAdd
+namespace Keystore2Verify.Database
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
 open database.BlobMetaData.Insts
-open database.BlobMetaEntry.Insts
 open CoreDefaultDefault renaming default → blobMetaDataDefault
-open CoreCmpPartialEqBlobMetaData renaming eq → blobMetaDataEq
-open database.BlobMetaData renaming encrypted_by → bmdEncryptedBy
-open database.BlobMetaData renaming salt → bmdSalt
-open database.BlobMetaData renaming iv → bmdIv
-open database.BlobMetaData renaming aead_tag → bmdAeadTag
-open database.BlobMetaData renaming km_uuid → bmdKmUuid
-open database.BlobMetaData renaming public_key → bmdPublicKey
-open database.BlobMetaData renaming max_boot_level → bmdMaxBootLevel
-
-recall blob_meta_data_add (view : MetaView database.BlobMetaEntry)
-    (hins : HashMapInsertSpec view) (self : database.BlobMetaData)
-    (e : database.BlobMetaEntry) :
-    ∃ t md, blobMetaEntryDbTag e = ok t ∧ blobMetaDataAdd self e = ok md ∧
-      view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j
 
 recall blob_meta_data_default_seed_panics
     (hmap : MetaMapSeedPanicSpec database.BlobMetaEntry)
     (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
     blobMetaDataDefault = fail .panic
 
-recall blob_meta_data_default (view : MetaView database.BlobMetaEntry)
-    (hdef : HashMapDefaultSpec database.BlobMetaEntry view)
-    (hseed : ExternalsMore.HasherSeeded) :
-    ∃ md, blobMetaDataDefault = ok md ∧ ∀ k, view md.data k = none
+end Keystore2Verify.Database
 
-recall blob_meta_data_eq (view : MetaView database.BlobMetaEntry)
-    (heq : HashMapEqSpec view CoreCmpPartialEqBlobMetaEntry) (a b : database.BlobMetaData) :
-    ∃ r, blobMetaDataEq a b = ok r ∧
-      (r = true ↔ ∀ k, (view a.data k = none ∧ view b.data k = none) ∨
-        ∃ x y, view a.data k = some x ∧ view b.data k = some y ∧ x = y)
+namespace keystore2.database.KeyType.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-recall blob_meta_data_encrypted_by (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdEncryptedBy self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 0#i64 = some (.EncryptedBy v)
+recall clone_spec (self : database.KeyType) :
+    clone self ⦃ (result : database.KeyType) =>
+      result = self ⦄
 
-recall blob_meta_data_salt (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdSalt self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 1#i64 = some (.Salt v)
+end keystore2.database.KeyType.Insts.CoreCloneClone
 
-recall blob_meta_data_iv (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdIv self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 2#i64 = some (.Iv v)
+namespace keystore2.database.KeyType.Insts.CoreCmpPartialEqKeyType
+open Aeneas Aeneas.Std Result
 
-recall blob_meta_data_aead_tag (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdAeadTag self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 3#i64 = some (.AeadTag v)
+recall eq_spec (self other : database.KeyType) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
 
-recall blob_meta_data_km_uuid (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdKmUuid self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 4#i64 = some (.KmUuid v)
+end keystore2.database.KeyType.Insts.CoreCmpPartialEqKeyType
 
-recall blob_meta_data_public_key (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdPublicKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 5#i64 = some (.PublicKey v)
+namespace keystore2.database.KeyType.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall blob_meta_data_max_boot_level (view : MetaView database.BlobMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.BlobMetaData) :
-    ∃ r, bmdMaxBootLevel self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 6#i64 = some (.MaxBootLevel v)
+recall cmp_spec (self other : database.KeyType) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (keyTypeRank self) (keyTypeRank other) ⦄
 
-end BlobMetaData
+end keystore2.database.KeyType.Insts.CoreCmpOrd
 
-section KeyType
-open database.KeyType.Insts
-open CoreCloneClone renaming clone → keyTypeClone
-open CoreCmpPartialEqKeyType renaming eq → keyTypeEq
-open CoreCmpOrd renaming cmp → keyTypeCmp
-open CoreCmpPartialOrdKeyType renaming partial_cmp → keyTypePartialCmp
+namespace keystore2.database.KeyType.Insts.CoreCmpPartialOrdKeyType
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall key_type_clone (x : database.KeyType) : keyTypeClone x = ok x
+recall partial_cmp_spec (self other : database.KeyType) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (keyTypeRank self) (keyTypeRank other)) ⦄
 
-recall key_type_eq (a b : database.KeyType) :
-    ∃ r, keyTypeEq a b = ok r ∧ (r = true ↔ a = b)
+end keystore2.database.KeyType.Insts.CoreCmpPartialOrdKeyType
 
-recall key_type_cmp (a b : database.KeyType) :
-    keyTypeCmp a b = ok (compare (keyTypeRank a) (keyTypeRank b))
+namespace keystore2.database.Uuid.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-recall key_type_partial_cmp (a b : database.KeyType) :
-    keyTypePartialCmp a b = ok (some (compare (keyTypeRank a) (keyTypeRank b)))
+recall clone_spec (self : database.Uuid) :
+    clone self ⦃ (result : database.Uuid) =>
+      result = self ⦄
 
-end KeyType
+end keystore2.database.Uuid.Insts.CoreCloneClone
 
-section Uuid
-open database.Uuid.Insts
-open CoreCloneClone renaming clone → uuidClone
-open CoreCmpPartialEqUuid renaming eq → uuidEq
-open CoreCmpOrd renaming cmp → uuidCmp
-open CoreCmpPartialOrdUuid renaming partial_cmp → uuidPartialCmp
-open CoreDefaultDefault renaming default → uuidDefault
-open CoreOpsDerefDerefArrayU816 renaming deref → uuidDeref
+namespace keystore2.database.Uuid.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+
+recall default_spec :
+    default ⦃ (result : database.Uuid) =>
+      result.val = List.replicate 16 (0#u8) ⦄
+
+end keystore2.database.Uuid.Insts.CoreDefaultDefault
+
+namespace keystore2.database.Uuid.Insts.CoreCmpPartialEqUuid
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.Uuid) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.Uuid.Insts.CoreCmpPartialEqUuid
+
+namespace keystore2.database.Uuid.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = lexCmp self.val other.val ⦄
+
+end keystore2.database.Uuid.Insts.CoreCmpOrd
+
+namespace keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall partial_cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (lexCmp self.val other.val) ⦄
+
+end keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
+
+namespace keystore2.database.Uuid.Insts.CoreOpsDerefDerefArrayU816
+open Aeneas Aeneas.Std Result
+
+recall deref_spec (self : database.Uuid) :
+    deref self ⦃ (result : Std.Array Std.U8 16#usize) =>
+      result = self ⦄
+
+end keystore2.database.Uuid.Insts.CoreOpsDerefDerefArrayU816
+
+namespace keystore2.database.Uuid.Insts.CoreConvertFromSecurityLevel
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open CoreConvertFromSecurityLevel renaming «from» → uuidFromSecurityLevel
 
-recall uuid_clone (x : database.Uuid) : uuidClone x = ok x
+recall from_spec (sec_level : SecurityLevel.SecurityLevel) :
+    «from» sec_level ⦃ (result : database.Uuid) =>
+      result.val.length = 16 ∧
+      (beNat result.val : Int) = sec_level.val % 2 ^ 128 ⦄
 
-recall uuid_default :
-    ∃ u, uuidDefault = ok u ∧ u.val = List.replicate 16 (0#u8)
+end keystore2.database.Uuid.Insts.CoreConvertFromSecurityLevel
 
-recall uuid_eq (a b : database.Uuid) :
-    ∃ r, uuidEq a b = ok r ∧ (r = true ↔ a = b)
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
+open Aeneas Aeneas.Std Result
 
-recall uuid_cmp (h : ArrayU8Cmp16Spec) (a b : database.Uuid) :
-    uuidCmp a b = ok (lexCmp a.val b.val)
+recall eq_spec (self other : database.EncryptedBy) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
 
-recall uuid_partial_cmp (h : ArrayU8Cmp16Spec) (a b : database.Uuid) :
-    uuidPartialCmp a b = ok (some (lexCmp a.val b.val))
+end keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
 
-recall uuid_deref (x : database.Uuid) : uuidDeref x = ok x
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall uuid_from_security_level (s : SecurityLevel.SecurityLevel) :
-    ∃ u, uuidFromSecurityLevel s = ok u ∧ u.val.length = 16 ∧
-      (beNat u.val : Int) = s.val % 2 ^ 128
+recall cmp_spec (self other : database.EncryptedBy) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = encryptedByCmp self other ⦄
 
-end Uuid
+end keystore2.database.EncryptedBy.Insts.CoreCmpOrd
 
-section EncryptedBy
-open database.EncryptedBy.Insts
-open CoreCmpPartialEqEncryptedBy renaming eq → encryptedByEq
-open CoreCmpOrd renaming cmp → encryptedByCmpFn
-open CoreCmpPartialOrdEncryptedBy renaming partial_cmp → encryptedByPartialCmp
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall encrypted_by_eq (a b : database.EncryptedBy) :
-    ∃ r, encryptedByEq a b = ok r ∧ (r = true ↔ a = b)
+recall partial_cmp_spec (self other : database.EncryptedBy) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (encryptedByCmp self other) ⦄
 
-recall encrypted_by_cmp (a b : database.EncryptedBy) :
-    encryptedByCmpFn a b = ok (encryptedByCmp a b)
+end keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy
 
-recall encrypted_by_partial_cmp (a b : database.EncryptedBy) :
-    encryptedByPartialCmp a b = ok (some (encryptedByCmp a b))
+namespace keystore2.database.DateTime.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-end EncryptedBy
+recall clone_spec (self : database.DateTime) :
+    clone self ⦃ (result : database.DateTime) =>
+      result = self ⦄
 
-section DateTime
+end keystore2.database.DateTime.Insts.CoreCloneClone
+
+namespace keystore2.database.DateTime.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+
+recall default_spec :
+    default ⦃ (result : database.DateTime) =>
+      result = 0#i64 ⦄
+
+end keystore2.database.DateTime.Insts.CoreDefaultDefault
+
+namespace keystore2.database.DateTime.Insts.CoreCmpPartialEqDateTime
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.DateTime) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.DateTime.Insts.CoreCmpPartialEqDateTime
+
+namespace keystore2.database.DateTime.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+recall cmp_spec (self other : database.DateTime) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄
+
+end keystore2.database.DateTime.Insts.CoreCmpOrd
+
+namespace keystore2.database.DateTime.Insts.CoreCmpPartialOrdDateTime
+open Aeneas Aeneas.Std Result
+
+recall partial_cmp_spec (self other : database.DateTime) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄
+
+end keystore2.database.DateTime.Insts.CoreCmpPartialOrdDateTime
+
+namespace keystore2.database.DateTime
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 open std.time
-open core.time.Duration renaming checked_sub → durationCheckedSub
+
+recall from_millis_epoch_spec (millis : Std.I64) :
+    from_millis_epoch millis ⦃ (result : database.DateTime) =>
+      result = millis ⦄
+
+recall to_millis_epoch_spec (self : database.DateTime) :
+    to_millis_epoch self ⦃ (result : Std.I64) =>
+      result = self ⦄
+
+recall now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
+    (t : SystemTime) (hnow : SystemTime.now = ok t)
+    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
+    (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
+    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
+      nanos t / 1000000 ≤ Std.U128.max) :
+    now ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
+      match result with
+      | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
+      | .Err e =>
+          (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
+            SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
+          (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
+            ∃ e', e = .TypeConversion e') ⦄
+
+end keystore2.database.DateTime
+
+namespace keystore2.database.DateTime.Insts.CoreConvertTryFromSystemTimeDateTimeError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+open std.time
+
+recall try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
+    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
+    (hds : DurationSinceSpec nanos dnanos)
+    (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
+    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
+      nanos t / 1000000 ≤ Std.U128.max) :
+    try_from t ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
+      match result with
+      | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
+      | .Err e =>
+          (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
+            SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
+          (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
+            ∃ e', e = .TypeConversion e') ⦄
+
+end keystore2.database.DateTime.Insts.CoreConvertTryFromSystemTimeDateTimeError
+
+namespace keystore2.database.DateTime.Insts.CoreConvertTryIntoSystemTimeDateTimeError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+open std.time
 open database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleDurationOptionSystemTime → fnOnceSub
 open database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts
   renaming CoreOpsFunctionFnOnceTupleDurationOptionSystemTime → fnOnceAdd
-open database.DateTime.Insts
-open CoreCloneClone renaming clone → dateTimeClone
-open CoreCmpPartialEqDateTime renaming eq → dateTimeEq
-open CoreCmpOrd renaming cmp → dateTimeCmp
-open CoreCmpPartialOrdDateTime renaming partial_cmp → dateTimePartialCmp
-open CoreDefaultDefault renaming default → dateTimeDefault
-open CoreConvertTryFromSystemTimeDateTimeError renaming try_from → dateTimeTryFrom
-open CoreConvertTryIntoSystemTimeDateTimeError renaming try_into → dateTimeTryInto
-open database.DateTime renaming now → dateTimeNow
-open database.DateTime renaming from_millis_epoch → dateTimeFromMillis
-open database.DateTime renaming to_millis_epoch → dateTimeToMillis
 
-recall date_time_clone (x : database.DateTime) : dateTimeClone x = ok x
-
-recall date_time_default : dateTimeDefault = ok 0#i64
-
-recall date_time_eq (a b : database.DateTime) :
-    ∃ r, dateTimeEq a b = ok r ∧ (r = true ↔ a = b)
-
-recall date_time_cmp (a b : database.DateTime) :
-    dateTimeCmp a b = ok (compare a.val b.val)
-
-recall date_time_partial_cmp (a b : database.DateTime) :
-    dateTimePartialCmp a b = ok (some (compare a.val b.val))
-
-recall date_time_from_millis_epoch (m : Std.I64) : dateTimeFromMillis m = ok m
-
-recall date_time_to_millis_epoch (d : database.DateTime) : dateTimeToMillis d = ok d
-
-recall date_time_try_from_before_epoch (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
-    (hneg : nanos t < 0) :
-    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
-      dateTimeTryFrom t = ok (.Err (.SystemTimeError e))
-
-recall date_time_try_from_ok (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
-    (hc : I64TryFromU128Spec) (t : SystemTime)
-    (h0 : 0 ≤ nanos t) (hfit : nanos t / 1000000 ≤ Std.I64.max) :
-    ∃ v, dateTimeTryFrom t = ok (.Ok v) ∧ v.val = nanos t / 1000000
-
-recall date_time_try_from_overflow (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
-    (hc : I64TryFromU128Spec) (t : SystemTime)
-    (h0 : 0 ≤ nanos t) (hbig : Std.I64.max < nanos t / 1000000)
-    (hmsfit : nanos t / 1000000 ≤ Std.U128.max) :
-    ∃ e, dateTimeTryFrom t = ok (.Err (.TypeConversion e))
-
-recall date_time_now_before_epoch (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
-    (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) :
-    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
-      dateTimeNow = ok (.Err (.SystemTimeError e))
-
-recall date_time_now_ok (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
-    (hc : I64TryFromU128Spec) (t : SystemTime)
-    (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (hfit : nanos t / 1000000 ≤ Std.I64.max) :
-    ∃ v, dateTimeNow = ok (.Ok v) ∧ v.val = nanos t / 1000000
-
-recall date_time_now_overflow (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (hms : DurationAsMillisSpec dnanos)
-    (hc : I64TryFromU128Spec) (t : SystemTime)
-    (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (hbig : Std.I64.max < nanos t / 1000000) (hmsfit : nanos t / 1000000 ≤ Std.U128.max) :
-    ∃ e, dateTimeNow = ok (.Err (.TypeConversion e))
-
-recall date_time_try_into_before_epoch (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (t : SystemTime)
-    (hnow : SystemTime.now = ok t) (hneg : nanos t < 0) (d : database.DateTime) :
-    ∃ ep e, SystemTime.UNIX_EPOCH = ok ep ∧ SystemTime.duration_since t ep = ok (.Err e) ∧
-      dateTimeTryInto d = ok (.Err (.SystemTimeError e))
-
-recall date_time_try_into_negative (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
-    (hds : DurationSinceSpec nanos dnanos) (hu : U64TryFromI64Spec)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : d.val < 0) :
-    ∃ e, dateTimeTryInto d = ok (.Err (.TypeConversion e))
-
-recall date_time_try_into_earlier
-    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
+recall try_into_spec (self : database.DateTime) (nanos : SystemTime → Int)
+    (dnanos : core.time.Duration → Nat)
+    (t : SystemTime) (hnow : SystemTime.now = ok t)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceSub)
-    (hsub : SystemTimeCheckedSubSpec nanos dnanos)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hlt : d.val * 1000000 < nanos t) :
-    ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000
+    (hu : 0 ≤ nanos t → U64TryFromI64Spec)
+    (hfm : 0 ≤ nanos t → 0 ≤ self.val → DurationFromMillisSpec dnanos)
+    (hpc : 0 ≤ nanos t → 0 ≤ self.val → DurationPartialCmpSpec dnanos)
+    (hcs : 0 ≤ nanos t → 0 ≤ self.val → DurationCheckedSubSpec dnanos)
+    (hand : 0 ≤ nanos t → 0 ≤ self.val → self.val * 1000000 < nanos t →
+      OptionAndThenSpec fnOnceSub)
+    (hsub : 0 ≤ nanos t → 0 ≤ self.val → self.val * 1000000 < nanos t →
+      SystemTimeCheckedSubSpec nanos dnanos)
+    (hand1 : 0 ≤ nanos t → 0 ≤ self.val → nanos t ≤ self.val * 1000000 →
+      OptionAndThenSpec fnOnceAdd)
+    (hadd : 0 ≤ nanos t → 0 ≤ self.val → nanos t ≤ self.val * 1000000 →
+      SystemTimeCheckedAddSpec nanos dnanos) :
+    try_into self ⦃ (result : core.result.Result SystemTime database.DateTimeError) =>
+      match result with
+      | .Ok t' => 0 ≤ nanos t ∧ 0 ≤ self.val ∧ nanos t' = self.val * 1000000
+      | .Err e =>
+          (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
+            SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
+          (0 ≤ nanos t ∧ self.val < 0 ∧ ∃ e', e = .TypeConversion e') ⦄
 
-recall date_time_try_into_not_earlier
+end keystore2.database.DateTime.Insts.CoreConvertTryIntoSystemTimeDateTimeError
+
+namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+open std.time
+
+recall call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
     (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
-    (hu : U64TryFromI64Spec) (hfm : DurationFromMillisSpec dnanos)
-    (hpc : DurationPartialCmpSpec dnanos)
-    (hcs : DurationCheckedSubSpec dnanos) (hand : OptionAndThenSpec fnOnceAdd)
-    (hadd : SystemTimeCheckedAddSpec nanos dnanos)
-    (t : SystemTime) (hnow : SystemTime.now = ok t) (h0 : 0 ≤ nanos t)
-    (d : database.DateTime) (hd : 0 ≤ d.val) (hge : nanos t ≤ d.val * 1000000) :
-    ∃ t', dateTimeTryInto d = ok (.Ok t') ∧ nanos t' = d.val * 1000000
+    (hsub : SystemTimeCheckedSubSpec nanos dnanos) :
+    call_once c tupled_args ⦃ (result : Option SystemTime) =>
+      (unixNanosMin ≤ nanos c - dnanos tupled_args ∧
+          nanos c - dnanos tupled_args ≤ unixNanosMax →
+        ∃ t', result = some t' ∧ nanos t' = nanos c - dnanos tupled_args) ∧
+      (nanos c - dnanos tupled_args < unixNanosMin ∨
+          unixNanosMax < nanos c - dnanos tupled_args →
+        result = none) ⦄
 
-recall date_time_try_into_sub_closure (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hsub : SystemTimeCheckedSubSpec nanos dnanos)
-    (c : SystemTime) (d : core.time.Duration) :
-    (unixNanosMin ≤ nanos c - dnanos d ∧ nanos c - dnanos d ≤ unixNanosMax →
-      ∃ t', fnOnceSub.call_once c d = ok (some t') ∧ nanos t' = nanos c - dnanos d) ∧
-    (nanos c - dnanos d < unixNanosMin ∨ unixNanosMax < nanos c - dnanos d →
-      fnOnceSub.call_once c d = ok none)
+end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
 
-recall date_time_try_into_add_closure (nanos : SystemTime → Int)
-    (dnanos : core.time.Duration → Nat) (hadd : SystemTimeCheckedAddSpec nanos dnanos)
-    (c : SystemTime) (d : core.time.Duration) :
-    (unixNanosMin ≤ nanos c + dnanos d ∧ nanos c + dnanos d ≤ unixNanosMax →
-      ∃ t', fnOnceAdd.call_once c d = ok (some t') ∧ nanos t' = nanos c + dnanos d) ∧
-    (nanos c + dnanos d < unixNanosMin ∨ unixNanosMax < nanos c + dnanos d →
-      fnOnceAdd.call_once c d = ok none)
+namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+open std.time
 
-end DateTime
+recall call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
+    (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
+    (hadd : SystemTimeCheckedAddSpec nanos dnanos) :
+    call_once c tupled_args ⦃ (result : Option SystemTime) =>
+      (unixNanosMin ≤ nanos c + dnanos tupled_args ∧
+          nanos c + dnanos tupled_args ≤ unixNanosMax →
+        ∃ t', result = some t' ∧ nanos t' = nanos c + dnanos tupled_args) ∧
+      (nanos c + dnanos tupled_args < unixNanosMin ∨
+          unixNanosMax < nanos c + dnanos tupled_args →
+        result = none) ⦄
 
-section DateTimeError
-open database.DateTimeError.Insts
-open core.num.error
-open CoreConvertFromSystemTimeError renaming «from» → dateTimeErrorFromSystemTime
-open CoreConvertFromTryFromIntError renaming «from» → dateTimeErrorFromTryFromInt
+end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
 
-recall date_time_error_from_system_time_error (e : std.time.SystemTimeError) :
-    dateTimeErrorFromSystemTime e = ok (.SystemTimeError e)
+namespace keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
+open Aeneas Aeneas.Std Result
 
-recall date_time_error_from_try_from_int_error (e : TryFromIntError) :
-    ∃ e', dateTimeErrorFromTryFromInt e = ok (.TypeConversion e')
+recall from_spec (source : std.time.SystemTimeError) :
+    «from» source ⦃ (result : database.DateTimeError) =>
+      result = .SystemTimeError source ⦄
 
-end DateTimeError
+end keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
 
-section KeyLifeCycle
-open database.KeyLifeCycle.Insts
-open CoreCloneClone renaming clone → keyLifeCycleClone
-open CoreCmpPartialEqKeyLifeCycle renaming eq → keyLifeCycleEq
-open CoreCmpOrd renaming cmp → keyLifeCycleCmp
-open CoreCmpPartialOrdKeyLifeCycle renaming partial_cmp → keyLifeCyclePartialCmp
+namespace keystore2.database.DateTimeError.Insts.CoreConvertFromTryFromIntError
+open Aeneas Aeneas.Std Result
 
-recall key_life_cycle_clone (x : database.KeyLifeCycle) : keyLifeCycleClone x = ok x
+recall from_spec (source : core.num.error.TryFromIntError) :
+    «from» source ⦃ (result : database.DateTimeError) =>
+      ∃ e, result = .TypeConversion e ⦄
 
-recall key_life_cycle_eq (a b : database.KeyLifeCycle) :
-    ∃ r, keyLifeCycleEq a b = ok r ∧ (r = true ↔ a = b)
+end keystore2.database.DateTimeError.Insts.CoreConvertFromTryFromIntError
 
-recall key_life_cycle_cmp (a b : database.KeyLifeCycle) :
-    keyLifeCycleCmp a b = ok (compare (keyLifeCycleRank a) (keyLifeCycleRank b))
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-recall key_life_cycle_partial_cmp (a b : database.KeyLifeCycle) :
-    keyLifeCyclePartialCmp a b =
-      ok (some (compare (keyLifeCycleRank a) (keyLifeCycleRank b)))
+recall clone_spec (self : database.KeyLifeCycle) :
+    clone self ⦃ (result : database.KeyLifeCycle) =>
+      result = self ⦄
 
-end KeyLifeCycle
+end keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
 
-section BlobState
-open database.BlobState.Insts
-open CoreCloneClone renaming clone → blobStateClone
-open CoreCmpPartialEqBlobState renaming eq → blobStateEq
-open CoreCmpOrd renaming cmp → blobStateCmp
-open CoreCmpPartialOrdBlobState renaming partial_cmp → blobStatePartialCmp
-open CoreDefaultDefault renaming default → blobStateDefault
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
+open Aeneas Aeneas.Std Result
 
-recall blob_state_clone (x : database.BlobState) : blobStateClone x = ok x
+recall eq_spec (self other : database.KeyLifeCycle) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
 
-recall blob_state_default : blobStateDefault = ok database.BlobState.Current
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
 
-recall blob_state_eq (a b : database.BlobState) :
-    ∃ r, blobStateEq a b = ok r ∧ (r = true ↔ a = b)
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-recall blob_state_cmp (a b : database.BlobState) :
-    blobStateCmp a b = ok (compare (blobStateRank a) (blobStateRank b))
+recall cmp_spec (self other : database.KeyLifeCycle) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (keyLifeCycleRank self) (keyLifeCycleRank other) ⦄
 
-recall blob_state_partial_cmp (a b : database.BlobState) :
-    blobStatePartialCmp a b = ok (some (compare (blobStateRank a) (blobStateRank b)))
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
 
-end BlobState
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-section KeyEntryLoadBits
-open database.KeyEntryLoadBits.Insts
-open CoreCloneClone renaming clone → loadBitsClone
-open CoreCmpPartialEqKeyEntryLoadBits renaming eq → loadBitsEq
-open CoreCmpOrd renaming cmp → loadBitsCmp
-open CoreCmpPartialOrdKeyEntryLoadBits renaming partial_cmp → loadBitsPartialCmp
+recall partial_cmp_spec (self other : database.KeyLifeCycle) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (keyLifeCycleRank self) (keyLifeCycleRank other)) ⦄
+
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle
+
+namespace keystore2.database.BlobState.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+recall clone_spec (self : database.BlobState) :
+    clone self ⦃ (result : database.BlobState) =>
+      result = self ⦄
+
+end keystore2.database.BlobState.Insts.CoreCloneClone
+
+namespace keystore2.database.BlobState.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+
+recall default_spec :
+    default ⦃ (result : database.BlobState) =>
+      result = database.BlobState.Current ⦄
+
+end keystore2.database.BlobState.Insts.CoreDefaultDefault
+
+namespace keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.BlobState) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
+
+namespace keystore2.database.BlobState.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall cmp_spec (self other : database.BlobState) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (blobStateRank self) (blobStateRank other) ⦄
+
+end keystore2.database.BlobState.Insts.CoreCmpOrd
+
+namespace keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall partial_cmp_spec (self other : database.BlobState) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (blobStateRank self) (blobStateRank other)) ⦄
+
+end keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState
+
+namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+recall clone_spec (self : database.KeyEntryLoadBits) :
+    clone self ⦃ (result : database.KeyEntryLoadBits) =>
+      result = self ⦄
+
+end keystore2.database.KeyEntryLoadBits.Insts.CoreCloneClone
+
+namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialEqKeyEntryLoadBits
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.KeyEntryLoadBits) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialEqKeyEntryLoadBits
+
+namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+recall cmp_spec (self other : database.KeyEntryLoadBits) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄
+
+end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpOrd
+
+namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialOrdKeyEntryLoadBits
+open Aeneas Aeneas.Std Result
+
+recall partial_cmp_spec (self other : database.KeyEntryLoadBits) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄
+
+end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialOrdKeyEntryLoadBits
+
+namespace keystore2.database.KeyEntryLoadBits
+open Aeneas Aeneas.Std Result
+
+recall load_public_spec (self : database.KeyEntryLoadBits) :
+    load_public self ⦃ (result : Bool) =>
+      result = true ↔ (self &&& 2#u32) ≠ 0#u32 ⦄
+
+recall load_km_spec (self : database.KeyEntryLoadBits) :
+    load_km self ⦃ (result : Bool) =>
+      result = true ↔ (self &&& 1#u32) ≠ 0#u32 ⦄
+
+end keystore2.database.KeyEntryLoadBits
+
+namespace Keystore2Verify.Database
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
 open database.KeyEntryLoadBits renaming load_public → loadBitsPublic
 open database.KeyEntryLoadBits renaming load_km → loadBitsKm
-
-recall key_entry_load_bits_clone (x : database.KeyEntryLoadBits) :
-    loadBitsClone x = ok x
-
-recall key_entry_load_bits_eq (a b : database.KeyEntryLoadBits) :
-    ∃ r, loadBitsEq a b = ok r ∧ (r = true ↔ a = b)
-
-recall key_entry_load_bits_cmp (a b : database.KeyEntryLoadBits) :
-    loadBitsCmp a b = ok (compare a.val b.val)
-
-recall key_entry_load_bits_partial_cmp (a b : database.KeyEntryLoadBits) :
-    loadBitsPartialCmp a b = ok (some (compare a.val b.val))
-
-recall key_entry_load_bits_load_public (x : database.KeyEntryLoadBits) :
-    ∃ b, loadBitsPublic x = ok b ∧ (b = true ↔ (x &&& 2#u32) ≠ 0#u32)
-
-recall key_entry_load_bits_load_km (x : database.KeyEntryLoadBits) :
-    ∃ b, loadBitsKm x = ok b ∧ (b = true ↔ (x &&& 1#u32) ≠ 0#u32)
 
 recall key_entry_load_bits_constants :
     loadBitsPublic database.KeyEntryLoadBits.NONE = ok false ∧
@@ -847,68 +1027,144 @@ recall key_entry_load_bits_constants :
     loadBitsPublic database.KeyEntryLoadBits.BOTH = ok true ∧
     loadBitsKm database.KeyEntryLoadBits.BOTH = ok true
 
-end KeyEntryLoadBits
+end Keystore2Verify.Database
 
-section KeyIdGuard
-open std.sync.poison
-open database.KeyIdGuard renaming id → keyIdGuardId
-open database.KeyIdLockDb renaming try_get → keyIdLockDbTryGet
+namespace keystore2.database.KeyIdGuard
+open Aeneas Aeneas.Std Result
 
-recall key_id_guard_id (g : database.KeyIdGuard) : keyIdGuardId g = ok g
+recall id_spec (self : database.KeyIdGuard) :
+    id self ⦃ (result : Std.I64) =>
+      result = self ⦄
 
-recall key_id_lock_db_try_get_acquired (self : database.KeyIdLockDb) (key_id : Std.I64)
+end keystore2.database.KeyIdGuard
+
+namespace keystore2.database.KeyIdLockDb
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+recall try_get_spec (self : database.KeyIdLockDb) (key_id : Std.I64)
     (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
     (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
     (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (hfree : key_id ∉ elems (held g)) (hsize : (elems (held g)).length < Std.Usize.max) :
-    keyIdLockDbTryGet self key_id = ok (some key_id)
+    (hsize : key_id ∉ elems (held g) → (elems (held g)).length < Std.Usize.max) :
+    try_get self key_id ⦃ (result : Option database.KeyIdGuard) =>
+      (key_id ∉ elems (held g) → result = some key_id) ∧
+      (key_id ∈ elems (held g) → result = none) ⦄
 
-recall key_id_lock_db_try_get_taken (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
-    (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
-    (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (htaken : key_id ∈ elems (held g)) :
-    keyIdLockDbTryGet self key_id = ok none
+end keystore2.database.KeyIdLockDb
 
-end KeyIdGuard
+namespace keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
 
-section CertificateInfo
-open database.CertificateInfo.Insts.CoreDefaultDefault renaming default → certInfoDefault
-open database.CertificateInfo renaming take_cert → certInfoTakeCert
-open database.CertificateInfo renaming take_cert_chain → certInfoTakeCertChain
-open database.BlobInfo renaming new_with_superseded → blobInfoNewWithSuperseded
+recall default_spec (h : OptionDefaultSpec (alloc.vec.Vec Std.U8)) :
+    default ⦃ (result : database.CertificateInfo) =>
+      result = { cert := none, cert_chain := none } ⦄
 
-recall certificate_info_default (h : OptionDefaultSpec (alloc.vec.Vec Std.U8)) :
-    certInfoDefault = ok { cert := none, cert_chain := none }
+end keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
 
-recall certificate_info_take_cert (c : database.CertificateInfo) :
-    certInfoTakeCert c = ok (c.cert, { c with cert := none })
+namespace keystore2.database.CertificateInfo
+open Aeneas Aeneas.Std Result
 
-recall certificate_info_take_cert_chain (c : database.CertificateInfo) :
-    certInfoTakeCertChain c = ok (c.cert_chain, { c with cert_chain := none })
+recall take_cert_spec (self : database.CertificateInfo) :
+    take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
+      result = (self.cert, { self with cert := none }) ⦄
 
-recall blob_info_new_with_superseded (blob : Slice Std.U8) (md : database.BlobMetaData)
-    (sup : Option (Slice Std.U8 × database.BlobMetaData)) :
-    blobInfoNewWithSuperseded blob md sup =
-      ok { blob := blob, metadata := md, superseded_blob := sup }
+recall take_cert_chain_spec (self : database.CertificateInfo) :
+    take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
+      result = (self.cert_chain, { self with cert_chain := none }) ⦄
 
-end CertificateInfo
+end keystore2.database.CertificateInfo
 
-section KeyEntry
+namespace keystore2.database.BlobInfo
+open Aeneas Aeneas.Std Result
+
+recall new_with_superseded_spec (blob : Slice Std.U8) (metadata : database.BlobMetaData)
+    (superseded_blob : Option (Slice Std.U8 × database.BlobMetaData)) :
+    new_with_superseded blob metadata superseded_blob ⦃ (result : database.BlobInfo) =>
+      result = { blob := blob, metadata := metadata, superseded_blob := superseded_blob } ⦄
+
+end keystore2.database.BlobInfo
+
+namespace keystore2.database.KeyEntry.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database
+
+recall default_spec (view : MetaView database.KeyMetaEntry)
+    (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
+    (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
+    (hparams : VecDefaultSpec key_parameter.KeyParameter)
+    (hmap : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
+    default ⦃ (result : database.KeyEntry) =>
+      result.id.val = 0 ∧ result.key_blob_info = none ∧ result.cert = none ∧
+      result.cert_chain = none ∧ result.km_uuid.val = List.replicate 16 (0#u8) ∧
+      result.parameters.val = [] ∧ (∀ k, view result.metadata.data k = none) ∧
+      result.pure_cert = false ⦄
+
+end keystore2.database.KeyEntry.Insts.CoreDefaultDefault
+
+namespace keystore2.database.KeyEntry.impl
+open Aeneas Aeneas.Std Result
+
+recall id_spec (self : database.KeyEntry) :
+    id self ⦃ (result : Std.I64) =>
+      result = self.id ⦄
+
+recall key_blob_info_spec (self : database.KeyEntry) :
+    key_blob_info self ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData)) =>
+      result = self.key_blob_info ⦄
+
+recall cert_spec (self : database.KeyEntry) :
+    cert self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      result = self.cert ⦄
+
+recall km_uuid_spec (self : database.KeyEntry) :
+    km_uuid self ⦃ (result : database.Uuid) =>
+      result = self.km_uuid ⦄
+
+recall metadata_spec (self : database.KeyEntry) :
+    metadata self ⦃ (result : database.KeyMetaData) =>
+      result = self.metadata ⦄
+
+recall pure_cert_spec (self : database.KeyEntry) :
+    pure_cert self ⦃ (result : Bool) =>
+      result = self.pure_cert ⦄
+
+end keystore2.database.KeyEntry.impl
+
+namespace keystore2.database.KeyEntry
+open Aeneas Aeneas.Std Result
+
+recall take_key_blob_info_spec (self : database.KeyEntry) :
+    take_key_blob_info self
+      ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData) × database.KeyEntry) =>
+      result = (self.key_blob_info, { self with key_blob_info := none }) ⦄
+
+recall take_cert_spec (self : database.KeyEntry) :
+    take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
+      result = (self.cert, { self with cert := none }) ⦄
+
+recall take_cert_chain_spec (self : database.KeyEntry) :
+    take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
+      result = (self.cert_chain, { self with cert_chain := none }) ⦄
+
+recall into_key_parameters_spec (self : database.KeyEntry) :
+    into_key_parameters self ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
+      result = self.parameters ⦄
+
+recall is_attested_spec (self : database.KeyEntry) :
+    is_attested self ⦃ (result : Bool) =>
+      result = self.cert_chain.isSome ⦄
+
+end keystore2.database.KeyEntry
+
+namespace Keystore2Verify.Database
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
 open database.KeyEntry.Insts
 open CoreDefaultDefault renaming default → keyEntryDefault
 open CoreCmpPartialEqKeyEntry renaming eq → keyEntryEq
-open database.KeyEntry.impl renaming id → keyEntryId
-open database.KeyEntry.impl renaming key_blob_info → keyEntryKeyBlobInfo
-open database.KeyEntry renaming take_key_blob_info → keyEntryTakeKeyBlobInfo
-open database.KeyEntry.impl renaming cert → keyEntryCert
-open database.KeyEntry renaming take_cert → keyEntryTakeCert
-open database.KeyEntry renaming take_cert_chain → keyEntryTakeCertChain
-open database.KeyEntry.impl renaming km_uuid → keyEntryKmUuid
-open database.KeyEntry renaming into_key_parameters → keyEntryIntoKeyParameters
-open database.KeyEntry.impl renaming metadata → keyEntryMetadata
-open database.KeyEntry.impl renaming pure_cert → keyEntryPureCert
-open database.KeyEntry renaming is_attested → keyEntryIsAttested
 open database.BlobMetaData.Insts renaming CoreCmpPartialEqBlobMetaData → blobMetaDataEq
 open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
 
@@ -920,23 +1176,15 @@ recall key_entry_default_seed_panics
     (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
     keyEntryDefault = fail .panic
 
-recall key_entry_default (view : MetaView database.KeyMetaEntry)
-    (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
-    (hcert : OptionDefaultSpec (alloc.vec.Vec Std.U8))
-    (hparams : VecDefaultSpec key_parameter.KeyParameter)
-    (hmap : HashMapDefaultSpec database.KeyMetaEntry view)
-    (hseed : ExternalsMore.HasherSeeded) :
-    ∃ e, keyEntryDefault = ok e ∧ e.id.val = 0 ∧ e.key_blob_info = none ∧ e.cert = none ∧
-      e.cert_chain = none ∧ e.km_uuid.val = List.replicate 16 (0#u8) ∧ e.parameters.val = [] ∧
-      (∀ k, view e.metadata.data k = none) ∧ e.pure_cert = false
-
 recall key_entry_eq_id_pure (a b : database.KeyEntry) :
     (a.id ≠ b.id → keyEntryEq a b = ok false) ∧
     (a.id = b.id → a.pure_cert ≠ b.pure_cert → keyEntryEq a b = ok false)
 
 recall key_entry_eq_blob (a b : database.KeyEntry) (hid : a.id = b.id)
-    (hpure : a.pure_cert = b.pure_cert) :
-    blobInfoEq a.key_blob_info b.key_blob_info = ok false → keyEntryEq a b = ok false
+    (hpure : a.pure_cert = b.pure_cert)
+    (hbi : blobInfoEq a.key_blob_info b.key_blob_info = ok false) :
+    keyEntryEq a b ⦃ (result : Bool) =>
+      result = false ⦄
 
 recall key_entry_eq_blob_absent (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
@@ -960,8 +1208,10 @@ recall key_entry_eq_parameters (a b : database.KeyEntry) (hid : a.id = b.id)
     (hkb : blobInfoEq a.key_blob_info b.key_blob_info = ok true)
     (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
-    (huuid : a.km_uuid = b.km_uuid) :
-    keyParametersEq a.parameters b.parameters = ok false → keyEntryEq a b = ok false
+    (huuid : a.km_uuid = b.km_uuid)
+    (hkp : keyParametersEq a.parameters b.parameters = ok false) :
+    keyEntryEq a b ⦃ (result : Bool) =>
+      result = false ⦄
 
 recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hpure : a.pure_cert = b.pure_cert)
@@ -969,8 +1219,10 @@ recall key_entry_eq_metadata (a b : database.KeyEntry) (hid : a.id = b.id)
     (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
     (hcert : a.cert = b.cert) (hchain : a.cert_chain = b.cert_chain)
     (huuid : a.km_uuid = b.km_uuid)
-    (hp : keyParametersEq a.parameters b.parameters = ok true) :
-    ∀ m, keyMetaDataEq a.metadata b.metadata = ok m → keyEntryEq a b = ok m
+    (hp : keyParametersEq a.parameters b.parameters = ok true)
+    (m : Bool) (hm : keyMetaDataEq a.metadata b.metadata = ok m) :
+    keyEntryEq a b ⦃ (result : Bool) =>
+      result = m ⦄
 
 recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
     (viewB : MetaView database.BlobMetaEntry)
@@ -984,113 +1236,150 @@ recall key_entry_eq (viewK : MetaView database.KeyMetaEntry)
       key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter.eq x y = ok r ∧
         (r = true ↔ x = y))
     (a b : database.KeyEntry) :
-    ∃ r, keyEntryEq a b = ok r ∧
-      (r = true ↔ a.id = b.id ∧ a.pure_cert = b.pure_cert ∧
+    keyEntryEq a b ⦃ (result : Bool) =>
+      result = true ↔ a.id = b.id ∧ a.pure_cert = b.pure_cert ∧
         blobInfoEqv viewB a.key_blob_info b.key_blob_info ∧ a.cert = b.cert ∧
         a.cert_chain = b.cert_chain ∧ a.km_uuid = b.km_uuid ∧ a.parameters = b.parameters ∧
-        metaEqv viewK a.metadata.data b.metadata.data)
+        metaEqv viewK a.metadata.data b.metadata.data ⦄
 
-recall key_entry_id (e : database.KeyEntry) : keyEntryId e = ok e.id
+end Keystore2Verify.Database
 
-recall key_entry_key_blob_info (e : database.KeyEntry) :
-    keyEntryKeyBlobInfo e = ok e.key_blob_info
+namespace keystore2.database.SubComponentType.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-recall key_entry_take_key_blob_info (e : database.KeyEntry) :
-    keyEntryTakeKeyBlobInfo e = ok (e.key_blob_info, { e with key_blob_info := none })
+recall clone_spec (self : database.SubComponentType) :
+    clone self ⦃ (result : database.SubComponentType) =>
+      result = self ⦄
 
-recall key_entry_cert (e : database.KeyEntry) : keyEntryCert e = ok e.cert
+end keystore2.database.SubComponentType.Insts.CoreCloneClone
 
-recall key_entry_take_cert (e : database.KeyEntry) :
-    keyEntryTakeCert e = ok (e.cert, { e with cert := none })
+namespace keystore2.database.SubComponentType.Insts.CoreCmpPartialEqSubComponentType
+open Aeneas Aeneas.Std Result
 
-recall key_entry_take_cert_chain (e : database.KeyEntry) :
-    keyEntryTakeCertChain e = ok (e.cert_chain, { e with cert_chain := none })
+recall eq_spec (self other : database.SubComponentType) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
 
-recall key_entry_km_uuid (e : database.KeyEntry) : keyEntryKmUuid e = ok e.km_uuid
+end keystore2.database.SubComponentType.Insts.CoreCmpPartialEqSubComponentType
 
-recall key_entry_into_key_parameters (e : database.KeyEntry) :
-    keyEntryIntoKeyParameters e = ok e.parameters
+namespace keystore2.database.SubComponentType.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
 
-recall key_entry_metadata (e : database.KeyEntry) : keyEntryMetadata e = ok e.metadata
+recall cmp_spec (self other : database.SubComponentType) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄
 
-recall key_entry_pure_cert (e : database.KeyEntry) : keyEntryPureCert e = ok e.pure_cert
+end keystore2.database.SubComponentType.Insts.CoreCmpOrd
 
-recall key_entry_is_attested (e : database.KeyEntry) :
-    keyEntryIsAttested e = ok e.cert_chain.isSome
+namespace keystore2.database.SubComponentType.Insts.CoreCmpPartialOrdSubComponentType
+open Aeneas Aeneas.Std Result
 
-end KeyEntry
+recall partial_cmp_spec (self other : database.SubComponentType) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄
 
-section SubComponentType
-open database.SubComponentType.Insts
-open CoreCloneClone renaming clone → subComponentTypeClone
-open CoreCmpPartialEqSubComponentType renaming eq → subComponentTypeEq
-open CoreCmpOrd renaming cmp → subComponentTypeCmp
-open CoreCmpPartialOrdSubComponentType renaming partial_cmp → subComponentTypePartialCmp
+end keystore2.database.SubComponentType.Insts.CoreCmpPartialOrdSubComponentType
 
-recall sub_component_type_clone (x : database.SubComponentType) :
-    subComponentTypeClone x = ok x
+namespace keystore2.core.result.ResultTError.Insts.Keystore2DatabaseDoGc
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals
 
-recall sub_component_type_eq (a b : database.SubComponentType) :
-    ∃ r, subComponentTypeEq a b = ok r ∧ (r = true ↔ a = b)
+recall do_gc_spec {T : Type} (self : core.result.Result T anyhow.Error) (need_gc : Bool)
+    (root : anyhow.Error → ErrRoot) :
+    do_gc self need_gc ⦃ (result : core.result.Result (Bool × T) anyhow.Error) =>
+      match result with
+      | .Ok p => self = .Ok p.2 ∧ p.1 = need_gc
+      | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄
 
-recall sub_component_type_cmp (a b : database.SubComponentType) :
-    subComponentTypeCmp a b = ok (compare a.val b.val)
+recall no_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
+    (root : anyhow.Error → ErrRoot) :
+    no_gc self ⦃ (result : core.result.Result (Bool × T) anyhow.Error) =>
+      match result with
+      | .Ok p => self = .Ok p.2 ∧ p.1 = false
+      | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄
 
-recall sub_component_type_partial_cmp (a b : database.SubComponentType) :
-    subComponentTypePartialCmp a b = ok (some (compare a.val b.val))
+recall need_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
+    (root : anyhow.Error → ErrRoot) :
+    need_gc self ⦃ (result : core.result.Result (Bool × T) anyhow.Error) =>
+      match result with
+      | .Ok p => self = .Ok p.2 ∧ p.1 = true
+      | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄
 
-end SubComponentType
+end keystore2.core.result.ResultTError.Insts.Keystore2DatabaseDoGc
 
-section DoGc
-open core.result.ResultTError.Insts.Keystore2DatabaseDoGc renaming do_gc → doGc
-open core.result.ResultTError.Insts.Keystore2DatabaseDoGc renaming no_gc → noGc
-open core.result.ResultTError.Insts.Keystore2DatabaseDoGc renaming need_gc → needGc
+namespace keystore2.database.BootTime.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
 
-recall do_gc_result {T : Type} (root : anyhow.Error → ErrRoot) :
-    (∀ (v : T) (b : Bool),
-      doGc (.Ok v : core.result.Result T anyhow.Error) b = ok (.Ok (b, v))) ∧
-    (∀ (e : anyhow.Error) (b : Bool), ∃ e',
-      doGc (.Err e : core.result.Result T anyhow.Error) b = ok (.Err e') ∧ root e' = root e)
+recall clone_spec (self : database.BootTime) :
+    clone self ⦃ (result : database.BootTime) =>
+      result = self ⦄
 
-recall no_gc_result {T : Type} (root : anyhow.Error → ErrRoot) :
-    (∀ v : T, noGc (.Ok v : core.result.Result T anyhow.Error) = ok (.Ok (false, v))) ∧
-    (∀ e : anyhow.Error, ∃ e',
-      noGc (.Err e : core.result.Result T anyhow.Error) = ok (.Err e') ∧ root e' = root e)
+end keystore2.database.BootTime.Insts.CoreCloneClone
 
-recall need_gc_result {T : Type} (root : anyhow.Error → ErrRoot) :
-    (∀ v : T, needGc (.Ok v : core.result.Result T anyhow.Error) = ok (.Ok (true, v))) ∧
-    (∀ e : anyhow.Error, ∃ e',
-      needGc (.Err e : core.result.Result T anyhow.Error) = ok (.Err e') ∧ root e' = root e)
+namespace keystore2.database.BootTime.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
 
-end DoGc
+recall default_spec :
+    default ⦃ (result : database.BootTime) =>
+      result = 0#i64 ⦄
 
-section BootTime
-open database.BootTime.Insts
-open CoreCloneClone renaming clone → bootTimeClone
-open CoreCmpPartialEqBootTime renaming eq → bootTimeEq
-open CoreCmpOrd renaming cmp → bootTimeCmp
-open CoreCmpPartialOrdBootTime renaming partial_cmp → bootTimePartialCmp
-open CoreDefaultDefault renaming default → bootTimeDefault
+end keystore2.database.BootTime.Insts.CoreDefaultDefault
+
+namespace keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
+open Aeneas Aeneas.Std Result
+
+recall eq_spec (self other : database.BootTime) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄
+
+end keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
+
+namespace keystore2.database.BootTime.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+recall cmp_spec (self other : database.BootTime) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄
+
+end keystore2.database.BootTime.Insts.CoreCmpOrd
+
+namespace keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
+open Aeneas Aeneas.Std Result
+
+recall partial_cmp_spec (self other : database.BootTime) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄
+
+end keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
+
+namespace keystore2.database.BootTime
+open Aeneas Aeneas.Std Result
+
+recall now_spec (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
+    now ⦃ (result : database.BootTime) =>
+      result = t ⦄
+
+recall milliseconds_spec (self : database.BootTime) :
+    milliseconds self ⦃ (result : Std.I64) =>
+      result = self ⦄
+
+recall seconds_spec (self : database.BootTime) :
+    seconds self ⦃ (result : Std.I64) =>
+      result.val = Int.tdiv self.val 1000 ⦄
+
+recall checked_sub_spec (self other : database.BootTime) :
+    checked_sub self other ⦃ (result : Option database.BootTime) =>
+      (Std.I64.min ≤ self.val - other.val ∧ self.val - other.val ≤ Std.I64.max →
+        ∃ r, result = some r ∧ r.val = self.val - other.val) ∧
+      (self.val - other.val < Std.I64.min ∨ Std.I64.max < self.val - other.val →
+        result = none) ⦄
+
+end keystore2.database.BootTime
+
+namespace Keystore2Verify.Database
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
 open database.BootTime renaming now → bootTimeNow
-open database.BootTime renaming milliseconds → bootTimeMilliseconds
-open database.BootTime renaming seconds → bootTimeSeconds
-open database.BootTime renaming checked_sub → bootTimeCheckedSub
-
-recall boot_time_clone (x : database.BootTime) : bootTimeClone x = ok x
-
-recall boot_time_default : bootTimeDefault = ok 0#i64
-
-recall boot_time_eq (a b : database.BootTime) :
-    ∃ r, bootTimeEq a b = ok r ∧ (r = true ↔ a = b)
-
-recall boot_time_cmp (a b : database.BootTime) :
-    bootTimeCmp a b = ok (compare a.val b.val)
-
-recall boot_time_partial_cmp (a b : database.BootTime) :
-    bootTimePartialCmp a b = ok (some (compare a.val b.val))
-
-recall boot_time_now (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
-    bootTimeNow = ok t
 
 recall boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
     (hsample : bootClockObservation = clock)
@@ -1098,63 +1387,64 @@ recall boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
     (returned : bootTimeNow = ok t) :
     ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t
 
-recall boot_time_milliseconds (x : database.BootTime) : bootTimeMilliseconds x = ok x
-
-recall boot_time_seconds (x : database.BootTime) :
-    ∃ r, bootTimeSeconds x = ok r ∧ r.val = Int.tdiv x.val 1000
-
-recall boot_time_checked_sub_some (a b : database.BootTime)
-    (h : Std.I64.min ≤ a.val - b.val ∧ a.val - b.val ≤ Std.I64.max) :
-    ∃ r, bootTimeCheckedSub a b = ok (some r) ∧ r.val = a.val - b.val
-
-recall boot_time_checked_sub_none (a b : database.BootTime)
-    (h : a.val - b.val < Std.I64.min ∨ Std.I64.max < a.val - b.val) :
-    bootTimeCheckedSub a b = ok none
-
-end BootTime
-
-section AuthTokenEntry
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open database.AuthTokenEntry.Insts.CoreCloneClone renaming clone → authTokenEntryClone
-open database.AuthTokenEntry.satisfies.closure.Insts
-  renaming CoreOpsFunctionFnMutTupleShared0SecureUserIdBool → satisfiesFnMut
-open database.AuthTokenEntry renaming satisfies → authTokenEntrySatisfies
-open database.AuthTokenEntry.impl renaming auth_token → authTokenEntryAuthToken
-open database.AuthTokenEntry renaming take_auth_token → authTokenEntryTakeAuthToken
-open database.AuthTokenEntry.impl renaming time_received → authTokenEntryTimeReceived
-open database.AuthTokenEntry renaming challenge → authTokenEntryChallenge
-
-recall auth_token_entry_clone (h : HardwareAuthTokenCloneSpec)
-    (e : database.AuthTokenEntry) : authTokenEntryClone e = ok e
-
-recall auth_token_entry_satisfies_callback
-    (e : database.AuthTokenEntry) (t : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (sid : utils.SecureUserId) :
-    database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool.call_once
-      (e, t) sid = ok (decide ((sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
-        (t &&& e.auth_token.authenticatorType) ≠ 0#i32))
-
-recall auth_token_entry_satisfies
-    (h : IterAnySpec satisfiesFnMut)
-    (e : database.AuthTokenEntry) (sids : Slice utils.SecureUserId)
-    (t : HardwareAuthenticatorType.HardwareAuthenticatorType) :
-    ∃ b, authTokenEntrySatisfies e sids t = ok b ∧
-      (b = true ↔ ∃ sid ∈ sids.val,
-        (sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
-        (t &&& e.auth_token.authenticatorType) ≠ 0#i32)
-
-recall auth_token_entry_auth_token (e : database.AuthTokenEntry) :
-    authTokenEntryAuthToken e = ok e.auth_token
-
-recall auth_token_entry_take_auth_token (e : database.AuthTokenEntry) :
-    authTokenEntryTakeAuthToken e = ok e.auth_token
-
-recall auth_token_entry_time_received (e : database.AuthTokenEntry) :
-    authTokenEntryTimeReceived e = ok e.time_received
-
-recall auth_token_entry_challenge (e : database.AuthTokenEntry) :
-    authTokenEntryChallenge e = ok e.auth_token.challenge
-
-end AuthTokenEntry
-
 end Keystore2Verify.Database
+
+namespace keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database Keystore2Verify.Externals
+
+recall clone_spec (self : database.AuthTokenEntry) (h : HardwareAuthTokenCloneSpec) :
+    clone self ⦃ (result : database.AuthTokenEntry) =>
+      result = self ⦄
+
+end keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
+
+namespace keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+open Aeneas Aeneas.Std Result
+
+recall call_once_spec (c : database.AuthTokenEntry.satisfies.closure)
+    (sui : utils.SecureUserId) :
+    call_once c sui ⦃ (result : Bool) =>
+      result = decide ((sui = c.1.auth_token.userId ∨ sui = c.1.auth_token.authenticatorId) ∧
+        (c.2 &&& c.1.auth_token.authenticatorType) ≠ 0#i32) ⦄
+
+end keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+
+namespace keystore2.database.AuthTokenEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database Keystore2Verify.Externals
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open satisfies.closure.Insts
+  renaming CoreOpsFunctionFnMutTupleShared0SecureUserIdBool → satisfiesFnMut
+
+recall satisfies_spec (self : database.AuthTokenEntry) (user_sids : Slice utils.SecureUserId)
+    (auth_type : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (h : IterAnySpec satisfiesFnMut) :
+    satisfies self user_sids auth_type ⦃ (result : Bool) =>
+      result = true ↔ ∃ sid ∈ user_sids.val,
+        (sid = self.auth_token.userId ∨ sid = self.auth_token.authenticatorId) ∧
+        (auth_type &&& self.auth_token.authenticatorType) ≠ 0#i32 ⦄
+
+recall take_auth_token_spec (self : database.AuthTokenEntry) :
+    take_auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
+      result = self.auth_token ⦄
+
+recall challenge_spec (self : database.AuthTokenEntry) :
+    challenge self ⦃ (result : utils.Challenge) =>
+      result = self.auth_token.challenge ⦄
+
+end keystore2.database.AuthTokenEntry
+
+namespace keystore2.database.AuthTokenEntry.impl
+open Aeneas Aeneas.Std Result
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+recall auth_token_spec (self : database.AuthTokenEntry) :
+    auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
+      result = self.auth_token ⦄
+
+recall time_received_spec (self : database.AuthTokenEntry) :
+    time_received self ⦃ (result : database.BootTime) =>
+      result = self.time_received ⦄
+
+end keystore2.database.AuthTokenEntry.impl

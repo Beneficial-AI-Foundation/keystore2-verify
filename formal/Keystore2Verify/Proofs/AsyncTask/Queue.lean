@@ -1,10 +1,22 @@
 import Keystore2Verify.Specs.Defs.AsyncTask
 
-namespace Keystore2Verify.AsyncTask
-open Aeneas Aeneas.Std Result keystore2
-open async_task.AsyncTask
+/-!
+# Spec theorems for `AsyncTask::queue`
 
-/-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
+`queue` queues a job through `queue_if` with the condition `|_state| true`. When `queue_if` returns
+for that condition, `queue` returns `()` and the job is queued; if `queue_if` fails, `queue` fails
+with the same panic. The condition itself, the closure at async_task.rs:174, always returns `true`.
+
+Source: "keystore2/src/async_task.rs"
+-/
+
+namespace keystore2.async_task.AsyncTask
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.AsyncTask
+
+/-- **Spec theorem for `keystore2::async_task::{keystore2::async_task::AsyncTask}::queue`**
+
+boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
 wake-up behind the lock of `self` are not in the model (idealisation I2).
 conditional: if `queue_if` returns `ok b` for the always-true condition and the priority
@@ -15,15 +27,24 @@ observation `locked` of its lock, and its outcome for that priority.
 Intent: the body async_task.rs:170-175 and the doc comment async_task.rs:177-179 (`queue` queues
 the job unconditionally; the job is added when the condition, called on the locked state at
 async_task.rs:185-187, returns `true`). -/
-theorem queue_ok {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+@[step]
+theorem queue_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (hi_prio b : Bool)
-    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
+    (disposition : QueueJobDisposition)
+    (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = ok b) :
-    queue inst self f hi_prio = ok () ∧ b = true ∧ disposition = .movedToQueue ∧
+    queue inst self f hi_prio ⦃ (result : Unit) =>
+      b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
-        (alwaysTrueCond inst).call_once () st = ok true := by
+        (alwaysTrueCond inst).call_once () st = ok true ⦄ := by
   sorry
+
+end keystore2.async_task.AsyncTask
+
+namespace Keystore2Verify.AsyncTask
+open Aeneas Aeneas.Std Result keystore2
+open async_task.AsyncTask
 
 /-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
@@ -53,10 +74,21 @@ theorem queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
             (alwaysTrueCond inst).call_once () st = ok true) := by
   sorry
 
-/-- exact: the condition `|_state| true` that `queue` passes to `queue_if` returns `true` for every
+end Keystore2Verify.AsyncTask
+
+namespace keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{impl core::ops::function::FnOnce<(&'_0 keystore2::async_task::AsyncTaskState,), bool> for keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{closure}<F>}::call_once`**
+
+exact: the condition `|_state| true` that `queue` passes to `queue_if` returns `true` for every
 state, without failing.
 Intent: the closure at async_task.rs:174. -/
-theorem queue_closure_call_once {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
-    (c : async_task.AsyncTask.queue.closure F) (st : async_task.AsyncTaskState) :
-    (alwaysTrueCond inst).call_once c st = ok true := by
+@[step]
+theorem call_once_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
+    (c : async_task.AsyncTask.queue.closure F) (_state : async_task.AsyncTaskState) :
+    call_once inst c _state ⦃ (result : Bool) =>
+      result = true ⦄ := by
   sorry
+
+end keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool

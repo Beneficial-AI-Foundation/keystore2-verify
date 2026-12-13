@@ -1,28 +1,28 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
+/-!
+# Spec theorem for `keystore2::error::error_to_serialized_error`
 
-/-- exact: `error_to_serialized_error` keeps the code of an `Rc` error. -/
-theorem error_to_serialized_error_rc (c : Std.I32) :
-    error.error_to_serialized_error (error.Error.Rc c) = ok c := by
+`error_to_serialized_error` gives the code that a keystore2 `Error` has on the wire: the code of an
+`Rc` or `Km` error, and `SYSTEM_ERROR` for a `Binder` or `BinderTransaction` error.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::error_to_serialized_error`**
+
+exact: `error_to_serialized_error` keeps the code of an `Rc` or a `Km` error, and maps a `Binder`
+or a `BinderTransaction` error to `SYSTEM_ERROR`, the code 4. -/
+@[step]
+theorem error_to_serialized_error_spec (e : error.Error) :
+    error_to_serialized_error e ⦃ (result : SerializedError) =>
+      (∀ rcode, e = .Rc rcode → result = rcode) ∧
+      (∀ ec, e = .Km ec → result = ec) ∧
+      (∀ c n, e = .Binder c n → result = 4#i32) ∧
+      (∀ s, e = .BinderTransaction s → result = 4#i32) ⦄ := by
   sorry
 
-/-- exact: `error_to_serialized_error` keeps the code of a `Km` error. -/
-theorem error_to_serialized_error_km (c : Std.I32) :
-    error.error_to_serialized_error (error.Error.Km c) = ok c := by
-  sorry
-
-/-- exact: `error_to_serialized_error` maps a `Binder` error to `SYSTEM_ERROR`, the code 4. -/
-theorem error_to_serialized_error_binder (c : binder.ExceptionCode) (n : Std.I32) :
-    error.error_to_serialized_error (error.Error.Binder c n) = ok 4#i32 := by
-  sorry
-
-/-- exact: `error_to_serialized_error` maps a `BinderTransaction` error to `SYSTEM_ERROR`, the
-code 4. -/
-theorem error_to_serialized_error_binder_transaction (s : binder.StatusCode) :
-    error.error_to_serialized_error (error.Error.BinderTransaction s) = ok 4#i32 := by
-  sorry
-
-end Keystore2Verify.Error
+end keystore2.error

@@ -1,9 +1,23 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-/-- exact: `get_flags` never fails. It returns the flag byte. -/
-theorem blob_get_flags (b : legacy_blob.Blob) : legacy_blob.Blob.get_flags b = ok b.flags := by
+/-!
+# Spec theorems for `keystore2::legacy_blob::Blob::get_flags`
+
+`get_flags` never fails. It returns the flag byte of the blob.
+
+Source: "keystore2/src/legacy_blob.rs"
+-/
+
+namespace keystore2.legacy_blob.Blob
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::Blob}::get_flags`**
+
+exact: `get_flags` never fails. It returns the flag byte. -/
+@[step]
+theorem get_flags_spec (self : legacy_blob.Blob) :
+    get_flags self ⦃ (result : Std.U8) =>
+      result = self.flags ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyBlob
+end keystore2.legacy_blob.Blob

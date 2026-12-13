@@ -1,5 +1,14 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 
+/-!
+# Statement for `keystore2::metrics_store::process_security_level`
+
+`process_security_level` maps a KeyMint security level to the security level of the metrics
+atoms. The translation returns the metrics constant itself, so the statement is an equation.
+
+Source: "keystore2/src/metrics_store.rs"
+-/
+
 namespace Keystore2Verify.MetricsStore
 open Aeneas Aeneas.Std Result keystore2
 open android_security_metrics.aidl.android.security.metrics.SecurityLevel.SecurityLevel

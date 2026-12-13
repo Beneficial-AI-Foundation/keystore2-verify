@@ -1,202 +1,154 @@
 import Keystore2Verify.Specs.Defs.IdRotation
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
-namespace Keystore2Verify.IdRotation
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open id_rotation.IdRotationState renaming had_factory_reset_since_id_rotation → hadReset
+/-!
+# Spec theorem for `keystore2::id_rotation::IdRotationState::had_factory_reset_since_id_rotation`
 
-/-- boundary(std::fs::metadata, std::fs::Metadata::modified): the statement pins the path
-`self.timestamp_path` of the stat and the outcomes of the stat (`md`) and of the modification time
-(`m`), one read each (idealisation I3); the timestamp file is file-system state.
-conditional: if the timestamp file exists and the creation time is not before the epoch, the
-result is `Ok b`, where `b` is `true` exactly when the modification time `m` of the file is at or
-after the start of the ID rotation period of the creation time: the epoch plus the period
-(2,592,000,000 ms, thirty days) times the creation time in whole milliseconds divided by the period
-(`periodStart`). Hypotheses: the outcomes of `fs::metadata` and `Metadata::modified`; the creation
-time is at or after the epoch, and the index of its period fits in a `u32` (above that the
-conversion fails: `had_factory_reset_too_many_periods`); `format` and `from_str_nonconst` do not
-fail; the assumptions about `context` for a `SystemTimeError`, an `io::Error`, an `anyhow::Error`
-and an `Option`; the assumptions about `UNIX_EPOCH`, `duration_since`, `as_millis`, `from_secs`,
-`u32::try_from`, `Duration * u32`, `checked_add` and the order of `SystemTime`, with the
-observations `nanos` of a time and `dnanos` of a duration in nanoseconds.
-Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52, "Returns true
-iff a factory reset has occurred since the last ID rotation"), the comment on the temporal counter
-at id_rotation.rs:59-62, and the test `test_existing_timestamp` (id_rotation.rs:132-170: `true` at
-the start of the period and within it, `false` once the creation time is in the next period,
-`true` for a modification time in the future). -/
-theorem had_factory_reset_ok (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
-    (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxSpec walks root Bool)
-    (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : Database.UnixEpochSpec nanos) (hsince : Database.DurationSinceSpec nanos dnanos)
-    (hms : Database.DurationAsMillisSpec dnanos) (hsecs : ExternalsMore.DurationFromSecsSpec dnanos)
-    (hconv : U32TryFromU128Spec)
-    (hmul : ExternalsMore.DurationMulU32Spec dnanos)
-    (hadd : Database.SystemTimeCheckedAddSpec nanos dnanos)
-    (hcmp : SystemTimePartialCmpSpec nanos)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (m : std.time.SystemTime) (hm : std.fs.Metadata.modified md = ok (.Ok m))
-    (hpos : 0 ≤ nanos creation) (hfit : periodsSince (nanos creation) ≤ Std.U32.max) :
-    hadReset self creation = ok (.Ok (decide (periodStart (nanos creation) ≤ nanos m))) := by
-  sorry
+`had_factory_reset_since_id_rotation` returns whether a factory reset has happened since the last
+ID rotation. It reads the modification time of the timestamp file and compares it with the start of
+the ID rotation period of the creation time. If the file is absent it creates the file and reports a
+factory reset.
 
-/-- boundary(std::fs::metadata): the stat of `self.timestamp_path` returns metadata. The
-time calculation returns an error before `Metadata::modified` is called (id_rotation.rs:57-76).
-conditional: if the timestamp file exists and `creation_datetime` is before the epoch
-(`duration_since` returns an error), the result is an error. Hypotheses: the outcomes of
-`fs::metadata`, of `UNIX_EPOCH` and of `duration_since`; `format` and `from_str_nonconst` do not
-fail; the assumption about `context` for a `SystemTimeError`. -/
-theorem had_factory_reset_before_epoch (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (st : std.time.SystemTime) (hst0 : std.time.SystemTime.UNIX_EPOCH = ok st)
-    (se : std.time.SystemTimeError)
-    (hd : std.time.SystemTime.duration_since creation st = ok (.Err se)) :
-    ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
+Source: "keystore2/src/id_rotation.rs"
+-/
 
-/-- boundary(std::fs::metadata): the stat of `self.timestamp_path` returns metadata. The
-time calculation returns an error before `Metadata::modified` is called (id_rotation.rs:57-76).
-conditional: if the timestamp file exists and the index of the ID rotation period of the
-creation time does not fit in a `u32` (the creation time in whole milliseconds divided by the
-period is above `u32::MAX`), the result is an error converted from the `TryFromIntError`, with no
-context, of class `other`. Hypotheses: the outcome of `fs::metadata`; the creation time is at or
-after the epoch, its period index is above `u32::MAX`, and its millisecond count fits in a `u128`,
-the result type of `as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds);
-`format` and `from_str_nonconst` do not
-fail; the assumptions about `context` for a `SystemTimeError`, about the conversion
-`From<TryFromIntError>` (`ErrorFromLaw`), and about `UNIX_EPOCH`, `duration_since`, `as_millis`,
-`from_secs` and `u32::try_from`, with the observations `nanos` and `dnanos`.
-Intent: id_rotation.rs:72 (`temporal_counter_value.try_into()?`: a period index that does not fit
-in a `u32` is an error passed to the caller). -/
-theorem had_factory_reset_too_many_periods (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hfrom : ErrorFromLaw root (fun _ => ErrRoot.other)
-      (anyhow.Error.Insts.CoreConvertFrom.from core.num.error.TryFromIntError.Insts.CoreErrorError))
-    (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : Database.UnixEpochSpec nanos) (hsince : Database.DurationSinceSpec nanos dnanos)
-    (hms : Database.DurationAsMillisSpec dnanos) (hsecs : ExternalsMore.DurationFromSecsSpec dnanos)
-    (hconv : U32TryFromU128Spec)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (hpos : 0 ≤ nanos creation) (hbig : Std.U32.max < periodsSince (nanos creation))
-    (hmsfit : nanos creation / 1000000 ≤ Std.U128.max) :
-    ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
+namespace keystore2.id_rotation.IdRotationState
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.IdRotation Keystore2Verify.SpecStyle
 
-/-- boundary(std::fs::Metadata::modified): the stat succeeds and its modification-time query returns the observed error.
-conditional: if the timestamp file exists but its modification time is not available
-(`Metadata::modified` returns an error), the result is an error. Hypotheses: the outcomes of
-`fs::metadata` and of `Metadata::modified`; the creation time is at or after the epoch and the
-index of its period fits in a `u32`; `format` and `from_str_nonconst` do not fail; the assumptions
-about `context` for a `SystemTimeError`, an `Option` and an `io::Error`; the assumptions about
-`UNIX_EPOCH`, `duration_since`, `as_millis`, `from_secs`, `u32::try_from`, `Duration * u32` and
-`checked_add`, with the observations `nanos` and `dnanos`.
-Premise `IoRootSpec rootIo`: the `io::Error` `ie` is returned by a `std::fs` call (`IoFromFs`,
-which the statement obtains from its hypothesis about that call), so it has no source and its
-root cause is itself, of class `other`.
-Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
-conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2 error and reaches the
-caller as `SYSTEM_ERROR`. -/
-theorem had_factory_reset_no_modified_time (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hst : SystemTimeCtxAssumption root core.time.Duration)
-    (hopt : OptionContextSpec root) (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root std.time.SystemTime)
-    (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
-    (hep : Database.UnixEpochSpec nanos) (hsince : Database.DurationSinceSpec nanos dnanos)
-    (hms : Database.DurationAsMillisSpec dnanos) (hsecs : ExternalsMore.DurationFromSecsSpec dnanos)
-    (hconv : U32TryFromU128Spec)
-    (hmul : ExternalsMore.DurationMulU32Spec dnanos)
-    (hadd : Database.SystemTimeCheckedAddSpec nanos dnanos)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (md : std.fs.Metadata) (hmd : statTimestamp self = ok (.Ok md))
-    (hpos : 0 ≤ nanos creation) (hfit : periodsSince (nanos creation) ≤ Std.U32.max)
-    (ie : core.io.error.Error) (hm : std.fs.Metadata.modified md = ok (.Err ie))
-    (hroot : ExternalsMore.IoRootSpec rootIo) :
-    ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
+/-- **Spec theorem for `keystore2::id_rotation::{keystore2::id_rotation::IdRotationState}::had_factory_reset_since_id_rotation`**
 
-/-- boundary(std::fs::File::create): the statement pins the path `self.timestamp_path` of the stat
-and of the creation and the outcomes of both calls; the file that `File::create` makes is
-file-system
-state that the model does not represent (idealisation I9).
+boundary(std::fs::metadata, std::fs::Metadata::modified, std::fs::File::create): the statement
+pins the path `self.timestamp_path` of the stat and of the creation, and relates the result to the
+outcomes of the stat (`md` or `e0`), of the modification time (`m` or `ie`) and of the creation
+(`f` or `ce`), one read each (idealisation I3); the timestamp file, and the file that
+`File::create` makes, are file-system state that the model does not represent (idealisation I9).
 dropped effect: the created file `f` is closed when it drops at the end of the arm
 (id_rotation.rs:83); the translation runs no destructor (idealisation I1).
-conditional: if the stat fails with the kind `NotFound` and `File::create` succeeds, the result
-is `Ok true`: the function reports a factory reset. Hypotheses: the outcomes of `fs::metadata`, of
-`io::Error::kind` and of `File::create`; `format` and `from_str_nonconst` do not fail; the
-assumptions about `context` for an `io::Error` and an `anyhow::Error`.
-Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the test
-`test_timestamp_creation` (id_rotation.rs:113-129): with no timestamp file the function creates it
-and reports a factory reset. -/
-theorem had_factory_reset_created (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+conditional: if the stat returns metadata `md`, the creation time is at or after the epoch, the
+index of its ID rotation period fits in a `u32` and `Metadata::modified md` returns `m`, the result
+is `Ok b`, where `b` is `true` exactly when `m` is at or after the start of the ID rotation period
+of the creation time: the epoch plus the period (2,592,000,000 ms, thirty days) times the creation
+time in whole milliseconds divided by the period (`periodStart`). If the stat fails with the kind
+`NotFound` and `File::create` succeeds, the result is `Ok true`: the function reports a factory
+reset. Every other path is an error of class `other`: the creation time is before the epoch
+(`duration_since` returns an error); the index of the period does not fit in a `u32` (the error is
+converted from the `TryFromIntError`, with no context); the creation time is at or after the epoch
+and the index fits, but the modification time of the metadata `md` is not available;
+`File::create` fails after a `NotFound` stat; or the stat fails with another kind (this branch does
+not call `File::create`).
+Hypotheses: the stat returns, and each call or assumption is only assumed on the path that reaches
+it. If the stat returns metadata: the assumption about `context` for a `SystemTimeError`, and
+`UNIX_EPOCH` and `duration_since` return. If `duration_since` also returns a duration: the
+assumptions about `UNIX_EPOCH`, `duration_since`, `as_millis`, `from_secs` and `u32::try_from`,
+with the observations `nanos` of a time and `dnanos` of a duration in nanoseconds; if the index of
+the period is above `u32::MAX`, its millisecond count fits in a `u128`, the result type of
+`as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds), and the assumption about
+the conversion `From<TryFromIntError>` (`ErrorFromLaw`); if it fits, the assumptions about
+`Duration * u32`, `checked_add`, `Option::context` and `context` for an `io::Error`, and
+`Metadata::modified md` returns; on `Ok m` the assumption about the order of `SystemTime` and the
+final `context` keeps `Ok b` (`StringCtxKeeps`), on an error the premise `IoRootSpec rootIo`. If
+the stat fails with `e0`: `io::Error::kind e0` returns; on `NotFound` the assumption about
+`context` for an `io::Error` and `File::create` returns, with the final `context` keeping
+`Ok true` on success and `IoRootSpec rootIo` on an error; on another kind the assumption about
+`context` for an `io::Error`, `IoRootSpec rootIo`, and the final `context` keeps the root cause of
+the error of id_rotation.rs:86 (`StringCtxKeeps`). `format` and `from_str_nonconst` do not fail.
+Premise `IoRootSpec rootIo`: the `io::Error` of the stat, of `Metadata::modified` or of
+`File::create` is returned by a `std::fs` call (`IoFromFs`, which the statement obtains from its
+hypothesis about that call), so it has no source and its root cause is itself, of class `other`.
+Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52, "Returns true
+iff a factory reset has occurred since the last ID rotation"), the comment on the temporal counter
+at id_rotation.rs:59-62, id_rotation.rs:72 (`temporal_counter_value.try_into()?`: a period index
+that does not fit in a `u32` is an error passed to the caller), the test `test_existing_timestamp`
+(id_rotation.rs:132-170: `true` at the start of the period and within it, `false` once the creation
+time is in the next period, `true` for a modification time in the future), the test
+`test_timestamp_creation` (id_rotation.rs:113-129: with no timestamp file the function creates it
+and reports a factory reset), and the Binder conversion at error.rs:277-288: an I/O failure from
+the OS is not a keystore2 error and reaches the caller as `SYSTEM_ERROR`. -/
+@[step]
+theorem had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoot)
     (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root std.fs.File) (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxSpec walks root Bool)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
-    (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
-    (f : std.fs.File) (hc : createTimestamp self = ok (.Ok f)) :
-    hadReset self creation = ok (.Ok true) := by
+    (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
+    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+    (self : IdRotationState) (creation_datetime : std.time.SystemTime)
+    (hstat : statTimestamp self ⦃ fun _ => True ⦄)
+    (hepoch : ∀ md, statTimestamp self = ok (.Ok md) →
+      SystemTimeCtxAssumption root core.time.Duration ∧
+      std.time.SystemTime.UNIX_EPOCH ⦃ (st : std.time.SystemTime) =>
+        std.time.SystemTime.duration_since creation_datetime st ⦃ fun _ => True ⦄ ⦄)
+    (htime : ∀ md st d, statTimestamp self = ok (.Ok md) →
+      std.time.SystemTime.UNIX_EPOCH = ok st →
+      std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) →
+      Database.UnixEpochSpec nanos ∧ Database.DurationSinceSpec nanos dnanos ∧
+      Database.DurationAsMillisSpec dnanos ∧ ExternalsMore.DurationFromSecsSpec dnanos ∧
+      U32TryFromU128Spec ∧
+      (Std.U32.max < periodsSince (nanos creation_datetime) →
+        nanos creation_datetime / 1000000 ≤ Std.U128.max ∧
+        ErrorFromLaw root (fun _ => ErrRoot.other)
+          (anyhow.Error.Insts.CoreConvertFrom.from
+            core.num.error.TryFromIntError.Insts.CoreErrorError)) ∧
+      (periodsSince (nanos creation_datetime) ≤ Std.U32.max →
+        ExternalsMore.DurationMulU32Spec dnanos ∧ Database.SystemTimeCheckedAddSpec nanos dnanos ∧
+        OptionContextSpec root ∧ IoCtxAssumption rootIo root std.time.SystemTime ∧
+        std.fs.Metadata.modified md ⦃ (r : core.result.Result std.time.SystemTime
+            core.io.error.Error) =>
+          match r with
+          | .Ok m =>
+              SystemTimePartialCmpSpec nanos ∧
+              StringCtxKeeps root (.Ok (decide (periodStart (nanos creation_datetime) ≤ nanos m)))
+          | .Err _ => ExternalsMore.IoRootSpec rootIo ⦄))
+    (hkind : ∀ e0, statTimestamp self = ok (.Err e0) →
+      core.io.error.Error.kind e0 ⦃ fun _ => True ⦄)
+    (hcreate : ∀ e0, statTimestamp self = ok (.Err e0) →
+      core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound →
+      IoCtxAssumption rootIo root std.fs.File ∧
+      createTimestamp self ⦃ (r : core.result.Result std.fs.File core.io.error.Error) =>
+        match r with
+        | .Ok _ => StringCtxKeeps root (.Ok true)
+        | .Err _ => ExternalsMore.IoRootSpec rootIo ⦄)
+    (hopen : ∀ e0 k, statTimestamp self = ok (.Err e0) → core.io.error.Error.kind e0 = ok k →
+      k ≠ core.io.error.ErrorKind.NotFound →
+      IoCtxAssumption rootIo root Bool ∧ ExternalsMore.IoRootSpec rootIo ∧
+      ∀ args (msg : String) (e : anyhow.Error),
+        core.fmt.Arguments.from_str_nonconst
+          (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file.") = ok args →
+        alloc.fmt.format args = ok msg →
+        core.result.Result.Insts.AnyhowContext.context (T := Bool)
+          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay (.Err e0) msg = ok (.Err e) →
+        StringCtxKeeps (T := Bool) root (.Err e)) :
+    had_factory_reset_since_id_rotation self creation_datetime ⦃ (result :
+        core.result.Result Bool anyhow.Error) =>
+      match result with
+      | .Ok b =>
+          (∃ md st d m, statTimestamp self = ok (.Ok md) ∧
+            std.time.SystemTime.UNIX_EPOCH = ok st ∧
+            std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
+            periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
+            std.fs.Metadata.modified md = ok (.Ok m) ∧
+            b = decide (periodStart (nanos creation_datetime) ≤ nanos m)) ∨
+          (∃ e0 f, statTimestamp self = ok (.Err e0) ∧
+            core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound ∧
+            createTimestamp self = ok (.Ok f) ∧ b = true)
+      | .Err e =>
+          root e = ErrRoot.other ∧
+          ((∃ md st se, statTimestamp self = ok (.Ok md) ∧
+              std.time.SystemTime.UNIX_EPOCH = ok st ∧
+              std.time.SystemTime.duration_since creation_datetime st = ok (.Err se)) ∨
+            (∃ md st d, statTimestamp self = ok (.Ok md) ∧
+              std.time.SystemTime.UNIX_EPOCH = ok st ∧
+              std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
+              Std.U32.max < periodsSince (nanos creation_datetime)) ∨
+            (∃ md st d ie, statTimestamp self = ok (.Ok md) ∧
+              std.time.SystemTime.UNIX_EPOCH = ok st ∧
+              std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
+              periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
+              std.fs.Metadata.modified md = ok (.Err ie)) ∨
+            (∃ e0 ce, statTimestamp self = ok (.Err e0) ∧
+              core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound ∧
+              createTimestamp self = ok (.Err ce)) ∨
+            (∃ e0 k, statTimestamp self = ok (.Err e0) ∧ core.io.error.Error.kind e0 = ok k ∧
+              k ≠ core.io.error.ErrorKind.NotFound)) ⦄ := by
   sorry
 
-/-- boundary(std::fs::File::create): creation at the timestamp path returns the observed error after the stat reports absence.
-conditional: if the stat fails with the kind `NotFound` and `File::create` fails, the result is
-an error. Hypotheses: the outcomes of `fs::metadata`, of `io::Error::kind` and of `File::create`;
-`format` and `from_str_nonconst` do not fail; the assumption about `context` for an `io::Error`.
-Premise `IoRootSpec rootIo`: the `io::Error` `ce` is returned by a `std::fs` call (`IoFromFs`,
-which the statement obtains from its hypothesis about that call), so it has no source and its
-root cause is itself, of class `other`.
-Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
-conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2 error and reaches the
-caller as `SYSTEM_ERROR`. -/
-theorem had_factory_reset_create_failed (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root std.fs.File)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
-    (hk : core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound)
-    (ce : core.io.error.Error) (hc : createTimestamp self = ok (.Err ce))
-    (hroot : ExternalsMore.IoRootSpec rootIo) :
-    ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
-
-/-- boundary(std::fs::metadata): the stat of the timestamp path returns the observed I/O error.
-conditional: if the stat fails with any kind other than `NotFound`, the result is an error with
-root class `ErrRoot.other`. In the Rust source this branch does not call `File::create`.
-Hypotheses: the outcomes of `fs::metadata` and of `io::Error::kind`; `format` and
-`from_str_nonconst` do not fail; the assumptions about `context` for an `io::Error` and an
-`anyhow::Error`.
-Premise `IoRootSpec rootIo`: the `io::Error` `e0` is returned by a `std::fs` call (`IoFromFs`,
-which the statement obtains from its hypothesis about that call), so it has no source and its
-root cause is itself, of class `other`.
-Intent: the doc comment of `had_factory_reset_since_id_rotation` (id_rotation.rs:52) and the Binder
-conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2 error and reaches the
-caller as `SYSTEM_ERROR`. -/
-theorem had_factory_reset_stat_failed (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (rootIo : core.io.error.Error → ErrRoot)
-    (hio : IoCtxAssumption rootIo root Bool) (walks : anyhow.Error → Prop) (hany : ExternalsMore.AnyWalkedCtxSpec walks root Bool)
-    (self : id_rotation.IdRotationState) (creation : std.time.SystemTime)
-    (e0 : core.io.error.Error) (hmd : statTimestamp self = ok (.Err e0))
-    (k : core.io.error.ErrorKind) (hk : core.io.error.Error.kind e0 = ok k)
-    (hnf : k ≠ core.io.error.ErrorKind.NotFound)
-    (hwalk : ∀ args (msg : String) (e : anyhow.Error),
-      core.fmt.Arguments.from_str_nonconst
-        (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file.") = ok args →
-      alloc.fmt.format args = ok msg →
-      core.result.Result.Insts.AnyhowContext.context (T := Bool)
-        (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay (.Err e0) msg = ok (.Err e) → walks e)
-    (hroot : ExternalsMore.IoRootSpec rootIo) :
-    ∃ e, hadReset self creation = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
+end keystore2.id_rotation.IdRotationState

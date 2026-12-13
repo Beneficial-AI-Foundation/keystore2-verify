@@ -1,21 +1,19 @@
 import Keystore2Verify.Specs.Defs.Externals
 
-namespace Keystore2Verify.Apc
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_security_apc.aidl.android.security.apc
-open keystore2.std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
-  renaming default → hashMapDefault
-open keystore2.core.time.Duration
-  renaming from_secs → durationFromSecs, checked_sub → durationCheckedSub,
-    checked_mul → durationCheckedMul
-open keystore2.std.time.Instant renaming elapsed → instantElapsed
-open Aeneas.Std.core.option.Option renaming unwrap_or → optionUnwrapOr
-open keystore2.std.sync.mpsc (Sender)
-open keystore2.std.collections.hash.map (HashMap)
-open keystore2.std.hash.random (RandomState)
-open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
+/-!
+# Spec theorem for `keystore2::apc::{keystore2::apc::ApcManager}::is_supported`
 
-/-- boundary(keystore2_apc_compat::ApcHal::try_get_service): the statement pins the outcome `o` of
+`ApcManager::is_supported` returns `Ok true` exactly when the APC service lookup finds a service.
+
+Source: "keystore2/src/apc.rs"
+-/
+
+namespace keystore2.apc.ApcManager
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::apc::{keystore2::apc::ApcManager}::is_supported`**
+
+boundary(keystore2_apc_compat::ApcHal::try_get_service): the statement pins the outcome `o` of
 the service lookup (one lookup, idealisation I3); which APC service the device has is ambient
 state.
 dropped effect: handle close. conditional: if `ApcHal::try_get_service` returns `o`, then
@@ -23,9 +21,11 @@ dropped effect: handle close. conditional: if `ApcHal::try_get_service` returns 
 the outcome of `try_get_service`. In Rust the service handle in `o` is dropped at the end of the
 call, which closes it; the translation runs no destructor, so the close is not stated (see "What
 the model does not represent" in `formal/EXTRACTION.md`). -/
-theorem apc_manager_is_supported_ok (o : Option keystore2_apc_compat.ApcHal)
+@[step]
+theorem is_supported_spec (o : Option keystore2_apc_compat.ApcHal)
     (h : keystore2_apc_compat.ApcHal.try_get_service = ok o) :
-    ∃ b, apc.ApcManager.is_supported = ok (.Ok b) ∧ (b = true ↔ o ≠ none) := by
+    is_supported ⦃ (result : core.result.Result Bool anyhow.Error) =>
+      ∃ b, result = .Ok b ∧ (b = true ↔ o ≠ none) ⦄ := by
   sorry
 
-end Keystore2Verify.Apc
+end keystore2.apc.ApcManager

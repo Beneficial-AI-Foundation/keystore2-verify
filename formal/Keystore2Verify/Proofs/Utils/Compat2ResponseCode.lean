@@ -1,69 +1,44 @@
 import Keystore2Verify.Specs.Defs.Utils
 
-namespace Keystore2Verify.Utils
-open Aeneas Aeneas.Std Result keystore2
+/-!
+# Spec theorem for `keystore2::utils::compat_2_response_code`
 
-/-! In each theorem the codes of the compatibility module are those of the stand-in
+`compat_2_response_code` turns a response code of the compatibility module for the protected
+confirmation service into a `ResponseCode` of the APC AIDL interface. The codes 0 to 5 give the
+`ResponseCode` with the same number, and every larger code gives `SYSTEM_ERROR`.
+
+Source: "keystore2/src/utils.rs"
+-/
+
+namespace keystore2.utils
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Utils
+
+/-- **Spec theorem for `keystore2::utils::compat_2_response_code`**
+
+conditional: `compat_2_response_code` returns the APC `ResponseCode` with the same number for the
+codes 0 to 4 (`OK`, `CANCELLED`, `ABORTED`, `OPERATION_PENDING`, `IGNORED`), and
+`ResponseCode::SYSTEM_ERROR`, the number 5, for the code 5 and for every larger code. The codes of
+the compatibility module are those of the stand-in
 (fvs-harness/models/keystore2_apc_compat/src/lib.rs:6-11: `APC_COMPAT_ERROR_OK` is 0 up to
-`APC_COMPAT_ERROR_SYSTEM_ERROR`, 5), and the result is the number of the APC `ResponseCode`, from
-the assumptions about the constants of the APC interface: `ApcCompatCodesSpec` for `OK`,
-`CANCELLED` and `ABORTED`, `ExternalsMore.ApcResponseCodesSpec` for `OPERATION_PENDING`, `IGNORED`
-and `SYSTEM_ERROR`. -/
-
-/-- conditional: for the code `0`, `compat_2_response_code` returns `ResponseCode::OK` of the APC
-interface, the number 0. Hypothesis: the values of the constants (`ApcCompatCodesSpec`).
+`APC_COMPAT_ERROR_SYSTEM_ERROR`, 5). Hypotheses: only for the codes 0 to 2: the values of the
+constants `OK`, `CANCELLED` and `ABORTED` (`ApcCompatCodesSpec`); only for the codes from 3: the
+values of the constants `OPERATION_PENDING`, `IGNORED` and `SYSTEM_ERROR`
+(`ExternalsMore.ApcResponseCodesSpec`). That inherited assumption also fixes the fourth constant,
+`UNIMPLEMENTED` as 6, which `compat_2_response_code` does not use: the codes from 6 take the
+default arm and give `SYSTEM_ERROR`.
 Intent: the doc comment utils.rs:523-525 (the response code of the compatibility module as a
-`ResponseCode` of the APC AIDL) and the arm utils.rs:528. -/
-theorem compat_2_response_code_ok (hc : ApcCompatCodesSpec) :
-    utils.compat_2_response_code 0#u32 = ok 0#i32 := by
+`ResponseCode` of the APC AIDL), the arms utils.rs:528-533 and the default arm utils.rs:534 (an
+unknown code is a system error). -/
+@[step]
+theorem compat_2_response_code_spec (rc : Std.U32)
+    (hc : rc.val ≤ 2 → ApcCompatCodesSpec)
+    (hr : 3 ≤ rc.val → ExternalsMore.ApcResponseCodesSpec) :
+    compat_2_response_code rc
+      ⦃ (result : android_security_apc.aidl.android.security.apc.ResponseCode.ResponseCode) =>
+      (rc.val = 0 → result = 0#i32) ∧ (rc.val = 1 → result = 1#i32) ∧
+      (rc.val = 2 → result = 2#i32) ∧ (rc.val = 3 → result = 3#i32) ∧
+      (rc.val = 4 → result = 4#i32) ∧ (5 ≤ rc.val → result = 5#i32) ⦄ := by
   sorry
 
-/-- conditional: for the code `1`, `compat_2_response_code` returns `ResponseCode::CANCELLED` of the
-APC interface, the number 1. Hypothesis: the values of the constants (`ApcCompatCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the arm utils.rs:529. -/
-theorem compat_2_response_code_cancelled (hc : ApcCompatCodesSpec) :
-    utils.compat_2_response_code 1#u32 = ok 1#i32 := by
-  sorry
-
-/-- conditional: for the code `2`, `compat_2_response_code` returns `ResponseCode::ABORTED` of the
-APC interface, the number 2. Hypothesis: the values of the constants (`ApcCompatCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the arm utils.rs:530. -/
-theorem compat_2_response_code_aborted (hc : ApcCompatCodesSpec) :
-    utils.compat_2_response_code 2#u32 = ok 2#i32 := by
-  sorry
-
-/-- conditional: for the code `3`, `compat_2_response_code` returns
-`ResponseCode::OPERATION_PENDING` of the APC interface, the number 3. Hypothesis: the values of the
-constants (`ExternalsMore.ApcResponseCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the arm utils.rs:531. -/
-theorem compat_2_response_code_operation_pending (hc : ExternalsMore.ApcResponseCodesSpec) :
-    utils.compat_2_response_code 3#u32 = ok 3#i32 := by
-  sorry
-
-/-- conditional: for the code `4`, `compat_2_response_code` returns `ResponseCode::IGNORED` of the
-APC interface, the number 4. Hypothesis: the values of the constants
-(`ExternalsMore.ApcResponseCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the arm utils.rs:532. -/
-theorem compat_2_response_code_ignored (hc : ExternalsMore.ApcResponseCodesSpec) :
-    utils.compat_2_response_code 4#u32 = ok 4#i32 := by
-  sorry
-
-/-- conditional: for the code `5`, `compat_2_response_code` returns `ResponseCode::SYSTEM_ERROR` of
-the APC interface, the number 5. Hypothesis: the values of the constants
-(`ExternalsMore.ApcResponseCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the arm utils.rs:533. -/
-theorem compat_2_response_code_system_error (hc : ExternalsMore.ApcResponseCodesSpec) :
-    utils.compat_2_response_code 5#u32 = ok 5#i32 := by
-  sorry
-
-/-- conditional: for every code `rc` of 6 or more, `compat_2_response_code` returns the constant
-`ResponseCode::SYSTEM_ERROR`, the number 5, as for the code 5. Hypothesis: the values of the
-constants (`ExternalsMore.ApcResponseCodesSpec`).
-Intent: the doc comment utils.rs:523-525 and the default arm utils.rs:534 (an unknown code is a
-system error). -/
-theorem compat_2_response_code_other (rc : Std.U32) (hrc : 6 ≤ rc.val)
-    (hc : ExternalsMore.ApcResponseCodesSpec) :
-    utils.compat_2_response_code rc = ok 5#i32 := by
-  sorry
-
-end Keystore2Verify.Utils
+end keystore2.utils

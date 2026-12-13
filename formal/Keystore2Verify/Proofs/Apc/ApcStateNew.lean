@@ -1,6 +1,42 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
 
+/-!
+# Spec theorems for `keystore2::apc::{keystore2::apc::ApcState}::new`
+
+`ApcState::new sender` returns a state with no session, an empty rate-limiting map and the given
+sender, and fails exactly when `HashMap::default` fails.
+
+Source: "keystore2/src/apc.rs"
+-/
+
+namespace keystore2.apc.ApcState
+open Aeneas Aeneas.Std Result
+open Keystore2Verify
+
+/-- **Spec theorem for `keystore2::apc::{keystore2::apc::ApcState}::new`**
+
+conditional: `ApcState::new` returns a state with no session, an empty rate-limiting map, and
+the given sender unchanged. `ents` observes the entries of the map. Hypotheses: the assumption
+about `HashMap::default`, and that the hasher seed is available.
+Intent: the body (apc.rs:166-168) and the rate limiting in `present_prompt` (apc.rs:257), which
+finds no rate information for an app that has not been seen: a new state limits no app. -/
+@[step]
+theorem new_spec
+    (confirmation_token_sender : std.sync.mpsc.Sender (alloc.vec.Vec Std.U8))
+    (ents : std.collections.hash.map.HashMap utils.AppUid RateInfo std.hash.random.RandomState
+      alloc.alloc.Global → List (utils.AppUid × RateInfo))
+    (hdef : Globals.HashMapDefaultEmptySpec utils.AppUid RateInfo ents)
+    (hseed : ExternalsMore.HasherSeeded) :
+    new confirmation_token_sender ⦃ (result : ApcState) =>
+      ∃ hm,
+        result = { session := none, rate_limiting := hm,
+                   confirmation_token_sender := confirmation_token_sender } ∧
+        ents hm = [] ⦄ := by
+  sorry
+
+end keystore2.apc.ApcState
+
 namespace Keystore2Verify.Apc
 open Aeneas Aeneas.Std Result keystore2
 open keystore2.android_security_apc.aidl.android.security.apc
@@ -15,22 +51,6 @@ open keystore2.std.sync.mpsc (Sender)
 open keystore2.std.collections.hash.map (HashMap)
 open keystore2.std.hash.random (RandomState)
 open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
-
-/-- conditional: `ApcState::new` returns a state with no session, an empty rate-limiting map, and
-the given sender unchanged. `ents` observes the entries of the map. Hypotheses: the assumption
-about `HashMap::default`, and that the hasher seed is available.
-Intent: the body (apc.rs:166-168) and the rate limiting in `present_prompt` (apc.rs:257), which
-finds no rate information for an app that has not been seen: a new state limits no app. -/
-theorem apc_state_new_ok
-    (sender : Sender (alloc.vec.Vec Std.U8))
-    (ents : HashMap utils.AppUid apc.RateInfo RandomState alloc.alloc.Global →
-      List (utils.AppUid × apc.RateInfo))
-    (hdef : Globals.HashMapDefaultEmptySpec utils.AppUid apc.RateInfo ents)
-    (hseed : ExternalsMore.HasherSeeded) :
-    ∃ hm, apc.ApcState.new sender =
-      ok { session := none, rate_limiting := hm, confirmation_token_sender := sender } ∧
-      ents hm = [] := by
-  sorry
 
 /-- conditional: if `HashMap::default` fails with `x`, `ApcState::new` fails with `x`. Hypothesis:
 the outcome of `HashMap::default`. -/

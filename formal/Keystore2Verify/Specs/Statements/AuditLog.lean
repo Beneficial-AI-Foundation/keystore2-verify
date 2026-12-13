@@ -11,17 +11,22 @@ open android_system_keystore2.aidl.android.system.keystore2
 open Keystore2Verify.Externals
 
 recall key_owner_app (nspace : Std.I64) (uid : Std.I32) :
-    audit_log.key_owner (0#i32 : Domain.Domain) nspace uid = ok uid
+    audit_log.key_owner (0#i32 : Domain.Domain) nspace uid
+      ⦃ (result : Std.I32) =>
+      result = uid ⦄
 
 recall key_owner_selinux (nspace : Std.I64) (uid : Std.I32) :
-    ∃ r, audit_log.key_owner (2#i32 : Domain.Domain) nspace uid = ok r ∧
-      r.bv = nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ r.val < 0
+    audit_log.key_owner (2#i32 : Domain.Domain) nspace uid
+      ⦃ (result : Std.I32) =>
+      result.bv = nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ result.val < 0 ⦄
 
 recall key_owner_other (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec)
     (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec)
     (domain : Domain.Domain) (h0 : domain ≠ 0#i32) (h2 : domain ≠ 2#i32)
     (nspace : Std.I64) (uid : Std.I32) :
-    audit_log.key_owner domain nspace uid = ok 0#i32
+    audit_log.key_owner domain nspace uid
+      ⦃ (result : Std.I32) =>
+      result = 0#i32 ⦄
 
 end KeyOwner
 

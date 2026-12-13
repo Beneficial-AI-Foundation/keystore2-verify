@@ -1,35 +1,48 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
-namespace Keystore2Verify.DatabaseKeystoreDb
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
+/-!
+# Spec theorems for `keystore2::database::KeystoreDB::store_new_key`
+
+`store_new_key` stores a new key with an alias. It rejects a descriptor that is not valid before
+the transaction starts. The closure of the transaction creates the key entry, stores the blobs,
+the certificates, the parameters and the metadata, and binds the alias.
+
+An accepted descriptor has an alias, the domain `APP` (0) or `SELINUX` (2), and no blob. Every
+other descriptor returns the same error before the transaction starts (the spec theorem of the
+method). An accepted descriptor goes to an immediate transaction `TX_store_new_key`
+(`store_new_key_transaction`). The helpers that the closure calls are not translated, and their
+SQLite effects are not modelled.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
-open database.KeystoreDB.store_new_key.closure.Insts renaming
-  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
   renaming INVALID_ARGUMENT → invalidArgument
 
-/-! In the Rust source the descriptor is accepted when it has an alias, the domain is `APP` (0) or
-`SELINUX` (2), and it has no blob. Every other descriptor returns the same error before the
-transaction starts. The Rust source tests the three conditions in one `match`, so no result
-depends on their order. The theorems
-about the three kinds of rejected descriptor assume the `context` assumption for a keystore2 error.
-An accepted descriptor goes to an immediate transaction `TX_store_new_key`. Its closure creates the
-key entry, stores the superseded blob (if any), the key blob, the certificate and the chain (if any),
-the parameters and the metadata, and binds the alias to the new key; it asks for garbage collection
-when the alias displaced a key or a superseded blob was stored. The helpers it calls are not
-translated, and their SQLite effects are not modelled. -/
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key`**
 
-/-- conditional: a descriptor without an alias is rejected. The result is an `Err` whose root cause
-is the keystore2 error `Rc INVALID_ARGUMENT`, and the database is returned unchanged. In the
-Rust source this path returns before `with_transaction` is called. Hypotheses: `watch` returns,
-and so does the drop of its watch point when the method returns (`WatchDropReturns drops w`);
-`format` and `from_str_nonconst` do not panic; the `context` assumption for a keystore2 error.
+conditional: a descriptor without an alias, with an alias and a domain that is neither `APP` (0)
+nor `SELINUX` (2) (whatever its blob), or with an alias, the domain `APP` or `SELINUX` and a blob,
+is rejected. The result is an `Err` whose root cause is the keystore2 error `Rc INVALID_ARGUMENT`,
+and the database is returned unchanged. In the Rust source this path returns before
+`with_transaction` is called; an accepted descriptor is `store_new_key_transaction`. Hypotheses:
+`watch` returns, and so does the drop of its watch point when the method returns
+(`WatchDropReturns drops w`); `format` and `from_str_nonconst` do not panic; the `context`
+assumption for a keystore2 error; the descriptor is rejected.
 message text not specified (idealisation I6)
 Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX.") of
 the check database.rs:1942-1951, and the doc comment database.rs:1925-1926 (the new key is bound to
-the given alias). -/
-theorem store_new_key_no_alias (root : anyhow.Error → ErrRoot)
+the given alias).
+Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX.").
+Intent: the check database.rs:1942-1951, whose accepted patterns require `blob: None` (a new key
+is addressed by its alias, not by a blob). -/
+@[step]
+theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
@@ -37,56 +50,38 @@ theorem store_new_key_no_alias (root : anyhow.Error → ErrRoot)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (halias : key.alias = none)
+    (hkey : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    ∃ e, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
-        km_uuid = ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
+    store_new_key self key key_type params blob_info cert_info metadata km_uuid
+        ⦃ (res, db1) =>
+      db1 = self ∧
+      match res with
+      | .Ok _ => False
+      | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
   sorry
 
-/-- conditional: a descriptor with an alias and a domain that is neither `APP` (0) nor `SELINUX`
-(2) is rejected, with the same result as in `store_new_key_no_alias`. The blob of the descriptor
-does not matter. Hypotheses as in `store_new_key_no_alias`.
-message text not specified (idealisation I6)
-Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX."). -/
-theorem store_new_key_bad_domain (root : anyhow.Error → ErrRoot)
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
-    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
-    (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
-    (w : Option watchdog_rs.WatchPoint)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (halias : key.alias = some a) (h0 : key.domain ≠ 0#i32) (h2 : key.domain ≠ 2#i32)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    ∃ e, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
-        km_uuid = ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
-  sorry
+end keystore2.database.KeystoreDB
 
-/-- conditional: a descriptor with an alias and the domain `APP` (0) or `SELINUX` (2), but with a
-blob, is rejected, with the same result as in `store_new_key_no_alias`. Hypotheses as in
-`store_new_key_no_alias`.
-message text not specified (idealisation I6)
-Intent: the check database.rs:1942-1951, whose accepted patterns require `blob: None` (a new key
-is addressed by its alias, not by a blob). -/
-theorem store_new_key_has_blob (root : anyhow.Error → ErrRoot)
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
-    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
-    (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
-    (b : alloc.vec.Vec Std.U8) (w : Option watchdog_rs.WatchPoint)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
-    (hblob : key.blob = some b)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    ∃ e, database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
-        km_uuid = ok (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) := by
-  sorry
+namespace Keystore2Verify.DatabaseKeystoreDb
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
+open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.store_new_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+/-! The transaction closure of `store_new_key` keeps its statements in this form, one per outcome,
+and has no single spec theorem. The translation models `set_blob_internal` as a function of its
+arguments, so when the superseded blob and its metadata equal the key blob and its metadata
+(`BlobInfo::new_with_superseded(b, m, Some((b, m)))`, database.rs:667), the two writes of
+database.rs:1962-1970 are one Lean term. SQLite can accept the first write and return an error
+(for example `SQLITE_FULL`) on the second. A single statement over every outcome would need a
+premise that keeps the two writes apart, and `store_new_key_closure_ok` has no such premise. -/
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
 KeyMetaData::store_in_db, rebind_alias): the statement pins the arguments and the outcome of each
 helper call of the closure. The rows they write are SQLite state that the model does not represent.
 conditional: the transaction closure of `store_new_key`, on the domain `d`, the namespace `ns`, the
@@ -131,12 +126,16 @@ theorem store_new_key_closure_ok
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
     (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec Bool) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx =
-      ok (.Ok (b || bi.superseded_blob.isSome, g)) ∧
-      b = decide (0 < updated tx g sa d ns kt) := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      result = .Ok (b || bi.superseded_blob.isSome, g) ∧
+      b = decide (0 < updated tx g sa d ns kt) ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the outcome
 of the call. conditional: if creating the key entry returns an error `e`, the transaction closure
 of `store_new_key` returns an error with the root cause of `e`, and no other helper is called.
 Hypotheses: `create_key_entry_internal` returns `Err e`; the `context` assumption for
@@ -156,9 +155,11 @@ theorem store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
     (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyIdGuard)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
+
 
 /-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the
 outcome of the call. conditional: if creating the key entry fails with `err` (a panic:
@@ -179,7 +180,10 @@ theorem store_new_key_closure_create_fails
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, and storing the superseded blob `sb`
 (with its metadata `smd`) as `KEY_BLOB` returns an error `e`, the transaction closure of
@@ -211,11 +215,15 @@ theorem store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, the superseded blob (if any) is stored,
 and storing the key blob with its metadata as `KEY_BLOB` returns an error `e`, the transaction
@@ -248,11 +256,15 @@ theorem store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, the superseded blob (if any) and the
 key blob are stored, and storing the certificate `c` as `CERT` returns an error `e`, the transaction
@@ -289,11 +301,15 @@ theorem store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
 arguments and the outcome of each helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, the blobs and the certificate (if any)
 are stored, and storing the chain `c` as `CERT_CHAIN` returns an error `e`, the transaction closure
@@ -333,11 +349,15 @@ theorem store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal,
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal,
 insert_keyparameter_internal): the statement pins the arguments and the outcome of each helper call
 up to the failing one.
 conditional: if the key entry is created with the guard `g`, the blobs, the certificate and the
@@ -378,11 +398,15 @@ theorem store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
 KeyMetaData::store_in_db): the statement pins the arguments and the outcome of each helper call up
 to the failing one.
 conditional: if the key entry is created with the guard `g`, the blobs and the parameters are
@@ -424,11 +448,15 @@ theorem store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+
+boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
 KeyMetaData::store_in_db, rebind_alias): the statement pins the arguments and the outcome of each
 helper call up to the failing one.
 conditional: if the key entry is created with the guard `g`, every write is done, and binding the
@@ -474,8 +502,9 @@ theorem store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root Bool)
     (hwe : walks e) :
-    ∃ e', newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧
-      root e' = root e := by
+    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = root e ⦄ := by
   sorry
 
 /-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
@@ -578,3 +607,5 @@ theorem store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
     database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = fail err := by
   sorry
+
+end Keystore2Verify.DatabaseKeystoreDb

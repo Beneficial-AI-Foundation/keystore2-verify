@@ -1,32 +1,67 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open error.SerializedError.Insts
-open CoreCloneClone renaming clone → serializedClone
-open CoreCmpPartialEqSerializedError renaming eq → serializedEq
-open CoreCmpOrd renaming cmp → serializedCmp
-open CoreCmpPartialOrdSerializedError renaming partial_cmp → serializedPartialCmp
+/-!
+# Spec theorems for `keystore2::error::SerializedError`
 
-/-- exact: `SerializedError::clone` returns a copy of the code. -/
-theorem SerializedError_clone (x : error.SerializedError) : serializedClone x = ok x := by
+`SerializedError` is the code of an error on the wire, a signed 32-bit number. Its derived `Clone`,
+`PartialEq`, `Ord` and `PartialOrd` copy the code and compare codes as signed numbers.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error.SerializedError.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{impl core::clone::Clone for keystore2::error::SerializedError}::clone`**
+
+exact: `SerializedError::clone` returns a copy of the code. -/
+@[step]
+theorem clone_spec (self : error.SerializedError) :
+    clone self ⦃ (result : error.SerializedError) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `SerializedError::eq` returns `true` exactly when the two codes are equal. -/
-theorem SerializedError_eq (x y : error.SerializedError) :
-    serializedEq x y = ok (decide (x = y)) := by
+end keystore2.error.SerializedError.Insts.CoreCloneClone
+
+namespace keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::SerializedError> for keystore2::error::SerializedError}::eq`**
+
+exact: `SerializedError::eq` returns `true` exactly when the two codes are equal. -/
+@[step]
+theorem eq_spec (self other : error.SerializedError) :
+    eq self other ⦃ (result : Bool) =>
+      result = decide (self = other) ⦄ := by
   sorry
 
-/-- exact: `SerializedError::cmp` compares the codes as signed 32-bit numbers. -/
-theorem SerializedError_cmp (x y : error.SerializedError) :
-    serializedCmp x y = ok (compare x.val y.val) := by
+end keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
+
+namespace keystore2.error.SerializedError.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::Ord for keystore2::error::SerializedError}::cmp`**
+
+exact: `SerializedError::cmp` compares the codes as signed 32-bit numbers. -/
+@[step]
+theorem cmp_spec (self other : error.SerializedError) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄ := by
   sorry
 
-/-- exact: `SerializedError::partial_cmp` always returns `Some` of the comparison of the codes as
+end keystore2.error.SerializedError.Insts.CoreCmpOrd
+
+namespace keystore2.error.SerializedError.Insts.CoreCmpPartialOrdSerializedError
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialOrd<keystore2::error::SerializedError> for keystore2::error::SerializedError}::partial_cmp`**
+
+exact: `SerializedError::partial_cmp` always returns `Some` of the comparison of the codes as
 signed 32-bit numbers. -/
-theorem SerializedError_partial_cmp (x y : error.SerializedError) :
-    serializedPartialCmp x y = ok (some (compare x.val y.val)) := by
+@[step]
+theorem partial_cmp_spec (self other : error.SerializedError) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄ := by
   sorry
 
-end Keystore2Verify.Error
+end keystore2.error.SerializedError.Insts.CoreCmpPartialOrdSerializedError

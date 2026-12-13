@@ -1,43 +1,37 @@
 import Keystore2Verify.Proofs.Entropy.FeederInfo
 import Keystore2Verify.Proofs.Entropy.GetEntropy
 
-namespace Keystore2Verify.Entropy
-
-section FeederInfo
-open Aeneas Aeneas.Std Result keystore2
+namespace keystore2.entropy.FeederInfo.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open entropy.FeederInfo.Insts.CoreDefaultDefault renaming default → feederDefault
-open std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
-  renaming default → hashMapDefault
 
-recall feeder_info_default
+recall default_spec
     (ents : std.collections.hash.map.HashMap SecurityLevel.SecurityLevel std.time.Instant
       std.hash.random.RandomState alloc.alloc.Global →
       List (SecurityLevel.SecurityLevel × std.time.Instant))
     (hdef : Globals.HashMapDefaultEmptySpec SecurityLevel.SecurityLevel std.time.Instant ents)
     (hseed : ExternalsMore.HasherSeeded) :
-    ∃ hm, feederDefault = ok { last_feed := hm } ∧ ents hm = []
+    default ⦃ (result : FeederInfo) =>
+      ∃ hm, result = { last_feed := hm } ∧ ents hm = [] ⦄
 
-end FeederInfo
+end keystore2.entropy.FeederInfo.Insts.CoreDefaultDefault
 
-section GetEntropy
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open keystore2_crypto.error.Error.Insts
+namespace keystore2.entropy
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.Entropy
 
-recall get_entropy_ok (root : anyhow.Error → ErrRoot) (hgen : GenerateRandomDataSpec)
+recall get_entropy_spec (root : anyhow.Error → ErrRoot) (hgen : GenerateRandomDataSpec)
     (hctx : CryptoStrCtxAssumption root (alloc.vec.Vec Std.U8))
-    (size : Std.Usize) (v : alloc.vec.Vec Std.U8)
-    (h : keystore2_crypto.generate_random_data size = ok (.Ok v)) :
-    entropy.get_entropy size = ok (.Ok v) ∧ v.val.length = size.val
+    (size : Std.Usize)
+    (h : keystore2_crypto.generate_random_data size ⦃ fun _ => True ⦄) :
+    get_entropy size ⦃ (result : core.result.Result (alloc.vec.Vec U8) anyhow.Error) =>
+      match result with
+      | .Ok v =>
+          keystore2_crypto.generate_random_data size = ok (.Ok v) ∧ v.val.length = size.val
+      | .Err e =>
+          keystore2_crypto.generate_random_data size =
+            ok (.Err keystore2_crypto.error.Error.RandomNumberGenerationFailed) ∧
+          root e = .crypto keystore2_crypto.error.Error.RandomNumberGenerationFailed ⦄
 
-recall get_entropy_err (root : anyhow.Error → ErrRoot) (hgen : GenerateRandomDataSpec)
-    (hctx : CryptoStrCtxAssumption root (alloc.vec.Vec Std.U8))
-    (size : Std.Usize) (ce : keystore2_crypto.error.Error)
-    (h : keystore2_crypto.generate_random_data size = ok (.Err ce)) :
-    ∃ e, entropy.get_entropy size = ok (.Err e) ∧
-      root e = ErrRoot.crypto keystore2_crypto.error.Error.RandomNumberGenerationFailed
-
-end GetEntropy
-
-end Keystore2Verify.Entropy
+end keystore2.entropy

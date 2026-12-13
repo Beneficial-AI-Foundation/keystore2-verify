@@ -1,7 +1,19 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 
-namespace Keystore2Verify.SuperKey
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
+/-!
+# Spec theorems for `SuperKeyManager::get_or_create_super_key`
+
+`get_or_create_super_key` loads the super key of a user from the database, or creates it when the
+database has none. The spec theorem gives the paths of the function that return: a key that is
+found, a key that is created, and the errors of the load, the extraction and the creation. The
+panics of the load and of the creation are separate statements.
+
+Source: "keystore2/src/super_key.rs"
+-/
+
+namespace keystore2.super_key.SuperKeyManager
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
 /-! `KeystoreDB::load_super_key` is a database call that the translation keeps opaque; the
 statements pin its arguments and take its outcome as a hypothesis (a boundary).
@@ -17,146 +29,104 @@ method drops the key `reencrypt_with` that it owns unused; the statements of the
 the premise `ReencryptDropReturns dropsRw reencrypt_with` that this drop returns (it holds for
 `None`, and when another strong reference to the key lives, as at the call super_key.rs:864-870). -/
 
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
+/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_or_create_super_key`**
+
+boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
-dropped effect: the guard `g` of the key id is dropped, which unlocks the key id; the model does not
+dropped effect: when the load returns a key, the guard `g` of the key id is dropped, which unlocks
+the key id; the model does not represent the drop (idealisation I1). The key `reencrypt_with`, if
+any, is dropped unused when the load returns an error, and is dropped when the extraction or
+`create_super_key`, to which the method passes it, returns its error; when that is its last strong
+reference, its key bytes are zeroed and unlocked (the destructor of `ZVec`, crypto/zvec.rs:74-89;
+at the call super_key.rs:864-870 the caller keeps another strong reference), and the drop of its
+own chain of keys to re-encrypt with need not return (`ReencryptDropReturns`); the model does not
 represent the drop (idealisation I1).
-conditional: if `db.load_super_key(key_type, user)` returns a key (`Some((g, ke))`, new
-database `db1`) and `extract_super_key_from_key_entry` returns `Ok(k)`, the function returns
-`Ok(k)`, the manager `self` unchanged and `db1`. The key has the algorithm of `key_type`, the
-identifier `DatabaseId(ke.id)` and `reencrypt_with`. Hypotheses: the outcomes of the two calls;
-the contract of the extraction; `dropsGuard g`.
-Intent: the doc comment super_key.rs:795 (a key that exists is fetched from the database) and the
-fields of `SuperKey` (super_key.rs:169-179). -/
-theorem SuperKeyManager_get_or_create_super_key_found (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
-    (material : SuperKeyArc → List Std.U8) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
-    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
-    (dropsGuard : database.KeyIdGuard → Prop)
-    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (g : database.KeyIdGuard) (ke : database.KeyEntry) (k : SuperKeyArc)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1))
-    (hgd : dropsGuard g)
-    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke
-      password reencrypt_with = ok (.Ok k)) :
-    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Ok k, self, db1) ∧
-    view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩ := by
-  sorry
-
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
-and the outcome of the load.
-conditional: if `db.load_super_key(key_type, user)` returns `None` (new database `db1`) and
-`create_super_key(self, db1, user, key_type, password, reencrypt_with)` returns `Ok(k)` with the
-manager `self2` and the database `db2`, the function returns `Ok(k)`, the manager `self`
-unchanged and `db2`. The key has the algorithm of `key_type`, an identifier `DatabaseId(id)` and
-`reencrypt_with`. Hypotheses: the outcomes of the two calls; the contract of `create_super_key`.
-Intent: the doc comment super_key.rs:795 (a key that does not exist is created), the comment
-super_key.rs:776-777 and the code super_key.rs:787-792. -/
-theorem SuperKeyManager_get_or_create_super_key_create
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (hcc : CreateSuperKeyContract view)
-    (self self2 : super_key.SuperKeyManager) (db db1 db2 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (k : SuperKeyArc)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1))
-    (hcreate : super_key.SuperKeyManager.create_super_key self db1 user key_type password
-      reencrypt_with = ok (.Ok k, self2, db2)) :
-    super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Ok k, self, db2) ∧
-    (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
-    (view k).reencryptWith = reencrypt_with := by
-  sorry
-
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
-and the outcome of the load.
-dropped effect: the key `reencrypt_with`, if any, which the method passes to `create_super_key`, is
-dropped when the creation returns its error;
-when that is its last strong reference, its key bytes are zeroed and unlocked (the destructor of
-`ZVec`, crypto/zvec.rs:74-89; at the call super_key.rs:864-870 the caller keeps another strong
-reference); the model does not represent the drop (idealisation I1).
-conditional: if `db.load_super_key(key_type, user)` returns `None` (new database `db1`) and
-`create_super_key(self, db1, user, key_type, password, reencrypt_with)` returns an error `e` with
-the manager `self2` and the database `db2`, the function returns an error with the root cause of
-`e`, the manager `self` unchanged and `db2`. Hypotheses: the outcomes of the two calls; the
-contract of `create_super_key`.
-Intent: the code super_key.rs:815 (the result of the creation is returned as it is). -/
-theorem SuperKeyManager_get_or_create_super_key_create_error (root : anyhow.Error → ErrRoot)
-    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (hcc : CreateSuperKeyContract view)
-    (self self2 : super_key.SuperKeyManager) (db db1 db2 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (e : anyhow.Error)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1))
-    (hcreate : super_key.SuperKeyManager.create_super_key self db1 user key_type password
-      reencrypt_with = ok (.Err e, self2, db2)) :
-    ∃ e', super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Err e', self, db2) ∧ root e' = root e := by
-  sorry
-
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
-and the outcome of the load.
-dropped effect: the key `reencrypt_with`, if any, which the method owns, is dropped unused when the
-method returns; when that is its last strong reference, its key bytes are zeroed and unlocked (the
-destructor of `ZVec`, crypto/zvec.rs:74-89), and the drop of its own chain of keys to re-encrypt
-with need not return (`ReencryptDropReturns`); the model does not represent the drop
-(idealisation I1), so the statement takes the premise that the drop returns.
-conditional: if `db.load_super_key(key_type, user)` returns an error (new database `db1`) and the
-drop of `reencrypt_with` returns (`ReencryptDropReturns dropsRw reencrypt_with`), the function
-returns an error with the same root cause (the `?` adds no context), the manager `self` unchanged
-and `db1`. In the Rust source this path returns before the extraction. Hypotheses: the outcome of
-the load; the drop of `reencrypt_with` returns (it does for `None`, and at the call
-super_key.rs:864-870, where the caller keeps another strong reference).
-Intent: the `?` at super_key.rs:806 (a failed load is passed on to the caller; no key is
-extracted or created). -/
-theorem SuperKeyManager_get_or_create_super_key_load_error (root : anyhow.Error → ErrRoot)
-    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (dropsRw : SuperKeyArc → Prop) (hrw : ReencryptDropReturns dropsRw reencrypt_with)
-    (e : anyhow.Error)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Err e, db1)) :
-    ∃ e', super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Err e', self, db1) ∧ root e' = root e := by
-  sorry
-
-/-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
-and the outcome of the load.
-dropped effect: the guard `g` of the key id is dropped, which unlocks the key id; the model does not
-represent the drop (idealisation I1). The key `reencrypt_with`, if any, which the method passes to
-the extraction, is dropped when the extraction returns its error; when that is its last strong
-reference, its key bytes are zeroed and unlocked (the destructor of `ZVec`, crypto/zvec.rs:74-89; at
-the call super_key.rs:864-870 the caller keeps another strong reference); the model does not
-represent the drop (I1).
-conditional: if the load returns a key and `extract_super_key_from_key_entry` returns an error
-`e`, the function returns an error with the same root cause (no context), the manager `self`
-unchanged and `db1`; by the contract of the extraction, the root cause is
+conditional: the manager is returned unchanged on every path. If `db.load_super_key(key_type,
+user)` returns a key (`Some((g, ke))`, new database `db1`) and `extract_super_key_from_key_entry`
+returns `Ok(k)`, the function returns `Ok(k)` and `db1`; the key has the algorithm of `key_type`,
+the identifier `DatabaseId(ke.id)` and `reencrypt_with`. If the load returns a key and the
+extraction returns an error `x`, the function returns an error with the same root cause (no
+context) and `db1`; by the contract of the extraction, the root cause is
 `Error::Rc(VALUE_CORRUPTED)` when the entry has no password-protected blob (`PasswordBlob`), and a
-`keystore2_crypto` error otherwise. Hypotheses: the outcomes of the two calls; the contract of the
-extraction (`ExtractSuperKeyContract`); `dropsGuard g`.
+`keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and `create_super_key(self, db0, user,
+key_type, password, reencrypt_with)` returns `Ok(k)` with the database `db1`, the function returns
+`Ok(k)` and `db1`; the key has the algorithm of `key_type`, an identifier `DatabaseId(id)` and
+`reencrypt_with`. If the creation returns an error `x` with the database `db1`, the function
+returns an error with the root cause of `x` and `db1`. If the load returns an error `x` (new
+database `db1`), the function returns an error with the same root cause (the `?` adds no context)
+and `db1`; in the Rust source this path returns before the extraction.
+Hypotheses: the load returns (its panic is `SuperKeyManager_get_or_create_super_key_load_fails`).
+Only when the load returns an error: the drop of `reencrypt_with` returns
+(`ReencryptDropReturns dropsRw reencrypt_with`; it does for `None`, and at the call
+super_key.rs:864-870, where the caller keeps another strong reference). Only when the load returns
+a key `Some((g, ke))`: the contract of the extraction (`ExtractSuperKeyContract`), `dropsGuard g`,
+and the extraction returns (a panic in it is not stated). Only when the load returns `None`: the
+contract of `create_super_key`, and the creation returns (its panic is
+`SuperKeyManager_get_or_create_super_key_create_fails`).
+Intent: the doc comment super_key.rs:795 (a key that exists is fetched from the database, and a key
+that does not exist is created), the fields of `SuperKey` (super_key.rs:169-179), the comment
+super_key.rs:776-777 and the code super_key.rs:787-792.
+Intent: the code super_key.rs:815 (the result of the creation is returned as it is).
+Intent: the `?` at super_key.rs:806 (a failed load is passed on to the caller; no key is
+extracted or created).
 Intent: the `?` at super_key.rs:813 (a key that exists but cannot be extracted is an error; no new
 key is created) and the error super_key.rs:582 (an entry without a complete password-protected blob
 is `VALUE_CORRUPTED`). -/
-theorem SuperKeyManager_get_or_create_super_key_extract_error (root : anyhow.Error → ErrRoot)
+@[step]
+theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (material : SuperKeyArc → List Std.U8) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
-    (ops : ExtractOps) (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
-    (dropsGuard : database.KeyIdGuard → Prop)
-    (self : super_key.SuperKeyManager) (db db1 : database.KeystoreDB)
-    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
-    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
-    (g : database.KeyIdGuard) (ke : database.KeyEntry) (e : anyhow.Error)
-    (hload : database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1))
-    (hgd : dropsGuard g)
-    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke
-      password reencrypt_with = ok (.Err e)) :
-    ∃ e', super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
-      reencrypt_with = ok (.Err e', self, db1) ∧ root e' = root e ∧
-      (¬ PasswordBlob ke → root e' = valueCorrupted) ∧
-      (PasswordBlob ke → ∃ c, root e' = ErrRoot.crypto c) := by
+    (ops : ExtractOps) (dropsGuard : database.KeyIdGuard → Prop) (dropsRw : SuperKeyArc → Prop)
+    (self : SuperKeyManager) (db : database.KeystoreDB) (user : utils.AndroidUserId)
+    (key_type : SuperKeyType) (password : keystore2_crypto.Password)
+    (reencrypt_with : Option SuperKeyArc)
+    (hload : database.KeystoreDB.load_super_key db key_type user ⦃ fun _ => True ⦄)
+    (hrw : ∀ x db1, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) →
+      ReencryptDropReturns dropsRw reencrypt_with)
+    (hext : ∀ g ke db1,
+      database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1) →
+      ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops ∧ dropsGuard g ∧
+      extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with
+        ⦃ fun _ => True ⦄)
+    (hcreate : ∀ db1, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1) →
+      CreateSuperKeyContract view ∧
+      create_super_key self db1 user key_type password reencrypt_with ⦃ fun _ => True ⦄) :
+    get_or_create_super_key self db user key_type password reencrypt_with
+      ⦃ (res, self1, db1) =>
+      self1 = self ∧
+      (match res with
+      | .Ok k =>
+          (∃ g ke, database.KeystoreDB.load_super_key db key_type user =
+              ok (.Ok (some (g, ke)), db1) ∧
+            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
+              ok (.Ok k) ∧
+            view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩) ∨
+          (∃ db0 self2, database.KeystoreDB.load_super_key db key_type user =
+              ok (.Ok none, db0) ∧
+            create_super_key self db0 user key_type password reencrypt_with =
+              ok (.Ok k, self2, db1) ∧
+            (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
+            (view k).reencryptWith = reencrypt_with)
+      | .Err e =>
+          (∃ x, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) ∧
+            root e = root x) ∨
+          (∃ g ke x, database.KeystoreDB.load_super_key db key_type user =
+              ok (.Ok (some (g, ke)), db1) ∧
+            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
+              ok (.Err x) ∧
+            root e = root x ∧ (¬ PasswordBlob ke → root e = valueCorrupted) ∧
+            (PasswordBlob ke → ∃ c, root e = ErrRoot.crypto c)) ∨
+          (∃ db0 self2 x, database.KeystoreDB.load_super_key db key_type user =
+              ok (.Ok none, db0) ∧
+            create_super_key self db0 user key_type password reencrypt_with =
+              ok (.Err x, self2, db1) ∧
+            root e = root x)) ⦄ := by
   sorry
+
+end keystore2.super_key.SuperKeyManager
+
+namespace Keystore2Verify.SuperKey
+open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the failure of the load.

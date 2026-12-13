@@ -1,23 +1,27 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open Aeneas.Std.core.result.Result renaming Ok → rOk, Err → rErr
+/-!
+# Spec theorem for `keystore2::error::map_binder_status_code`
 
-/-- exact: `map_binder_status_code` keeps an `Ok` value unchanged. -/
-theorem map_binder_status_code_ok {T : Type} (t : T) :
-    error.map_binder_status_code
-      (rOk t : core.result.Result T binder.StatusCode) =
-      ok (rOk t) := by
+`map_binder_status_code` turns the `Err` of a Binder status code into the `BinderTransaction`
+variant of `Error` and keeps an `Ok` value unchanged.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::map_binder_status_code`**
+
+exact: `map_binder_status_code` keeps an `Ok` value unchanged, and turns an `Err s` into an `Err`
+of the `BinderTransaction` variant that wraps `s`. -/
+@[step]
+theorem map_binder_status_code_spec {T : Type} (r : core.result.Result T binder.StatusCode) :
+    map_binder_status_code r ⦃ (result : core.result.Result T error.Error) =>
+      match result with
+      | .Ok v => r = .Ok v
+      | .Err e => ∃ s, r = .Err s ∧ e = .BinderTransaction s ⦄ := by
   sorry
 
-/-- exact: `map_binder_status_code` turns an `Err s` into an `Err` of the `BinderTransaction`
-variant that wraps `s`. -/
-theorem map_binder_status_code_err {T : Type} (s : binder.StatusCode) :
-    error.map_binder_status_code
-      (rErr s : core.result.Result T binder.StatusCode) =
-      ok (rErr (error.Error.BinderTransaction s)) := by
-  sorry
-
-end Keystore2Verify.Error
+end keystore2.error

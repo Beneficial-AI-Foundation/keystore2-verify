@@ -1,32 +1,69 @@
 import Keystore2Verify.Specs.Defs.Utils
 
-namespace Keystore2Verify.Utils
-open Aeneas Aeneas.Std Result keystore2
-open utils.AndroidUserId.Insts
-open CoreCmpPartialEqAndroidUserId renaming eq → androidUserIdEq
-open CoreCloneClone renaming clone → androidUserIdClone
-open CoreCmpOrd renaming cmp → androidUserIdCmp
-open CoreCmpPartialOrdAndroidUserId renaming partial_cmp → androidUserIdPartialCmp
+/-!
+# Spec theorems for the derived trait implementations of `keystore2::utils::AndroidUserId`
 
-/-- exact: `AndroidUserId::eq` never fails and returns `true` exactly when the two numbers
+`AndroidUserId` is a newtype for a signed integer. Its derived `PartialEq`, `Clone`, `Ord` and
+`PartialOrd` implementations never fail: they compare the two numbers as signed integers, or copy
+the value.
+
+Source: "keystore2/src/utils.rs"
+-/
+
+namespace keystore2.utils.AndroidUserId.Insts.CoreCmpPartialEqAndroidUserId
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::AndroidUserId> for keystore2::utils::AndroidUserId}::eq`**
+
+exact: `AndroidUserId::eq` never fails and returns `true` exactly when the two numbers
 are equal. -/
-theorem androidUserId_eq (x y : utils.AndroidUserId) :
-    androidUserIdEq x y = ok (decide (x = y)) := by
+@[step]
+theorem eq_spec (self other : utils.AndroidUserId) :
+    eq self other ⦃ (result : Bool) =>
+      result = decide (self = other) ⦄ := by
   sorry
 
-/-- exact: `AndroidUserId::clone` never fails and returns its argument. -/
-theorem androidUserId_clone (x : utils.AndroidUserId) : androidUserIdClone x = ok x := by
+end keystore2.utils.AndroidUserId.Insts.CoreCmpPartialEqAndroidUserId
+
+namespace keystore2.utils.AndroidUserId.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::AndroidUserId}::clone`**
+
+exact: `AndroidUserId::clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : utils.AndroidUserId) :
+    clone self ⦃ (result : utils.AndroidUserId) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `AndroidUserId::cmp` never fails. It compares the two numbers as signed integers. -/
-theorem androidUserId_cmp (x y : utils.AndroidUserId) :
-    androidUserIdCmp x y = ok (compare x.val y.val) := by
+end keystore2.utils.AndroidUserId.Insts.CoreCloneClone
+
+namespace keystore2.utils.AndroidUserId.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::Ord for keystore2::utils::AndroidUserId}::cmp`**
+
+exact: `AndroidUserId::cmp` never fails. It compares the two numbers as signed integers. -/
+@[step]
+theorem cmp_spec (self other : utils.AndroidUserId) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄ := by
   sorry
 
-/-- exact: `AndroidUserId::partial_cmp` never fails and returns `Some` of the signed comparison of
+end keystore2.utils.AndroidUserId.Insts.CoreCmpOrd
+
+namespace keystore2.utils.AndroidUserId.Insts.CoreCmpPartialOrdAndroidUserId
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::AndroidUserId> for keystore2::utils::AndroidUserId}::partial_cmp`**
+
+exact: `AndroidUserId::partial_cmp` never fails and returns `Some` of the signed comparison of
 the two numbers. -/
-theorem androidUserId_partial_cmp (x y : utils.AndroidUserId) :
-    androidUserIdPartialCmp x y = ok (some (compare x.val y.val)) := by
+@[step]
+theorem partial_cmp_spec (self other : utils.AndroidUserId) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄ := by
   sorry
 
-end Keystore2Verify.Utils
+end keystore2.utils.AndroidUserId.Insts.CoreCmpPartialOrdAndroidUserId

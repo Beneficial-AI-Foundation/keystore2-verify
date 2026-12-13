@@ -1,14 +1,27 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 
-namespace Keystore2Verify.SuperKey
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
+/-!
+# Spec theorems for `SuperKeyIdentifier::clone`
 
-open super_key.SuperKeyIdentifier.Insts renaming CoreCloneClone → identifierClone
+The derived `Clone::clone` of `SuperKeyIdentifier` returns the same identifier for both
+variants.
 
-/-- exact: `clone` on `SuperKeyIdentifier` never fails and returns its argument, for both
-variants (`DatabaseId` and `BootLevel`). -/
-theorem SuperKeyIdentifier_clone (i : super_key.SuperKeyIdentifier) :
-    identifierClone.clone i = ok i := by
+Source: "keystore2/src/super_key.rs"
+-/
+
+namespace keystore2.super_key.SuperKeyIdentifier.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::super_key::{impl core::clone::Clone for keystore2::super_key::SuperKeyIdentifier}::clone`**
+
+exact: `clone` on `SuperKeyIdentifier` never fails and returns its argument, for both
+variants (`DatabaseId` and `BootLevel`).
+Intent: the derived `Clone` of `SuperKeyIdentifier` (super_key.rs:138), a copy of the variant and
+of its id or level. -/
+@[step]
+theorem clone_spec (self : SuperKeyIdentifier) :
+    clone self ⦃ (result : SuperKeyIdentifier) =>
+      result = self ⦄ := by
   sorry
 
-end Keystore2Verify.SuperKey
+end keystore2.super_key.SuperKeyIdentifier.Insts.CoreCloneClone

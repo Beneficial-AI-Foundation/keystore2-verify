@@ -5,301 +5,215 @@ import Keystore2Verify.Proofs.KeyParameter.ValueCmp
 import Keystore2Verify.Proofs.KeyParameter.ParamTraits
 import Keystore2Verify.Proofs.KeyParameter.Param
 
+namespace keystore2.key_parameter.KeyParameterValue
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open Keystore2Verify.KeyParameter
+
+recall get_tag_spec (self : KeyParameterValue)
+    (h : (∀ a, self ≠ .Algorithm a) → (∀ c, self ≠ .EcCurve c) → TagConstantsSpec) :
+    get_tag self ⦃ (result : Tag.Tag) =>
+      result = tagNum self ⦄
+
+end keystore2.key_parameter.KeyParameterValue
+
+namespace keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open Keystore2Verify Keystore2Verify.KeyParameter
+
+recall eq_spec (self other : KeyParameterValue)
+    (hKeyPurpose : ∀ a b, self = .KeyPurpose a → other = .KeyPurpose b → KeyPurposeTraitsSpec)
+    (hAlgorithm : ∀ a b, self = .Algorithm a → other = .Algorithm b → AlgorithmTraitsSpec)
+    (hBlockMode : ∀ a b, self = .BlockMode a → other = .BlockMode b → BlockModeTraitsSpec)
+    (hDigest : ∀ a b, self = .Digest a → other = .Digest b → DigestTraitsSpec)
+    (hRsaOaepMgfDigest : ∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
+      DigestTraitsSpec)
+    (hPaddingMode : ∀ a b, self = .PaddingMode a → other = .PaddingMode b →
+      PaddingModeTraitsSpec)
+    (hEcCurve : ∀ a b, self = .EcCurve a → other = .EcCurve b → EcCurveTraitsSpec)
+    (hMlDsaVariant : ∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
+      MlDsaVariantTraitsSpec)
+    (hHardwareAuthenticatorType : ∀ a b, self = .HardwareAuthenticatorType a →
+      other = .HardwareAuthenticatorType b → DatabasePerboot.HardwareAuthenticatorTypeEqSpec)
+    (hKeyOrigin : ∀ a b, self = .KeyOrigin a → other = .KeyOrigin b → KeyOriginTraitsSpec) :
+    eq self other ⦃ (result : Bool) =>
+      (result = true ↔ self = other) ⦄
+
+end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
+
+namespace keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open Keystore2Verify Keystore2Verify.KeyParameter
+
+recall clone_spec (self : KeyParameterValue)
+    (hKeyPurpose : ∀ a, self = .KeyPurpose a → KeyPurposeTraitsSpec)
+    (hAlgorithm : ∀ a, self = .Algorithm a → AlgorithmTraitsSpec)
+    (hBlockMode : ∀ a, self = .BlockMode a → BlockModeTraitsSpec)
+    (hDigest : ∀ a, self = .Digest a → DigestTraitsSpec)
+    (hRsaOaepMgfDigest : ∀ a, self = .RsaOaepMgfDigest a → DigestTraitsSpec)
+    (hPaddingMode : ∀ a, self = .PaddingMode a → PaddingModeTraitsSpec)
+    (hEcCurve : ∀ a, self = .EcCurve a → EcCurveTraitsSpec)
+    (hMlDsaVariant : ∀ a, self = .MlDsaVariant a → MlDsaVariantTraitsSpec)
+    (hHardwareAuthenticatorType : ∀ a, self = .HardwareAuthenticatorType a →
+      ExternalsMore.HardwareAuthenticatorTypeTraitsSpec)
+    (hKeyOrigin : ∀ a, self = .KeyOrigin a → KeyOriginTraitsSpec) :
+    clone self ⦃ (result : KeyParameterValue) =>
+      result = self ⦄
+
+end keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone
+
+namespace keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open Keystore2Verify Keystore2Verify.KeyParameter
+
+recall cmp_spec (self other : KeyParameterValue)
+    (hVec : ∀ c x y, IsVecCtor c → self = c x → other = c y → Database.VecU8CmpSpec)
+    (hKeyPurpose : ∀ a b, self = .KeyPurpose a → other = .KeyPurpose b → KeyPurposeTraitsSpec)
+    (hAlgorithm : ∀ a b, self = .Algorithm a → other = .Algorithm b → AlgorithmTraitsSpec)
+    (hBlockMode : ∀ a b, self = .BlockMode a → other = .BlockMode b → BlockModeTraitsSpec)
+    (hDigest : ∀ a b, self = .Digest a → other = .Digest b → DigestTraitsSpec)
+    (hRsaOaepMgfDigest : ∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
+      DigestTraitsSpec)
+    (hPaddingMode : ∀ a b, self = .PaddingMode a → other = .PaddingMode b →
+      PaddingModeTraitsSpec)
+    (hEcCurve : ∀ a b, self = .EcCurve a → other = .EcCurve b → EcCurveTraitsSpec)
+    (hMlDsaVariant : ∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
+      MlDsaVariantTraitsSpec)
+    (hHardwareAuthenticatorType : ∀ a b, self = .HardwareAuthenticatorType a →
+      other = .HardwareAuthenticatorType b → ExternalsMore.HardwareAuthenticatorTypeTraitsSpec)
+    (hKeyOrigin : ∀ a b, self = .KeyOrigin a → other = .KeyOrigin b → KeyOriginTraitsSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      (self.ctorIdx < other.ctorIdx → result = Ordering.lt) ∧
+      (other.ctorIdx < self.ctorIdx → result = Ordering.gt) ∧
+      (IsUnitValue self → self.ctorIdx = other.ctorIdx → result = Ordering.eq) ∧
+      (∀ c x y, IsI32Ctor c → self = c x → other = c y → result = compare x.val y.val) ∧
+      (∀ c x y, IsI64Ctor c → self = c x → other = c y → result = compare x.val y.val) ∧
+      (∀ c x y, IsVecCtor c → self = c x → other = c y →
+        result = Database.lexCmp x.val y.val) ∧
+      (∀ a b, self = .KeyPurpose a → other = .KeyPurpose b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .Algorithm a → other = .Algorithm b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .BlockMode a → other = .BlockMode b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .Digest a → other = .Digest b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .PaddingMode a → other = .PaddingMode b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .EcCurve a → other = .EcCurve b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .HardwareAuthenticatorType a → other = .HardwareAuthenticatorType b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+      (∀ a b, self = .KeyOrigin a → other = .KeyOrigin b →
+        result = compare (a : Std.I32).val (b : Std.I32).val) ⦄
+
+end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
+  renaming eq → valueEq
+open Keystore2Verify.KeyParameter
+
+recall eq_spec (self other : key_parameter.KeyParameter)
+    (hValue : valueEq self.value other.value ⦃ fun _ => True ⦄)
+    (hLevel : valueEq self.value other.value = ok true → SecurityLevelTraitsSpec) :
+    eq self other ⦃ (result : Bool) =>
+      ∃ b, valueEq self.value other.value = ok b ∧
+        (result = true ↔ b = true ∧ self.security_level = other.security_level) ⦄
+
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clone → valueClone
+open Keystore2Verify.KeyParameter
+
+recall clone_spec (self : key_parameter.KeyParameter)
+    (hValue : valueClone self.value ⦃ fun _ => True ⦄)
+    (hLevel : SecurityLevelTraitsSpec) :
+    clone self ⦃ (result : key_parameter.KeyParameter) =>
+      ∃ v, valueClone self.value = ok v ∧
+        result = { value := v, security_level := self.security_level } ⦄
+
+end keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd renaming cmp → valueCmp
+open Keystore2Verify.KeyParameter
+
+recall cmp_spec (self other : key_parameter.KeyParameter)
+    (hValue : valueCmp self.value other.value ⦃ fun _ => True ⦄)
+    (hLevel : valueCmp self.value other.value = ok Ordering.eq → SecurityLevelTraitsSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      ∃ o, valueCmp self.value other.value = ok o ∧
+        result = o.then (compare (self.security_level : Std.I32).val
+          (other.security_level : Std.I32).val) ⦄
+
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter
+open Aeneas Aeneas.Std Result
+
+recall partial_cmp_spec (self other : key_parameter.KeyParameter)
+    (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄
+
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter
+
+namespace keystore2.key_parameter.KeyParameter
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open keystore2.android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.KeyParameter
+
+recall new_spec (value : key_parameter.KeyParameterValue)
+    (security_level : SecurityLevel.SecurityLevel) :
+    new value security_level ⦃ (result : key_parameter.KeyParameter) =>
+      result = { value := value, security_level := security_level } ⦄
+
+recall key_parameter_value_spec (self : key_parameter.KeyParameter) :
+    key_parameter_value self ⦃ (result : key_parameter.KeyParameterValue) =>
+      result = self.value ⦄
+
+recall into_key_parameter_spec (self : key_parameter.KeyParameter)
+    (h : KmParamFromValueContract) :
+    into_key_parameter self ⦃ (result : KeyParameter.KeyParameter) =>
+      result = { tag := tagNum self.value, value := kmArm self.value } ⦄
+
+recall into_authorization_spec (self : key_parameter.KeyParameter)
+    (h : KmParamFromValueContract) :
+    into_authorization self ⦃ (result : Authorization.Authorization) =>
+      result = { securityLevel := self.security_level,
+                 keyParameter := { tag := tagNum self.value, value := kmArm self.value } } ⦄
+
+end keystore2.key_parameter.KeyParameter
+
+namespace keystore2.key_parameter.KeyParameter.impl
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+recall security_level_spec (self : key_parameter.KeyParameter) :
+    security_level self ⦃ (result : SecurityLevel.SecurityLevel) =>
+      result = self.security_level ⦄
+
+end keystore2.key_parameter.KeyParameter.impl
+
 namespace Keystore2Verify.KeyParameter
 open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open key_parameter (KeyParameterValue)
-open key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
-  renaming eq → valueEq
-open key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clone → valueClone
-open key_parameter.KeyParameterValue.Insts.CoreCmpOrd renaming cmp → valueCmp
 open key_parameter.KeyParameterValue renaming get_tag → valueGetTag
-open key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter renaming eq → paramEq
-open key_parameter.KeyParameter.Insts.CoreCloneClone renaming clone → paramClone
-open key_parameter.KeyParameter.Insts.CoreCmpOrd renaming cmp → paramCmp
-open key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter 
-  renaming partial_cmp → paramPartialCmp
 open key_parameter.KeyParameter renaming get_tag → paramGetTag
-open key_parameter.KeyParameter.impl renaming security_level → paramSecurityLevel
-open keystore2.alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue renaming «from» → kmParamFrom
-open Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm renaming eq → algorithmEq
-open Algorithm.Algorithm.Insts.CoreCloneClone renaming clone → algorithmClone
-open Algorithm.Algorithm.Insts.CoreCmpOrd renaming cmp → algorithmCmp
-open BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode renaming eq → blockModeEq
-open BlockMode.BlockMode.Insts.CoreCloneClone renaming clone → blockModeClone
-open BlockMode.BlockMode.Insts.CoreCmpOrd renaming cmp → blockModeCmp
-open Digest.Digest.Insts.CoreCmpPartialEqDigest renaming eq → digestEq
-open Digest.Digest.Insts.CoreCloneClone renaming clone → digestClone
-open Digest.Digest.Insts.CoreCmpOrd renaming cmp → digestCmp
-open EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve renaming eq → ecCurveEq
-open EcCurve.EcCurve.Insts.CoreCloneClone renaming clone → ecCurveClone
-open EcCurve.EcCurve.Insts.CoreCmpOrd renaming cmp → ecCurveCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCloneClone
-  renaming clone → hardwareAuthenticatorTypeClone
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd
-  renaming cmp → hardwareAuthenticatorTypeCmp
-open KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin renaming eq → keyOriginEq
-open KeyOrigin.KeyOrigin.Insts.CoreCloneClone renaming clone → keyOriginClone
-open KeyOrigin.KeyOrigin.Insts.CoreCmpOrd renaming cmp → keyOriginCmp
-open KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose renaming eq → keyPurposeEq
-open KeyPurpose.KeyPurpose.Insts.CoreCloneClone renaming clone → keyPurposeClone
-open KeyPurpose.KeyPurpose.Insts.CoreCmpOrd renaming cmp → keyPurposeCmp
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant renaming eq → mlDsaVariantEq
-open MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone renaming clone → mlDsaVariantClone
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd renaming cmp → mlDsaVariantCmp
-open PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode renaming eq → paddingModeEq
-open PaddingMode.PaddingMode.Insts.CoreCloneClone renaming clone → paddingModeClone
-open PaddingMode.PaddingMode.Insts.CoreCmpOrd renaming cmp → paddingModeCmp
-open SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel renaming eq → securityLevelEq
-open SecurityLevel.SecurityLevel.Insts.CoreCloneClone renaming clone → securityLevelClone
-open SecurityLevel.SecurityLevel.Insts.CoreCmpOrd renaming cmp → securityLevelCmp
-
-recall key_parameter_value_get_tag (v : KeyParameterValue) (h : TagConstantsSpec) :
-    valueGetTag v = ok (tagNum v)
-
-recall key_parameter_value_get_tag_algorithm (a : Algorithm.Algorithm) :
-    valueGetTag (KeyParameterValue.Algorithm a) = ok 268435458#i32
-
-recall key_parameter_value_get_tag_ec_curve (c : EcCurve.EcCurve) :
-    valueGetTag (KeyParameterValue.EcCurve c) = ok 268435466#i32
-
-recall key_parameter_value_eq_ne_variant (a b : KeyParameterValue)
-    (h : a.ctorIdx ≠ b.ctorIdx) :
-    valueEq a b = ok false
-
-recall key_parameter_value_eq_unit (a b : KeyParameterValue) (ha : IsUnitValue a)
-    (h : a.ctorIdx = b.ctorIdx) :
-    valueEq a b = ok true
-
-recall key_parameter_value_eq_i32 (c : Std.I32 → KeyParameterValue) (hc : IsI32Ctor c)
-    (x y : Std.I32) :
-    ∃ b, valueEq (c x) (c y) = ok b ∧ (b = true ↔ x = y)
-
-recall key_parameter_value_eq_i64 (c : Std.I64 → KeyParameterValue) (hc : IsI64Ctor c)
-    (x y : Std.I64) :
-    ∃ b, valueEq (c x) (c y) = ok b ∧ (b = true ↔ x = y)
-
-recall key_parameter_value_eq_vec (c : alloc.vec.Vec Std.U8 → KeyParameterValue) (hc : IsVecCtor c)
-    (x y : alloc.vec.Vec Std.U8) :
-    ∃ b, valueEq (c x) (c y) = ok b ∧ (b = true ↔ x.val = y.val)
-
-recall key_parameter_value_eq_key_purpose (a b : KeyPurpose.KeyPurpose) (h : KeyPurposeTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_algorithm (a b : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_block_mode (a b : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_rsa_oaep_mgf_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.RsaOaepMgfDigest a)
-        (KeyParameterValue.RsaOaepMgfDigest b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_padding_mode (a b : PaddingMode.PaddingMode)
-    (h : PaddingModeTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_ec_curve (a b : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant)
-    (h : MlDsaVariantTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_hardware_authenticator_type
-    (a b : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (h : DatabasePerboot.HardwareAuthenticatorTypeEqSpec) :
-    ∃ r, valueEq (KeyParameterValue.HardwareAuthenticatorType a)
-        (KeyParameterValue.HardwareAuthenticatorType b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_eq_key_origin (a b : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
-    ∃ r, valueEq (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) = ok r ∧
-      (r = true ↔ a = b)
-
-recall key_parameter_value_clone_unit (v : KeyParameterValue) (hv : IsUnitValue v) :
-    valueClone v = ok v
-
-recall key_parameter_value_clone_i32 (c : Std.I32 → KeyParameterValue) (hc : IsI32Ctor c)
-    (x : Std.I32) :
-    valueClone (c x) = ok (c x)
-
-recall key_parameter_value_clone_i64 (c : Std.I64 → KeyParameterValue) (hc : IsI64Ctor c)
-    (x : Std.I64) :
-    valueClone (c x) = ok (c x)
-
-recall key_parameter_value_clone_vec (c : alloc.vec.Vec Std.U8 → KeyParameterValue)
-    (hc : IsVecCtor c) (x : alloc.vec.Vec Std.U8) :
-    ∃ y, valueClone (c x) = ok (c y) ∧ y.val = x.val
-
-recall key_parameter_value_clone_key_purpose (a : KeyPurpose.KeyPurpose)
-    (h : KeyPurposeTraitsSpec) :
-    valueClone (KeyParameterValue.KeyPurpose a) = ok (KeyParameterValue.KeyPurpose a)
-
-recall key_parameter_value_clone_algorithm (a : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
-    valueClone (KeyParameterValue.Algorithm a) = ok (KeyParameterValue.Algorithm a)
-
-recall key_parameter_value_clone_block_mode (a : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
-    valueClone (KeyParameterValue.BlockMode a) = ok (KeyParameterValue.BlockMode a)
-
-recall key_parameter_value_clone_digest (a : Digest.Digest) (h : DigestTraitsSpec) :
-    valueClone (KeyParameterValue.Digest a) = ok (KeyParameterValue.Digest a)
-
-recall key_parameter_value_clone_rsa_oaep_mgf_digest (a : Digest.Digest) (h : DigestTraitsSpec) :
-    valueClone (KeyParameterValue.RsaOaepMgfDigest a) =
-      ok (KeyParameterValue.RsaOaepMgfDigest a)
-
-recall key_parameter_value_clone_padding_mode (a : PaddingMode.PaddingMode)
-    (h : PaddingModeTraitsSpec) :
-    valueClone (KeyParameterValue.PaddingMode a) = ok (KeyParameterValue.PaddingMode a)
-
-recall key_parameter_value_clone_ec_curve (a : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
-    valueClone (KeyParameterValue.EcCurve a) = ok (KeyParameterValue.EcCurve a)
-
-recall key_parameter_value_clone_ml_dsa_variant (a : MlDsaVariant.MlDsaVariant)
-    (h : MlDsaVariantTraitsSpec) :
-    valueClone (KeyParameterValue.MlDsaVariant a) = ok (KeyParameterValue.MlDsaVariant a)
-
-recall key_parameter_value_clone_hardware_authenticator_type
-    (a : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
-    valueClone (KeyParameterValue.HardwareAuthenticatorType a) =
-      ok (KeyParameterValue.HardwareAuthenticatorType a)
-
-recall key_parameter_value_clone_key_origin (a : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
-    valueClone (KeyParameterValue.KeyOrigin a) = ok (KeyParameterValue.KeyOrigin a)
-
-recall key_parameter_value_cmp_lt (a b : KeyParameterValue) (h : a.ctorIdx < b.ctorIdx) :
-    valueCmp a b = ok Ordering.lt
-
-recall key_parameter_value_cmp_gt (a b : KeyParameterValue) (h : b.ctorIdx < a.ctorIdx) :
-    valueCmp a b = ok Ordering.gt
-
-recall key_parameter_value_cmp_unit (a b : KeyParameterValue) (ha : IsUnitValue a)
-    (h : a.ctorIdx = b.ctorIdx) :
-    valueCmp a b = ok Ordering.eq
-
-recall key_parameter_value_cmp_i32 (c : Std.I32 → KeyParameterValue) (hc : IsI32Ctor c)
-    (x y : Std.I32) :
-    valueCmp (c x) (c y) = ok (compare x.val y.val)
-
-recall key_parameter_value_cmp_i64 (c : Std.I64 → KeyParameterValue) (hc : IsI64Ctor c)
-    (x y : Std.I64) :
-    valueCmp (c x) (c y) = ok (compare x.val y.val)
-
-recall key_parameter_value_cmp_vec (c : alloc.vec.Vec Std.U8 → KeyParameterValue)
-    (hc : IsVecCtor c) (x y : alloc.vec.Vec Std.U8) (h : Database.VecU8CmpSpec) :
-    valueCmp (c x) (c y) = ok (Database.lexCmp x.val y.val)
-
-recall key_parameter_value_cmp_key_purpose (a b : KeyPurpose.KeyPurpose)
-    (h : KeyPurposeTraitsSpec) :
-    valueCmp (KeyParameterValue.KeyPurpose a) (KeyParameterValue.KeyPurpose b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_algorithm (a b : Algorithm.Algorithm) (h : AlgorithmTraitsSpec) :
-    valueCmp (KeyParameterValue.Algorithm a) (KeyParameterValue.Algorithm b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_block_mode (a b : BlockMode.BlockMode) (h : BlockModeTraitsSpec) :
-    valueCmp (KeyParameterValue.BlockMode a) (KeyParameterValue.BlockMode b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
-    valueCmp (KeyParameterValue.Digest a) (KeyParameterValue.Digest b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_rsa_oaep_mgf_digest (a b : Digest.Digest) (h : DigestTraitsSpec) :
-    valueCmp (KeyParameterValue.RsaOaepMgfDigest a) (KeyParameterValue.RsaOaepMgfDigest b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_padding_mode (a b : PaddingMode.PaddingMode)
-    (h : PaddingModeTraitsSpec) :
-    valueCmp (KeyParameterValue.PaddingMode a) (KeyParameterValue.PaddingMode b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_ec_curve (a b : EcCurve.EcCurve) (h : EcCurveTraitsSpec) :
-    valueCmp (KeyParameterValue.EcCurve a) (KeyParameterValue.EcCurve b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_ml_dsa_variant (a b : MlDsaVariant.MlDsaVariant)
-    (h : MlDsaVariantTraitsSpec) :
-    valueCmp (KeyParameterValue.MlDsaVariant a) (KeyParameterValue.MlDsaVariant b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_hardware_authenticator_type
-    (a b : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
-    valueCmp (KeyParameterValue.HardwareAuthenticatorType a)
-        (KeyParameterValue.HardwareAuthenticatorType b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_value_cmp_key_origin (a b : KeyOrigin.KeyOrigin) (h : KeyOriginTraitsSpec) :
-    valueCmp (KeyParameterValue.KeyOrigin a) (KeyParameterValue.KeyOrigin b) =
-      ok (compare (a : Std.I32).val (b : Std.I32).val)
-
-recall key_parameter_eq_value_ne (a b : key_parameter.KeyParameter)
-    (h : valueEq a.value b.value = ok false) :
-    paramEq a b = ok false
-
-recall key_parameter_eq_value_eq (a b : key_parameter.KeyParameter)
-    (hv : valueEq a.value b.value = ok true) (hs : SecurityLevelTraitsSpec) :
-    ∃ r, paramEq a b = ok r ∧ (r = true ↔ a.security_level = b.security_level)
-
-recall key_parameter_clone_ok (a : key_parameter.KeyParameter)
-    (v : KeyParameterValue) (hv : valueClone a.value = ok v) (hs : SecurityLevelTraitsSpec) :
-    paramClone a = ok { value := v, security_level := a.security_level }
-
-recall key_parameter_cmp_value_lt (a b : key_parameter.KeyParameter)
-    (h : valueCmp a.value b.value = ok Ordering.lt) :
-    paramCmp a b = ok Ordering.lt
-
-recall key_parameter_cmp_value_gt (a b : key_parameter.KeyParameter)
-    (h : valueCmp a.value b.value = ok Ordering.gt) :
-    paramCmp a b = ok Ordering.gt
-
-recall key_parameter_cmp_value_eq (a b : key_parameter.KeyParameter)
-    (hv : valueCmp a.value b.value = ok Ordering.eq) (hs : SecurityLevelTraitsSpec) :
-    paramCmp a b =
-      ok (compare (a.security_level : Std.I32).val (b.security_level : Std.I32).val)
-
-recall key_parameter_partial_cmp_ok (a b : key_parameter.KeyParameter) (o : Ordering)
-    (h : paramCmp a b = ok o) :
-    paramPartialCmp a b = ok (some o)
-
-recall key_parameter_new (v : KeyParameterValue) (s : SecurityLevel.SecurityLevel) :
-    key_parameter.KeyParameter.new v s = ok { value := v, security_level := s }
 
 recall key_parameter_get_tag (p : key_parameter.KeyParameter) :
     paramGetTag p = valueGetTag p.value
-
-recall key_parameter_key_parameter_value (p : key_parameter.KeyParameter) :
-    key_parameter.KeyParameter.key_parameter_value p = ok p.value
-
-recall key_parameter_security_level (p : key_parameter.KeyParameter) :
-    paramSecurityLevel p = ok p.security_level
-
-recall key_parameter_into_key_parameter (p : key_parameter.KeyParameter)
-    (h : KmParamFromValueContract) :
-    key_parameter.KeyParameter.into_key_parameter p =
-      ok { tag := tagNum p.value, value := kmArm p.value }
-
-recall key_parameter_into_authorization (p : key_parameter.KeyParameter)
-    (h : KmParamFromValueContract) :
-    key_parameter.KeyParameter.into_authorization p =
-      ok { securityLevel := p.security_level,
-           keyParameter := { tag := tagNum p.value, value := kmArm p.value } }
 
 end Keystore2Verify.KeyParameter

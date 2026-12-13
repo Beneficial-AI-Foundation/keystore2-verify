@@ -1,11 +1,24 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 
-namespace Keystore2Verify.Enforcements
-open Aeneas Aeneas.Std Result keystore2
+/-!
+# Spec theorem for `Enforcements::register_op_auth_receiver`
+
+`register_op_auth_receiver` adds the token receiver of a challenge to the map of
+outstanding receivers and, when the cleanup counter runs out, removes the obsolete
+receivers.
+
+Source: "keystore2/src/enforcements.rs"
+-/
+
+namespace keystore2.enforcements.Enforcements
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Enforcements
 open std.sync.poison
 open std.sync.poison.mutex
 
-/-- boundary(add_receiver): if the lock of the map of `self.op_auth_map` is taken and its cleanup
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::register_op_auth_receiver`**
+
+boundary(add_receiver): if the lock of the map of `self.op_auth_map` is taken and its cleanup
 counter is not zero, `register_op_auth_receiver` returns `()` and transitions the mutex-protected
 map state according to `AddReceiverTransition`: inserting or replacing `challenge ↦ recv`,
 decrementing the cleanup counter, and when the counter reaches zero (`counter = 1`) removing
@@ -17,17 +30,21 @@ outcome of the lock (a guard `g`); the counter is not zero (in keystore2 it neve
 `obs.dropsReq` (the drops of any requests released by cleanup return).
 Intent: the doc comment of `register_op_auth_receiver`, enforcements.rs:735-738; the doc comment
 of the map, enforcements.rs:151-157, 189-200. -/
-theorem register_op_auth_receiver_ok (obs : AddReceiverObs)
+@[step]
+theorem register_op_auth_receiver_spec (obs : AddReceiverObs)
     (hadd : AddReceiverContract obs)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge)
-    (recv : enforcements.TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
+    (self : Enforcements) (challenge : utils.Challenge)
+    (recv : TokenReceiver) (g : MutexGuard (ChallengeMap × Std.U8))
     (hlock : Mutex.lock self.op_auth_map.map_and_cleanup_counter = ok (.Ok g))
     (hcnt : (obs.before self.op_auth_map.map_and_cleanup_counter).counter ≠ 0#u8)
     (hreq : RequestCountsBounded (obs.before self.op_auth_map.map_and_cleanup_counter)
       (obs.strong self.op_auth_map challenge recv) recv)
     (hdrop : obs.dropsReq self.op_auth_map challenge recv) :
-    enforcements.Enforcements.register_op_auth_receiver self challenge recv = ok () ∧
+    register_op_auth_receiver self challenge recv ⦃ (result : Unit) =>
+      result = () ∧
       AddReceiverTransition (obs.before self.op_auth_map.map_and_cleanup_counter)
         (obs.after self.op_auth_map challenge recv) challenge recv
-        (obs.obsolete self.op_auth_map challenge recv) := by
+        (obs.obsolete self.op_auth_map challenge recv) ⦄ := by
   sorry
+
+end keystore2.enforcements.Enforcements

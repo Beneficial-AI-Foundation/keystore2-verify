@@ -1,32 +1,69 @@
 import Keystore2Verify.Specs.Defs.Utils
 
-namespace Keystore2Verify.Utils
-open Aeneas Aeneas.Std Result keystore2
-open utils.Challenge.Insts
-open CoreCmpPartialEqChallenge renaming eq → challengeEq
-open CoreCloneClone renaming clone → challengeClone
-open CoreCmpOrd renaming cmp → challengeCmp
-open CoreCmpPartialOrdChallenge renaming partial_cmp → challengePartialCmp
+/-!
+# Spec theorems for the derived trait implementations of `keystore2::utils::Challenge`
 
-/-- exact: `Challenge::eq` never fails and returns `true` exactly when the two numbers
+`Challenge` is a newtype for a signed integer. Its derived `PartialEq`, `Clone`, `Ord` and
+`PartialOrd` implementations never fail: they compare the two numbers as signed integers, or copy
+the value.
+
+Source: "keystore2/src/utils.rs"
+-/
+
+namespace keystore2.utils.Challenge.Insts.CoreCmpPartialEqChallenge
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::Challenge> for keystore2::utils::Challenge}::eq`**
+
+exact: `Challenge::eq` never fails and returns `true` exactly when the two numbers
 are equal. -/
-theorem challenge_eq (x y : utils.Challenge) :
-    challengeEq x y = ok (decide (x = y)) := by
+@[step]
+theorem eq_spec (self other : utils.Challenge) :
+    eq self other ⦃ (result : Bool) =>
+      result = decide (self = other) ⦄ := by
   sorry
 
-/-- exact: `Challenge::clone` never fails and returns its argument. -/
-theorem challenge_clone (x : utils.Challenge) : challengeClone x = ok x := by
+end keystore2.utils.Challenge.Insts.CoreCmpPartialEqChallenge
+
+namespace keystore2.utils.Challenge.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::Challenge}::clone`**
+
+exact: `Challenge::clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : utils.Challenge) :
+    clone self ⦃ (result : utils.Challenge) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `Challenge::cmp` never fails. It compares the two numbers as signed integers. -/
-theorem challenge_cmp (x y : utils.Challenge) :
-    challengeCmp x y = ok (compare x.val y.val) := by
+end keystore2.utils.Challenge.Insts.CoreCloneClone
+
+namespace keystore2.utils.Challenge.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::Ord for keystore2::utils::Challenge}::cmp`**
+
+exact: `Challenge::cmp` never fails. It compares the two numbers as signed integers. -/
+@[step]
+theorem cmp_spec (self other : utils.Challenge) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄ := by
   sorry
 
-/-- exact: `Challenge::partial_cmp` never fails and returns `Some` of the signed comparison of
+end keystore2.utils.Challenge.Insts.CoreCmpOrd
+
+namespace keystore2.utils.Challenge.Insts.CoreCmpPartialOrdChallenge
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::Challenge> for keystore2::utils::Challenge}::partial_cmp`**
+
+exact: `Challenge::partial_cmp` never fails and returns `Some` of the signed comparison of
 the two numbers. -/
-theorem challenge_partial_cmp (x y : utils.Challenge) :
-    challengePartialCmp x y = ok (some (compare x.val y.val)) := by
+@[step]
+theorem partial_cmp_spec (self other : utils.Challenge) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄ := by
   sorry
 
-end Keystore2Verify.Utils
+end keystore2.utils.Challenge.Insts.CoreCmpPartialOrdChallenge

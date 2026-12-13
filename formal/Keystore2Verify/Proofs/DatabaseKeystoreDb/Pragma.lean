@@ -1,158 +1,161 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 
+/-!
+# Spec theorems for `keystore2::database::KeystoreDB::pragma`
+
+`pragma` reads the value of one PRAGMA of the persistent database. It builds the query
+`PRAGMA persistent.{name}` and reads column 0 of the first row at the requested type.
+
+`pragma` builds the query `PRAGMA persistent.{name}` with `to_owned` and `push_str` (translation
+patch `05`), passes it to `query_row` with no parameters and the row reader of column 0, and adds a
+context to an error. `name` holds the text `pname`, and `sv` is the query text `pragmaSql pname`.
+The statements observe what SQLite gives for the query through `foundU` (one read; `some` of the
+outcome, as the work of `query_row` outside the row reader returns), at the names and types that
+keystore2 reads (`PragmaRead`), and the column of the row through `cell` and `vref`. The value of a
+PRAGMA is SQLite state that the model does not represent.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeystoreDB.pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::pragma::{impl core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<T, rusqlite::error::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::pragma::{closure}<T>}::call_once`**
+
+conditional: the row reader of `pragma` reads column 0 of the row with `Row::get` at the `FromSql`
+instance `inst` of `T` (`pragma_row_reads_column_zero`). If column 0 holds `v` and `column_result`
+of `inst` returns `Ok x` on it, the result is `Ok x`. If column 0 is missing, the result is an
+`Err x` whose root cause is of class `other` (`InvalidColumnIndex`, which has no source). If
+`column_result` returns an error `fe` on column 0, the result is an `Err x`; when the kind of `fe`
+is not `other` (`InvalidColumnType` or `IntegralValueOutOfRange`, which have no source), the root
+cause of `x` is of class `other`; for the kind `other` (`FromSqlConversionFailure`, which wraps the
+conversion error) the root cause of `x` is not stated. With `RowGetSpec` and the assumption about
+`FromSql` of `i32` (the `i32` reads of maintenance.rs:490-497), an integer column `i` in the range
+of `i32` gives `Ok` of the value `i`, and a column that is missing, is an integer outside the range
+of `i32`, or is not an integer gives an error of class `other`. With `RowGetStringSpec` and the
+assumption about `FromSql` of `String` (`journal_mode`, maintenance.rs:483-489), text that is the
+UTF-8 encoding of `s` gives `Ok s`, a column that is missing or is not text gives an error of class
+`other`, and text that is not valid UTF-8 gives an error.
+Hypotheses: `Row::get` at `inst` with a `usize` index is `ExternalsMore.RowGetAssumption` for the
+`column_result` of `inst` (`RowGetSpec` states it at `i32`, `RowGetStringSpec` at `String`); if
+column 0 holds `v`, `column_result` returns on it, and if it returns an error of the kind
+`invalidType`, the name of column 0 is valid UTF-8.
+Intent: the code database.rs:3128 (`|row| row.get(0)`) and the caller maintenance.rs:490-497, which
+prints the integer value of the PRAGMA.
+Intent: the code database.rs:3128 and rusqlite 0.32.1 `src/row.rs:285-302` (the errors of
+`Row::get`); the caller maintenance.rs:490-497 prints `-1` when the read fails.
+Intent: the code database.rs:3128 (`|row| row.get(0)`) and the caller maintenance.rs:483-489, which
+prints the text value of the PRAGMA (`journal_mode`).
+Intent: the code database.rs:3128 and rusqlite 0.32.1 `src/row.rs:285-302`; the caller
+maintenance.rs:483-489 prints "unknown value" when the read fails. -/
+@[step]
+theorem call_once_spec {T : Type} (inst : FromSqlTrait T)
+    (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (rootSql : rusqlite.error.Error → ErrRoot) (row : rusqlite.row.Row)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql inst.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex inst))
+    (hcr : ∀ v, cell row 0#usize = some v → inst.column_result v ⦃
+      (r : core.result.Result T rusqlite.types.from_sql.FromSqlError) =>
+        ∀ fe, r = .Err fe → fsk fe = .invalidType →
+          ExternalsMore.Utf8Ok (colName row 0#usize) ⦄) :
+    call_once inst () row ⦃ (result : core.result.Result T rusqlite.error.Error) =>
+      match result with
+      | .Ok x => ∃ v, cell row 0#usize = some v ∧ inst.column_result v = ok (.Ok x)
+      | .Err x =>
+          (cell row 0#usize = none ∧ rootSql x = ErrRoot.other) ∨
+          (∃ v fe, cell row 0#usize = some v ∧ inst.column_result v = ok (.Err fe) ∧
+            (fsk fe ≠ .other → rootSql x = ErrRoot.other)) ⦄ := by
+  sorry
+
+end keystore2.database.KeystoreDB.pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::pragma`**
+
+boundary(rusqlite::Connection::query_row): the statement pins what SQLite gives for the query
+`PRAGMA persistent.{pname}` with no parameters (the observation `foundU`, one read); the value of a
+PRAGMA is SQLite state that the model does not represent.
+conditional: the database is returned unchanged. If SQLite gives a first row on which the row
+reader (column 0 at `T`) returns `Ok v`, the result is `Ok v`; with the spec theorem of the row
+reader, `v` is the value of column 0. If the row reader returns an error `x` on that row (column 0
+missing, or a value that `T` does not accept), the result is an `Err e` whose root cause is the root
+cause of `x` (`rootSql x`). If the query gives no row, the result is an `Err e` whose root cause is
+of class `other` (`QueryReturnedNoRows`, which has no source). If SQLite gives an error `x` before a
+row is read (the text does not prepare, or the first step fails), the result is an `Err e` whose
+root cause is the root cause of `x`.
+Hypotheses: the PRAGMA is one that keystore2 reads at `T` (`PragmaRead`: `i32` for `auto_vacuum`,
+`journal_size_limit`, `synchronous`, `schema_version` and `user_version`, `String` for
+`journal_mode`); `to_owned` and `push_str` build the text (`StrToOwnedSpec`, `StringPushStrSpec`)
+and `deref` views it (`StringDerefSpec`); `format` of the context message does not panic;
+`QueryRowSpec`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); the work of
+`query_row` outside the row reader returns (`foundU` is not `none`); the `context` assumption for a
+`rusqlite` error (with the observation `walksSql`). Only when SQLite gives a row: the reader returns
+on it, and the cause chain of an error `x` that it returns can be walked (`walksSql x`,
+idealisation I3). Only when SQLite gives no row: the cause chain of `noRows` can be walked. Only
+when SQLite gives an error `x`: its cause chain can be walked.
+message text not specified (idealisation I6)
+Intent: the callers in maintenance.rs:483-503 print the value of the PRAGMA with the requested
+name, so the query must name it; doc comment database.rs:3125 ("Retrieve a database PRAGMA config
+value"); the code database.rs:3128 (`|row| row.get(0)`).
+Intent: the code database.rs:3128-3129 (`query_row` returns the error of the reader, and the context
+is added); the callers in maintenance.rs:483-497 print "unknown value" when the read fails.
+Intent: rusqlite 0.32.1 `src/row.rs:101-106` (`QueryReturnedNoRows` for an empty result) and the
+callers in maintenance.rs:483-497, which print "unknown value" when the read fails.
+Intent: the callers in maintenance.rs:483-497 print "unknown value" when the read fails;
+database.rs:3129 adds the context "failed to read pragma". -/
+@[step]
+theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
+    (self : database.KeystoreDB) («name» : Str) (pname : String) (sv : Str)
+    (stock : rusqlite.Connection → Prop)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
+    (hread : PragmaRead inst names) (hpn : pname ∈ names)
+    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
+    (hfmt : AllocFmtFormatSpec)
+    (hnm : ExternalsMore.utf8Bytes pname = «name».val)
+    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxSpec walksSql rootSql root T)
+    (hfound : foundU self.conn sv ≠ none)
+    (hrow : ∀ row, foundU self.conn sv = some (.row row) →
+      pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+        row ⦃ (r : core.result.Result T rusqlite.error.Error) =>
+          ∀ x, r = .Err x → walksSql x ⦄)
+    (hnorow : foundU self.conn sv = some .noRow → walksSql noRows)
+    (hfail : ∀ x, foundU self.conn sv = some (.failed x) → walksSql x) :
+    pragma inst self «name» ⦃ (res, db1) =>
+      db1 = self ∧
+      match res with
+      | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧
+          pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+            row = ok (.Ok v)
+      | .Err e =>
+          (∃ row x, foundU self.conn sv = some (.row row) ∧
+            pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+              row = ok (.Err x) ∧
+            root e = rootSql x) ∨
+          (foundU self.conn sv = some .noRow ∧ root e = ErrRoot.other) ∨
+          (∃ x, foundU self.conn sv = some (.failed x) ∧ root e = rootSql x) ⦄ := by
+  sorry
+
+end keystore2.database.KeystoreDB
+
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
 open database.KeystoreDB.pragma.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultTError → pragmaRow
-
-/-! `pragma` builds the query `PRAGMA persistent.{name}` with `to_owned` and `push_str` (translation
-patch `05`), passes it to `query_row` with no parameters and the row reader of column 0, and adds a
-context to an error. In each theorem `nm` holds the text `pname`, and `sv` is the query text
-`pragmaSql pname`. The statements observe what SQLite gives for the query through `foundU` (one
-read; `some` of the outcome, as the work of `query_row` outside the row reader returns), at the
-names and types that keystore2 reads (`PragmaRead`), and the column of the row through `cell` and
-`vref`. The value of a PRAGMA is SQLite state that the model does not represent. -/
-
-/-- boundary(rusqlite::Connection::query_row): the statement pins what SQLite gives for the query
-`PRAGMA persistent.{pname}` with no parameters (the observation `foundU`, one read); the value of a
-PRAGMA is SQLite state that the model does not represent.
-conditional: if SQLite gives a first row on which the row reader (column 0 at `T`) returns `Ok v`,
-the result is `Ok v` and the database is returned unchanged; with `pragma_row_i32` and
-`pragma_row_string`, `v` is the value of column 0. Hypotheses: the PRAGMA is one that keystore2
-reads at `T` (`PragmaRead`: `i32` for `auto_vacuum`, `journal_size_limit`, `synchronous`,
-`schema_version` and `user_version`, `String` for `journal_mode`); `to_owned` and `push_str` build
-the text (`StrToOwnedSpec`, `StringPushStrSpec`) and `deref` views it (`StringDerefSpec`); `format`
-of the context message does not panic; `QueryRowSpec`, and the connection of `self` is one of
-keystore2 (`KeystoreConn stock`); SQLite gives the row `row` and the reader returns `Ok v` on it;
-the `context` assumption for a `rusqlite` error (with the observation `walksSql`).
-Intent: the callers in maintenance.rs:483-503 print the value of the PRAGMA with the requested
-name, so the query must name it; doc comment database.rs:3125 ("Retrieve a database PRAGMA config
-value"); the code database.rs:3128 (`|row| row.get(0)`). -/
-theorem pragma_value (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
-    (self : database.KeystoreDB) (nm : Str) (pname : String) (sv : Str)
-    (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
-    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (row : rusqlite.row.Row) (v : T)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
-    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
-    (hfmt : AllocFmtFormatSpec)
-    (hnm : ExternalsMore.utf8Bytes pname = nm.val)
-    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
-    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
-    (hfound : foundU self.conn sv = some (.row row))
-    (hrow : (pragmaRow inst).call_once () row = ok (.Ok v))
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
-    database.KeystoreDB.pragma inst self nm = ok (.Ok v, self) := by
-  sorry
-
-/-- boundary(rusqlite::Connection::query_row): the statement pins what SQLite gives for the query
-`PRAGMA persistent.{pname}` with no parameters (the observation `foundU`, one read); the value of a
-PRAGMA is SQLite state that the model does not represent.
-conditional: if SQLite gives a first row on which the row reader returns an error `x` (column 0
-missing, or a value that `T` does not accept: see `pragma_row_i32_bad` and
-`pragma_row_string_bad`), the result is an `Err e` whose root cause is the root cause of `x`
-(`rootSql x`), and the database is returned unchanged. Hypotheses: the PRAGMA is one that keystore2
-reads at `T` (`PragmaRead`: `i32` for `auto_vacuum`, `journal_size_limit`, `synchronous`,
-`schema_version` and `user_version`, `String` for `journal_mode`); `to_owned` and `push_str` build
-the text (`StrToOwnedSpec`, `StringPushStrSpec`) and `deref` views it (`StringDerefSpec`); `format`
-of the context message does not panic; `QueryRowSpec`, and the connection of `self` is one of
-keystore2 (`KeystoreConn stock`); SQLite gives the row `row`, the reader returns `Err x` on it, and
-the cause chain of `x` can be walked (`walksSql x`, idealisation I3); the `context` assumption for a
-`rusqlite` error.
-message text not specified (idealisation I6)
-Intent: the code database.rs:3128-3129 (`query_row` returns the error of the reader, and the context
-is added); the callers in maintenance.rs:483-497 print "unknown value" when the read fails. -/
-theorem pragma_row_error (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
-    (self : database.KeystoreDB) (nm : Str) (pname : String) (sv : Str)
-    (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
-    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (row : rusqlite.row.Row) (x : rusqlite.error.Error)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
-    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
-    (hfmt : AllocFmtFormatSpec)
-    (hnm : ExternalsMore.utf8Bytes pname = nm.val)
-    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
-    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
-    (hfound : foundU self.conn sv = some (.row row))
-    (hrow : (pragmaRow inst).call_once () row = ok (.Err x))
-    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
-    ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = rootSql x := by
-  sorry
-
-/-- boundary(rusqlite::Connection::query_row): the statement pins what SQLite gives for the query
-`PRAGMA persistent.{pname}` with no parameters (the observation `foundU`, one read); the value of a
-PRAGMA is SQLite state that the model does not represent.
-conditional: if the query gives no row, the result is an `Err e` whose root cause is of class
-`other` (`QueryReturnedNoRows`, which has no source), and the database is returned unchanged.
-Hypotheses: the PRAGMA is one that keystore2 reads at `T` (`PragmaRead`: `i32` for `auto_vacuum`,
-`journal_size_limit`, `synchronous`, `schema_version` and `user_version`, `String` for
-`journal_mode`); `to_owned` and `push_str` build the text (`StrToOwnedSpec`, `StringPushStrSpec`)
-and `deref` views it (`StringDerefSpec`); `format` of the context message does not panic;
-`QueryRowSpec`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); SQLite
-gives no row, and the cause chain of `noRows` can be walked (`walksSql noRows`); the `context`
-assumption for a `rusqlite` error.
-message text not specified (idealisation I6)
-Intent: rusqlite 0.32.1 `src/row.rs:101-106` (`QueryReturnedNoRows` for an empty result) and the
-callers in maintenance.rs:483-497, which print "unknown value" when the read fails. -/
-theorem pragma_no_row (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
-    (self : database.KeystoreDB) (nm : Str) (pname : String) (sv : Str)
-    (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
-    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
-    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
-    (hfmt : AllocFmtFormatSpec)
-    (hnm : ExternalsMore.utf8Bytes pname = nm.val)
-    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
-    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
-    (hfound : foundU self.conn sv = some .noRow)
-    (walksSql : rusqlite.error.Error → Prop) (hwn : walksSql noRows)
-    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
-    ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = ErrRoot.other := by
-  sorry
-
-/-- boundary(rusqlite::Connection::query_row): the statement pins what SQLite gives for the query
-`PRAGMA persistent.{pname}` with no parameters (the observation `foundU`, one read); the value of a
-PRAGMA is SQLite state that the model does not represent.
-conditional: if SQLite gives an error `x` before a row is read (the text does not prepare, or the
-first step fails), the result is an `Err e` whose root cause is the root cause of `x` (`rootSql x`),
-and the database is returned unchanged. Hypotheses: the PRAGMA is one that keystore2 reads at `T`
-(`PragmaRead`: `i32` for `auto_vacuum`, `journal_size_limit`, `synchronous`, `schema_version` and
-`user_version`, `String` for `journal_mode`); `to_owned` and `push_str` build the text
-(`StrToOwnedSpec`, `StringPushStrSpec`) and `deref` views it (`StringDerefSpec`); `format` of the
-context message does not panic; `QueryRowSpec`, and the connection of `self` is one of keystore2
-(`KeystoreConn stock`); SQLite gives the error `x`, whose cause chain can be walked (`walksSql x`,
-idealisation I3); the `context` assumption for a `rusqlite` error.
-message text not specified (idealisation I6)
-Intent: the callers in maintenance.rs:483-497 print "unknown value" when the read fails;
-database.rs:3129 adds the context "failed to read pragma". -/
-theorem pragma_error (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
-    (self : database.KeystoreDB) (nm : Str) (pname : String) (sv : Str)
-    (stock : rusqlite.Connection → Prop)
-    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
-    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (x : rusqlite.error.Error)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
-    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
-    (hfmt : AllocFmtFormatSpec)
-    (hnm : ExternalsMore.utf8Bytes pname = nm.val)
-    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
-    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
-    (hfound : foundU self.conn sv = some (.failed x))
-    (walksSql : rusqlite.error.Error → Prop) (hwx : walksSql x)
-    (hctx : RusqliteCtxSpec walksSql rootSql root T) :
-    ∃ e, database.KeystoreDB.pragma inst self nm = ok (.Err e, self) ∧ root e = rootSql x := by
-  sorry
 
 /-- exact: the row reader that `pragma` passes to `query_row` reads column 0 of the row with
 `Row::get` at the `FromSql` instance of `T`, and returns what it returns.
@@ -164,86 +167,4 @@ theorem pragma_row_reads_column_zero {T : Type _} (inst : FromSqlTrait T)
       rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex inst row 0#usize := by
   sorry
 
-/-- conditional: the row reader of `pragma` at `i32`, on a row whose column 0 holds an integer `i`
-in the range of `i32`, returns `Ok x` with the value `i`. Hypotheses: `RowGetSpec`; the assumption
-about `FromSql` of `i32`; column 0 of `row` as said.
-Intent: the code database.rs:3128 (`|row| row.get(0)`) and the caller maintenance.rs:490-497, which
-prints the integer value of the PRAGMA. -/
-theorem pragma_row_i32
-    (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (rootSql : rusqlite.error.Error → ErrRoot)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (v : rusqlite.types.value_ref.ValueRef) (i : Std.I64)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
-    (hc : cell row 0#usize = some v) (hv : vref v = .integer i)
-    (hr : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) :
-    ∃ x, (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row = ok (.Ok x) ∧
-      x.val = i.val := by
-  sorry
-
-/-- conditional: the row reader of `pragma` at `i32`, on a row whose column 0 is missing, is an
-integer outside the range of `i32`, or is not an integer (`NULL`, a real, text or a blob, for a
-column whose name is valid UTF-8), returns an `Err x` whose root cause is of class `other`
-(`InvalidColumnIndex`, `IntegralValueOutOfRange` or `InvalidColumnType`, which have no source).
-Hypotheses: `RowGetSpec`; the assumption about `FromSql` of `i32`; column 0 of `row` as said.
-Intent: the code database.rs:3128 and rusqlite 0.32.1 `src/row.rs:285-302` (the errors of
-`Row::get`); the caller maintenance.rs:490-497 prints `-1` when the read fails. -/
-theorem pragma_row_i32_bad
-    (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (rootSql : rusqlite.error.Error → ErrRoot)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
-    (hbad : ∀ v, cell row 0#usize = some v →
-      (∀ i : Std.I64, vref v = .integer i → i.val < Std.I32.min ∨ Std.I32.max < i.val) ∧
-      ((¬ ∃ i, vref v = .integer i) → ExternalsMore.Utf8Ok (colName row 0#usize))) :
-    ∃ x, (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row = ok (.Err x) ∧
-      rootSql x = ErrRoot.other := by
-  sorry
-
-/-- conditional: the row reader of `pragma` at `String`, on a row whose column 0 holds text that is
-the UTF-8 encoding of `s`, returns `Ok s`. Hypotheses: `RowGetStringSpec`; the assumption about
-`FromSql` of `String`; column 0 of `row` as said.
-Intent: the code database.rs:3128 (`|row| row.get(0)`) and the caller maintenance.rs:483-489, which
-prints the text value of the PRAGMA (`journal_mode`). -/
-theorem pragma_row_string
-    (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (rootSql : rusqlite.error.Error → ErrRoot)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (v : rusqlite.types.value_ref.ValueRef) (s : String)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
-    (hc : cell row 0#usize = some v) (hv : vref v = .text (ExternalsMore.utf8Bytes s)) :
-    (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row =
-      ok (.Ok s) := by
-  sorry
-
-/-- conditional: the row reader of `pragma` at `String`, on a row whose column 0 is missing, is not
-text (`NULL`, an integer, a real or a blob, for a column whose name is valid UTF-8), or is text that
-is not valid UTF-8, returns an `Err x`; when column 0 is not text, the root cause of `x` is of class
-`other` (`InvalidColumnIndex` or `InvalidColumnType`). For text that is not UTF-8 the error is
-`FromSqlConversionFailure`, which wraps the `Utf8Error`, and its root cause is not stated.
-Hypotheses: `RowGetStringSpec`; the assumption about `FromSql` of `String`; column 0 of `row` as
-said.
-Intent: the code database.rs:3128 and rusqlite 0.32.1 `src/row.rs:285-302`; the caller
-maintenance.rs:483-489 prints "unknown value" when the read fails. -/
-theorem pragma_row_string_bad
-    (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (rootSql : rusqlite.error.Error → ErrRoot)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hrg : RowGetStringSpec cell colName fsk walksSql rootSql) (hstr : StringFromSqlSpec vref fsk)
-    (hbad : ∀ v, cell row 0#usize = some v →
-      (∀ bs, vref v = .text bs → ¬ ExternalsMore.Utf8Ok bs) ∧
-      ((¬ ∃ bs, vref v = .text bs) → ExternalsMore.Utf8Ok (colName row 0#usize))) :
-    ∃ x, (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql).call_once () row =
-        ok (.Err x) ∧
-      ((¬ ∃ v bs, cell row 0#usize = some v ∧ vref v = .text bs) → rootSql x = ErrRoot.other) := by
-  sorry
+end Keystore2Verify.DatabaseKeystoreDb

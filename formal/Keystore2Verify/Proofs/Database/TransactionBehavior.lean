@@ -1,26 +1,42 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.TransactionBehavior.Insts.CoreCloneClone renaming clone → txBehaviorClone
-open rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
-  renaming «from» → rusqliteFromTxBehavior
+/-!
+# Spec theorems for `TransactionBehavior`
 
-/-- exact: `clone` (a copy, since the type is `Copy`) never fails and returns its argument,
+`TransactionBehavior` is the way in which a transaction starts. The statements cover the
+derived `clone` and the conversion into the `TransactionBehavior` of `rusqlite`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.TransactionBehavior.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::TransactionBehavior}::clone`**
+
+exact: `clone` (a copy, since the type is `Copy`) never fails and returns its argument,
 for `Deferred` and for `Immediate s`. -/
-theorem transaction_behavior_clone (x : database.TransactionBehavior) :
-    txBehaviorClone x = ok x := by
+@[step]
+theorem clone_spec (self : database.TransactionBehavior) :
+    clone self ⦃ (result : database.TransactionBehavior) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `From<TransactionBehavior> for rusqlite::TransactionBehavior` never fails.
-`Deferred` gives `Deferred`. -/
-theorem transaction_behavior_from_deferred :
-    rusqliteFromTxBehavior .Deferred = ok .Deferred := by
+end keystore2.database.TransactionBehavior.Insts.CoreCloneClone
+
+namespace keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::convert::From<keystore2::database::TransactionBehavior> for rusqlite::transaction::TransactionBehavior}::from`**
+
+exact: `From<TransactionBehavior> for rusqlite::TransactionBehavior` never fails. `Deferred`
+gives `Deferred`, and `Immediate s` gives `Immediate` for every `s`: the name is dropped, and
+the result is never `Exclusive`. -/
+@[step]
+theorem from_spec (val : database.TransactionBehavior) :
+    «from» val ⦃ (result : rusqlite.transaction.TransactionBehavior) =>
+      (val = .Deferred → result = .Deferred) ∧
+      (∀ s, val = .Immediate s → result = .Immediate) ⦄ := by
   sorry
 
-/-- exact: `Immediate s` gives `Immediate` for every `s`: the name is dropped, and the result is
-never `Exclusive`. -/
-theorem transaction_behavior_from_immediate (s : Str) :
-    rusqliteFromTxBehavior (.Immediate s) = ok .Immediate := by
-  sorry
+end keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior

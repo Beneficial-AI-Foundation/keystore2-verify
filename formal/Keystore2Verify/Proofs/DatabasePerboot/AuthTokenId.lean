@@ -1,6 +1,114 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
+/-!
+# Spec theorems for `AuthTokenId`
+
+`AuthTokenId` is the key of a token in the per-boot database: the `user_id`, the `auth_id` and the
+`authenticator_type` of a `HardwareAuthToken`. The statements are for the derived `PartialEq::eq`,
+`Ord::cmp` and `PartialOrd::partial_cmp`, and for `from_auth_token`. Each assumption about a called
+function is taken only for the ids that reach the call.
+
+Source: "keystore2/src/database/perboot.rs"
+-/
+
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+/-- **Spec theorem for
+`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::eq`**
+
+exact: when the `user_id`s differ, `eq` returns `false`. In the Rust source the other fields
+are not compared on this path. When the `user_id`s are equal and the `auth_id`s differ, `eq`
+returns `false`. In the Rust source `authenticator_type` is not compared on this path.
+conditional: `eq` never fails and is `true` exactly when the three fields are equal.
+Hypothesis: `HardwareAuthenticatorTypeEqSpec`, taken only when the `user_id`s and the `auth_id`s
+are equal, because only that path compares the authenticator types.
+Intent: the derived `PartialEq` of `AuthTokenId` (database/perboot.rs:28), field by field in
+order. -/
+@[step]
+theorem eq_spec (self other : AuthTokenId)
+    (hEq : self.user_id = other.user_id → self.auth_id = other.auth_id →
+      HardwareAuthenticatorTypeEqSpec) :
+    eq self other ⦃ (result : Bool) =>
+      (result = true ↔ self = other) ⦄ := by
+  sorry
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
+
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.DatabasePerboot
+
+/-- **Spec theorem for
+`keystore2::database::perboot::{impl core::cmp::Ord for keystore2::database::perboot::AuthTokenId}::cmp`**
+
+exact: when the `user_id`s differ, `cmp` returns the signed order of the two numbers. When the
+`user_id`s are equal and the `auth_id`s differ, `cmp` returns the signed order of the two `auth_id`
+numbers.
+conditional: `cmp` never fails and returns the lexicographic order of the signed `user_id`, the
+signed `auth_id` and the backing `i32` of `authenticator_type`. When `user_id` and `auth_id` are
+equal it is the signed order of the two `authenticator_type` values. Hypothesis: the assumption
+about the traits of `HardwareAuthenticatorType`, taken only when the `user_id`s and the `auth_id`s
+are equal, because only that path compares the authenticator types.
+Intent: the derived `Ord` of `AuthTokenId` (database/perboot.rs:28), field by field in order,
+and of the AIDL enum (fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
+@[step]
+theorem cmp_spec (self other : AuthTokenId)
+    (h : self.user_id = other.user_id → self.auth_id = other.auth_id →
+      ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = (compare (idNum self.user_id) (idNum other.user_id)).then
+        ((compare (idNum self.auth_id) (idNum other.auth_id)).then
+          (compare (self.authenticator_type : Std.I32).val
+            (other.authenticator_type : Std.I32).val)) ⦄ := by
+  sorry
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
+
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for
+`keystore2::database::perboot::{impl core::cmp::PartialOrd<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::partial_cmp`**
+
+exact: if `cmp` returns `ok o`, then `partial_cmp` returns `ok (some o)`.
+conditional: with the spec of `cmp` (`CoreCmpOrd.cmp_spec`) this is `Some` of the lexicographic
+order of the fields. Hypothesis: the call of `cmp` returns. If `cmp` fails, so does
+`partial_cmp`.
+Intent: the derived `PartialOrd` of `AuthTokenId` (database/perboot.rs:28), which agrees with the
+derived `Ord`. -/
+@[step]
+theorem partial_cmp_spec (self other : AuthTokenId)
+    (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
+  sorry
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
+
+namespace keystore2.database.perboot.AuthTokenId
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for
+`keystore2::database::perboot::{keystore2::database::perboot::AuthTokenId}::from_auth_token`**
+
+exact: `from_auth_token` never fails. It copies `userId`, `authenticatorId` and
+`authenticatorType` of the token. The other fields of the token are not used.
+Intent: `from_auth_token` (database/perboot.rs:36-42) builds the id from the user id, the
+authenticator id and the authenticator type of the token. -/
+@[step]
+theorem from_auth_token_spec (tok : HardwareAuthToken.HardwareAuthToken) :
+    from_auth_token tok ⦃ (result : AuthTokenId) =>
+      result =
+        { user_id := tok.userId, auth_id := tok.authenticatorId,
+          authenticator_type := tok.authenticatorType } ⦄ := by
+  sorry
+
+end keystore2.database.perboot.AuthTokenId
+
 namespace Keystore2Verify.DatabasePerboot
 open Aeneas Aeneas.Std Result keystore2
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
@@ -13,69 +121,12 @@ open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
 open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
 open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd renaming cmp → hatyCmp
 
-/-- exact: when the `user_id`s differ, `eq` returns `false`. In the Rust source the other fields
-are not compared on this path. -/
-theorem auth_token_id_eq_user_id_differs (a b : AuthTokenId) (h : a.user_id ≠ b.user_id) :
-    idEq a b = ok false := by
-  sorry
-
-/-- exact: when the `user_id`s are equal and the `auth_id`s differ, `eq` returns `false`. In the
-Rust source `authenticator_type` is not compared on this path. -/
-theorem auth_token_id_eq_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id ≠ b.auth_id) :
-    idEq a b = ok false := by
-  sorry
-
 /-- exact: when `user_id` and `auth_id` are equal, `eq` returns what the equality of the two
 `authenticator_type` values returns (`ok` or `fail`). -/
 theorem auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
     (h2 : a.auth_id = b.auth_id) :
     idEq a b
       = hatyEq a.authenticator_type b.authenticator_type := by
-  sorry
-
-/-- conditional: `eq` never fails and is `true` exactly when the three fields are equal.
-Hypothesis: `HardwareAuthenticatorTypeEqSpec`. -/
-theorem auth_token_id_eq (hEq : HardwareAuthenticatorTypeEqSpec) (a b : AuthTokenId) :
-    ∃ r, idEq a b = ok r ∧
-      (r = true ↔ a = b) := by
-  sorry
-
-/-- exact: when the `user_id`s differ, `cmp` returns the signed order of the two numbers. -/
-theorem auth_token_id_cmp_user_id_differs (a b : AuthTokenId) (h : a.user_id ≠ b.user_id) :
-    idCmp a b = ok (compare (idNum a.user_id) (idNum b.user_id)) := by
-  sorry
-
-/-- exact: when the `user_id`s are equal and the `auth_id`s differ, `cmp` returns the signed
-order of the two `auth_id` numbers. -/
-theorem auth_token_id_cmp_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id ≠ b.auth_id) :
-    idCmp a b = ok (compare (idNum a.auth_id) (idNum b.auth_id)) := by
-  sorry
-
-/-- conditional: when `user_id` and `auth_id` are equal, `cmp` returns the signed order of the two
-`authenticator_type` values. Hypothesis: the assumption about the traits of
-`HardwareAuthenticatorType`.
-Intent: the derived `Ord` of `AuthTokenId` (database/perboot.rs:28), field by field in order,
-and of the AIDL enum (fvs-harness/binder/src/lib.rs:471), which orders by the backing `i32`. -/
-theorem auth_token_id_cmp_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
-    idCmp a b = ok (compare (a.authenticator_type : Std.I32).val
-      (b.authenticator_type : Std.I32).val) := by
-  sorry
-
-/-- exact: if `cmp` returns `ok o`, then `partial_cmp` returns `ok (some o)`. -/
-theorem auth_token_id_partial_cmp_ok (a b : AuthTokenId) (o : Ordering)
-    (h : idCmp a b = ok o) :
-    idPartialCmp a b = ok (some o) := by
-  sorry
-
-/-- exact: `from_auth_token` never fails. It copies `userId`, `authenticatorId` and
-`authenticatorType` of the token. The other fields of the token are not used. -/
-theorem auth_token_id_from_auth_token (tok : HardwareAuthToken.HardwareAuthToken) :
-    AuthTokenId.from_auth_token tok = ok
-      { user_id := tok.userId, auth_id := tok.authenticatorId,
-        authenticator_type := tok.authenticatorType } := by
   sorry
 
 end Keystore2Verify.DatabasePerboot

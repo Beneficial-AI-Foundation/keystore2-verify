@@ -2,81 +2,76 @@ import Keystore2Verify.Proofs.LegacyImporter.RecentImport
 import Keystore2Verify.Proofs.LegacyImporter.CheckEmpty
 import Keystore2Verify.Proofs.LegacyImporter.AugmentLegacyCharacteristics
 
-namespace Keystore2Verify.LegacyImporter
+namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialEqRecentImport
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyImporter
 
-section RecentImport
-open Aeneas Aeneas.Std Result keystore2
-open legacy_importer.RecentImport.Insts
+recall eq_spec (self other : legacy_importer.RecentImport)
+    (hs : self.uid = other.uid → StringEqSpec) :
+    eq self other ⦃ (result : Bool) =>
+      (result = true ↔ self.uid = other.uid ∧ self.alias = other.alias) ⦄
 
-recall recent_import_eq_uid_differ (x y : legacy_importer.RecentImport) (h : x.uid ≠ y.uid) :
-    CoreCmpPartialEqRecentImport.eq x y = ok false
+end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialEqRecentImport
 
-recall recent_import_eq_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpPartialEqRecentImport.eq x y =
-      alloc.string.String.Insts.CoreCmpPartialEqString.eq x.alias y.alias
+namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyImporter
 
-recall recent_import_cmp_lt (x y : legacy_importer.RecentImport) (h : x.uid.val < y.uid.val) :
-    CoreCmpOrd.cmp x y = ok Ordering.lt
+recall cmp_spec (self other : legacy_importer.RecentImport)
+    (hs : self.uid.val = other.uid.val → StringCmpSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = recentImportOrd self other ⦄
 
-recall recent_import_cmp_gt (x y : legacy_importer.RecentImport) (h : y.uid.val < x.uid.val) :
-    CoreCmpOrd.cmp x y = ok Ordering.gt
+end keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
 
-recall recent_import_cmp_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpOrd.cmp x y = alloc.string.String.Insts.CoreCmpOrd.cmp x.alias y.alias
+namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialOrdRecentImport
+open Aeneas Aeneas.Std Result
 
-recall recent_import_partial_cmp (x y : legacy_importer.RecentImport) (o : Ordering)
-    (h : CoreCmpOrd.cmp x y = ok o) :
-    CoreCmpPartialOrdRecentImport.partial_cmp x y = ok (some o)
+recall partial_cmp_spec (self other : legacy_importer.RecentImport)
+    (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄
 
-recall recent_import_clone_eq (hs : StringCloneSpec) (x : legacy_importer.RecentImport) :
-    CoreCloneClone.clone x = ok x
+end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialOrdRecentImport
 
-recall recent_import_eq_iff (hs : StringEqSpec) (x y : legacy_importer.RecentImport) :
-    ∃ b, CoreCmpPartialEqRecentImport.eq x y = ok b ∧
-      (b = true ↔ x.uid = y.uid ∧ x.alias = y.alias)
+namespace keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyImporter
 
-recall recent_import_cmp_lex (hs : StringCmpSpec) (x y : legacy_importer.RecentImport) :
-    CoreCmpOrd.cmp x y = ok (recentImportOrd x y)
+recall clone_spec (self : legacy_importer.RecentImport) (hs : StringCloneSpec) :
+    clone self ⦃ (result : legacy_importer.RecentImport) =>
+      result = self ⦄
 
-recall recent_import_partial_cmp_lex (hs : StringCmpSpec) (x y : legacy_importer.RecentImport) :
-    CoreCmpPartialOrdRecentImport.partial_cmp x y = ok (some (recentImportOrd x y))
+end keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
 
-end RecentImport
+namespace keystore2.legacy_importer.LegacyImporterState
+open Aeneas Aeneas.Std Result
 
-section CheckEmpty
-open Aeneas Aeneas.Std Result keystore2
-open legacy_importer.LegacyImporterState renaming check_empty → checkEmpty
+recall check_empty_spec (self : legacy_importer.LegacyImporterState)
+    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader
+      ⦃ fun _ => True ⦄)
+    (h : ∀ lbl, alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global
+      self.legacy_loader = ok lbl → legacy_blob.LegacyBlobLoader.is_empty lbl ⦃ fun _ => True ⦄) :
+    check_empty self ⦃ (result : Std.U8) =>
+      ∃ lbl r, alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global
+          self.legacy_loader = ok lbl ∧
+        legacy_blob.LegacyBlobLoader.is_empty lbl = ok r ∧
+        (r = .Ok true → result = legacy_importer.LegacyImporter.STATE_EMPTY ∧
+          legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8) ∧
+        (r ≠ .Ok true → result = legacy_importer.LegacyImporter.STATE_READY ∧
+          legacy_importer.LegacyImporter.STATE_READY = 1#u8) ⦄
 
-recall check_empty_empty (self : legacy_importer.LegacyImporterState)
-    (lbl : legacy_blob.LegacyBlobLoader)
-    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader =
-      ok lbl)
-    (h : legacy_blob.LegacyBlobLoader.is_empty lbl = ok (.Ok true)) :
-    checkEmpty self = ok legacy_importer.LegacyImporter.STATE_EMPTY ∧
-      legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8
+end keystore2.legacy_importer.LegacyImporterState
 
-recall check_empty_ready (self : legacy_importer.LegacyImporterState)
-    (lbl : legacy_blob.LegacyBlobLoader)
-    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader =
-      ok lbl)
-    (r : core.result.Result Bool anyhow.Error)
-    (h : legacy_blob.LegacyBlobLoader.is_empty lbl = ok r) (hr : r ≠ .Ok true) :
-    checkEmpty self = ok legacy_importer.LegacyImporter.STATE_READY ∧
-      legacy_importer.LegacyImporter.STATE_READY = 1#u8
-
-end CheckEmpty
-
-section AugmentLegacyCharacteristics
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.RemoteProvisioning
-open legacy_importer renaming
-  augment_legacy_characteristics_file_with_key_characteristics → augmentLegacy
+namespace keystore2.legacy_importer
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyImporter Keystore2Verify.RemoteProvisioning
 open key_parameter.KeyParameterValue.Insts
   renaming CoreCmpPartialEqKeyParameterValue → valueEqInst
-open legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
+open augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
   renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → augClosure
 
-recall augment_legacy_characteristics
+recall augment_legacy_characteristics_file_with_key_characteristics_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
     (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
@@ -86,10 +81,22 @@ recall augment_legacy_characteristics
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
       Std.Isize.max) :
-    ∃ v, augmentLegacy (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)
-        from_km legacy = ok v ∧
-      v.val = augmentList eqv from_km.val legacy.val
+    augment_legacy_characteristics_file_with_key_characteristics
+        (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
+      ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
+      result.val = augmentList eqv from_km.val legacy.val ⦄
 
-end AugmentLegacyCharacteristics
+end keystore2.legacy_importer
+
+namespace Keystore2Verify.LegacyImporter
+open Aeneas Aeneas.Std Result keystore2
+open legacy_importer.RecentImport.Insts
+
+recall recent_import_eq_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
+    CoreCmpPartialEqRecentImport.eq x y =
+      alloc.string.String.Insts.CoreCmpPartialEqString.eq x.alias y.alias
+
+recall recent_import_cmp_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
+    CoreCmpOrd.cmp x y = alloc.string.String.Insts.CoreCmpOrd.cmp x.alias y.alias
 
 end Keystore2Verify.LegacyImporter

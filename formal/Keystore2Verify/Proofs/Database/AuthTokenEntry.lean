@@ -1,64 +1,114 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open database.AuthTokenEntry.Insts.CoreCloneClone renaming clone → authTokenEntryClone
-open database.AuthTokenEntry.satisfies.closure.Insts
-  renaming CoreOpsFunctionFnMutTupleShared0SecureUserIdBool → satisfiesFnMut
-open database.AuthTokenEntry renaming satisfies → authTokenEntrySatisfies
-open database.AuthTokenEntry.impl renaming auth_token → authTokenEntryAuthToken
-open database.AuthTokenEntry renaming take_auth_token → authTokenEntryTakeAuthToken
-open database.AuthTokenEntry.impl renaming time_received → authTokenEntryTimeReceived
-open database.AuthTokenEntry renaming challenge → authTokenEntryChallenge
+/-!
+# Spec theorems for `AuthTokenEntry`
 
-/-- conditional: `clone` never fails and returns an equal entry. Hypothesis:
+An `AuthTokenEntry` pairs a hardware auth token with the time at which keystore2 received
+it. The statements cover `clone`, the accessors `auth_token`, `take_auth_token`,
+`time_received` and `challenge`, and `satisfies`, which tests the token against a list of
+secure user ids and an authenticator type, together with the closure that `satisfies`
+passes to `Iter::any`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database Keystore2Verify.Externals
+
+/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::AuthTokenEntry}::clone`**
+
+conditional: `clone` never fails and returns an equal entry. Hypothesis:
 `HardwareAuthTokenCloneSpec` (the `BootTime` clone is a copy). -/
-theorem auth_token_entry_clone (h : HardwareAuthTokenCloneSpec)
-    (e : database.AuthTokenEntry) : authTokenEntryClone e = ok e := by
+@[step]
+theorem clone_spec (self : database.AuthTokenEntry) (h : HardwareAuthTokenCloneSpec) :
+    clone self ⦃ (result : database.AuthTokenEntry) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: the predicate accepts either matching SID when the authenticator types overlap.
+end keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
+
+namespace keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{impl core::ops::function::FnOnce<(&'_0 keystore2::utils::SecureUserId,), bool> for keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{closure}<'_0, '_1, '_2>}::call_once`**
+
+exact: the predicate, with the captured entry `c.1` and authenticator type `c.2`, accepts either
+matching SID when the authenticator types overlap.
 Intent: database.rs:888-891. -/
-theorem auth_token_entry_satisfies_callback
-    (e : database.AuthTokenEntry) (t : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (sid : utils.SecureUserId) :
-    database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool.call_once
-      (e, t) sid = ok (decide ((sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
-        (t &&& e.auth_token.authenticatorType) ≠ 0#i32)) := by
+@[step]
+theorem call_once_spec (c : database.AuthTokenEntry.satisfies.closure)
+    (sui : utils.SecureUserId) :
+    call_once c sui ⦃ (result : Bool) =>
+      result = decide ((sui = c.1.auth_token.userId ∨ sui = c.1.auth_token.authenticatorId) ∧
+        (c.2 &&& c.1.auth_token.authenticatorType) ≠ 0#i32) ⦄ := by
   sorry
 
-/-- conditional: `satisfies` never fails. It returns `true` exactly when some user id `sid` of the
+end keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+
+namespace keystore2.database.AuthTokenEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database Keystore2Verify.Externals
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open satisfies.closure.Insts
+  renaming CoreOpsFunctionFnMutTupleShared0SecureUserIdBool → satisfiesFnMut
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies`**
+
+conditional: `satisfies` never fails. It returns `true` exactly when some user id `sid` of the
 list equals the `userId` or the `authenticatorId` of the token, and the bitwise `and` of
 `auth_type` and the `authenticatorType` of the token is not zero. The empty list gives `false`.
 Hypothesis: `IterAnySpec` for the closure (assumption about `Iter::any`). -/
-theorem auth_token_entry_satisfies
-    (h : IterAnySpec satisfiesFnMut)
-    (e : database.AuthTokenEntry) (sids : Slice utils.SecureUserId)
-    (t : HardwareAuthenticatorType.HardwareAuthenticatorType) :
-    ∃ b, authTokenEntrySatisfies e sids t = ok b ∧
-      (b = true ↔ ∃ sid ∈ sids.val,
-        (sid = e.auth_token.userId ∨ sid = e.auth_token.authenticatorId) ∧
-        (t &&& e.auth_token.authenticatorType) ≠ 0#i32) := by
+@[step]
+theorem satisfies_spec (self : database.AuthTokenEntry) (user_sids : Slice utils.SecureUserId)
+    (auth_type : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (h : IterAnySpec satisfiesFnMut) :
+    satisfies self user_sids auth_type ⦃ (result : Bool) =>
+      result = true ↔ ∃ sid ∈ user_sids.val,
+        (sid = self.auth_token.userId ∨ sid = self.auth_token.authenticatorId) ∧
+        (auth_type &&& self.auth_token.authenticatorType) ≠ 0#i32 ⦄ := by
   sorry
 
-/-- exact: `auth_token` never fails and returns the token. -/
-theorem auth_token_entry_auth_token (e : database.AuthTokenEntry) :
-    authTokenEntryAuthToken e = ok e.auth_token := by
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::take_auth_token`**
+
+exact: `take_auth_token` never fails and returns the token. -/
+@[step]
+theorem take_auth_token_spec (self : database.AuthTokenEntry) :
+    take_auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
+      result = self.auth_token ⦄ := by
   sorry
 
-/-- exact: `take_auth_token` never fails and returns the token. -/
-theorem auth_token_entry_take_auth_token (e : database.AuthTokenEntry) :
-    authTokenEntryTakeAuthToken e = ok e.auth_token := by
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::challenge`**
+
+exact: `challenge` never fails and returns the challenge of the token. -/
+@[step]
+theorem challenge_spec (self : database.AuthTokenEntry) :
+    challenge self ⦃ (result : utils.Challenge) =>
+      result = self.auth_token.challenge ⦄ := by
   sorry
 
-/-- exact: `time_received` never fails and returns the time at which the token was received. -/
-theorem auth_token_entry_time_received (e : database.AuthTokenEntry) :
-    authTokenEntryTimeReceived e = ok e.time_received := by
+end keystore2.database.AuthTokenEntry
+
+namespace keystore2.database.AuthTokenEntry.impl
+open Aeneas Aeneas.Std Result
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::auth_token`**
+
+exact: `auth_token` never fails and returns the token. -/
+@[step]
+theorem auth_token_spec (self : database.AuthTokenEntry) :
+    auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
+      result = self.auth_token ⦄ := by
   sorry
 
-/-- exact: `challenge` never fails and returns the challenge of the token. -/
-theorem auth_token_entry_challenge (e : database.AuthTokenEntry) :
-    authTokenEntryChallenge e = ok e.auth_token.challenge := by
+/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::time_received`**
+
+exact: `time_received` never fails and returns the time at which the token was received. -/
+@[step]
+theorem time_received_spec (self : database.AuthTokenEntry) :
+    time_received self ⦃ (result : database.BootTime) =>
+      result = self.time_received ⦄ := by
   sorry
+
+end keystore2.database.AuthTokenEntry.impl

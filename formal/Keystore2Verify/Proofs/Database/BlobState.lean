@@ -1,36 +1,84 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.BlobState.Insts
-open CoreCloneClone renaming clone → blobStateClone
-open CoreCmpPartialEqBlobState renaming eq → blobStateEq
-open CoreCmpOrd renaming cmp → blobStateCmp
-open CoreCmpPartialOrdBlobState renaming partial_cmp → blobStatePartialCmp
-open CoreDefaultDefault renaming default → blobStateDefault
+/-!
+# Spec theorems for `BlobState`
 
-/-- exact: `clone` never fails and returns its argument. -/
-theorem blob_state_clone (x : database.BlobState) : blobStateClone x = ok x := by
+`BlobState` says whether a blob is the current one, a superseded one or an orphaned one.
+The statements cover the derived `clone`, `default`, `eq`, `cmp` and `partial_cmp`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.BlobState.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::BlobState}::clone`**
+
+exact: `clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : database.BlobState) :
+    clone self ⦃ (result : database.BlobState) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `default` never fails and returns `Current` (the variant marked `#[default]`). -/
-theorem blob_state_default : blobStateDefault = ok database.BlobState.Current := by
+end keystore2.database.BlobState.Insts.CoreCloneClone
+
+namespace keystore2.database.BlobState.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::BlobState}::default`**
+
+exact: `default` never fails and returns `Current` (the variant marked `#[default]`). -/
+@[step]
+theorem default_spec :
+    default ⦃ (result : database.BlobState) =>
+      result = database.BlobState.Current ⦄ := by
   sorry
 
-/-- exact: `eq` never fails. It returns `true` exactly when the two values are the same
+end keystore2.database.BlobState.Insts.CoreDefaultDefault
+
+namespace keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobState> for keystore2::database::BlobState}::eq`**
+
+exact: `eq` never fails. It returns `true` exactly when the two values are the same
 variant. -/
-theorem blob_state_eq (a b : database.BlobState) :
-    ∃ r, blobStateEq a b = ok r ∧ (r = true ↔ a = b) := by
+@[step]
+theorem eq_spec (self other : database.BlobState) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-/-- exact: `cmp` never fails. It compares the position of the variants: `Current` is smaller
+end keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
+
+namespace keystore2.database.BlobState.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobState}::cmp`**
+
+exact: `cmp` never fails. It compares the position of the variants: `Current` is smaller
 than `Superseded`, which is smaller than `Orphaned`. -/
-theorem blob_state_cmp (a b : database.BlobState) :
-    blobStateCmp a b = ok (compare (blobStateRank a) (blobStateRank b)) := by
+@[step]
+theorem cmp_spec (self other : database.BlobState) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (blobStateRank self) (blobStateRank other) ⦄ := by
   sorry
 
-/-- exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
-theorem blob_state_partial_cmp (a b : database.BlobState) :
-    blobStatePartialCmp a b = ok (some (compare (blobStateRank a) (blobStateRank b))) := by
+end keystore2.database.BlobState.Insts.CoreCmpOrd
+
+namespace keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobState> for keystore2::database::BlobState}::partial_cmp`**
+
+exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
+@[step]
+theorem partial_cmp_spec (self other : database.BlobState) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (blobStateRank self) (blobStateRank other)) ⦄ := by
   sorry
+
+end keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState

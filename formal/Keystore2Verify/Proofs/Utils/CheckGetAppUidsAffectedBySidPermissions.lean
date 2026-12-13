@@ -1,56 +1,63 @@
 import Keystore2Verify.Specs.Defs.Utils
 
+/-!
+# Spec theorems for `keystore2::utils::check_get_app_uids_affected_by_sid_permissions`
+
+`check_get_app_uids_affected_by_sid_permissions` checks that the caller holds the permission
+`android.permission.MANAGE_USERS` through `check_android_permission`, and returns an error with the
+keystore2 error `Km(CANNOT_ATTEST_IDS)` when it does not. The spec theorem covers the runs where the
+permission check returns; a separate statement covers a panic in it.
+
+Source: "keystore2/src/utils.rs"
+-/
+
+namespace keystore2.utils
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.Utils
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
+
+/-- **Spec theorem for `keystore2::utils::check_get_app_uids_affected_by_sid_permissions`**
+
+boundary(IPermissionController::checkPermission): the statement pins the permission and the
+outcome `answer` of the permission check for the calling app; the permissions granted to apps are
+ambient state that the model does not represent.
+conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c` and `check_android_permission`
+returns for the permission `android.permission.MANAGE_USERS` and the error `Km(c)`, then
+`check_get_app_uids_affected_by_sid_permissions` returns `Ok(())` when the permission is granted,
+and otherwise an error whose root class is `permOutcome reads (Km c) (answer perm)`: `Km(c)` when
+the permission is denied, the Binder status code (`other`) when the permission controller cannot be
+looked up, and the mapped Binder error when `checkPermission` fails. A panic of
+`check_android_permission` is `check_get_app_uids_affected_by_sid_permissions_fail`. Hypotheses: the
+contract for `check_android_permission` with the observation `answer`; the outcome of the constant;
+the call returns (a returning path).
+Intent: the doc comment utils.rs:205-209 (an error if the permission cannot be verified or the
+caller lacks it, otherwise silent success); utils.rs:210-215. -/
+@[step]
+theorem check_get_app_uids_affected_by_sid_permissions_spec (root : anyhow.Error → ErrRoot)
+    (reads : BinderStatusReads) (answer : Str → PermAnswer)
+    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
+    (hc : cannotAttestIds = ok c)
+    (hcall : check_android_permission
+      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c)
+      ⦃ fun _ => True ⦄) :
+    check_get_app_uids_affected_by_sid_permissions
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok _ => answer (toStr "android.permission.MANAGE_USERS") = .granted
+      | .Err e => permOutcome reads (error.Error.Km c)
+          (answer (toStr "android.permission.MANAGE_USERS")) =
+          some (root e) ⦄ := by
+  sorry
+
+end keystore2.utils
+
 namespace Keystore2Verify.Utils
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open ErrorCode.ErrorCode renaming CANNOT_ATTEST_IDS → cannotAttestIds
-
-/-- boundary(IPermissionController::checkPermission): the statement pins the permission and the
-outcome `answer` of the permission check for the calling app; the permissions granted to apps are
-ambient state that the model does not represent.
-conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c`, `check_android_permission`
-returns for the permission `android.permission.MANAGE_USERS` and the error `Km(c)`, and the
-permission is granted, then `check_get_app_uids_affected_by_sid_permissions` returns `Ok(())`.
-Hypotheses: the contract for `check_android_permission` with the observation `answer`; the outcome
-of the constant; the call returns (a returning path); the answer is `granted`.
-Intent: the doc comment utils.rs:205-209 (an error if the permission cannot be verified or the
-caller lacks it, otherwise silent success) and utils.rs:210-215. -/
-theorem check_get_app_uids_affected_by_sid_permissions_ok (root : anyhow.Error → ErrRoot)
-    (reads : BinderStatusReads) (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
-    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
-    (hcall : utils.check_android_permission
-      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
-    (hans : answer (toStr "android.permission.MANAGE_USERS") = .granted) :
-    utils.check_get_app_uids_affected_by_sid_permissions = ok (ROk ()) := by
-  sorry
-
-/-- boundary(IPermissionController::checkPermission): the statement pins the permission and the
-outcome `answer` of the permission check for the calling app; the permissions granted to apps are
-ambient state that the model does not represent.
-conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c`, `check_android_permission`
-returns for the permission `android.permission.MANAGE_USERS` and the error `Km(c)`, and the
-permission is not granted, then `check_get_app_uids_affected_by_sid_permissions` returns an error
-whose root class is `permOutcome reads (Km c) (answer perm)`: `Km(c)` when the permission is denied, the
-Binder status code (`other`) when the permission controller cannot be looked up, and the mapped
-Binder error when `checkPermission` fails. Hypotheses: the contract for `check_android_permission`
-with the observation `answer`; the outcome of the constant; the call returns (a returning path); the
-answer gives the error class `cl`.
-Intent: the doc comment utils.rs:205-209 (an error if the permission cannot be verified or the
-caller lacks it); utils.rs:210-215. -/
-theorem check_get_app_uids_affected_by_sid_permissions_err (root : anyhow.Error → ErrRoot)
-    (reads : BinderStatusReads) (answer : Str → PermAnswer)
-    (hperm : CheckAndroidPermissionContract root reads answer) (c : ErrorCode.ErrorCode)
-    (hc : cannotAttestIds = ok c) (r : core.result.Result Unit anyhow.Error)
-    (hcall : utils.check_android_permission
-      (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = ok r)
-    (cl : ErrRoot)
-    (hans : permOutcome reads (error.Error.Km c)
-      (answer (toStr "android.permission.MANAGE_USERS")) = some cl) :
-    ∃ e, utils.check_get_app_uids_affected_by_sid_permissions = ok (RErr e) ∧ root e = cl := by
-  sorry
 
 /-- conditional: if the constant `ErrorCode::CANNOT_ATTEST_IDS` is `ok c` and
 `check_android_permission` fails with `x` for the permission `android.permission.MANAGE_USERS` and

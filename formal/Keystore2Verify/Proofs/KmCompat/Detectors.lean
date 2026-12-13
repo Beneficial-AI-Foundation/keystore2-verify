@@ -1,21 +1,42 @@
 import Keystore2Verify.Specs.Defs.KmCompat
 
-namespace Keystore2Verify.KmCompat
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
+/-!
+# Spec theorems for the constructors `KeyMintV1::new` and `Keymaster::new`
+
+`KeyMintV1::new` stores the security level, and `Keymaster::new` wraps a `KeyMintV1` with that
+security level.
+
+Source: "keystore2/src/km_compat.rs"
+-/
+
+namespace keystore2.km_compat.KeyMintV1
+open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open keystore2.core.slice.Slice renaming starts_with → sliceStartsWith
-open keystore2.Shared0Slice.Insts.CoreCmpPartialEqVec renaming eq → sliceVecEq
-open km_compat renaming wrap_keyblob → wrapKeyblob, unwrap_keyblob → unwrapKeyblob
 
-/-- exact: `KeyMintV1::new` stores the security level. -/
-theorem key_mint_v1_new (sec_level : SecurityLevel.SecurityLevel) :
-    km_compat.KeyMintV1.new sec_level = ok { sec_level := sec_level } := by
+/-- **Spec theorem for `keystore2::km_compat::{keystore2::km_compat::KeyMintV1}::new`**
+
+exact: `KeyMintV1::new` stores the security level.
+Intent: the body km_compat.rs:341-343 (`Self { sec_level }`). -/
+@[step]
+theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
+    new sec_level ⦃ (result : KeyMintV1) =>
+      result = { sec_level := sec_level } ⦄ := by
   sorry
 
-/-- exact: `Keymaster::new` holds a `KeyMintV1` with the given security level. -/
-theorem keymaster_new (sec_level : SecurityLevel.SecurityLevel) :
-    km_compat.Keymaster.new sec_level = ok { v1 := { sec_level := sec_level } } := by
+end keystore2.km_compat.KeyMintV1
+
+namespace keystore2.km_compat.Keymaster
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for `keystore2::km_compat::{keystore2::km_compat::Keymaster}::new`**
+
+exact: `Keymaster::new` holds a `KeyMintV1` with the given security level.
+Intent: the body km_compat.rs:383-385 (`Self { v1: KeyMintV1::new(sec_level) }`). -/
+@[step]
+theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
+    new sec_level ⦃ (result : Keymaster) =>
+      result = { v1 := { sec_level := sec_level } } ⦄ := by
   sorry
 
-end Keystore2Verify.KmCompat
+end keystore2.km_compat.Keymaster

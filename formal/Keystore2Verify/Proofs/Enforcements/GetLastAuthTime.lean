@@ -1,36 +1,20 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 
+/-!
+# Spec theorems for `Enforcements::get_last_auth_time`
+
+`get_last_auth_time` returns the time at which the latest token for a secure user ID and an
+authenticator type was received, or `None` when no token matches. The spec theorem takes the
+outcome of the search for the token as a hypothesis; the failure of the search stays an
+equation.
+
+Source: "keystore2/src/enforcements.rs"
+-/
+
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
 open enforcements.Enforcements.get_last_auth_time.closure.Insts renaming
   CoreOpsFunctionFnTupleShared2AuthTokenEntryBool → lastAuthPredicate
-
-/-- conditional: if the search for a token that satisfies `(sid, auth_type)` finds nothing,
-`get_last_auth_time` returns `None`. What the outcome `none` means (no token of the per-boot set
-satisfies the predicate) is `find_auth_token_closure_search` with
-`get_last_auth_time_predicate`. Hypothesis: the outcome of `find_auth_token` with the predicate for
-`sid` and `auth_type` is `none`.
-Intent: the doc comment of `get_last_auth_time`, enforcements.rs:839. -/
-theorem get_last_auth_time_none (self : enforcements.Enforcements) (sid : utils.SecureUserId)
-    (auth_type : AuthType)
-    (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type)
-      = ok none) :
-    enforcements.Enforcements.get_last_auth_time self sid auth_type = ok none := by
-  sorry
-
-/-- conditional: if the search for a token that satisfies `(sid, auth_type)` finds the entry `e`
-(the most recently received matching token, `find_auth_token_closure_search`),
-`get_last_auth_time` returns `Some` of the time at which `e` was received. Hypothesis: the outcome
-of `find_auth_token` with the predicate for `sid` and `auth_type` is `some e`.
-Intent: the doc comment of `get_last_auth_time`, enforcements.rs:839. -/
-theorem get_last_auth_time_some (self : enforcements.Enforcements) (sid : utils.SecureUserId)
-    (auth_type : AuthType)
-    (e : database.AuthTokenEntry)
-    (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type)
-      = ok (some e)) :
-    enforcements.Enforcements.get_last_auth_time self sid auth_type
-      = ok (some e.time_received) := by
-  sorry
 
 /-- conditional: if the search for a token that satisfies `(sid, auth_type)` fails with `er` (a
 panic when the thread-local database cannot be accessed or when its cell is mutably borrowed),
@@ -43,3 +27,31 @@ theorem get_last_auth_time_search_fails (self : enforcements.Enforcements)
       = fail er) :
     enforcements.Enforcements.get_last_auth_time self sid auth_type = fail er := by
   sorry
+
+end Keystore2Verify.Enforcements
+
+namespace keystore2.enforcements.Enforcements
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Enforcements
+open get_last_auth_time.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2AuthTokenEntryBool → lastAuthPredicate
+
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_last_auth_time`**
+
+conditional: if the search for a token that satisfies `(sid, auth_type)` returns `o`,
+`get_last_auth_time` returns the time at which the entry of `o` was received: `None` when the
+search finds nothing, and `Some e.time_received` when it finds the entry `e` (the most recently
+received matching token). What the outcome of the search means is
+`find_auth_token_closure_search` with `get_last_auth_time_predicate`. Hypothesis: the outcome of
+`find_auth_token` with the predicate for `sid` and `auth_type` is `o`; its failure is the
+equation `get_last_auth_time_search_fails`.
+Intent: the doc comment of `get_last_auth_time`, enforcements.rs:839. -/
+@[step]
+theorem get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
+    (auth_type : AuthType) (o : Option database.AuthTokenEntry)
+    (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
+    get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
+      result = o.map (fun e => e.time_received) ⦄ := by
+  sorry
+
+end keystore2.enforcements.Enforcements

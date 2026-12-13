@@ -1,31 +1,70 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.KeyType.Insts
-open CoreCloneClone renaming clone → keyTypeClone
-open CoreCmpPartialEqKeyType renaming eq → keyTypeEq
-open CoreCmpOrd renaming cmp → keyTypeCmp
-open CoreCmpPartialOrdKeyType renaming partial_cmp → keyTypePartialCmp
+/-!
+# Spec theorems for `KeyType`
 
-/-- exact: `clone` never fails and returns its argument. -/
-theorem key_type_clone (x : database.KeyType) : keyTypeClone x = ok x := by
+`KeyType` says whether a key belongs to a client or is a super key. The statements cover
+the derived `clone`, `eq`, `cmp` and `partial_cmp`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeyType.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::KeyType}::clone`**
+
+exact: `clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : database.KeyType) :
+    clone self ⦃ (result : database.KeyType) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `eq` never fails. It returns `true` exactly when the two values are the same
+end keystore2.database.KeyType.Insts.CoreCloneClone
+
+namespace keystore2.database.KeyType.Insts.CoreCmpPartialEqKeyType
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyType> for keystore2::database::KeyType}::eq`**
+
+exact: `eq` never fails. It returns `true` exactly when the two values are the same
 variant. -/
-theorem key_type_eq (a b : database.KeyType) :
-    ∃ r, keyTypeEq a b = ok r ∧ (r = true ↔ a = b) := by
+@[step]
+theorem eq_spec (self other : database.KeyType) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-/-- exact: `cmp` never fails. It compares the position of the variants: `Client` is smaller
+end keystore2.database.KeyType.Insts.CoreCmpPartialEqKeyType
+
+namespace keystore2.database.KeyType.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyType}::cmp`**
+
+exact: `cmp` never fails. It compares the position of the variants: `Client` is smaller
 than `Super`. -/
-theorem key_type_cmp (a b : database.KeyType) :
-    keyTypeCmp a b = ok (compare (keyTypeRank a) (keyTypeRank b)) := by
+@[step]
+theorem cmp_spec (self other : database.KeyType) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (keyTypeRank self) (keyTypeRank other) ⦄ := by
   sorry
 
-/-- exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
-theorem key_type_partial_cmp (a b : database.KeyType) :
-    keyTypePartialCmp a b = ok (some (compare (keyTypeRank a) (keyTypeRank b))) := by
+end keystore2.database.KeyType.Insts.CoreCmpOrd
+
+namespace keystore2.database.KeyType.Insts.CoreCmpPartialOrdKeyType
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyType> for keystore2::database::KeyType}::partial_cmp`**
+
+exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
+@[step]
+theorem partial_cmp_spec (self other : database.KeyType) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (keyTypeRank self) (keyTypeRank other)) ⦄ := by
   sorry
+
+end keystore2.database.KeyType.Insts.CoreCmpPartialOrdKeyType

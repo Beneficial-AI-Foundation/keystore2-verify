@@ -1,41 +1,45 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 
-namespace Keystore2Verify.Enforcements
-open Aeneas Aeneas.Std Result keystore2
+/-!
+# Spec theorem for `Enforcements::set_device_locked`
+
+`set_device_locked` removes a user from the set of unlocked users or inserts the user.
+The translation drops the new set, so the statement says only that the function returns.
+
+Source: "keystore2/src/enforcements.rs"
+-/
+
+namespace keystore2.enforcements.Enforcements
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Enforcements
 open std.sync.poison
 open std.sync.poison.mutex
 open MutexGuard.Insts
 open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 
-/-! In the Rust source `set_device_locked` removes the user from the set of unlocked users or
-inserts it. The translation discards the new set that `remove` and `insert` return, and the write
-back of `deref_mut`, so no statement can say that the set changed (blocked by extraction). The
-statements below say when the function returns. -/
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::set_device_locked`**
 
-/-- dropped write: the user is removed from or inserted into the set of unlocked users through
+dropped write: the user is removed from or inserted into the set of unlocked users through
 the mutex guard (enforcements.rs:719-725); the translation discards the new set (idealisation
 I2), and no statement says which users the set holds afterwards.
-conditional: if the status is "locked", the function removes the user from the set (in the Rust
-source) and returns `()`. Hypotheses: the outcomes of `Mutex::lock` (the guard `g`), of `deref_mut`
-on `g` (the set `hs`) and of `remove` on `hs` and `user` (it returns `r`).
+conditional: the function returns `()`. In the Rust source, if `device_locked_status` is
+`true` ("locked"), it removes the user from the set, and if it is `false` ("unlocked"), it inserts
+the user. The translation discards the new set that `remove` and `insert` return, and the write
+back of `deref_mut`, so no statement can say that the set changed (blocked by extraction).
+Hypotheses: the outcomes of `Mutex::lock` (the guard `g`) and of `deref_mut` on `g` (the set
+`hs`); when the status is `true`, that `remove` on `hs` and `user` returns; when it is `false`,
+that `insert` on `hs` and `user` returns.
 Intent: the doc comment enforcements.rs:717. -/
-theorem set_device_locked_locked (self : enforcements.Enforcements) (user : utils.AndroidUserId)
+@[step]
+theorem set_device_locked_spec (self : Enforcements) (user : utils.AndroidUserId)
+    (device_locked_status : Bool)
     (g : MutexGuard UserSet) (f : UserSet → MutexGuard UserSet) (hs : UserSet)
-    (r : Bool × UserSet)
     (hlock : Mutex.lock self.device_unlocked_set = ok (.Ok g))
-    (hmut : guardDerefMut g = ok (hs, f)) (hrem : userSetRemove hs user = ok r) :
-    enforcements.Enforcements.set_device_locked self user true = ok () := by
+    (hmut : guardDerefMut g = ok (hs, f))
+    (hrem : device_locked_status = true → ∃ r, userSetRemove hs user = ok r)
+    (hins : device_locked_status = false → ∃ r, userSetInsert hs user = ok r) :
+    set_device_locked self user device_locked_status ⦃ (result : Unit) =>
+      result = () ⦄ := by
   sorry
 
-/-- dropped write: see `set_device_locked_locked`.
-conditional: if the status is "unlocked", the function inserts the user into the set (in the
-Rust source) and returns `()`. Hypotheses: the outcomes of `Mutex::lock` (the guard `g`), of
-`deref_mut` on `g` (the set `hs`) and of `insert` on `hs` and `user` (it returns `r`).
-Intent: the doc comment enforcements.rs:717. -/
-theorem set_device_locked_unlocked (self : enforcements.Enforcements) (user : utils.AndroidUserId)
-    (g : MutexGuard UserSet) (f : UserSet → MutexGuard UserSet) (hs : UserSet)
-    (r : Bool × UserSet)
-    (hlock : Mutex.lock self.device_unlocked_set = ok (.Ok g))
-    (hmut : guardDerefMut g = ok (hs, f)) (hins : userSetInsert hs user = ok r) :
-    enforcements.Enforcements.set_device_locked self user false = ok () := by
-  sorry
+end keystore2.enforcements.Enforcements

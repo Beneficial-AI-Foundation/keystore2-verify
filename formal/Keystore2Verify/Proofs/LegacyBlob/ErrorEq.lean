@@ -1,13 +1,26 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.Error.Insts renaming CoreCmpPartialEqError.eq → errorEq
+/-!
+# Spec theorems for `PartialEq` of `keystore2::legacy_blob::Error`
 
-/-- exact: `eq` never fails. It returns `true` exactly when the two errors are the same variant
+The derived `eq` of the error type of `legacy_blob` never fails. It returns whether the two
+errors are of the same variant.
+
+Source: "keystore2/src/legacy_blob.rs"
+-/
+
+namespace keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyBlob
+
+/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::Error> for keystore2::legacy_blob::Error}::eq`**
+
+exact: `eq` never fails. It returns `true` exactly when the two errors are the same variant
 (the derived comparison of the discriminants). -/
-theorem legacy_blob_error_eq (a b : legacy_blob.Error) :
-    errorEq a b = ok (decide (errorIndex a = errorIndex b)) := by
+@[step]
+theorem eq_spec (self other : legacy_blob.Error) :
+    eq self other ⦃ (result : Bool) =>
+      result = decide (errorIndex self = errorIndex other) ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyBlob
+end keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError

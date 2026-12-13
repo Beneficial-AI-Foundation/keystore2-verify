@@ -1,20 +1,43 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 
-namespace Keystore2Verify.SuperKey
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
+/-!
+# Spec theorems for `SuperEncryptionAlgorithm`
 
-open super_key.SuperEncryptionAlgorithm.Insts renaming
-  CoreCloneClone → algorithmClone, CoreCmpPartialEqSuperEncryptionAlgorithm → algorithmEq
+The statements are for the derived `Clone::clone` and `PartialEq::eq` of this enum: `clone`
+returns the same algorithm, and `eq` is `true` exactly when both algorithms are the same variant.
 
-/-- exact: `clone` on `SuperEncryptionAlgorithm` never fails and returns its argument. -/
-theorem SuperEncryptionAlgorithm_clone (a : super_key.SuperEncryptionAlgorithm) :
-    algorithmClone.clone a = ok a := by
+Source: "keystore2/src/super_key.rs"
+-/
+
+namespace keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::super_key::{impl core::clone::Clone for keystore2::super_key::SuperEncryptionAlgorithm}::clone`**
+
+exact: `clone` on `SuperEncryptionAlgorithm` never fails and returns its argument.
+Intent: the derived `Clone` of `SuperEncryptionAlgorithm` (super_key.rs:77), a copy of the
+variant. -/
+@[step]
+theorem clone_spec (self : SuperEncryptionAlgorithm) :
+    clone self ⦃ (result : SuperEncryptionAlgorithm) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `==` on `SuperEncryptionAlgorithm` never fails and returns `true` exactly when both
-arguments are the same variant (`Aes256Gcm` or `EcdhP521`). -/
-theorem SuperEncryptionAlgorithm_eq (a b : super_key.SuperEncryptionAlgorithm) :
-    ∃ r, algorithmEq.eq a b = ok r ∧ (r = true ↔ a = b) := by
+end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCloneClone
+
+namespace keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCmpPartialEqSuperEncryptionAlgorithm
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::super_key::{impl core::cmp::PartialEq<keystore2::super_key::SuperEncryptionAlgorithm> for keystore2::super_key::SuperEncryptionAlgorithm}::eq`**
+
+exact: `==` on `SuperEncryptionAlgorithm` never fails and returns `true` exactly when both
+arguments are the same variant (`Aes256Gcm` or `EcdhP521`).
+Intent: the derived `PartialEq` of `SuperEncryptionAlgorithm` (super_key.rs:77), which compares
+the variants. -/
+@[step]
+theorem eq_spec (self other : SuperEncryptionAlgorithm) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-end Keystore2Verify.SuperKey
+end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCmpPartialEqSuperEncryptionAlgorithm

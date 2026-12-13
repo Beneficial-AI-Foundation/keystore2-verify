@@ -1,4 +1,18 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+
+/-!
+# Spec theorems for `AuthInfo::after_finish`
+
+`after_finish` is the hook that runs when an operation has finished. If the key has a usage
+limit, it updates the use counter of the key in the thread-local database through a closure
+that `LocalKey::with` runs. The spec theorem of `after_finish` says when it returns `Ok ()` and
+when it passes on the error of the closure; the spec theorem of the closure says what it returns
+for a key with no allowance left and for a failed transaction. The statement about a committed
+use stays separate (open), and the statements about a panic stay equations.
+
+Source: "keystore2/src/enforcements.rs"
+-/
 
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
@@ -17,64 +31,6 @@ return status and the lifecycle effects. The usage accounting obligation refers 
 commit. The closure discards the database that the update returns and
 the write-back of its `RefCell` borrow (idealisation I2). The committed usage update, including
 last-use removal and the notification decision, is observed on the returned database. -/
-
-/-- exact: if the key has no usage limit, `after_finish` returns `Ok ()`. In the Rust source this
-path does not touch the database. -/
-theorem auth_info_after_finish_unlimited (self : enforcements.AuthInfo)
-    (h : self.key_usage_limited = none) :
-    enforcements.AuthInfo.after_finish self = ok (.Ok ()) := by
-  sorry
-
-/-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
-`c`, and the closure that updates the use counter returns `Ok` on `c`, `after_finish` returns
-`Ok ()`. Hypotheses: the outcome of `globals::DB` (it returns `lk`); the assumption about
-`LocalKey::with` (`DbWithSpec`) with `cell lk = some c`; the outcome of the closure on `key_id` and
-`c` (stated by `after_finish_closure_used`); the shared assumptions about `from_str_nonconst` and
-`format`; and the `context` assumption at the outer call, which keeps an `Ok`.
-Intent: the doc comment enforcements.rs:316-319 (the hook updates the use counter of a limited use
-key after a successful finish). -/
-theorem auth_info_after_finish_updated (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyWalkedCtxSpec walks root Unit)
-    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
-      Option (core.cell.RefCell database.KeystoreDB))
-    (hwith : DbWithSpec cell)
-    (self : enforcements.AuthInfo) (key_id : Std.I64)
-    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
-    (c : core.cell.RefCell database.KeystoreDB)
-    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hcell : cell lk = some c)
-    (hcl : afterFinishOnce.call_once key_id c = ok (.Ok ())) :
-    enforcements.AuthInfo.after_finish self = ok (.Ok ()) := by
-  sorry
-
-/-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
-`c`, and the closure returns the error `e` on `c`, whose cause chain can be walked,
-`after_finish` returns an error with the same root cause as `e`: for an exhausted key,
-`Km(INVALID_KEY_BLOB)` (`after_finish_closure_exhausted`); for a transaction attempt that failed
-with an error of root cause `c'`, such as an SQLite error, that root cause
-(`after_finish_closure_tx_err`). Hypotheses: those of `auth_info_after_finish_updated`, with the
-outcome of the closure being `Err e` and `walks e`.
-Intent: the doc comment enforcements.rs:316-319; the test
-`test_check_and_update_key_usage_count_with_exhausted_limited_use_key` (database/tests.rs:759),
-where the update of an exhausted key fails with `INVALID_KEY_BLOB`; the error is passed on with a
-context (enforcements.rs:324-329). -/
-theorem auth_info_after_finish_err (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyWalkedCtxSpec walks root Unit)
-    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
-      Option (core.cell.RefCell database.KeystoreDB))
-    (hwith : DbWithSpec cell)
-    (self : enforcements.AuthInfo) (key_id : Std.I64)
-    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
-    (c : core.cell.RefCell database.KeystoreDB) (e : anyhow.Error)
-    (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
-    (hcell : cell lk = some c)
-    (hcl : afterFinishOnce.call_once key_id c = ok (.Err e)) (hwe : walks e) :
-    ∃ e', enforcements.AuthInfo.after_finish self = ok (.Err e') ∧ root e' = root e := by
-  sorry
 
 /-- conditional: if the key has the usage limit `some key_id`, the thread's database is the cell
 `c`, and the closure fails with `er` on `c` (a panic, for example on a cell that is already
@@ -125,39 +81,6 @@ theorem after_finish_closure_borrow_panics (key_id : Std.I64)
     afterFinishOnce.call_once key_id c = fail Error.panic := by
   sorry
 
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: if the key `key_id` has no usage limit row, or its limit is 0 and the decrement
-ran, the closure of `after_finish` returns an error whose cause chain can be walked and whose root
-cause is `Km(INVALID_KEY_BLOB)`, so that `auth_info_after_finish_err` passes that root cause on.
-The database `kd` behind the borrow of `c` is the one updated; the database that the call returns
-and the write-back of the borrow are discarded (idealisation I2). This exhausted attempt rolls back. Hypotheses: the outcomes of `borrow_mut` on `c` and of
-`deref_mut` of the borrow (`kd`); that `check_and_update_key_usage_count kd key_id` returns; the
-contract for that function (`CheckAndUpdateKeyUsageCountContract`) with the observation `run`; and
-the two `context` assumptions at the `&str` message, for errors whose cause chain can be walked
-(`AnyWalkedStrCtxSpec`: the root cause is kept; `AnyStrCtxKeepsWalkSpec`: the walk is kept).
-Intent: the test `test_check_and_update_key_usage_count_with_exhausted_limited_use_key`
-(database/tests.rs:759); the doc comment database.rs:2299-2302. -/
-theorem after_finish_closure_exhausted (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
-    (hkeep : AnyStrCtxKeepsWalkSpec walks Unit)
-    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
-    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
-    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (hrun : (run.first kd key_id).branch = .noLimit ∨ (run.first kd key_id).branch = .exhausted) :
-    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧
-      root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB) := by
-  sorry
-
 /-- boundary(KeystoreDB::check_and_update_key_usage_count): the result of a committed use
 reflects unsigned consumption of one unit of the KeyMint allowance on the database returned by the
 transaction, together with last-use key removal and GC notification, without imposing the signed
@@ -175,7 +98,9 @@ theorem usage_count_commit_accounted (run : UsageCountObservation database.Keyst
     r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key) := by
   sorry
 
-/-- boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<(), anyhow::Error>> for keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::call_once`**
+
+boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
 dropped write: the transaction returns the updated database. The translation discards the
 guard's write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
 The returned database records coherent unsigned consumption of one unit of the key's usage allowance
@@ -202,41 +127,9 @@ theorem after_finish_closure_used (walks : anyhow.Error → Prop)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
     (input : UsageCountCommit) (standard : UsageStore stock tables kd)
     (hrun : run.first kd key_id = .committed input) :
-    afterFinishOnce.call_once key_id c = ok (.Ok ()) ∧
-      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) := by
-  sorry
-
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: if the first transaction attempt of `check_and_update_key_usage_count` fails
-with an error whose cause chain can be walked and whose root cause is `c'` (`UsageCountAttempt.failed`:
-an SQLite error of the start, the read, the `UPDATE`, the removal of the key rows or the commit, not
-a busy or locked one), the closure of `after_finish` returns an error whose cause chain can be
-walked and whose root cause is `c'`, not the `Km(INVALID_KEY_BLOB)` of an exhausted key. With
-`auth_info_after_finish_err`, `after_finish` returns an error with that root cause. The database
-that the call returns and the write-back of the borrow are discarded (idealisation I2); the
-rollback of the transaction is an SQLite effect that no statement claims.
-Hypotheses: as `after_finish_closure_exhausted`, with `(run.first kd key_id).branch = .failed c'`.
-Intent: the doc comment enforcements.rs:316-319 and the `context` and `?` of enforcements.rs:324-329
-(the hook passes the error of the update on); database.rs:2306-2336 and 1597-1604 (the error of the
-attempt is returned with contexts). -/
-theorem after_finish_closure_tx_err (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
-    (hkeep : AnyStrCtxKeepsWalkSpec walks Unit)
-    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
-    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
-    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (c' : ErrRoot) (hrun : (run.first kd key_id).branch = .failed c') :
-    ∃ e, afterFinishOnce.call_once key_id c = ok (.Err e) ∧ walks e ∧ root e = c' := by
+    afterFinishOnce.call_once key_id c ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      result = .Ok () ∧
+      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄ := by
   sorry
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
@@ -259,3 +152,127 @@ theorem after_finish_closure_update_fails (key_id : Std.I64)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = fail er) :
     afterFinishOnce.call_once key_id c = fail er := by
   sorry
+
+end Keystore2Verify.Enforcements
+
+namespace keystore2.enforcements.AuthInfo
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+open Keystore2Verify.Enforcements Keystore2Verify.SpecStyle
+open std.thread.local
+open after_finish.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError → afterFinishOnce
+
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish`**
+
+boundary(globals::DB): when the key has a usage limit, the statement pins the outcome `lk` of `DB`
+and the thread's database cell `c` behind it; which database the thread holds (its initialiser opens
+and cleans it up on the first access of the thread, globals.rs:68-91) is ambient state that the
+model does not represent.
+dropped write: the closure updates the use counter on the database behind the `RefMut` borrow of
+`c`; the database that the update returns and the write-back of the borrow are discarded
+(idealisation I2, BD-024), so no statement claims the counter that the cell holds afterwards.
+conditional: if the key has no usage limit, `after_finish` returns `Ok ()`; in the Rust source
+this path does not touch the database. If the key has the usage limit `some key_id` and the
+thread's database is the cell `c`, `after_finish` runs the closure that updates the use counter
+on `c`: if the closure returns `Ok`, `after_finish` returns `Ok ()`; if it returns the error `e`,
+`after_finish` returns an error with the same root cause as `e`: for an exhausted key,
+`Km(INVALID_KEY_BLOB)`; for a transaction attempt that failed with an error of root cause `c'`,
+such as an SQLite error, that root cause (the spec theorem of the closure,
+`AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once_spec`,
+and `after_finish_closure_used`).
+Hypotheses, only when the key has a usage limit `some key_id`: the assumption about
+`LocalKey::with` (`DbWithSpec`, with the observation `cell` of the thread's database cell); the
+shared assumptions about `from_str_nonconst` and `format`; that `globals::DB` returns `lk`, that
+`cell lk = some c` and that the closure on `key_id` and `c` returns `r`; and the pointwise
+`context` pre-condition `StringCtxKeeps root r` at the outer call (it follows from
+`AnyWalkedCtxSpec` on an `Ok`, and on an error whose cause chain can be walked). The panics of the
+access to the thread's database and of the closure are the equations
+`auth_info_after_finish_tls_panics` and `auth_info_after_finish_closure_fails`.
+Intent: the doc comment enforcements.rs:316-319 (the hook updates the use counter of a limited use
+key after a successful finish); the test
+`test_check_and_update_key_usage_count_with_exhausted_limited_use_key` (database/tests.rs:759),
+where the update of an exhausted key fails with `INVALID_KEY_BLOB`; the error is passed on with a
+context (enforcements.rs:324-329). -/
+@[step]
+theorem after_finish_spec (root : anyhow.Error → ErrRoot)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (self : AuthInfo)
+    (hlimited : ∀ key_id, self.key_usage_limited = some key_id →
+      DbWithSpec cell ∧ CoreFmtArgumentsFromStrNonconstSpec ∧ AllocFmtFormatSpec ∧
+      ∃ lk c r, globals.DB = ok lk ∧ cell lk = some c ∧
+        afterFinishOnce.call_once key_id c = ok r ∧ StringCtxKeeps root r) :
+    after_finish self ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      (self.key_usage_limited = none → result = .Ok ()) ∧
+      (∀ key_id lk c, self.key_usage_limited = some key_id → globals.DB = ok lk →
+        cell lk = some c →
+        (afterFinishOnce.call_once key_id c = ok (.Ok ()) → result = .Ok ()) ∧
+        (∀ e, afterFinishOnce.call_once key_id c = ok (.Err e) →
+          ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
+  sorry
+
+end keystore2.enforcements.AuthInfo
+
+namespace keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+open Keystore2Verify.Enforcements
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
+
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<(), anyhow::Error>> for keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::call_once`**
+
+boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
+thread's database cell (one access).
+dropped write: the database `kd` behind the borrow of `c` is the one updated; the database that
+the call returns and the write-back of the borrow are discarded (idealisation I2). The rollback
+of a failed or exhausted attempt is an SQLite effect that no statement claims.
+conditional: by the first transaction attempt of `check_and_update_key_usage_count` on `kd`, as
+the observation `run` sees it. If the key `key_id` has no usage limit row, or its limit is 0 and
+the decrement ran (`noLimit` or `exhausted`), the closure of `after_finish` returns an error whose
+cause chain can be walked and whose root cause is `Km(INVALID_KEY_BLOB)`. If the attempt fails
+with an error whose cause chain can be walked and whose root cause is `c'`
+(`UsageCountAttempt.failed`: an SQLite error of the start, the read, the `UPDATE`, the removal of
+the key rows or the commit, not a busy or locked one), the closure returns an error whose cause
+chain can be walked and whose root cause is `c'`, not the `Km(INVALID_KEY_BLOB)` of an exhausted
+key. With `AuthInfo.after_finish_spec`, `after_finish` passes that root cause on. A committed use
+is the separate statement `after_finish_closure_used` (open), and the failure of the update is
+the equation `after_finish_closure_update_fails`.
+Hypotheses: the outcomes of `borrow_mut` on `c` and of `deref_mut` of the borrow (`kd`); that
+`check_and_update_key_usage_count kd key_id` returns; that its first attempt is `noLimit`,
+`exhausted` or `failed c'`; the contract for that function
+(`CheckAndUpdateKeyUsageCountContract`) with the observation `run`; and the two `context`
+assumptions at the `&str` message, for errors whose cause chain can be walked
+(`AnyWalkedStrCtxSpec`: the root cause is kept; `AnyStrCtxKeepsWalkSpec`: the walk is kept).
+Intent: the test `test_check_and_update_key_usage_count_with_exhausted_limited_use_key`
+(database/tests.rs:759); the doc comment database.rs:2299-2302; the doc comment
+enforcements.rs:316-319 and the `context` and `?` of enforcements.rs:324-329 (the hook passes the
+error of the update on); database.rs:2306-2336 and 1597-1604 (the error of the attempt is
+returned with contexts). -/
+@[step]
+theorem call_once_spec (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
+    (hkeep : AnyStrCtxKeepsWalkSpec walks Unit)
+    (run : UsageCountObservation database.KeystoreDB) (stock tables : rusqlite.Connection → Prop)
+    (hcu : CheckAndUpdateKeyUsageCountContract run stock tables walks root)
+    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (hrun : (run.first kd key_id).branch = .noLimit ∨ (run.first kd key_id).branch = .exhausted ∨
+      ∃ c', (run.first kd key_id).branch = .failed c') :
+    call_once key_id c ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      (((run.first kd key_id).branch = .noLimit ∨ (run.first kd key_id).branch = .exhausted) →
+        ∃ e, result = .Err e ∧ walks e ∧ root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)) ∧
+      (∀ c', (run.first kd key_id).branch = .failed c' →
+        ∃ e, result = .Err e ∧ walks e ∧ root e = c') ⦄ := by
+  sorry
+
+end keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError

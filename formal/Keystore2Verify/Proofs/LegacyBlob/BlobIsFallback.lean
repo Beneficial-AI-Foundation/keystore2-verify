@@ -1,11 +1,25 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-/-- exact: `is_fallback` never fails. It returns whether bit 1 of the flags (`FALLBACK`, value 2)
+/-!
+# Spec theorems for `keystore2::legacy_blob::Blob::is_fallback`
+
+`is_fallback` never fails. It returns whether the flag `FALLBACK` (bit 1) of the blob is set.
+
+Source: "keystore2/src/legacy_blob.rs"
+-/
+
+namespace keystore2.legacy_blob.Blob
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyBlob
+
+/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::Blob}::is_fallback`**
+
+exact: `is_fallback` never fails. It returns whether bit 1 of the flags (`FALLBACK`, value 2)
 is set. -/
-theorem blob_is_fallback (b : legacy_blob.Blob) :
-    legacy_blob.Blob.is_fallback b = ok (flagSet b 1) := by
+@[step]
+theorem is_fallback_spec (self : legacy_blob.Blob) :
+    is_fallback self ⦃ (result : Bool) =>
+      result = flagSet self 1 ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyBlob
+end keystore2.legacy_blob.Blob

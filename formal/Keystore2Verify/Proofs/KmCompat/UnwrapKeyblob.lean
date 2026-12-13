@@ -1,97 +1,77 @@
 import Keystore2Verify.Specs.Defs.KmCompat
 
-namespace Keystore2Verify.KmCompat
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open keystore2.core.slice.Slice renaming starts_with → sliceStartsWith
-open keystore2.Shared0Slice.Insts.CoreCmpPartialEqVec renaming eq → sliceVecEq
-open km_compat renaming wrap_keyblob → wrapKeyblob, unwrap_keyblob → unwrapKeyblob
+/-!
+# Spec theorem for `unwrap_keyblob`
 
-/-- conditional: a blob that does not start with the prefix is `Raw`, unchanged. In the Rust source
-this path returns before `HMAC_SHA256_LEN` is read. Hypotheses: the assumption
-`CoreSliceStartsWithSpec`, and that the prefix is not a prefix of the blob. -/
-theorem unwrap_keyblob_raw_no_prefix (hstart : CoreSliceStartsWithSpec)
-    (keyblob : Slice Std.U8) (hpre : ¬ km_compat.KEYBLOB_PREFIX.val <+: keyblob.val) :
-    unwrapKeyblob keyblob = ok (.Raw keyblob) := by
-  sorry
+`unwrap_keyblob` returns `Wrapped inner` when the blob starts with the prefix and its last 32
+bytes are the HMAC tag of the rest, and `Raw` (the blob unchanged) in every other case.
 
-/-- conditional: a blob that starts with the prefix but has fewer than 32 bytes (`HMAC_SHA256_LEN`)
-after it is `Raw`, unchanged. In the Rust source this path returns before
-`hmac_sha256` is called. Hypotheses: the assumption `CoreSliceStartsWithSpec`, that the prefix
-is a prefix of the blob, the assumption that `HMAC_SHA256_LEN` is 32, and that fewer than 32
-bytes follow the prefix.
-Intent: the doc comment and body of `unwrap_keyblob` (km_compat.rs:101-125) with
-`HMAC_SHA256_LEN` = 32 (keystore2/src/crypto/lib.rs:43): the last 32 bytes after the prefix are
-the tag. -/
-theorem unwrap_keyblob_raw_short (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
-    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
-    (hn : HmacSha256LenSpec)
-    (hshort : (unwrapRest keyblob).length < 32) :
-    unwrapKeyblob keyblob = ok (.Raw keyblob) := by
-  sorry
+Source: "keystore2/src/km_compat.rs"
+-/
 
-/-- conditional: the blob is wrapped, and `unwrap_keyblob` returns the inner blob (a part of the
-input), when the prefix matches, at least 32 bytes follow it, and the last 32 bytes after the
-prefix equal the tag that `hmac_sha256` computes over the rest. The inner blob is the bytes
-after the prefix without those last 32. Hypotheses: the assumptions `CoreSliceStartsWithSpec`
-and `Shared0SliceEqSpec`; that the prefix is a prefix of the blob; the assumption that
-`HMAC_SHA256_LEN` is 32; the slices `inner` and `want` hold the bytes `unwrapInner` and
-`unwrapTag`; the outcome of `hmac_sha256` on `inner`; and that the tag equals `want`.
-Intent: the doc comment and body of `unwrap_keyblob` (km_compat.rs:101-125) with
-`HMAC_SHA256_LEN` = 32 (keystore2/src/crypto/lib.rs:43): the last 32 bytes after the prefix are
-the tag. -/
-theorem unwrap_keyblob_wrapped (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
-    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
-    (hn : HmacSha256LenSpec)
-    (hlen : 32 ≤ (unwrapRest keyblob).length)
-    (heq : Shared0SliceEqSpec) (inner want : Slice Std.U8) (tag : alloc.vec.Vec Std.U8)
-    (hinner : inner.val = unwrapInner keyblob 32)
-    (hwant : want.val = unwrapTag keyblob 32)
-    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Ok tag))
-    (htag : want.val = tag.val) :
-    unwrapKeyblob keyblob = ok (.Wrapped inner) := by
-  sorry
+namespace keystore2.km_compat
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.KmCompat
 
-/-- conditional: when the prefix matches and at least 32 bytes follow it but the last 32 bytes
-after the prefix differ from the tag that `hmac_sha256` computes, `unwrap_keyblob` returns
-`Raw`, unchanged. Hypotheses: as for `unwrap_keyblob_wrapped`, except that the tag differs from
-`want`.
-Intent: the doc comment and body of `unwrap_keyblob` (km_compat.rs:101-125) with
-`HMAC_SHA256_LEN` = 32 (keystore2/src/crypto/lib.rs:43): the last 32 bytes after the prefix are
-the tag. -/
-theorem unwrap_keyblob_raw_tag_differs (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
-    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
-    (hn : HmacSha256LenSpec)
-    (hlen : 32 ≤ (unwrapRest keyblob).length)
-    (heq : Shared0SliceEqSpec) (inner want : Slice Std.U8) (tag : alloc.vec.Vec Std.U8)
-    (hinner : inner.val = unwrapInner keyblob 32)
-    (hwant : want.val = unwrapTag keyblob 32)
-    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Ok tag))
-    (htag : want.val ≠ tag.val) :
-    unwrapKeyblob keyblob = ok (.Raw keyblob) := by
-  sorry
+/-- **Spec theorem for `keystore2::km_compat::unwrap_keyblob`**
 
-/-- conditional: when the prefix matches and at least 32 bytes follow it but `hmac_sha256` returns
-an error, `unwrap_keyblob` returns `Raw`, unchanged (the Rust source logs the error first).
-Hypotheses: the assumption `CoreSliceStartsWithSpec`; that the prefix is a prefix of the blob;
-the assumption that `HMAC_SHA256_LEN` is 32; that at least 32 bytes follow the prefix; the
-slice `inner` holds the bytes `unwrapInner`; the outcome of `hmac_sha256` on `inner`, an error;
-and the assumptions `LogLevelPartialCmpSpec`, `LogMaxLevelSpec`, `LogLocSpec` and
+conditional: a blob that does not start with the prefix is `Raw`, unchanged. In the Rust source
+this path returns before `HMAC_SHA256_LEN` is read. A blob that starts with the prefix but has
+fewer than 32 bytes (`HMAC_SHA256_LEN`) after it is `Raw`, unchanged. In the Rust source this path
+returns before `hmac_sha256` is called. When the prefix matches and at least 32 bytes follow it, the
+inner blob `inner` is the bytes after the prefix without the last 32 (`unwrapInner`), and the wanted
+tag is those last 32 bytes (`unwrapTag`). If `hmac_sha256` over `inner` returns a tag equal to the
+wanted tag, the blob is wrapped and `unwrap_keyblob` returns the inner blob (a part of the input);
+if the tag differs from the wanted tag, the result is `Raw`, unchanged; if `hmac_sha256` returns an
+error, the result is `Raw`, unchanged, and the Rust source emits an error log only when the level
+`Error` passes both the static maximum level (`STATIC_MAX_LEVEL`) and the runtime maximum level
+that `log::max_level` returns.
+Hypotheses: the assumption `CoreSliceStartsWithSpec`. Only when the prefix matches: the assumption
+that `HMAC_SHA256_LEN` is 32. Only when, in addition, at least 32 bytes follow the prefix:
+`hmac_sha256` on `inner` returns (it does not panic). Only when, in addition, it returns a tag: the
+assumption `Shared0SliceEqSpec`; only when it returns an error: the assumption
+`LogLevelPartialCmpSpec` for the level comparisons. Only when, in addition, `Error` passes
+`STATIC_MAX_LEVEL`: the assumption `LogMaxLevelSpec` for the read of the runtime level. Only when,
+in addition, `Error` passes the level `lf` that this read returns: the assumptions `LogLocSpec` and
 `LogPrivateApiLogSpec` for the logging call.
 Intent: the doc comment and body of `unwrap_keyblob` (km_compat.rs:101-125) with
 `HMAC_SHA256_LEN` = 32 (keystore2/src/crypto/lib.rs:43): the last 32 bytes after the prefix are
 the tag. -/
-theorem unwrap_keyblob_raw_hmac_err (hstart : CoreSliceStartsWithSpec) (keyblob : Slice Std.U8)
-    (hpre : km_compat.KEYBLOB_PREFIX.val <+: keyblob.val)
-    (hn : HmacSha256LenSpec)
-    (hlen : 32 ≤ (unwrapRest keyblob).length)
-    (hcmp : LogLevelPartialCmpSpec) (hmax : LogMaxLevelSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (inner : Slice Std.U8)
-    (x : keystore2_crypto.error.Error)
-    (hinner : inner.val = unwrapInner keyblob 32)
-    (hmac : keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Err x)) :
-    unwrapKeyblob keyblob = ok (.Raw keyblob) := by
+@[step]
+theorem unwrap_keyblob_spec (keyblob : Slice Std.U8)
+    (hstart : CoreSliceStartsWithSpec)
+    (hn : KEYBLOB_PREFIX.val <+: keyblob.val → HmacSha256LenSpec)
+    (hmac : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
+      ∀ inner : Slice Std.U8, inner.val = unwrapInner keyblob 32 →
+        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner ⦃ fun _ => True ⦄)
+    (heq : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
+      ∀ (inner : Slice Std.U8) (tag : alloc.vec.Vec Std.U8),
+        inner.val = unwrapInner keyblob 32 →
+        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Ok tag) →
+        Shared0SliceEqSpec)
+    (hlog : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
+      ∀ (inner : Slice Std.U8) (x : keystore2_crypto.error.Error),
+        inner.val = unwrapInner keyblob 32 →
+        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Err x) →
+        LogLevelPartialCmpSpec ∧
+        (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+            log.Level.Error log.STATIC_MAX_LEVEL = ok true →
+          LogMaxLevelSpec ∧
+          ∀ lf, log.max_level = ok lf →
+            core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+              log.Level.Error lf = ok true →
+            LogLocSpec ∧ LogPrivateApiLogSpec)) :
+    unwrap_keyblob keyblob ⦃ (result : KeyBlob) =>
+      (¬ KEYBLOB_PREFIX.val <+: keyblob.val → result = .Raw keyblob) ∧
+      (KEYBLOB_PREFIX.val <+: keyblob.val → (unwrapRest keyblob).length < 32 →
+        result = .Raw keyblob) ∧
+      (KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
+        ∀ inner : Slice Std.U8, inner.val = unwrapInner keyblob 32 →
+          (∀ tag, keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Ok tag) →
+            (unwrapTag keyblob 32 = tag.val → result = .Wrapped inner) ∧
+            (unwrapTag keyblob 32 ≠ tag.val → result = .Raw keyblob)) ∧
+          (∀ x, keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Err x) →
+            result = .Raw keyblob)) ⦄ := by
   sorry
 
-end Keystore2Verify.KmCompat
+end keystore2.km_compat

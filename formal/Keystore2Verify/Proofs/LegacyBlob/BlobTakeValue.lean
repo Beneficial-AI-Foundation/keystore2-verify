@@ -1,9 +1,23 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-/-- exact: `take_value` never fails. It returns the payload of the blob and drops the flags. -/
-theorem blob_take_value (b : legacy_blob.Blob) : legacy_blob.Blob.take_value b = ok b.value := by
+/-!
+# Spec theorems for `keystore2::legacy_blob::Blob::take_value`
+
+`take_value` never fails. It returns the payload of the blob and drops the flags.
+
+Source: "keystore2/src/legacy_blob.rs"
+-/
+
+namespace keystore2.legacy_blob.Blob
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::Blob}::take_value`**
+
+exact: `take_value` never fails. It returns the payload of the blob and drops the flags. -/
+@[step]
+theorem take_value_spec (self : legacy_blob.Blob) :
+    take_value self ⦃ (result : legacy_blob.BlobValue) =>
+      result = self.value ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyBlob
+end keystore2.legacy_blob.Blob
