@@ -5,8 +5,9 @@ A failure assumption is a hypothesis of a statement in
 `formal/Keystore2Verify/Specs/Statements/*.lean` that says a function fails,
 for example `(h : keystore2_crypto.hkdf_extract a b = fail x)`, or an
 implication inside the statement whose antecedent says so.  The failure may be
-written `fail`, `.fail`, `Result.fail` or `Aeneas.Std.Result.fail`, and the
-antecedent may be parenthesized or sit inside a `⦃ ... ⦄` postcondition.  A
+written `fail`, `.fail`, `Result.fail` or `Aeneas.Std.Result.fail`, and may be
+parenthesized, as in `f x = (fail e)`.  The antecedent may be parenthesized or
+sit inside a `⦃ ... ⦄` postcondition.  A
 predicate in `Specs/Defs/*.lean` whose body equates a call to one of its
 `Result` parameters (a wrapper, such as `ParsesTo data params r`) forwards a
 failure: a statement that passes a failure for that parameter assumes that the
@@ -90,8 +91,8 @@ DECL_RE = re.compile(
     + DECL_KW + r"\s+(" + IDENT + r")")
 STMT_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:private|protected)\s+)?(recall|theorem|lemma)\s+(" + IDENT + r")")
 FAIL_CTOR = r"(?:(?:Aeneas\.Std\.|Std\.)?Result\.|\.)?fail\b"
-FAIL_RE = re.compile(r"=\s*" + FAIL_CTOR)
-FAIL_ARG_RE = re.compile(r"\(\s*" + FAIL_CTOR)
+FAIL_RE = re.compile(r"=\s*(?:\(\s*)*" + FAIL_CTOR)
+FAIL_ARG_RE = re.compile(r"\(\s*(?:\(\s*)*" + FAIL_CTOR)
 RESULT_TYPE_RE = re.compile(r"(?:Aeneas\.Std\.|Std\.)?Result(?![\w.])")
 DEF_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:noncomputable|private|protected)\s+)*(def|abbrev)\s+("
                     + IDENT + r")")
@@ -261,7 +262,7 @@ def lhs_text(text, pos):
             if depth == 0:
                 break
             depth -= 1
-        elif depth == 0 and (c in STOP_CHARS or text.startswith(":=", i)):
+        elif depth == 0 and (c in STOP_CHARS or text.startswith(":=", i) or text[i - 1:i + 1] == "=>"):
             break
         i -= 1
     return text[i + 1:pos].strip()
@@ -538,10 +539,17 @@ def conjuncts(node):
     return conjuncts(node[1]) + conjuncts(node[2]) if node[0] == "∧" else [node]
 
 
+def is_fail_value(t):
+    """True when the term `t` is a failure value `fail e`, with or without parentheses."""
+    while isinstance(t, tuple) and t[0] == "(" and t[1]:
+        t = t[1][0]
+    return isinstance(t, str) and FAIL_TOKEN_RE.fullmatch(t) is not None
+
+
 def fail_index(items):
-    """Index of the `=` of `lhs = fail e` in an atom, or None."""
+    """Index of the `=` of `lhs = fail e` or `lhs = (fail e)` in an atom, or None."""
     for k in range(len(items) - 1):
-        if items[k] == "=" and isinstance(items[k + 1], str) and FAIL_TOKEN_RE.fullmatch(items[k + 1]):
+        if items[k] == "=" and is_fail_value(items[k + 1]):
             return k
     return None
 
@@ -728,7 +736,10 @@ def scan(paths=None):
             premises += [(f, sig_line + sig[:start].count("\n")) for f in conjuncts(node)]
         concl_line = sig_line + sig[:colon].count("\n")
         tree = resolve_tree(logic(terms(concl)), scope.resolve, local)
-        seen = set()
+        # A hypothesis that already gave a direct or wrapper record gives no second, contract record.
+        seen = {(head, concl_line if kind == "implication"
+                 else sig_line + sig[:max(s for s, _ in binders if s <= off)].count("\n"))
+                for head, off, kind, _ in found}
         for ctx in contexts(tree, premises):
             ctx = [(f, concl_line if where == "implication" else where) for f, where in ctx]
             for atom, (_, where), contract in activated(ctx, contracts):
@@ -870,6 +881,28 @@ def self_test():
     m = FAIL_RE.search(concl)
     assert lhs_head(concl, m.start()) == "k" and is_antecedent(concl, m.start())
 
+    # Redundant parentheses around the failure value, `f x = (fail e)`, in every position.
+    ctors = ("fail", ".fail", "Result.fail", "Aeneas.Std.Result.fail", "Std.Result.fail")
+    for ctor, wrap in itertools.product(ctors, ("({} e)", "(({} e))", "( ( {} e ) )")):
+        val = wrap.format(ctor)
+        for text, ante in ((f" f x = {val} → P", True), (f" (f x = {val}) → P", True),
+                           (f" g ⦃ r => (f x = {val}) → r = a ⦄", True),
+                           (f" g ⦃ r => f x = {val} → r = a ⦄", True),
+                           (f" g x ⦃ r => r = a ∧ (f x = {val}) ⦄", False), (f" f x = {val}", False)):
+            ms = list(FAIL_RE.finditer(text))
+            assert len(ms) == 1, text
+            assert lhs_head(text, ms[0].start()) == "f" and is_antecedent(text, ms[0].start()) == ante, text
+    assert not FAIL_RE.search("fr = (.failed) ∨ x = (fail_count) ∨ y = ((Result.failure e)) ∨ z = (failed)")
+
+    # A parenthesized failure value in a contract body is a failure branch too.
+    toy_paren = {"P": (("g", "h"), (), logic(terms("∀ k, h k = none → g k = ((fail .panic))")))}
+    paren_branches = list(instantiate(("P", "gg", "hh"), [], toy_paren, frozenset()))
+    assert len(paren_branches) == 1, "a contract failure branch `call = ((fail e))` is not found"
+    atom = paren_branches[0][1]
+    assert head_of(atom[:fail_index(atom)])[0] == "gg"
+    assert fail_index(norm(terms("g k = (fail_count e)"))) is None
+    assert fail_index(norm(terms("g k = (f (fail e))"))) is None
+
     # A wrapper predicate forwards a failure of the call it equates to its `Result` parameter.
     wsig = (" (data : Slice Std.U8) (params : Slice KeyParam)\n"
             "    (r : Result (core.result.Result sw_keyblob.KeyBlob anyhow.Error)) : Prop :=\n"
@@ -878,8 +911,9 @@ def self_test():
     assert wrapper_target(" (f : A → Result B) : Prop := ∀ a, f a = ok b") == []
     wrappers = {"W.ParsesTo": [(2, "sw_keyblob.KeyBlob.new_from_serialized")]}
     res = lambda n: "W." + n if n == "ParsesTo" else n
-    for ctor in ("fail x", ".fail x", "Result.fail x", "Aeneas.Std.Result.fail x"):
-        hits = wrapper_failures(f"(hp : ParsesTo data params ({ctor}))", wrappers, res)
+    for ctor, wrap in itertools.product(("fail x", ".fail x", "Result.fail x", "Aeneas.Std.Result.fail x"),
+                                        ("({})", "(({}))")):
+        hits = wrapper_failures(f"(hp : ParsesTo data params {wrap.format(ctor)})", wrappers, res)
         assert [h for _, h in hits] == ["sw_keyblob.KeyBlob.new_from_serialized"], ctor
     assert wrapper_failures("(hp : ParsesTo data params (ok (.Ok kb)))", wrappers, res) == []
     concl = " ParsesTo d p (.fail x) → export_key d p = fail x"
@@ -889,6 +923,9 @@ def self_test():
     assert any(a["statement"] == "export_key_fail_parse"
                for a in assumptions.get("sw_keyblob.KeyBlob.new_from_serialized", [])), \
         "export_key_fail_parse is not attributed to sw_keyblob.KeyBlob.new_from_serialized"
+    # `ParsesTo` is a wrapper and a contract: the one hypothesis is one assumption, not two.
+    assert [a["statement"] for a in assumptions["sw_keyblob.KeyBlob.new_from_serialized"]
+            ].count("export_key_fail_parse") == 1
 
     # Malformed classification entries are rejected, not coerced.
     good = {"class": "reachable", "reason": "r", "citation": "c"}
@@ -942,9 +979,14 @@ def self_test():
     classes, errors = load_classification()
     assert not errors
 
+    def run_check(assumptions, classes):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            status = check(by_instance(assumptions, classes), classes, [])
+        return status, err.getvalue()
+
     def quiet_check(assumptions, classes):
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return check(by_instance(assumptions, classes), classes, [])
+        return run_check(assumptions, classes)[0]
 
     assert quiet_check(real, classes) == 0
     for key in expected:
@@ -1002,6 +1044,37 @@ def self_test():
         assert {a["statement"] for a in keyed.get(key, [])} == {stmt}, (stmt, key)
         only = {k: [a for a in v if a["statement"] == stmt] for k, v in syn.items()}
         assert quiet_check({k: v for k, v in only.items() if v}, classes) == status, stmt
+
+    # A parenthesized failure value is an assumption: its callee must be classified.  The forms
+    # are direct premises and implication antecedents, bare, grouped and inside a postcondition.
+    stmts = {}
+    for i, v in enumerate(("(fail e)", "((.fail e))", "(Result.fail e)", "(Aeneas.Std.Result.fail e)",
+                           "(Std.Result.fail e)")):
+        stmts[f"paren_premise_{i}"] = (" (h : unknown_fn x = " + v + ")", "g x = ok y", "premise")
+        for tag, concl in (("bare", f"unknown_fn x = {v} → g x = ok y"),
+                           ("group", f"(unknown_fn x = {v}) → g x = ok y"),
+                           ("post", f"g x ⦃ r => (unknown_fn x = {v}) → r = a ⦄"),
+                           ("post_bare", f"g x ⦃ r => unknown_fn x = {v} → r = a ⦄")):
+            stmts[f"paren_{tag}_{i}"] = ("", concl, "implication")
+    stmts["paren_conclusion"] = ("", "unknown_fn x = (fail e)", None)
+    stmts["paren_not_failure"] = (" (h : fr = (.failed)) (h2 : x = (fail_count))", "g x = ok y", None)
+    src = "\n".join(["namespace Keystore2Verify.SelfTest"]
+                    + [f"recall {n} (x : X) (e : E){b} :\n    {c}" for n, (b, c, _) in stmts.items()]
+                    + ["end Keystore2Verify.SelfTest", ""])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "SelfTest.lean"
+        path.write_text(src, encoding="utf-8")
+        par, par_self = scan([path])
+    kinds = {a["statement"]: a["kind"] for a in par.get("unknown_fn", [])}
+    assert set(par) == {"unknown_fn"} and len(par["unknown_fn"]) == len(kinds)
+    assert kinds == {n: k for n, (_, _, k) in stmts.items() if k}, kinds
+    assert {s["statement"] for s in par_self} == {"paren_conclusion"}
+    classified = {**classes, "unknown_fn": {"class": "reachable", "reason": "r", "citation": "c"}}
+    for stmt in kinds:
+        only = {"unknown_fn": [a for a in par["unknown_fn"] if a["statement"] == stmt]}
+        status, err = run_check(only, classes)
+        assert status == 1 and "unclassified callee unknown_fn" in err, stmt
+        assert run_check(only, classified) == (0, ""), stmt
     print("self-test ok")
     return 0
 
