@@ -69,20 +69,11 @@ theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
     (rdir : core.result.Result Unit anyhow.Error)
     (hlog : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
-    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
-    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
-    (hlen : hasKnownPrefix al.val = false →
-      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
     (hrm : hasKnownPrefix al.val = false →
       ∀ q, pview q = entryFileBytes (view self.path) user uid al.val → removeFileCall q = ok rm)
-    (hk : hasKnownPrefix al.val = false → ∀ e, rm = .Err e →
-      ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted ∧
-        (k ≠ ioNotFound → MessageSpecs ∧ IoErrCtxSpec rootIo root Bool ∧
-          ExternalsMore.IoRootSpec rootIo))
-    (hdir : hasKnownPrefix al.val = false → rm = .Ok () →
-      remove_user_dir_if_empty self user = ok rdir ∧ AllocFmtFormatSpec ∧
-        ExternalsMore.AnyWalkedCtxSpec walks root Unit ∧ ∀ e, rdir = .Err e → walks e) :
+    (hcalls : hasKnownPrefix al.val = false →
+      LegacyEntryRemovalContract self user root rootIo walks rm rdir) :
     remove_legacy_keystore_entry self uid al
       ⦃ (result : core.result.Result Bool anyhow.Error) =>
       (hasKnownPrefix al.val = true → result = .Ok false) ∧

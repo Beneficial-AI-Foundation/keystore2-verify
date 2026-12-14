@@ -598,4 +598,110 @@ runs no destructor (idealisation I1), so a statement on such a path takes this p
 def ReencryptDropReturns (drops : SuperKeyArc → Prop) (rw : Option SuperKeyArc) : Prop :=
   ∀ k, rw = some k → drops k
 
+/-- The call `pw.derive_key_hkdf(&salt, AES_256_KEY_LENGTH)` of `encrypt_with_password`. -/
+noncomputable def derivePasswordKey (pw : keystore2_crypto.Password)
+    (salt : alloc.vec.Vec Std.U8) :
+    Result (core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.error.Error) :=
+  keystore2_crypto.Password.derive_key_hkdf pw (alloc.vec.Vec.deref salt)
+    keystore2_crypto.AES_256_KEY_LENGTH
+
+/-- The salt, key derivation, sealing and metadata calls of `encrypt_with_password` return. -/
+def PasswordEncryptionContract (root : anyhow.Error → ErrRoot) (ents : MetaEntries)
+    (hkdf : KdfFn) (super_key : Slice Std.U8) (pw : keystore2_crypto.Password) : Prop :=
+  keystore2_crypto.generate_salt ⦃ fun _ => True ⦄ ∧
+  (∀ salt, keystore2_crypto.generate_salt = ok (.Ok salt) →
+    CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ AllocFmtFormatSpec ∧
+    CoreFmtArgumentsFromStrNonconstSpec ∧ derivePasswordKey pw salt ⦃ fun _ => True ⦄) ∧
+  (∀ salt dk, keystore2_crypto.generate_salt = ok (.Ok salt) →
+    derivePasswordKey pw salt = ok (.Ok dk) →
+    CryptoCtxLaw root ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+      (alloc.vec.Vec Std.U8)) ∧
+    MetaInsertSpec ents ∧ ExternalsMore.HasherSeeded ∧ BlobMetaDataNewSpec ents ∧
+    DeriveKeyHkdfSpec hkdf ∧
+    ∃ s, keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
+      keystore2_crypto.aes_gcm_encrypt super_key s ⦃ fun _ => True ⦄)
+
+/-- `(ct, m)` seals `super_key` with AES-GCM under the HKDF key of `pw`. -/
+def PasswordEncryptionOf (ents : MetaEntries) (hkdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (super_key : Slice Std.U8) (pw : keystore2_crypto.Password) (ct : alloc.vec.Vec Std.U8)
+    (m : database.BlobMetaData) : Prop :=
+  ∃ salt dk s iv tag,
+    keystore2_crypto.generate_salt = ok (.Ok salt) ∧ derivePasswordKey pw salt = ok (.Ok dk) ∧
+    keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
+    keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Ok (ct, iv, tag)) ∧
+    (ents m.data).Perm
+      [(0#i64, database.BlobMetaEntry.EncryptedBy database.EncryptedBy.Password),
+       (1#i64, database.BlobMetaEntry.Salt salt), (2#i64, database.BlobMetaEntry.Iv iv),
+       (3#i64, database.BlobMetaEntry.AeadTag tag)] ∧
+    salt.val.length = 16 ∧ iv.val.length = 12 ∧ tag.val.length = 16 ∧
+    ct.val.length = super_key.length ∧ s.length = 32 ∧
+    (∀ b, LegacyBlob.PasswordBytes pw b → s.val = hkdf b salt.val 32) ∧
+    gcmOpen s.val iv.val ct.val tag.val = some super_key.val
+
+/-- `generate_salt` fails, and `e` has its `keystore2_crypto` error as root cause. -/
+def PasswordSaltFailed (root : anyhow.Error → ErrRoot) (e : anyhow.Error) : Prop :=
+  ∃ x, keystore2_crypto.generate_salt = ok (.Err x) ∧ root e = ErrRoot.crypto x
+
+/-- `derive_key_hkdf` fails, and `e` has its `keystore2_crypto` error as root cause. -/
+def PasswordDerivationFailed (root : anyhow.Error → ErrRoot) (pw : keystore2_crypto.Password)
+    (e : anyhow.Error) : Prop :=
+  ∃ salt x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+    derivePasswordKey pw salt = ok (.Err x) ∧ root e = ErrRoot.crypto x
+
+/-- `aes_gcm_encrypt` fails, and `e` has its `keystore2_crypto` error as root cause. -/
+def PasswordGcmEncryptionFailed (root : anyhow.Error → ErrRoot) (super_key : Slice Std.U8)
+    (pw : keystore2_crypto.Password) (e : anyhow.Error) : Prop :=
+  ∃ salt dk s x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+    derivePasswordKey pw salt = ok (.Ok dk) ∧
+    keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
+    keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Err x) ∧ root e = ErrRoot.crypto x
+
+/-- `load_super_key` gives an entry, and `extract_super_key_from_key_entry` on it gives `k`. -/
+def ExistingSuperKeyLoaded (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
+    (db : database.KeystoreDB) (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc) (k : SuperKeyArc)
+    (db1 : database.KeystoreDB) : Prop :=
+  ∃ g ke, database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1) ∧
+    super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke password
+      reencrypt_with = ok (.Ok k) ∧
+    view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩
+
+/-- `load_super_key` gives no entry, and `create_super_key` gives `k`. -/
+def NewSuperKeyCreated (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
+    (self : super_key.SuperKeyManager) (db : database.KeystoreDB) (user : utils.AndroidUserId)
+    (key_type : super_key.SuperKeyType) (password : keystore2_crypto.Password)
+    (reencrypt_with : Option SuperKeyArc) (k : SuperKeyArc) (db1 : database.KeystoreDB) : Prop :=
+  ∃ db0 self2, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db0) ∧
+    super_key.SuperKeyManager.create_super_key self db0 user key_type password reencrypt_with =
+      ok (.Ok k, self2, db1) ∧
+    (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
+    (view k).reencryptWith = reencrypt_with
+
+/-- `load_super_key` fails, and `e` has the root cause of its error. -/
+def SuperKeyLoadFailed (root : anyhow.Error → ErrRoot) (db : database.KeystoreDB)
+    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType) (e : anyhow.Error)
+    (db1 : database.KeystoreDB) : Prop :=
+  ∃ x, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) ∧ root e = root x
+
+/-- Extracting the super key from the loaded entry fails, and `e` has the root cause of it. -/
+def ExistingSuperKeyExtractFailed (root : anyhow.Error → ErrRoot) (db : database.KeystoreDB)
+    (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
+    (e : anyhow.Error) (db1 : database.KeystoreDB) : Prop :=
+  ∃ g ke x, database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1) ∧
+    super_key.SuperKeyManager.extract_super_key_from_key_entry key_type.algorithm ke password
+      reencrypt_with = ok (.Err x) ∧
+    root e = root x ∧ (¬ PasswordBlob ke → root e = valueCorrupted) ∧
+    (PasswordBlob ke → ∃ c, root e = ErrRoot.crypto c)
+
+/-- `load_super_key` gives no entry, `create_super_key` fails, and `e` has its root cause. -/
+def NewSuperKeyCreateFailed (root : anyhow.Error → ErrRoot) (self : super_key.SuperKeyManager)
+    (db : database.KeystoreDB) (user : utils.AndroidUserId) (key_type : super_key.SuperKeyType)
+    (password : keystore2_crypto.Password) (reencrypt_with : Option SuperKeyArc)
+    (e : anyhow.Error) (db1 : database.KeystoreDB) : Prop :=
+  ∃ db0 self2 x, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db0) ∧
+    super_key.SuperKeyManager.create_super_key self db0 user key_type password reencrypt_with =
+      ok (.Err x, self2, db1) ∧
+    root e = root x
+
 end Keystore2Verify.SuperKey

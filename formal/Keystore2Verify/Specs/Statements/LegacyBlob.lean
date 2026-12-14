@@ -380,76 +380,26 @@ recall read_characteristics_file_spec (root : anyhow.Error → ErrRoot) (hmsg : 
         BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z)) →
       KsErrCtxSpec root legacy_blob.LegacyKeyCharacteristics ∧ ValueCorruptedSpec)
     (hdctx : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
-      (super_key = none ∧ (blobValueIndex v = 2 ∨ blobValueIndex v = 5 ∨ blobValueIndex v = 6) ∨
-        blobValueIndex v = 4) →
-      AnyDetailCtxSpec walks detail legacy_blob.Blob)
+      LegacyValueLocked super_key v → AnyDetailCtxSpec walks detail legacy_blob.Blob)
     (viewHw : HwMap → List key_parameter.KeyParameter)
     (viewSw : SwMap → List key_parameter.KeyParameter) (viewOpt : HwOpt → List HwMap)
     (viewFlat : HwFlat → List key_parameter.KeyParameter)
     (viewChain : ParamChain → List key_parameter.KeyParameter) (sz : Std.Usize)
     (hchar : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v → ∀ d,
       v = .Characteristics d →
-      ReadKeyParametersContract root walks ∧
-        AnyWalkedCtxSpec walks root (alloc.vec.Vec key_parameter.KeyParameterValue) ∧
-        (((∃ n, frameParams d.val = .corrupted n) ∨ ∃ f, frameParams d.val = .ok f ∧
-            decodeElems f.indirect f.count f.elements = .corrupted) →
-          ∃ rc, VALUE_CORRUPTED = ok rc) ∧
-        ∀ f, frameParams d.val = .ok f →
-          decodeElems f.indirect f.count f.elements ≠ .overflow ∧
-          ∀ vals, decodeElems f.indirect f.count f.elements = .ok vals →
-            MapSwSpec viewSw ∧ OptionIntoIterSpec viewOpt ∧ FlattenSpec viewOpt viewHw viewFlat ∧
-            ChainSpec viewFlat viewSw viewChain ∧ ChainNextSpec viewChain ∧
-            (vals ≠ [] → KeystoreSecurityLevelSpec) ∧
-            (vals = [] → ∀ it : KpvIntoIter, it.val = [] →
-              ∃ m, mapDefault kpvIterInst swFnMut it () = ok m ∧ viewSw m = []) ∧
-            core.mem.size_of key_parameter.KeyParameter = ok sz ∧
-            0 < sz.val ∧ max 4 (2 * vals.length) * sz.val ≤ Std.Isize.max)
+      CharacteristicsDecodeContract root walks viewHw viewSw viewOpt viewFlat viewChain sz d.val)
     (hcache : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v → ∀ d,
       v = .CharacteristicsCache d →
-      ReadKeyParametersContract root walks ∧
-        AnyWalkedCtxSpec walks root (alloc.vec.Vec key_parameter.KeyParameterValue) ∧
-        (((∃ n, frameParams d.val = .corrupted n) ∨ ∃ f1, frameParams d.val = .ok f1 ∧
-            decodeElems f1.indirect f1.count f1.elements = .corrupted) →
-          ∃ rc, VALUE_CORRUPTED = ok rc) ∧
-        ∀ f1, frameParams d.val = .ok f1 →
-          decodeElems f1.indirect f1.count f1.elements ≠ .overflow ∧
-          ∀ hwl, decodeElems f1.indirect f1.count f1.elements = .ok hwl →
-            MapHwSpec viewHw ∧
-            (((∃ n, frameParams f1.rest = .corrupted n) ∨ ∃ f2, frameParams f1.rest = .ok f2 ∧
-                decodeElems f2.indirect f2.count f2.elements = .corrupted) →
-              ∃ rc, VALUE_CORRUPTED = ok rc) ∧
-            ∀ f2, frameParams f1.rest = .ok f2 →
-              decodeElems f2.indirect f2.count f2.elements ≠ .overflow ∧
-              ∀ swl, decodeElems f2.indirect f2.count f2.elements = .ok swl →
-                MapSwSpec viewSw ∧ OptionIntoIterSpec viewOpt ∧
-                FlattenSpec viewOpt viewHw viewFlat ∧ ChainSpec viewFlat viewSw viewChain ∧
-                ChainNextSpec viewChain ∧ (swl ≠ [] → KeystoreSecurityLevelSpec) ∧
-                (swl = [] → ∀ it : KpvIntoIter, it.val = [] →
-                  ∃ m, mapDefault kpvIterInst swFnMut it () = ok m ∧ viewSw m = []) ∧
-                core.mem.size_of key_parameter.KeyParameter = ok sz ∧ 0 < sz.val ∧
-                max 4 (2 * (hwl.length + swl.length)) * sz.val ≤ Std.Isize.max)
+      CharacteristicsCacheDecodeContract root walks viewHw viewSw viewOpt viewFlat viewChain sz
+        d.val)
     (hdec : ∀ k, super_key = some k → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs v → ∀ iv tag d, (v = .EncryptedCharacteristics iv tag d ∨
-        v = .Encrypted iv tag d ∨ v = .EncryptedGeneric iv tag d) →
+      BlobValueOf bs v → ∀ iv tag d, EncryptedBlobValue v iv tag d →
       SuperKeyArc k ∧ ∃ r, superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
         (alloc.vec.Vec.deref tag) = ok r ∧ (∀ x, r = .Err x → walks x) ∧
       ∀ z, r = .Ok z →
         (v = .EncryptedCharacteristics iv tag d → ∃ s, zvecSlice z = ok s ∧
-          ReadKeyParametersContract root walks ∧
-          AnyWalkedCtxSpec walks root (alloc.vec.Vec key_parameter.KeyParameterValue) ∧
-          (((∃ n, frameParams s.val = .corrupted n) ∨ ∃ f, frameParams s.val = .ok f ∧
-              decodeElems f.indirect f.count f.elements = .corrupted) →
-            ∃ rc, VALUE_CORRUPTED = ok rc) ∧
-          ∀ f, frameParams s.val = .ok f →
-            decodeElems f.indirect f.count f.elements ≠ .overflow ∧
-            ∀ vals, decodeElems f.indirect f.count f.elements = .ok vals →
-              MapSwSpec viewSw ∧ OptionIntoIterSpec viewOpt ∧
-              FlattenSpec viewOpt viewHw viewFlat ∧ ChainSpec viewFlat viewSw viewChain ∧
-              ChainNextSpec viewChain ∧ (vals ≠ [] → KeystoreSecurityLevelSpec) ∧
-              (vals = [] → ∀ it : KpvIntoIter, it.val = [] →
-                ∃ m, mapDefault kpvIterInst swFnMut it () = ok m ∧ viewSw m = []) ∧
-              core.mem.size_of key_parameter.KeyParameter = ok sz ∧ 0 < sz.val ∧
-              max 4 (2 * vals.length) * sz.val ≤ Std.Isize.max) ∧
+          CharacteristicsDecodeContract root walks viewHw viewSw viewOpt viewFlat viewChain sz
+            s.val) ∧
         (v = .EncryptedGeneric iv tag d → ∃ s, zvecSlice z = ok s) ∧
         (v = .Encrypted iv tag d →
           decrypt_if_required (some k) { flags := bs.getD 2 0#u8, value := v } =
@@ -459,51 +409,13 @@ recall read_characteristics_file_spec (root : anyhow.Error → ErrRoot) (hmsg : 
     read_characteristics_file self uid pre al hw_sec_level super_key
       ⦃ (result : core.result.Result legacy_blob.LegacyKeyCharacteristics anyhow.Error) =>
       (fr = .absent → ∃ params, result = .Ok (.Cache params) ∧ params.val = []) ∧
-      ((fr = .failed ∨ ∃ bs, fr = .bytes bs ∧
-          (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+      (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
       (∀ bs, fr = .bytes bs → BlobCorrupted bs →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
       (∀ bs, fr = .bytes bs → BlobKmPlain bs → (∃ z, zconv (blobPayload bs) = .Ok z) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
       (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
-        (super_key = none ∧ (blobValueIndex v = 2 ∨ blobValueIndex v = 5 ∨
-            blobValueIndex v = 6) ∨ blobValueIndex v = 4 →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.other ∧
-            detail e' = .legacy legacy_blob.Error.LockedComponent) ∧
-        (∀ d, v = .Generic d →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
-        (∀ d, v = .Characteristics d →
-          (∀ f, frameParams d.val = .ok f → ∀ vals,
-            decodeElems f.indirect f.count f.elements = .ok vals →
-            ∃ params, result = .Ok (.File params) ∧
-              params.val = vals.map fun x => mkKeyParameter x 100#i32) ∧
-          ∀ c, ParamsFail d.val c → ∃ e', result = .Err e' ∧ root e' = c) ∧
-        (∀ d, v = .CharacteristicsCache d →
-          (∀ f1, frameParams d.val = .ok f1 → ∀ hwl,
-            decodeElems f1.indirect f1.count f1.elements = .ok hwl →
-            (∀ f2, frameParams f1.rest = .ok f2 → ∀ swl,
-              decodeElems f2.indirect f2.count f2.elements = .ok swl →
-              ∃ params, result = .Ok (.Cache params) ∧
-                params.val = (hwl.map fun x => mkKeyParameter x hw_sec_level) ++
-                  (swl.map fun x => mkKeyParameter x 100#i32)) ∧
-            ∀ c, ParamsFail f1.rest c → ∃ e', result = .Err e' ∧ root e' = c) ∧
-          ∀ c, ParamsFail d.val c → ∃ e', result = .Err e' ∧ root e' = c) ∧
-        ∀ k, super_key = some k → ∀ iv tag d, (v = .EncryptedCharacteristics iv tag d ∨
-            v = .Encrypted iv tag d ∨ v = .EncryptedGeneric iv tag d) →
-          (∀ x, superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
-              (alloc.vec.Vec.deref tag) = ok (.Err x) →
-            ∃ e', result = .Err e' ∧ root e' = root x) ∧
-          ∀ z, superKeyDecrypt k (alloc.vec.Vec.deref d) (alloc.vec.Vec.deref iv)
-              (alloc.vec.Vec.deref tag) = ok (.Ok z) →
-            (∀ s, zvecSlice z = ok s → v = .EncryptedCharacteristics iv tag d →
-              (∀ f, frameParams s.val = .ok f → ∀ vals,
-                decodeElems f.indirect f.count f.elements = .ok vals →
-                ∃ params, result = .Ok (.File params) ∧
-                  params.val = vals.map fun x => mkKeyParameter x 100#i32) ∧
-              ∀ c, ParamsFail s.val c → ∃ e', result = .Err e' ∧ root e' = c) ∧
-            (v ≠ .EncryptedCharacteristics iv tag d →
-              ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32))) ⦄
+        CharacteristicsBlobOutcome root detail hw_sec_level super_key v result) ⦄
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -562,72 +474,38 @@ recall read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
     (v : legacy_blob.BlobValue) (a : DecryptArgs)
     (hwarn : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hinfo : hasKnownPrefix al.val = false → (∃ bs, fr = .bytes bs ∧
-      ((BlobHeaderOk bs ∧ BlobValueOf bs v ∧ (blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨
-          blobValueIndex v = 3 ∨ ((blobValueIndex v = 4 ∨ blobValueIndex v = 5) ∧
-            CallbackArgs v a ∧ ∃ z, inst.call_once decrypt a = ok (.Ok z)))) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) →
+    (hinfo : hasKnownPrefix al.val = false → LegacyEntryIgnored inst decrypt zconv fr v a →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Info)
     (hdrop : hasKnownPrefix al.val = true ∨
       ¬ (∃ bs, fr = .bytes bs ∧ BlobHeaderOk bs ∧ BlobValueOf bs v ∧ CallbackArgs v a) →
       drops decrypt)
-    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
-    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
-    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
-    (hlen : hasKnownPrefix al.val = false →
-      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
-    (hmsg : hasKnownPrefix al.val = false → MessageSpecs)
-    (hctx : hasKnownPrefix al.val = false →
-      ExternalsMore.AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
-    (hrd : hasKnownPrefix al.val = false → ∃ h64 : System.Platform.numBits = 64,
-      ReadGenericBlobDecryptWithAssumption h64 inst pview file root detail walks drops zconv
-        called (read_generic_blob_decrypt_with inst))
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hread : hasKnownPrefix al.val = false →
+      LegacyEntryReadContract inst pview file root detail walks drops zconv called fr)
     (hfile : hasKnownPrefix al.val = false →
       file (entryFileBytes (view self.path) user uid al.val) = some fr)
-    (hand : hasKnownPrefix al.val = false → (fr = .absent ∨ ∃ bs, fr = .bytes bs ∧
-      ((BlobHeaderOk bs ∧ BlobValueOf bs v ∧
-          (¬ CallbackArgs v a ∨ ∃ z, inst.call_once decrypt a = ok (.Ok z))) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) →
+    (hand : hasKnownPrefix al.val = false → LegacyEntryReadOk inst decrypt zconv fr v a →
       OptionAndThenSpec (entryClosureInst inst))
-    (hvc : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobCorrupted bs →
-      ValueCorruptedSpec)
     (hv : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       (∃ v', BlobValueOf bs v') → BlobValueOf bs v)
     (ha : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       BlobValueOf bs v → (∃ a', CallbackArgs v a') → CallbackArgs v a)
-    (hcall : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs v → CallbackArgs v a → ∃ r, inst.call_once decrypt a = ok r ∧
-        ∀ z, r = .Ok z → (blobValueIndex v = 6 → ∃ s, zvecSlice z = ok s) ∧
-          (blobValueIndex v = 4 ∨ blobValueIndex v = 5 →
-            ∀ p, pview p = entryFileBytes (view self.path) user uid al.val →
-              read_generic_blob_decrypt_with inst p decrypt =
-                ok (.Ok (some { flags := bs.getD 2 0#u8, value := .Decrypted z }))))
-    (hdctx : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs v → CallbackArgs v a → ∀ x, inst.call_once decrypt a = ok (.Err x) →
-      walks x ∧ AnyDetailCtxSpec walks detail (Option legacy_blob.Blob)) :
+    (hdec : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs v → CallbackArgs v a →
+      LegacyEntryDecryptContract inst decrypt pview
+        (entryFileBytes (view self.path) user uid al.val) walks detail v a bs) :
     read_legacy_keystore_entry inst self uid al decrypt
       ⦃ (result : core.result.Result (Option (alloc.vec.Vec Std.U8)) anyhow.Error) =>
       (hasKnownPrefix al.val = true → result = .Ok none) ∧
       (hasKnownPrefix al.val = false →
         (fr = .absent → result = .Ok none) ∧
-        ((fr = .failed ∨ ∃ bs, fr = .bytes bs ∧
-            (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+        (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
         (∀ bs, fr = .bytes bs → BlobCorrupted bs →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+          ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
         (∀ bs, fr = .bytes bs → BlobKmPlain bs → (∃ z, zconv (blobPayload bs) = .Ok z) →
           result = .Ok none) ∧
         (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
-          (∀ d, v = .Generic d → result = .Ok (some d)) ∧
-          (blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨ blobValueIndex v = 3 →
-            result = .Ok none) ∧
-          (CallbackArgs v a →
-            (∀ z, inst.call_once decrypt a = ok (.Ok z) →
-              (∀ s, zvecSlice z = ok s → blobValueIndex v = 6 →
-                ∃ w, result = .Ok (some w) ∧ w.val = s.val) ∧
-              (blobValueIndex v = 4 ∨ blobValueIndex v = 5 → result = .Ok none)) ∧
-            (∀ x, inst.call_once decrypt a = ok (.Err x) →
-              ∃ e', result = .Err e' ∧ root e' = root x ∧ detail e' = detail x)))) ⦄
+          LegacyEntryBlobOutcome inst decrypt root detail v a result)) ⦄
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -675,20 +553,11 @@ recall remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
     (rdir : core.result.Result Unit anyhow.Error)
     (hlog : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
-    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
-    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
-    (hlen : hasKnownPrefix al.val = false →
-      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
     (hrm : hasKnownPrefix al.val = false →
       ∀ q, pview q = entryFileBytes (view self.path) user uid al.val → removeFileCall q = ok rm)
-    (hk : hasKnownPrefix al.val = false → ∀ e, rm = .Err e →
-      ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted ∧
-        (k ≠ ioNotFound → MessageSpecs ∧ IoErrCtxSpec rootIo root Bool ∧
-          ExternalsMore.IoRootSpec rootIo))
-    (hdir : hasKnownPrefix al.val = false → rm = .Ok () →
-      remove_user_dir_if_empty self user = ok rdir ∧ AllocFmtFormatSpec ∧
-        ExternalsMore.AnyWalkedCtxSpec walks root Unit ∧ ∀ e, rdir = .Err e → walks e) :
+    (hcalls : hasKnownPrefix al.val = false →
+      LegacyEntryRemovalContract self user root rootIo walks rm rdir) :
     remove_legacy_keystore_entry self uid al
       ⦃ (result : core.result.Result Bool anyhow.Error) =>
       (hasKnownPrefix al.val = true → result = .Ok false) ∧
@@ -843,36 +712,13 @@ recall list_user_spec (pview : std.path.Path → List Std.U8)
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8) (dropsDir : std.fs.ReadDir → Prop)
     (nm : std.fs.DirEntry → Option Str) (sz : Std.Usize)
-    (hrd : ∃ rd, (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) ∧
-      (∀ e, rd = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted ∧
-        (k = ioNotFound → VecStringDefaultSpec) ∧
-        (k ≠ ioNotFound → AllocFmtFormatSpec ∧
-          IoErrCtxSpec rootIo root (alloc.vec.Vec String) ∧ ExternalsMore.IoRootSpec rootIo)) ∧
-      (∀ dir, rd = .Ok dir → ∃ (pre : List std.fs.DirEntry) (dirLast : std.fs.ReadDir)
-          (last : Option (core.result.Result std.fs.DirEntry IoError)) (dirEnd : std.fs.ReadDir),
-          NextPrefix readDirNext dir (pre.map okEntry) dirLast ∧
-          readDirNext dirLast = ok (last, dirEnd) ∧ dropsDir dirEnd ∧
-          (last = none ∨ ∃ e, last = some (.Err e) ∧ ExternalsMore.IoRootSpec rootIo) ∧
-          (pre ≠ [] ∨ last ≠ none → MessageSpecs ∧ IoErrCtxSpec rootIo root std.fs.DirEntry) ∧
-          (pre ≠ [] → OsStrToStrSpec osBytes) ∧ (∀ d ∈ pre, FileNameIs d (nm d)) ∧
-          (pre.filterMap nm ≠ [] → core.mem.size_of String = ok sz ∧ 0 < sz.val ∧
-            max 4 (2 * (pre.filterMap nm).length) * sz.val ≤ Std.Isize.max))) :
+    (hrd : ∃ rd, ReadsUserDirectory pview view self user rd ∧
+      UserDirListingContract root rootIo osBytes dropsDir nm sz rd) :
     list_user self user ⦃ (result : core.result.Result (alloc.vec.Vec String) anyhow.Error) =>
       match result with
-      | .Ok v => ∀ rd,
-          (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) →
-          (∃ e, rd = .Err e ∧ ioErrorKind e = ok ioNotFound ∧ v.val = []) ∨
-          ∃ dir, rd = .Ok dir ∧ ∀ (pre : List std.fs.DirEntry) dirLast last dirEnd,
-            NextPrefix readDirNext dir (pre.map okEntry) dirLast →
-            readDirNext dirLast = ok (last, dirEnd) → (∀ d, last ≠ some (.Ok d)) →
-            last = none ∧ v.val.map utf8Bytes = (pre.filterMap nm).map (·.val)
-      | .Err e' => root e' = ErrRoot.other ∧ ∀ rd,
-          (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) →
-          (∃ e k, rd = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioNotFound) ∨
-          ∃ dir, rd = .Ok dir ∧ ∀ (pre : List std.fs.DirEntry) dirLast last dirEnd,
-            NextPrefix readDirNext dir (pre.map okEntry) dirLast →
-            readDirNext dirLast = ok (last, dirEnd) → (∀ d, last ≠ some (.Ok d)) →
-            ∃ e, last = some (.Err e) ⦄
+      | .Ok v => ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListed nm rd v
+      | .Err e' => root e' = ErrRoot.other ∧
+          ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListingFailed rd ⦄
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -1002,43 +848,27 @@ recall load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.A
     (hv : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       (∃ iv' tag' data' salt' n', BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n')) →
       BlobValueOf bs (.PwEncrypted iv tag data salt n))
-    (hvc : ∀ bs, fr = .bytes bs → (BlobCorrupted bs ∨ BlobHeaderOk bs ∧
-      ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) → ValueCorruptedSpec)
-    (hks : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z)) →
+    (hvc : ∀ bs, fr = .bytes bs →
+      (BlobCorrupted bs ∨ BlobHeaderOk bs ∧ LegacySuperKeyWrongBlob zconv bs) → ValueCorruptedSpec)
+    (hks : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
       KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec))
-    (henc : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs (.PwEncrypted iv tag data salt n) → Nat.testBit (blobByte bs 2) 0 = true →
-      CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
-        ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Err e))
-    (hplain : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs (.PwEncrypted iv tag data salt n) → Nat.testBit (blobByte bs 2) 0 = false →
-      ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec ∧
-        ∃ r, tryFromVec data = ok r ∧ ∀ z, r = .Ok z → ZVecTryFromVecSpec) :
+    (hkey : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs (.PwEncrypted iv tag data salt n) →
+      LegacySuperKeyLoadContract root kdf pw data salt n bs) :
     load_super_key self user pw
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       (fr = .absent → result = .Ok none) ∧
-      ((fr = .failed ∨ ∃ bs, fr = .bytes bs ∧
-          (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+      (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
       (∀ bs, fr = .bytes bs → BlobCorrupted bs →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
-      (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-        ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-          (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z)) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
+      (∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
       (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
         BlobValueOf bs (.PwEncrypted iv tag data salt n) →
-        (Nat.testBit (blobByte bs 2) 0 = true → ∀ e,
-          keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Err e) →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze) ∧
+        (Nat.testBit (blobByte bs 2) 0 = true →
+          EncryptedLegacySuperKeyOutcome root pw salt n result) ∧
         (Nat.testBit (blobByte bs 2) 0 = false →
-          (∀ z, tryFromVec data = ok (.Ok z) →
-            result = .Ok (some z) ∧ ∃ s, zvecSlice z = ok s ∧ s.val = blobPayload bs) ∧
-          (∀ e, tryFromVec data = ok (.Err e) →
-            ∃ e', result = .Err e' ∧ root e' = ErrRoot.other))) ⦄
+          PlainLegacySuperKeyOutcome root data bs result)) ⦄
 
 end keystore2.legacy_blob.LegacyBlobLoader
 

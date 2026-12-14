@@ -88,29 +88,9 @@ theorem insert_atom_spec (self : metrics_store.MetricsStore) (atom_id : Std.I32)
       HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id ⦃ (e, eb) =>
       entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e ⦃ (m, odb) =>
       HashMap.len m ⦃ (i : Std.Usize) =>
-        (i.val < 250 →
-          HashMap.entry payloadEq payloadHash buildHasher m atom ⦃ (e1, _e1b) =>
-          Entry.or_insert e1 0#i32 ⦃ (c, _cb) => c.val < 2 ^ 31 - 1 ⦄ ⦄) ∧
+        (i.val < 250 → AtomIncrementReady m atom) ∧
         (250 ≤ i.val →
-          HashMap.entry payloadEq payloadHash buildHasher m atom ⦃ (e0, _e0b) =>
-            ∃ v, e0 = Entry.Vacant v ⦄ ∧
-          guardDerefMut (dmb (eb (odb m))) ⦃ (hm2, _dmb2) =>
-          AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW ⦃ (ai : Std.I32) =>
-          HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai ⦃ (e2, _eb2) =>
-          entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2
-            ⦃ (m2, _odb2) =>
-          HashMap.len m2 ⦃ (i1 : Std.Usize) =>
-            (i1.val < 250 →
-              HashMap.entry payloadEq payloadHash buildHasher m2
-                (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow
-                  { atom_id := atom_id }) ⦃ (e3, _e3b) =>
-              Entry.or_insert e3 0#i32 ⦃ (c, _cb) => c.val < 2 ^ 31 - 1 ⦄ ⦄) ∧
-            (250 ≤ i1.val →
-              HashMap.entry payloadEq payloadHash buildHasher m2
-                (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow
-                  { atom_id := atom_id }) ⦃ (e4, _e4b) => ∃ v, e4 = Entry.Vacant v ⦄ ∧
-              ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store")
-                log.Level.Error) ⦄ ⦄ ⦄ ⦄ ⦄) ⦄ ⦄ ⦄ ⦄) :
+          AtomEntryVacant m atom ∧ OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) ⦄ ⦄ ⦄ ⦄) :
     insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
   sorry

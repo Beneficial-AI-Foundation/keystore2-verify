@@ -397,6 +397,42 @@ noncomputable abbrev getAtom (hm : AtomStore) (atom_id : Std.I32) : Result (Opti
 
 end AtomMaps
 
+section InsertAtomPath
+open android_security_metrics.aidl.android.security.metrics
+open std.sync.poison.mutex
+open MutexGuard.Insts.CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
+open RandomState.Insts renaming
+  CoreHashBuildHasherDefaultHasher → buildHasher, CoreDefaultDefault → randomStateDefault
+open EntryAKVGlobal renaming or_default → entryOrDefault
+open HashMapKVSGlobal.Insts renaming CoreDefaultDefault → hashMapDefault
+open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomIdHash
+open KeystoreAtomPayload.KeystoreAtomPayload.Insts renaming
+  CoreCmpEq → payloadEq, CoreHashHash → payloadHash
+
+/-- `m.entry(key)` in `insert_atom` gives a vacant entry: `key` is new in the inner map `m`. -/
+def AtomEntryVacant (m : AtomMap) (key : AtomPayload) : Prop :=
+  HashMap.entry payloadEq payloadHash buildHasher m key ⦃ (e, _eb) => ∃ v, e = Entry.Vacant v ⦄
+
+/-- `*m.entry(key).or_insert(0) += 1` in `insert_atom` returns: the count is below `i32::MAX`. -/
+def AtomIncrementReady (m : AtomMap) (key : AtomPayload) : Prop :=
+  HashMap.entry payloadEq payloadHash buildHasher m key ⦃ (e, _eb) =>
+  Entry.or_insert e 0#i32 ⦃ (c, _cb) => c.val < 2 ^ 31 - 1 ⦄ ⦄
+
+/-- The overflow branch of `insert_atom`, from the guard `g` on, returns for `atom_id`. -/
+def OverflowAtomInsertReady (atom_id : Std.I32) (g : MutexGuard AtomStore) : Prop :=
+  guardDerefMut g ⦃ (hm2, _dmb2) =>
+  AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW ⦃ (ai : Std.I32) =>
+  HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai ⦃ (e2, _eb2) =>
+  entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 ⦃ (m2, _odb2) =>
+  HashMap.len m2 ⦃ (i1 : Std.Usize) =>
+    (i1.val < 250 →
+      AtomIncrementReady m2 (.Keystore2AtomWithOverflow { atom_id := atom_id })) ∧
+    (250 ≤ i1.val →
+      AtomEntryVacant m2 (.Keystore2AtomWithOverflow { atom_id := atom_id }) ∧
+      ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) ⦄ ⦄ ⦄ ⦄ ⦄
+
+end InsertAtomPath
+
 /-! ## The opaque keystore2 functions that `get_atoms` calls
 
 The translation keeps `read_keystore_crash_count`, `pull_storage_stats` and `pull_keys_per_uid`
@@ -461,6 +497,38 @@ Domain: runs in which the property read returns; call sites: metrics_store.rs:14
 def ReadKeystoreCrashCountContract (root : anyhow.Error → ErrRoot) : Prop :=
   ReadKeystoreCrashCountAssumption root rustutils.android.system_properties.read
     metrics_store.read_keystore_crash_count
+
+open rustutils.android.system_properties renaming read → readProperty, write → writeProperty in
+/-- Once the crash count reads as `o`: `o + 1`, `to_string`, `deref` and the write return. -/
+def CrashCountUpdateContract : Prop :=
+  (∀ (p : Option String) (o : Option Std.I32),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
+    crashCountOf p = some (o.map (·.val)) → crashCountNext o ⦃ fun _ => True ⦄) ∧
+  (∀ (p : Option String) (o : Option Std.I32) (n : Std.I32),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
+    crashCountOf p = some (o.map (·.val)) → crashCountNext o = ok n →
+    ExternalsMore.ToStringSpec ∧ ExternalsMore.StringDerefSpec) ∧
+  (∀ (p : Option String) (o : Option Std.I32) (n : Std.I32),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
+    crashCountOf p = some (o.map (·.val)) → crashCountNext o = ok n →
+    ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) →
+      writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 ⦃ fun _ => True ⦄)
+
+open rustutils.android.system_properties renaming read → readProperty, write → writeProperty in
+/-- The read of `keystore.crash_count` fails, or `str::parse::<i32>` rejects its text. -/
+def CrashCountReadOrParseFailed : Prop :=
+  (∃ x, readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Err x)) ∨
+  (∃ (p : Option String), readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) ∧
+    crashCountOf p = none)
+
+open rustutils.android.system_properties renaming read → readProperty, write → writeProperty in
+/-- The crash count reads as `o`, `o + 1` gives `n`, and the write of the text of `n` fails. -/
+def CrashCountWriteFailed : Prop :=
+  ∃ (p : Option String) (o : Option Std.I32) (n : Std.I32) (s1 : Str) (e : PropWatchErr),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) ∧
+    crashCountOf p = some (o.map (·.val)) ∧ crashCountNext o = ok n ∧
+    s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) ∧
+    writeProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY s1 = ok (.Err e)
 
 /-- The storage types that `pull_storage_stats` reads, in its order (metrics_store.rs:616-629):
 `DATABASE` (15), the tables and indexes 1 to 10, `AUTH_TOKEN` (11), then 12 and 13, numbered as
@@ -723,5 +791,87 @@ def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connec
     metrics_store.pull_keys_per_uid
 
 end Contracts
+
+section GetAtoms
+open android_security_metrics.aidl.android.security.metrics
+open std.sync.poison std.sync.poison.mutex
+open MutexGuard.Insts.CoreOpsDerefDeref renaming deref → guardDeref
+open rustutils.android.system_properties renaming read → readProperty
+
+/-- `wd::watch(msg)` in `get_atoms` returns a point whose drop returns; then `pull` holds. -/
+def ComputedAtomsContract (drops : watchdog_rs.WatchPoint → Prop) (msg : Str) (pull : Prop) :
+    Prop :=
+  watchdog_helper.watchdog.watch msg
+    ⦃ (w : Option watchdog_rs.WatchPoint) => DatabaseKeystoreDb.WatchDropReturns drops w ⦄ ∧
+  ∀ w, watchdog_helper.watchdog.watch msg = ok w → pull
+
+/-- Some observed query meets the `pull_keys_per_uid` contract, and `pull_keys_per_uid` returns. -/
+def KeysPerUidPullReady : Prop :=
+  (∃ (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
+      (intact : database.KeystoreDB → Prop)
+      (keyEntries : rusqlite.Connection → KeyEntryDomains),
+    PullKeysPerUidContract q stock sqlOwn intact keyEntries) ∧
+  metrics_store.pull_keys_per_uid ⦃ fun _ => True ⦄
+
+/-- The store calls of `get_atoms` for a stored atom number (lock, `deref`, `get`) return. -/
+def StoredAtomsContract (entries : AtomMap → List (AtomPayload × Std.I32))
+    (seqOf : AtomIter → List (AtomPayload × Std.I32)) (self : metrics_store.MetricsStore)
+    (atom_id : Std.I32) : Prop :=
+  (∃ g, Mutex.lock self.metrics_store = ok (.Ok g)) ∧
+  (∀ g, Mutex.lock self.metrics_store = ok (.Ok g) →
+    guardDeref g ⦃ (hm : AtomStore) => getAtom hm atom_id ⦃ fun _ => True ⦄ ⦄) ∧
+  OptionMapOrSpec ∧
+  (∀ g hm inner, Mutex.lock self.metrics_store = ok (.Ok g) → guardDeref g = ok hm →
+    getAtom hm atom_id = ok (some inner) →
+    HashMapIterSpec entries seqOf ∧ IteratorMapSpec ∧ MapNextSpec seqOf ∧
+      (∀ it, std.collections.hash.map.HashMap.iter inner = ok it → seqOf it ≠ [] →
+        AtomPayloadCloneSpec) ∧
+      (entries inner).length ≤ Std.Usize.max)
+
+/-- `get_atoms` for `STORAGE_STATS` returns what `pull_storage_stats` returns. -/
+def StorageAtomsOutcome (stat : Storage.Storage → Option (Std.I32 × Std.I32))
+    (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) : Prop :=
+  metrics_store.pull_storage_stats = ok result ∧
+    ∃ v, result = .Ok v ∧ v.val = storageAtoms stat
+
+/-- `get_atoms` for `KEYS_PER_UID` returns what `pull_keys_per_uid` returns: one atom per row. -/
+def KeysPerUidAtomsOutcome (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) :
+    Prop :=
+  metrics_store.pull_keys_per_uid = ok result ∧
+    ∀ q stock sqlOwn intact keyEntries,
+      PullKeysPerUidContract q stock sqlOwn intact keyEntries →
+      ∃ v, result = .Ok v ∧ List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val
+
+/-- `get_atoms` for `CRASH_STATS`: one atom for a count `c`, else an error of root `other`. -/
+def CrashAtomsOutcome (root : anyhow.Error → ErrRoot)
+    (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) : Prop :=
+  (∀ (t : String) (c : Int),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok (some t)) →
+    parseI32 t = some c →
+    ∃ (v : alloc.vec.Vec Atom) (n : Std.I32), result = .Ok v ∧ n.val = c ∧
+      v.val = [{ payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
+        ({ count_of_crash_events := n } : CrashStats.CrashStats)), count := 0#i32 }]) ∧
+  (readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok none) →
+    ∃ e, result = .Err e ∧ root e = ErrRoot.other) ∧
+  (∀ x, readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Err x) →
+    ∃ e, result = .Err e ∧ root e = ErrRoot.other) ∧
+  (∀ (t : String),
+    readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok (some t)) →
+    parseI32 t = none →
+    ∃ e, result = .Err e ∧ root e = ErrRoot.other)
+
+/-- `get_atoms` for a stored atom number: the atoms of its inner map, or none if it has no map. -/
+def StoredAtomsOutcome (entries : AtomMap → List (AtomPayload × Std.I32))
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) : Prop :=
+  (∀ g hm, Mutex.lock self.metrics_store = ok (.Ok g) →
+    guardDeref g = ok hm → getAtom hm atom_id = ok none →
+    ∃ v, result = .Ok v ∧ v.val = []) ∧
+  (∀ g hm inner, Mutex.lock self.metrics_store = ok (.Ok g) → guardDeref g = ok hm →
+    getAtom hm atom_id = ok (some inner) →
+    ∃ v, result = .Ok v ∧
+      v.val = (entries inner).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)))
+
+end GetAtoms
 
 end Keystore2Verify.MetricsStore

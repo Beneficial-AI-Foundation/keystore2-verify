@@ -787,6 +787,181 @@ def UuidFromSqlContract (vref : rusqlite.types.value_ref.ValueRef → ExternalsM
   (∀ v, (¬ ∃ bs, vref v = .blob bs) → ∃ fe, fsk fe = .invalidType) ∧
   UuidFromSqlAssumption vref fsk database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
 
+/-! ### The premises of `new_from_sql` -/
+
+/-- If `data.get()` at `T` gives `Ok v`, then `with_context` for `field` returns `Ok v`. -/
+def MetadataContextKeepsOk {T : Type} (inst : rusqlite.types.from_sql.FromSql T)
+    (field : MetadataMessage) (data : database.utils.SqlField) : Prop :=
+  ∀ v, database.utils.SqlField.get inst data = ok (.Ok v) →
+    withContext (StdError.Blanket rusqliteErrorError) stringDisplay field.inst (.Ok v) () =
+      ok (.Ok v)
+
+/-- The tag of `KeyMetaEntry::new_from_sql` names a variant whose column read fails. -/
+def KeyMetaColumnRejected (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (db_tag : Std.I64)
+    (data : database.utils.SqlField) : Prop :=
+  ((db_tag = 0#i64 ∨ db_tag = 1#i64) ∧
+    ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+  ((db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64) ∧
+    ∀ bs, sqlColumn cell vref data ≠ some (.blob bs))
+
+/-- The `Row::get` and `FromSql` premises of `KeyMetaEntry::new_from_sql`, per tag. -/
+def KeyMetaRowReadContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (colName : ExternalsMore.ColNames) (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot) (db_tag : Std.I64)
+    (data : database.utils.SqlField) : Prop :=
+  (db_tag = 0#i64 ∨ db_tag = 1#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 0#i64 ∨ db_tag = 1#i64 → sqlColumn cell vref data ≠ none →
+    DateTimeFromSqlContract vref fsk) ∧
+  (db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 → sqlColumn cell vref data ≠ none →
+    ExternalsMore.VecU8FromSqlSpec vref fsk)
+
+/-- The `with_context` premises of `KeyMetaEntry::new_from_sql`: on `Ok`, then on a failed read. -/
+def KeyMetaContextContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (walksSql : rusqlite.error.Error → Prop) (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
+  (db_tag = 0#i64 → MetadataContextKeepsOk database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql
+    .creationDate data) ∧
+  (db_tag = 1#i64 → MetadataContextKeepsOk database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql
+    .attestationExpirationDate data) ∧
+  (db_tag = 2#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .attestationMacedPublicKey data) ∧
+  (db_tag = 3#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .attestationRawPubKey data) ∧
+  (db_tag = 4#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .sec1PublicKey data) ∧
+  (db_tag = 0#i64 → (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+    RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root .creationDate) ∧
+  (db_tag = 1#i64 → (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+    RusqliteWithContextAssumption (T := database.DateTime) walksSql rootSql root
+      .attestationExpirationDate) ∧
+  (db_tag = 2#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+      .attestationMacedPublicKey) ∧
+  (db_tag = 3#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+      .attestationRawPubKey) ∧
+  (db_tag = 4#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
+      .sec1PublicKey)
+
+/-- The formatting and `anyhow!` premises of `KeyMetaEntry::new_from_sql`. -/
+def KeyMetaFormatContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
+  (KeyMetaColumnRejected cell vref db_tag data → CoreFmtArgumentsFromStrNonconstSpec) ∧
+  (KeyMetaColumnRejected cell vref db_tag data ∨ db_tag.val < 0 ∨ 4 < db_tag.val →
+    AllocFmtFormatSpec) ∧
+  (db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowAdhocNewSpec root) ∧
+  (db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowMustUseSpec)
+
+/-- `data.get()` fails for the variant that `db_tag` names, in `BlobMetaEntry::new_from_sql`. -/
+def BlobMetaColumnRejected (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (db_tag : Std.I64)
+    (data : database.utils.SqlField) : Prop :=
+  (db_tag = 0#i64 ∧ sqlColumn cell vref data ≠ some .null ∧
+    ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
+  ((db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64) ∧
+    ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
+  (db_tag = 4#i64 ∧ ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) ∨
+  (db_tag = 6#i64 ∧ ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+    i.val < Std.I32.min ∨ Std.I32.max < i.val)
+
+/-- The `Row::get` and `FromSql` premises of `BlobMetaEntry::new_from_sql`, per tag. -/
+def BlobMetaRowReadContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (colName : ExternalsMore.ColNames) (walksSql : rusqlite.error.Error → Prop)
+    (rootSql : rusqlite.error.Error → ErrRoot) (db_tag : Std.I64)
+    (data : database.utils.SqlField) : Prop :=
+  (db_tag = 0#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 4#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 6#i64 →
+    ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
+      I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
+      (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+        I32.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
+  (db_tag = 0#i64 → sqlColumn cell vref data ≠ none →
+    EncryptedByFromSqlContract vref fsk) ∧
+  (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+    sqlColumn cell vref data ≠ none → ExternalsMore.VecU8FromSqlSpec vref fsk) ∧
+  (db_tag = 4#i64 → sqlColumn cell vref data ≠ none → UuidFromSqlContract vref fsk) ∧
+  (db_tag = 6#i64 → sqlColumn cell vref data ≠ none →
+    ExternalsMore.I32FromSqlSpec vref fsk)
+
+/-- The `with_context` premises of `BlobMetaEntry::new_from_sql`: on `Ok`, then on a failed read. -/
+def BlobMetaContextContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (walksSql : rusqlite.error.Error → Prop) (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
+  (db_tag = 0#i64 → MetadataContextKeepsOk database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql
+    .encryptedBy data) ∧
+  (db_tag = 1#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .salt data) ∧
+  (db_tag = 2#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .iv data) ∧
+  (db_tag = 3#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .aeadTag data) ∧
+  (db_tag = 4#i64 → MetadataContextKeepsOk database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql
+    .kmUuid data) ∧
+  (db_tag = 5#i64 → MetadataContextKeepsOk alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
+    .publicKey data) ∧
+  (db_tag = 6#i64 → MetadataContextKeepsOk I32.Insts.RusqliteTypesFrom_sqlFromSql
+    .maxBootLevel data) ∧
+  (db_tag = 0#i64 → sqlColumn cell vref data ≠ some .null →
+    (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
+    RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root .encryptedBy) ∧
+  (db_tag = 1#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .salt) ∧
+  (db_tag = 2#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .iv) ∧
+  (db_tag = 3#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .aeadTag) ∧
+  (db_tag = 4#i64 →
+    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) →
+    RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root .kmUuid) ∧
+  (db_tag = 5#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
+    RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .publicKey) ∧
+  (db_tag = 6#i64 →
+    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+      i.val < Std.I32.min ∨ Std.I32.max < i.val) →
+    RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root .maxBootLevel)
+
+/-- The formatting and `anyhow!` premises of `BlobMetaEntry::new_from_sql`. -/
+def BlobMetaFormatContract (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
+  (BlobMetaColumnRejected cell vref db_tag data → CoreFmtArgumentsFromStrNonconstSpec) ∧
+  (BlobMetaColumnRejected cell vref db_tag data ∨ db_tag.val < 0 ∨ 6 < db_tag.val →
+    AllocFmtFormatSpec) ∧
+  (db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowAdhocNewSpec root) ∧
+  (db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowMustUseSpec)
+
 /-! ### Locked keys and parameters -/
 
 /-- The set of locked key ids. -/

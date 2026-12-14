@@ -20,7 +20,8 @@ end keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCloneClone
 namespace keystore2.boot_level_keys
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.SpecStyle
-open Keystore2Verify.BootLevelKeysMore (levelStrategyOf LookupLevelZeroContract)
+open Keystore2Verify.BootLevelKeysMore (levelStrategyOf LookupLevelZeroContract
+  LevelZeroFromProperty LevelZeroTeeProbed LevelZeroStrongBoxAsked)
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open SecurityLevel.SecurityLevel renaming TRUSTED_ENVIRONMENT → teeLevel,
   STRONGBOX → strongboxLevel
@@ -44,9 +45,7 @@ recall get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot)
         kmGet sl ⦃ (r : core.result.Result raw_device.KeyMintDevice anyhow.Error) =>
           StringCtxKeeps root r ∧
           ∀ tee, r = .Ok tee → kmVersion tee ⦃ fun _ => True ⦄ ⦄ ⦄)
-    (hstrongbox : ∀ (p : Option String) sl tee (i : Std.I32), property = .Ok p →
-      p.bind levelStrategyOf = none → teeLevel = ok sl → kmGet sl = ok (.Ok tee) →
-      kmVersion tee = ok i → i.val < 41 →
+    (hstrongbox : ∀ tee (i : Std.I32), LevelZeroTeeProbed property tee i → i.val < 41 →
       strongboxLevel ⦃ (sl2 : SecurityLevel.SecurityLevel) =>
         kmGetOrNone sl2 ⦃ (r : core.result.Result (Option raw_device.KeyMintDevice)
             anyhow.Error) =>
@@ -56,19 +55,13 @@ recall get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot)
         (raw_device.KeyMintDevice × DenyLaterStrategy) anyhow.Error) =>
       match result with
       | .Ok (device, strategy) =>
-          (∃ p level, property = .Ok (some p) ∧
-            levelStrategyOf p = some (level, strategy) ∧ kmGet level = ok (.Ok device)) ∨
-          (∃ p sl i, property = .Ok p ∧
-            p.bind levelStrategyOf = none ∧ teeLevel = ok sl ∧ kmGet sl = ok (.Ok device) ∧
-            kmVersion device = ok i ∧ 41 ≤ i.val ∧ strategy = .EarlyBootOnly) ∨
-          (∃ p sl tee i sl2 j, property = .Ok p ∧
-            p.bind levelStrategyOf = none ∧ teeLevel = ok sl ∧ kmGet sl = ok (.Ok tee) ∧
-            kmVersion tee = ok i ∧ i.val < 41 ∧ strongboxLevel = ok sl2 ∧
+          LevelZeroFromProperty property device strategy ∨
+          (∃ i, LevelZeroTeeProbed property device i ∧ 41 ≤ i.val ∧
+            strategy = .EarlyBootOnly) ∨
+          (∃ tee sl2 j, LevelZeroStrongBoxAsked property tee sl2 ∧
             kmGetOrNone sl2 = ok (.Ok (some device)) ∧ kmVersion device = ok j ∧
             41 ≤ j.val ∧ strategy = .EarlyBootOnly) ∨
-          (∃ p sl i sl2, property = .Ok p ∧
-            p.bind levelStrategyOf = none ∧ teeLevel = ok sl ∧ kmGet sl = ok (.Ok device) ∧
-            kmVersion device = ok i ∧ i.val < 41 ∧ strongboxLevel = ok sl2 ∧
+          (∃ sl2, LevelZeroStrongBoxAsked property device sl2 ∧
             (kmGetOrNone sl2 = ok (.Ok none) ∨
               ∃ sb j, kmGetOrNone sl2 = ok (.Ok (some sb)) ∧
                 kmVersion sb = ok j ∧ j.val < 41) ∧
@@ -81,9 +74,7 @@ recall get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot)
           (∃ p sl x, property = .Ok p ∧ p.bind levelStrategyOf = none ∧
             teeLevel = ok sl ∧ kmGet sl = ok (.Err x) ∧
             WithStringContext raw_device.KeyMintDevice x e ∧ root e = root x) ∨
-          (∃ p sl tee i sl2 x, property = .Ok p ∧
-            p.bind levelStrategyOf = none ∧ teeLevel = ok sl ∧ kmGet sl = ok (.Ok tee) ∧
-            kmVersion tee = ok i ∧ i.val < 41 ∧ strongboxLevel = ok sl2 ∧
+          (∃ tee sl2 x, LevelZeroStrongBoxAsked property tee sl2 ∧
             kmGetOrNone sl2 = ok (.Err x) ∧
             WithStringContext (Option raw_device.KeyMintDevice) x e ∧ root e = root x) ⦄
 

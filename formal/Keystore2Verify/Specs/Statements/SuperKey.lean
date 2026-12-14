@@ -215,56 +215,18 @@ recall encrypt_with_password_spec (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
     (ents : MetaEntries) (hkdf : KdfFn) (gcmOpen : GcmOpenFn)
     (super_key : Slice Std.U8) (pw : keystore2_crypto.Password)
-    (hsalt : keystore2_crypto.generate_salt ⦃ fun _ => True ⦄)
-    (hderive : ∀ salt, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ AllocFmtFormatSpec ∧
-      CoreFmtArgumentsFromStrNonconstSpec ∧
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH ⦃ fun _ => True ⦄)
-    (hencrypt : ∀ salt dk, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) →
-      CryptoCtxLaw root ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-        (alloc.vec.Vec Std.U8)) ∧
-      MetaInsertSpec ents ∧ ExternalsMore.HasherSeeded ∧ BlobMetaDataNewSpec ents ∧
-      DeriveKeyHkdfSpec hkdf ∧
-      ∃ s, CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-        keystore2_crypto.aes_gcm_encrypt super_key s ⦃ fun _ => True ⦄)
+    (hcalls : PasswordEncryptionContract root ents hkdf super_key pw)
     (hsealed : ∀ salt dk s ct iv tag, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) →
-      CoreOpsDerefDerefSliceU8.deref dk = ok s →
+      derivePasswordKey pw salt = ok (.Ok dk) → CoreOpsDerefDerefSliceU8.deref dk = ok s →
       keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Ok (ct, iv, tag)) →
       KeystoreCryptoGenerateSaltSpec ∧ EcCrypto.AesGcmEncryptSpec ∧ AesGcmSealSpec gcmOpen) :
     encrypt_with_password super_key pw ⦃ (result :
         core.result.Result (alloc.vec.Vec Std.U8 × database.BlobMetaData) anyhow.Error) =>
       match result with
-      | .Ok (ct, m) => ∃ salt dk s iv tag,
-          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-          keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-            keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) ∧
-          CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-          keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Ok (ct, iv, tag)) ∧
-          (ents m.data).Perm
-            [(0#i64, database.BlobMetaEntry.EncryptedBy database.EncryptedBy.Password),
-             (1#i64, database.BlobMetaEntry.Salt salt), (2#i64, database.BlobMetaEntry.Iv iv),
-             (3#i64, database.BlobMetaEntry.AeadTag tag)] ∧
-          salt.val.length = 16 ∧ iv.val.length = 12 ∧ tag.val.length = 16 ∧
-          ct.val.length = super_key.length ∧ s.length = 32 ∧
-          (∀ b, LegacyBlob.PasswordBytes pw b → s.val = hkdf b salt.val 32) ∧
-          gcmOpen s.val iv.val ct.val tag.val = some super_key.val
+      | .Ok (ct, m) => PasswordEncryptionOf ents hkdf gcmOpen super_key pw ct m
       | .Err e =>
-          (∃ x, keystore2_crypto.generate_salt = ok (.Err x) ∧ root e = ErrRoot.crypto x) ∨
-          (∃ salt x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-            keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-              keystore2_crypto.AES_256_KEY_LENGTH = ok (.Err x) ∧
-            root e = ErrRoot.crypto x) ∨
-          (∃ salt dk s x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-            keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-              keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) ∧
-            CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-            keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Err x) ∧
-            root e = ErrRoot.crypto x) ⦄
+          PasswordSaltFailed root e ∨ PasswordDerivationFailed root pw e ∨
+          PasswordGcmEncryptionFailed root super_key pw e ⦄
 
 end keystore2.super_key.SuperKeyManager
 
@@ -295,31 +257,12 @@ recall get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
       self1 = self ∧
       (match res with
       | .Ok k =>
-          (∃ g ke, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok (some (g, ke)), db1) ∧
-            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
-              ok (.Ok k) ∧
-            view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩) ∨
-          (∃ db0 self2, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok none, db0) ∧
-            create_super_key self db0 user key_type password reencrypt_with =
-              ok (.Ok k, self2, db1) ∧
-            (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
-            (view k).reencryptWith = reencrypt_with)
+          ExistingSuperKeyLoaded view db user key_type password reencrypt_with k db1 ∨
+          NewSuperKeyCreated view self db user key_type password reencrypt_with k db1
       | .Err e =>
-          (∃ x, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) ∧
-            root e = root x) ∨
-          (∃ g ke x, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok (some (g, ke)), db1) ∧
-            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
-              ok (.Err x) ∧
-            root e = root x ∧ (¬ PasswordBlob ke → root e = valueCorrupted) ∧
-            (PasswordBlob ke → ∃ c, root e = ErrRoot.crypto c)) ∨
-          (∃ db0 self2 x, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok none, db0) ∧
-            create_super_key self db0 user key_type password reencrypt_with =
-              ok (.Err x, self2, db1) ∧
-            root e = root x)) ⦄
+          SuperKeyLoadFailed root db user key_type e db1 ∨
+          ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
+          NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄
 
 recall log_status_of_unlocked_device_required_keys_spec
     (user : utils.AndroidUserId) (entry : UserSuperKeys) (hcmp : LogLevelPartialCmpSpec)

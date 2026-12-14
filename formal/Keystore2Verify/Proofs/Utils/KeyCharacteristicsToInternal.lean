@@ -47,33 +47,16 @@ authorization with the tag mapping and the `Invalid` fallback of key_parameter.r
 @[step]
 theorem key_characteristics_to_internal_spec
     (key_characteristics : Vec KeyCharacteristics.KeyCharacteristics)
-    (srcI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      into_iter.IntoIter KeyParameter.KeyParameter)
-    (fnI : map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure →
-      closure.closure)
-    (src : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-    (fn : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → closure)
-    (front : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) →
-      Option (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure))
-    (valid : flatten.FlatMap (into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) closure
-      key_parameter.KeyParameter
-      (map.Map (into_iter.IntoIter KeyParameter.KeyParameter) closure.closure) → Prop)
+    (srcI : KcInner → into_iter.IntoIter KeyParameter.KeyParameter)
+    (fnI : KcInner → closure.closure)
+    (src : KcFlatMap → into_iter.IntoIter KeyCharacteristics.KeyCharacteristics)
+    (fn : KcFlatMap → closure) (front : KcFlatMap → Option KcInner) (valid : KcFlatMap → Prop)
     (hmapDef : MapDefaultSpec innerFnMut srcI fnI) (hmapNext : MapNextSpec innerFnMut srcI fnI)
     (hflatDef : FlatMapDefaultSpec src fn front valid)
     (hflatNext : FlatMapNextSpec src fn front valid)
     (hconv : Keystore2Verify.KeyParameter.ValueFromKmParamContract)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz) (hpos : 0 < sz.val)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
     (hbound :
       max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
         sz.val ≤ Std.Isize.max) :

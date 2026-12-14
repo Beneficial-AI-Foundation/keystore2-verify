@@ -707,42 +707,23 @@ recall get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
     (o : Option database.AuthTokenEntry)
     (hany : authTypeAny = ok any)
     (hfind : find_auth_token byChallenge (challenge, sidVec sid, any) = ok o)
-    (hfound : ∀ e, o = some e →
-      KsStringCtxAssumption root TimeStamp ∧ ∃ r, get_timestamp_token challenge = ok r)
+    (hfound : ∀ e, o = some e → AuthTokenTimestampContract root challenge)
     (hnone : o = none →
-      (auth_token_max_age_millis = 0#i64 →
-        AuthzStringCtxAssumption root (AuthToken × TimeStamp) ∧
-        AuthzDetailCtxAssumption detail (AuthToken × TimeStamp) ∧ NoAuthTokenFoundSpec) ∧
+      (auth_token_max_age_millis = 0#i64 → NoAuthTokenErrorContract root detail) ∧
       (auth_token_max_age_millis ≠ 0#i64 →
         ∃ now o', database.BootTime.now = ok now ∧
           find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' ∧
-          (o' = none →
-            AuthzStringCtxAssumption root (AuthToken × TimeStamp) ∧
-            AuthzDetailCtxAssumption detail (AuthToken × TimeStamp) ∧ NoAuthTokenFoundSpec) ∧
-          (∀ e, o' = some e →
-            KsStringCtxAssumption root TimeStamp ∧
-            ∃ r, get_timestamp_token challenge = ok r))) :
+          (o' = none → NoAuthTokenErrorContract root detail) ∧
+          (∀ e, o' = some e → AuthTokenTimestampContract root challenge))) :
     get_auth_tokens self challenge sid auth_token_max_age_millis
       ⦃ (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) =>
-      (∀ e, o = some e →
-        (∀ tst, get_timestamp_token challenge = ok (.Ok tst) →
-          result = .Ok (e.auth_token, tst)) ∧
-        (∀ te, get_timestamp_token challenge = ok (.Err te) →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks te)) ∧
-      (o = none → auth_token_max_age_millis = 0#i64 →
-        ∃ e, result = .Err e ∧ root e = ErrRoot.other ∧
-          detail e = .authz (authorization.Error.Rc 1#i32)) ∧
+      (∀ e, o = some e → AuthTokenWithTimestamp root challenge e result) ∧
+      (o = none → auth_token_max_age_millis = 0#i64 → NoMatchingAuthToken root detail result) ∧
       (∀ now o', o = none → auth_token_max_age_millis ≠ 0#i64 →
         database.BootTime.now = ok now →
         find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' →
-        (o' = none →
-          ∃ e, result = .Err e ∧ root e = ErrRoot.other ∧
-            detail e = .authz (authorization.Error.Rc 1#i32)) ∧
-        (∀ e, o' = some e →
-          (∀ tst, get_timestamp_token challenge = ok (.Ok tst) →
-            result = .Ok (e.auth_token, tst)) ∧
-          (∀ te, get_timestamp_token challenge = ok (.Err te) →
-            ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks te))) ⦄
+        (o' = none → NoMatchingAuthToken root detail result) ∧
+        (∀ e, o' = some e → AuthTokenWithTimestamp root challenge e result)) ⦄
 
 end keystore2.enforcements.Enforcements
 

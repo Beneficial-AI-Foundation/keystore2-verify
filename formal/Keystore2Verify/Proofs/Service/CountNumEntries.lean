@@ -122,24 +122,12 @@ theorem count_num_entries_spec (self : service.KeystoreService) (domain : Domain
     (hlook : GetKeyDescriptorForLookupContract uid getInfo listPerm walks root)
     (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
-    (h_lookup : get_key_descriptor_for_lookup self domain «namespace» ⦃ fun _ => True ⦄)
-    (h_db : ∀ k, get_key_descriptor_for_lookup self domain «namespace» = ok (.Ok k) →
-      globals.DB ⦃ fun _ => True ⦄)
-    (h_with : ∀ k lk, get_key_descriptor_for_lookup self domain «namespace» = ok (.Ok k) →
-      globals.DB = ok lk →
-      DbWithSpec cell ∧
-      std.thread.local.LocalKey.with countClosure lk (k.domain, k.nspace) ⦃ fun _ => True ⦄) :
+    (hcalls : ServiceLookupDispatchContract countClosure (fun k => (k.domain, k.nspace)) self
+      domain «namespace» cell) :
     count_num_entries self domain «namespace»
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
-      (match result with
-      | .Ok v => ∃ k lk, get_key_descriptor_for_lookup self domain «namespace» = ok (.Ok k) ∧
-          globals.DB = ok lk ∧
-          std.thread.local.LocalKey.with countClosure lk (k.domain, k.nspace) = ok (.Ok v)
-      | .Err e => get_key_descriptor_for_lookup self domain «namespace» = ok (.Err e) ∨
-          ∃ k lk, get_key_descriptor_for_lookup self domain «namespace» = ok (.Ok k) ∧
-            globals.DB = ok lk ∧
-            std.thread.local.LocalKey.with countClosure lk (k.domain, k.nspace) =
-              ok (.Err e)) ∧
+      ServiceLookupDispatchOutcome countClosure (fun k => (k.domain, k.nspace)) self domain
+        «namespace» result ∧
       (∀ k lk c, LookupResolves uid getInfo listPerm walks root domain «namespace» k →
         globals.DB = ok lk → cell lk = some c →
         countClosure.call_once (k.domain, k.nspace) c = ok result) ∧

@@ -18,7 +18,6 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
-open I32.Insts renaming RusqliteTypesTo_sqlToSql → i32ToSql
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
 
@@ -51,21 +50,14 @@ theorem delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (hsd : ExternalsMore.StringDerefSpec) (hfmt : AllocFmtFormatSpec)
     (hsv : sv.val = ExternalsMore.utf8Bytes deleteGrantsSql)
     (walksSql : rusqlite.error.Error → Prop)
-    (hexec : rusqlite.Connection.execute
-      Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) ⦃
-        (r : core.result.Result Std.Usize rusqlite.error.Error) =>
-          ∀ x, r = .Err x → walksSql x ⦄)
+    (hexec : executeDeleteReceivedGrants (conn tx) sv user ⦃
+        (r : core.result.Result Std.Usize rusqlite.error.Error) => ∀ x, r = .Err x → walksSql x ⦄)
     (hctx : RusqliteCtxSpec walksSql rootSql root Std.Usize) :
     delete_received_grants tx user ⦃ (result : core.result.Result Bool anyhow.Error) =>
       match result with
-      | .Ok b => ∃ n, rusqlite.Connection.execute
-          Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-          (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Ok n) ∧
+      | .Ok b => ∃ n, executeDeleteReceivedGrants (conn tx) sv user = ok (.Ok n) ∧
           (b = true ↔ n.val ≠ 0)
-      | .Err e => ∃ x, rusqlite.Connection.execute
-          Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-          (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Err x) ∧
+      | .Err e => ∃ x, executeDeleteReceivedGrants (conn tx) sv user = ok (.Err x) ∧
           root e = rootSql x ⦄ := by
   sorry
 

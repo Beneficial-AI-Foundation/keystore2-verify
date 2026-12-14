@@ -28,26 +28,21 @@ recall make_persistent_path_spec (db_root : std.path.Path)
     (hder : LegacyBlob.PathBufDerefSpec pview view)
     (hlossy : LegacyBlob.PathToStringLossySpec pview)
     (hcow : LegacyBlob.CowStrDerefSpec)
-    (hlen : ∀ u : String, ExternalsMore.utf8Bytes u =
-        LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val →
+    (hlen : ∀ u : String, ExternalsMore.utf8Bytes u = persistentSqlitePathBytes (pview db_root) →
       2 * ((ExternalsMore.utf8Bytes u).length + 5) ≤ Std.Isize.max)
-    (hcap : ¬ LegacyBlob.ValidUtf8
-        (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) →
-      4 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length ≤
-        Std.Isize.max) :
+    (hcap : ¬ LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root)) →
+      4 * (persistentSqlitePathBytes (pview db_root)).length ≤ Std.Isize.max) :
     make_persistent_path db_root ⦃ (result : core.result.Result String anyhow.Error) =>
       match result with
       | .Ok s =>
-          (∀ u : String, ExternalsMore.utf8Bytes u =
-              LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val →
+          (∀ u : String, ExternalsMore.utf8Bytes u = persistentSqlitePathBytes (pview db_root) →
             s = "file:" ++ u) ∧
-          (¬ LegacyBlob.ValidUtf8
-              (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) →
+          (¬ LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root)) →
             ∃ u, s = "file:" ++ u ∧
-              ExternalsMore.utf8Bytes u = LegacyBlob.utf8LossyBytes
-                (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) ∧
+              ExternalsMore.utf8Bytes u =
+                LegacyBlob.utf8LossyBytes (persistentSqlitePathBytes (pview db_root)) ∧
               (ExternalsMore.utf8Bytes u).length ≤
-                3 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length)
+                3 * (persistentSqlitePathBytes (pview db_root)).length)
       | .Err _ => False ⦄
 
 end keystore2.database.KeystoreDB
@@ -668,65 +663,25 @@ recall call_spec (root : anyhow.Error → ErrRoot)
     (dropsGuard : database.KeyIdGuard → Prop)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u ⦃ StrCtxKeeps root ⦄)
     (hdropg : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      ((∃ x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-          (some cert) none = ok (.Err x)) ∨
-        (∃ m0 x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x)) ∨
-        (∃ m0 t m1 x, database.KeystoreDB.set_blob_internal tx g
-            database.SubComponentType.CERT_CHAIN (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-          database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-          database.KeyMetaData.store_in_db m1 g tx = ok (.Err x)) ∨
-        (∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
-            (sa : Str) (x : anyhow.Error),
-          database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-          database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-          database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
-          sa.val = ExternalsMore.utf8Bytes a ∧
-          database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x))) →
-      dropsGuard g)
+      CertificateGuardDropRequired tx d ns kt cert a g → dropsGuard g)
     (hset : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
         (some cert) none ⦃ StrCtxKeeps root ⦄)
-    (hnew : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
+    (hnew : ∀ g, CertificateBlobStored tx d ns kt u cert g →
       database.KeyMetaData.new ⦃ fun _ => True ⦄ ∧
       database.DateTime.now ⦃ fun _ => True ⦄ ∧
       DateTimeStrCtxSpec rootDt root)
-    (hadd : ∀ g m0 t, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
+    (hadd : ∀ g m0 t, CertificateBlobStored tx d ns kt u cert g →
       database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
       database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) ⦃ fun _ => True ⦄)
-    (hmeta : ∀ g m0 t m1, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-        ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
+    (hmeta : ∀ g m0 t m1, CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 →
       database.KeyMetaData.store_in_db m1 g tx ⦃ StrCtxKeeps root ⦄)
-    (hrebind : ∀ g m0 t m1, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-        ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
-      database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) →
+    (hrebind : ∀ g m0 t m1, CertificateMetadataStored tx d ns kt u cert g m0 t m1 →
       ExternalsMore.StringDerefSpec ∧ ∀ sa : Str, sa.val = ExternalsMore.utf8Bytes a →
         database.KeystoreDB.rebind_alias tx g sa d ns kt ⦃ StrCtxKeeps root ⦄)
     (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
       Std.I64 → database.KeyType → Nat)
-    (hflag : ∀ g m0 t m1 (sa : Str) b,
-      database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
-      database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) →
+    (hflag : ∀ g m0 t m1 (sa : Str) b, CertificateMetadataStored tx d ns kt u cert g m0 t m1 →
       sa.val = ExternalsMore.utf8Bytes a →
       database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b) →
       RebindAliasFlagContract updated) :
@@ -734,14 +689,8 @@ recall call_spec (root : anyhow.Error → ErrRoot)
         core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
       match result with
       | .Ok (b, g) =>
-          database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-          database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
           ∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
-            (sa : Str), database.KeyMetaData.new = ok m0 ∧
-            database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-            database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+            (sa : Str), CertificateMetadataStored tx d ns kt u cert g m0 t m1 ∧
             sa.val = ExternalsMore.utf8Bytes a ∧
             database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b) ∧
             b = decide (0 < updated tx g sa d ns kt)
@@ -752,27 +701,15 @@ recall call_spec (root : anyhow.Error → ErrRoot)
             database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
               (some cert) none = ok (.Err x) ∧
             WithStrContext Unit x e ∧ root e = root x) ∨
-          (∃ g m0 x, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
+          (∃ g m0 x, CertificateBlobStored tx d ns kt u cert g ∧
             database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x) ∧
             root e = rootDt x) ∨
-          (∃ g m0 t m1 x, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-              ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
-            database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+          (∃ g m0 t m1 x, CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 ∧
             database.KeyMetaData.store_in_db m1 g tx = ok (.Err x) ∧
             WithStrContext Unit x e ∧ root e = root x) ∨
           (∃ (g : database.KeyIdGuard) (m0 : database.KeyMetaData) (t : database.DateTime)
               (m1 : database.KeyMetaData) (sa : Str) (x : anyhow.Error),
-            database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
-            database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-            database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+            CertificateMetadataStored tx d ns kt u cert g m0 t m1 ∧
             sa.val = ExternalsMore.utf8Bytes a ∧
             database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x) ∧
             WithStrContext Bool x e ∧ root e = root x) ⦄
@@ -1054,7 +991,6 @@ section DeleteReceivedGrants
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
-open I32.Insts renaming RusqliteTypesTo_sqlToSql → i32ToSql
 
 recall delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
@@ -1065,21 +1001,14 @@ recall delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (hsd : ExternalsMore.StringDerefSpec) (hfmt : AllocFmtFormatSpec)
     (hsv : sv.val = ExternalsMore.utf8Bytes deleteGrantsSql)
     (walksSql : rusqlite.error.Error → Prop)
-    (hexec : rusqlite.Connection.execute
-      Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) ⦃
-        (r : core.result.Result Std.Usize rusqlite.error.Error) =>
-          ∀ x, r = .Err x → walksSql x ⦄)
+    (hexec : executeDeleteReceivedGrants (conn tx) sv user ⦃
+        (r : core.result.Result Std.Usize rusqlite.error.Error) => ∀ x, r = .Err x → walksSql x ⦄)
     (hctx : RusqliteCtxSpec walksSql rootSql root Std.Usize) :
     delete_received_grants tx user ⦃ (result : core.result.Result Bool anyhow.Error) =>
       match result with
-      | .Ok b => ∃ n, rusqlite.Connection.execute
-          Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-          (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Ok n) ∧
+      | .Ok b => ∃ n, executeDeleteReceivedGrants (conn tx) sv user = ok (.Ok n) ∧
           (b = true ↔ n.val ≠ 0)
-      | .Err e => ∃ x, rusqlite.Connection.execute
-          Shared0SliceShared1P.Insts.RusqliteParamsParams (conn tx) sv
-          (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i32ToSql user ])) = ok (.Err x) ∧
+      | .Err e => ∃ x, executeDeleteReceivedGrants (conn tx) sv user = ok (.Err x) ∧
           root e = rootSql x ⦄
 
 end keystore2.database.KeystoreDB
@@ -1227,7 +1156,6 @@ end keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionF
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
-open I64.Insts renaming RusqliteTypesTo_sqlToSql → i64ToSql
 
 recall get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (root : anyhow.Error → ErrRoot)
@@ -1244,39 +1172,26 @@ recall get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid)
-    (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) ≠ none)
-    (hrow : ∀ row, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hfound : foundS (conn tx) kmUuidSql (i64Params key_id) ≠ none)
+    (hrow : ∀ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) →
       ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql ∧
       Database.UuidFromSqlContract vref fsk ∧
       ∀ v, cell row 0#usize = some v → (¬ ∃ bs, vref v = .blob bs) →
         ExternalsMore.Utf8Ok (colName row 0#usize))
-    (hnorow : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow →
-      walksSql noRows)
-    (hfail : ∀ x, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x) →
+    (hnorow : foundS (conn tx) kmUuidSql (i64Params key_id) = some .noRow → walksSql noRows)
+    (hfail : ∀ x, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.failed x) →
       walksSql x) :
     get_key_km_uuid tx key_id ⦃ (result : core.result.Result database.Uuid anyhow.Error) =>
       match result with
-      | .Ok u => ∃ row v bs,
-          foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-            (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) ∧
+      | .Ok u => ∃ row v bs, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
           cell row 0#usize = some v ∧ vref v = .blob bs ∧ bs.length = 16 ∧ u.val = bs
       | .Err e =>
-          (foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow ∧
+          (foundS (conn tx) kmUuidSql (i64Params key_id) = some .noRow ∧
             root e = ErrRoot.other) ∨
-          (∃ x, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.failed x) ∧
+          (∃ x, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.failed x) ∧
             root e = rootSql x) ∨
-          (∃ row, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
-            (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs →
-              bs.length ≠ 16) ∧
+          (∃ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
+            (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
             root e = ErrRoot.other) ⦄
 
 end keystore2.database.KeystoreDB
@@ -1296,37 +1211,24 @@ recall keystore2.database.KeystoreDB.load_key_components_spec (root : anyhow.Err
     (hm : database.KeyMetaData.load_from_db key_id tx ⦃ StrCtxKeeps root ⦄)
     (hb : ∀ m, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
       database.KeystoreDB.load_blob_components key_id load_bits tx ⦃ StrCtxKeeps root ⦄)
-    (hp : ∀ m b, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
-      database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) →
+    (hp : ∀ b, KeyBlobsLoaded tx load_bits key_id b →
       database.KeystoreDB.load_key_parameters key_id tx ⦃ StrCtxKeeps root ⦄)
-    (hu : ∀ m b ps, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
-      database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) →
-      database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) →
+    (hu : ∀ ps, KeyParametersLoaded tx load_bits key_id ps →
       database.KeystoreDB.get_key_km_uuid tx key_id ⦃ StrCtxKeeps root ⦄) :
     database.KeystoreDB.load_key_components tx load_bits key_id ⦃ (result :
         core.result.Result database.KeyEntry anyhow.Error) =>
       match result with
-      | .Ok ent => ∃ m has kbi cert chain ps u,
-          database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-          database.KeystoreDB.load_blob_components key_id load_bits tx =
-            ok (.Ok (has, kbi, cert, chain)) ∧
-          database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
-          database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧
-          ent = { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
-                  km_uuid := u, parameters := ps, metadata := m, pure_cert := (¬ has) }
+      | .Ok ent => KeyComponentsLoaded tx load_bits key_id ent
       | .Err e =>
           (∃ x, database.KeyMetaData.load_from_db key_id tx = ok (.Err x) ∧
             WithStrContext database.KeyMetaData x e ∧ root e = root x) ∨
           (∃ m x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
             database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x) ∧
             WithStrContext BlobComponents x e ∧ root e = root x) ∨
-          (∃ m b x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-            database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) ∧
+          (∃ b x, KeyBlobsLoaded tx load_bits key_id b ∧
             database.KeystoreDB.load_key_parameters key_id tx = ok (.Err x) ∧
             WithStrContext (alloc.vec.Vec key_parameter.KeyParameter) x e ∧ root e = root x) ∨
-          (∃ m b ps x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-            database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) ∧
-            database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
+          (∃ ps x, KeyParametersLoaded tx load_bits key_id ps ∧
             database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err x) ∧
             WithStrContext database.Uuid x e ∧ root e = root x) ⦄
 
@@ -1462,28 +1364,11 @@ recall call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.C
     (row : rusqlite.row.Row) (walksSql : rusqlite.error.Error → Prop)
     (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
-    (h64 : ∀ v0 (i : Std.I64) v1, cell row 0#usize = some v0 → vref v0 = .integer i →
-      Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max → cell row 1#usize = some v1 →
-      ExternalsMore.I64FromSqlSpec vref fsk)
-    (hos : ∀ v0 (i : Std.I64) v1 (n : Std.I64) v2, cell row 0#usize = some v0 →
-      vref v0 = .integer i → Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max →
-      cell row 1#usize = some v1 → vref v1 = .integer n → cell row 2#usize = some v2 →
-      ExternalsMore.OptionStringFromSqlSpec vref fsk)
-    (hname0 : ∀ v, cell row 0#usize = some v → (¬ ∃ i, vref v = .integer i) →
-      ExternalsMore.Utf8Ok (colName row 0#usize))
-    (hname1 : ∀ v0 (i : Std.I64) v, cell row 0#usize = some v0 → vref v0 = .integer i →
-      Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max → cell row 1#usize = some v →
-      (¬ ∃ n, vref v = .integer n) → ExternalsMore.Utf8Ok (colName row 1#usize))
-    (hname2 : ∀ v0 (i : Std.I64) v1 (n : Std.I64) v, cell row 0#usize = some v0 →
-      vref v0 = .integer i → Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max →
-      cell row 1#usize = some v1 → vref v1 = .integer n → cell row 2#usize = some v →
-      vref v ≠ .null → (¬ ∃ bs, vref v = .text bs) →
-      ExternalsMore.Utf8Ok (colName row 2#usize)) :
+    (hcols : KeyDescriptorRowContract cell colName fsk vref row) :
     call_once () row ⦃ (result : core.result.Result KeyDesc rusqlite.error.Error) =>
       match result with
-      | .Ok k => ∃ v0 i v1 v2, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
-          (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧ cell row 1#usize = some v1 ∧
-          vref v1 = .integer k.nspace ∧ cell row 2#usize = some v2 ∧
+      | .Ok k => ∃ i v2, DescriptorDomainRead cell vref row i ∧
+          DescriptorNamespaceRead cell vref row k.nspace ∧ cell row 2#usize = some v2 ∧
           (vref v2 = .null ∨ ∃ s, vref v2 = .text (ExternalsMore.utf8Bytes s)) ∧
           (vref v2 = .null → k.alias = none) ∧
           (∀ s, vref v2 = .text (ExternalsMore.utf8Bytes s) → k.alias = some s) ∧
@@ -1492,13 +1377,10 @@ recall call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.C
           (((∀ v0, cell row 0#usize = some v0 → ∀ i : Std.I64, vref v0 = .integer i →
               ¬ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)) ∧
             rootSql x = ErrRoot.other) ∨
-          (∃ v0 i, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
-            (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧
+          (∃ i, DescriptorDomainRead cell vref row i ∧
             (∀ v1, cell row 1#usize = some v1 → ∀ n : Std.I64, vref v1 ≠ .integer n) ∧
             rootSql x = ErrRoot.other) ∨
-          (∃ v0 i v1 n, cell row 0#usize = some v0 ∧
-            vref v0 = .integer i ∧ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧
-            cell row 1#usize = some v1 ∧ vref v1 = .integer n ∧
+          (∃ i n, DescriptorDomainRead cell vref row i ∧ DescriptorNamespaceRead cell vref row n ∧
             (∀ v2, cell row 2#usize = some v2 → vref v2 ≠ .null ∧
               ∀ s, vref v2 ≠ .text (ExternalsMore.utf8Bytes s)) ∧
             ((¬ ∃ v bs, cell row 2#usize = some v ∧ vref v = .text bs) →
@@ -1510,7 +1392,6 @@ namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOp
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
-open I64.Insts renaming RusqliteTypesTo_sqlToSql → i64ToSql
 open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError → descriptorRow
 
@@ -1526,44 +1407,24 @@ recall call_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (hopt : OptionalSpec noRows)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc))
-    (hfound : foundS (conn tx)
-      (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) ≠ none)
-    (hrow : ∀ row, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hfound : foundS (conn tx) descriptorSql (i64Params key_id) ≠ none)
+    (hrow : ∀ row, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) →
       descriptorRow.call_once () row ⦃ (r : core.result.Result KeyDesc rusqlite.error.Error) =>
         ∀ x, r = .Err x → walksSql x ⦄)
-    (hnr : ∀ row x, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hnr : ∀ row x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) →
       descriptorRow.call_once () row = ok (.Err x) → DescriptorRowGetSpec noRows)
-    (hfail : ∀ x, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x) →
+    (hfail : ∀ x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x) →
       x ≠ noRows ∧ walksSql x) :
     call key_id tx ⦃ (result : core.result.Result (Bool × Option KeyDesc) anyhow.Error) =>
       match result with
       | .Ok (gc, d) => gc = false ∧
-          ((∃ row k, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
+          ((∃ row k, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
             descriptorRow.call_once () row = ok (.Ok k) ∧ d = some k) ∨
-          (foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow ∧
-            d = none))
+          (foundS (conn tx) descriptorSql (i64Params key_id) = some .noRow ∧ d = none))
       | .Err e =>
-          (∃ row x, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
+          (∃ row x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
             descriptorRow.call_once () row = ok (.Err x) ∧ root e = rootSql x) ∨
-          (∃ x, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.failed x) ∧
+          (∃ x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x) ∧
             root e = rootSql x) ⦄
 
 end keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError

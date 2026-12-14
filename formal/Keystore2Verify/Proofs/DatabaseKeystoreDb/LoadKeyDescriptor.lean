@@ -64,28 +64,11 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
     (row : rusqlite.row.Row) (walksSql : rusqlite.error.Error → Prop)
     (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
     (h32 : ExternalsMore.I32FromSqlSpec vref fsk)
-    (h64 : ∀ v0 (i : Std.I64) v1, cell row 0#usize = some v0 → vref v0 = .integer i →
-      Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max → cell row 1#usize = some v1 →
-      ExternalsMore.I64FromSqlSpec vref fsk)
-    (hos : ∀ v0 (i : Std.I64) v1 (n : Std.I64) v2, cell row 0#usize = some v0 →
-      vref v0 = .integer i → Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max →
-      cell row 1#usize = some v1 → vref v1 = .integer n → cell row 2#usize = some v2 →
-      ExternalsMore.OptionStringFromSqlSpec vref fsk)
-    (hname0 : ∀ v, cell row 0#usize = some v → (¬ ∃ i, vref v = .integer i) →
-      ExternalsMore.Utf8Ok (colName row 0#usize))
-    (hname1 : ∀ v0 (i : Std.I64) v, cell row 0#usize = some v0 → vref v0 = .integer i →
-      Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max → cell row 1#usize = some v →
-      (¬ ∃ n, vref v = .integer n) → ExternalsMore.Utf8Ok (colName row 1#usize))
-    (hname2 : ∀ v0 (i : Std.I64) v1 (n : Std.I64) v, cell row 0#usize = some v0 →
-      vref v0 = .integer i → Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max →
-      cell row 1#usize = some v1 → vref v1 = .integer n → cell row 2#usize = some v →
-      vref v ≠ .null → (¬ ∃ bs, vref v = .text bs) →
-      ExternalsMore.Utf8Ok (colName row 2#usize)) :
+    (hcols : KeyDescriptorRowContract cell colName fsk vref row) :
     call_once () row ⦃ (result : core.result.Result KeyDesc rusqlite.error.Error) =>
       match result with
-      | .Ok k => ∃ v0 i v1 v2, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
-          (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧ cell row 1#usize = some v1 ∧
-          vref v1 = .integer k.nspace ∧ cell row 2#usize = some v2 ∧
+      | .Ok k => ∃ i v2, DescriptorDomainRead cell vref row i ∧
+          DescriptorNamespaceRead cell vref row k.nspace ∧ cell row 2#usize = some v2 ∧
           (vref v2 = .null ∨ ∃ s, vref v2 = .text (ExternalsMore.utf8Bytes s)) ∧
           (vref v2 = .null → k.alias = none) ∧
           (∀ s, vref v2 = .text (ExternalsMore.utf8Bytes s) → k.alias = some s) ∧
@@ -94,13 +77,10 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
           (((∀ v0, cell row 0#usize = some v0 → ∀ i : Std.I64, vref v0 = .integer i →
               ¬ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)) ∧
             rootSql x = ErrRoot.other) ∨
-          (∃ v0 i, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
-            (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧
+          (∃ i, DescriptorDomainRead cell vref row i ∧
             (∀ v1, cell row 1#usize = some v1 → ∀ n : Std.I64, vref v1 ≠ .integer n) ∧
             rootSql x = ErrRoot.other) ∨
-          (∃ v0 i v1 n, cell row 0#usize = some v0 ∧
-            vref v0 = .integer i ∧ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max) ∧
-            cell row 1#usize = some v1 ∧ vref v1 = .integer n ∧
+          (∃ i n, DescriptorDomainRead cell vref row i ∧ DescriptorNamespaceRead cell vref row n ∧
             (∀ v2, cell row 2#usize = some v2 → vref v2 ≠ .null ∧
               ∀ s, vref v2 ≠ .text (ExternalsMore.utf8Bytes s)) ∧
             ((¬ ∃ v bs, cell row 2#usize = some v ∧ vref v = .text bs) →
@@ -113,7 +93,6 @@ namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOp
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
-open I64.Insts renaming RusqliteTypesTo_sqlToSql → i64ToSql
 open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError → descriptorRow
 
@@ -167,44 +146,24 @@ theorem call_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (hopt : OptionalSpec noRows)
     (walksSql : rusqlite.error.Error → Prop)
     (hctx : RusqliteStrCtxSpec walksSql rootSql root (Option KeyDesc))
-    (hfound : foundS (conn tx)
-      (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) ≠ none)
-    (hrow : ∀ row, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hfound : foundS (conn tx) descriptorSql (i64Params key_id) ≠ none)
+    (hrow : ∀ row, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) →
       descriptorRow.call_once () row ⦃ (r : core.result.Result KeyDesc rusqlite.error.Error) =>
         ∀ x, r = .Err x → walksSql x ⦄)
-    (hnr : ∀ row x, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hnr : ∀ row x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) →
       descriptorRow.call_once () row = ok (.Err x) → DescriptorRowGetSpec noRows)
-    (hfail : ∀ x, foundS (conn tx)
-        (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x) →
+    (hfail : ∀ x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x) →
       x ≠ noRows ∧ walksSql x) :
     call key_id tx ⦃ (result : core.result.Result (Bool × Option KeyDesc) anyhow.Error) =>
       match result with
       | .Ok (gc, d) => gc = false ∧
-          ((∃ row k, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
+          ((∃ row k, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
             descriptorRow.call_once () row = ok (.Ok k) ∧ d = some k) ∨
-          (foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow ∧
-            d = none))
+          (foundS (conn tx) descriptorSql (i64Params key_id) = some .noRow ∧ d = none))
       | .Err e =>
-          (∃ row x, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
+          (∃ row x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
             descriptorRow.call_once () row = ok (.Err x) ∧ root e = rootSql x) ∨
-          (∃ x, foundS (conn tx)
-              (toStr "SELECT domain, namespace, alias FROM persistent.keyentry WHERE id = ?;")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.failed x) ∧
+          (∃ x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x) ∧
             root e = rootSql x) ⦄ := by
   sorry
 

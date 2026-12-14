@@ -96,31 +96,12 @@ theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
       self1 = self ∧
       (match res with
       | .Ok k =>
-          (∃ g ke, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok (some (g, ke)), db1) ∧
-            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
-              ok (.Ok k) ∧
-            view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩) ∨
-          (∃ db0 self2, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok none, db0) ∧
-            create_super_key self db0 user key_type password reencrypt_with =
-              ok (.Ok k, self2, db1) ∧
-            (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
-            (view k).reencryptWith = reencrypt_with)
+          ExistingSuperKeyLoaded view db user key_type password reencrypt_with k db1 ∨
+          NewSuperKeyCreated view self db user key_type password reencrypt_with k db1
       | .Err e =>
-          (∃ x, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) ∧
-            root e = root x) ∨
-          (∃ g ke x, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok (some (g, ke)), db1) ∧
-            extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with =
-              ok (.Err x) ∧
-            root e = root x ∧ (¬ PasswordBlob ke → root e = valueCorrupted) ∧
-            (PasswordBlob ke → ∃ c, root e = ErrRoot.crypto c)) ∨
-          (∃ db0 self2 x, database.KeystoreDB.load_super_key db key_type user =
-              ok (.Ok none, db0) ∧
-            create_super_key self db0 user key_type password reencrypt_with =
-              ok (.Err x, self2, db1) ∧
-            root e = root x)) ⦄ := by
+          SuperKeyLoadFailed root db user key_type e db1 ∨
+          ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
+          NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄ := by
   sorry
 
 end keystore2.super_key.SuperKeyManager

@@ -58,7 +58,7 @@ an error, it returns an error whose root cause is a `ZVec` error (class `other`)
 this path does not derive a key.
 The path where the key derivation returns a key is not covered here: it is the subject of the open
 statements `load_super_key_decrypted` and `load_super_key_decrypt_err`, and this statement assumes
-that on that path the derivation returns an error (`henc`).
+that on that path the derivation returns an error (`hkey`).
 Hypotheses: the contract for `read_generic_blob` (`ReadGenericBlobContract`, on the 64-bit AArch64
 extraction target `h64`, EXTRACTION.md:49-52) and the outcome `fr` of `file`; when the file holds a
 `PwEncrypted` value, its fields are `iv`, `tag`, `data`, `salt` and `n` (`hv`); the `context`
@@ -69,9 +69,10 @@ at most `isize::MAX` bytes (idealisation I5). Only for a corrupted file or a fil
 the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`), and for a wrong type the
 `context` assumption for a `keystore2::error::Error`. Only for a `PwEncrypted` value with the bit
 `ENCRYPTED` set: the `context` assumption for a crypto error, the assumption about
-`derive_key_pbkdf2` and its outcome (`henc`). Only for a `PwEncrypted` value with the bit
-`ENCRYPTED` clear: the `context` assumption for a `ZVec` error, that `try_from` returns, and the
-assumption about `try_from` when it returns `Ok` (`hplain`).
+`derive_key_pbkdf2` and its outcome (`hkey`, the part for the bit set). Only for a `PwEncrypted`
+value with the bit `ENCRYPTED` clear: the `context` assumption for a `ZVec` error, that `try_from`
+returns, and the assumption about `try_from` when it returns `Ok` (`hkey`, the part for the bit
+clear).
 Intent: the result type of `load_super_key` (legacy_blob.rs:1313-1314: `Option<ZVec>`) and the
 caller legacy_importer.rs:719-742 (`None` gives `KEY_NOT_FOUND`: no legacy super key to import).
 Intent: the code legacy_blob.rs:1316 (the error of the read is returned with the context "While
@@ -103,43 +104,27 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
     (hv : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       (∃ iv' tag' data' salt' n', BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n')) →
       BlobValueOf bs (.PwEncrypted iv tag data salt n))
-    (hvc : ∀ bs, fr = .bytes bs → (BlobCorrupted bs ∨ BlobHeaderOk bs ∧
-      ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) → ValueCorruptedSpec)
-    (hks : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z)) →
+    (hvc : ∀ bs, fr = .bytes bs →
+      (BlobCorrupted bs ∨ BlobHeaderOk bs ∧ LegacySuperKeyWrongBlob zconv bs) → ValueCorruptedSpec)
+    (hks : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
       KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec))
-    (henc : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs (.PwEncrypted iv tag data salt n) → Nat.testBit (blobByte bs 2) 0 = true →
-      CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
-        ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Err e))
-    (hplain : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs (.PwEncrypted iv tag data salt n) → Nat.testBit (blobByte bs 2) 0 = false →
-      ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec ∧
-        ∃ r, tryFromVec data = ok r ∧ ∀ z, r = .Ok z → ZVecTryFromVecSpec) :
+    (hkey : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs (.PwEncrypted iv tag data salt n) →
+      LegacySuperKeyLoadContract root kdf pw data salt n bs) :
     load_super_key self user pw
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       (fr = .absent → result = .Ok none) ∧
-      ((fr = .failed ∨ ∃ bs, fr = .bytes bs ∧
-          (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+      (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
       (∀ bs, fr = .bytes bs → BlobCorrupted bs →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
-      (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-        ((∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4) ∨
-          (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z)) →
-        ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
+      (∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
       (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
         BlobValueOf bs (.PwEncrypted iv tag data salt n) →
-        (Nat.testBit (blobByte bs 2) 0 = true → ∀ e,
-          keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Err e) →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze) ∧
+        (Nat.testBit (blobByte bs 2) 0 = true →
+          EncryptedLegacySuperKeyOutcome root pw salt n result) ∧
         (Nat.testBit (blobByte bs 2) 0 = false →
-          (∀ z, tryFromVec data = ok (.Ok z) →
-            result = .Ok (some z) ∧ ∃ s, zvecSlice z = ok s ∧ s.val = blobPayload bs) ∧
-          (∀ e, tryFromVec data = ok (.Err e) →
-            ∃ e', result = .Err e' ∧ root e' = ErrRoot.other))) ⦄ := by
+          PlainLegacySuperKeyOutcome root data bs result)) ⦄ := by
   sorry
 
 end keystore2.legacy_blob.LegacyBlobLoader

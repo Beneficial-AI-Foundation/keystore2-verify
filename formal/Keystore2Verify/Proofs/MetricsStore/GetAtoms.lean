@@ -110,33 +110,17 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
     (entries : AtomMap → List (AtomPayload × Std.I32))
     (seqOf : AtomIter → List (AtomPayload × Std.I32))
     (self : metrics_store.MetricsStore) (atom_id : Std.I32)
-    (h_storage_watch : atom_id = 10103#i32 →
-      watchdog_helper.watchdog.watch (toStr "MetricsStore::get_atoms calling pull_storage_stats")
-        ⦃ (w : Option watchdog_rs.WatchPoint) => DatabaseKeystoreDb.WatchDropReturns drops w ⦄)
-    (h_storage : ∀ w, atom_id = 10103#i32 →
-      watchdog_helper.watchdog.watch
-          (toStr "MetricsStore::get_atoms calling pull_storage_stats") = ok w →
-      PullStorageStatsContract stat ∧ pull_storage_stats ⦃ fun _ => True ⦄)
-    (h_keys_watch : atom_id = 10248#i32 →
-      watchdog_helper.watchdog.watch (toStr "MetricsStore::get_atoms calling pull_keys_per_uid")
-        ⦃ (w : Option watchdog_rs.WatchPoint) => DatabaseKeystoreDb.WatchDropReturns drops w ⦄)
-    (h_keys : ∀ w, atom_id = 10248#i32 →
-      watchdog_helper.watchdog.watch
-          (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = ok w →
-      (∃ (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
-          (intact : database.KeystoreDB → Prop)
-          (keyEntries : rusqlite.Connection → KeyEntryDomains),
-        PullKeysPerUidContract q stock sqlOwn intact keyEntries) ∧
-      pull_keys_per_uid ⦃ fun _ => True ⦄)
-    (h_crash_watch : atom_id = 10125#i32 →
-      watchdog_helper.watchdog.watch
+    (h_storage : atom_id = 10103#i32 →
+      ComputedAtomsContract drops (toStr "MetricsStore::get_atoms calling pull_storage_stats")
+        (PullStorageStatsContract stat ∧ pull_storage_stats ⦃ fun _ => True ⦄))
+    (h_keys : atom_id = 10248#i32 →
+      ComputedAtomsContract drops (toStr "MetricsStore::get_atoms calling pull_keys_per_uid")
+        KeysPerUidPullReady)
+    (h_crash : atom_id = 10125#i32 →
+      ComputedAtomsContract drops
         (toStr "MetricsStore::get_atoms calling read_keystore_crash_count")
-        ⦃ (w : Option watchdog_rs.WatchPoint) => DatabaseKeystoreDb.WatchDropReturns drops w ⦄)
-    (h_crash : ∀ w, atom_id = 10125#i32 →
-      watchdog_helper.watchdog.watch
-          (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = ok w →
-      ReadKeystoreCrashCountContract root ∧
-        readProperty KEYSTORE_CRASH_COUNT_PROPERTY ⦃ fun _ => True ⦄)
+        (ReadKeystoreCrashCountContract root ∧
+          readProperty KEYSTORE_CRASH_COUNT_PROPERTY ⦃ fun _ => True ⦄))
     (h_crash_count : ∀ (t : String) (c : Int), atom_id = 10125#i32 →
       readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok (some t)) → parseI32 t = some c →
       KeystoreAtomDefaultSpec)
@@ -144,47 +128,15 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
       readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok none) →
       AnyhowFormatErrSpec root ∧ AnyhowMustUseSpec ∧
         anyhow.__private.format_err () ⦃ fun _ => True ⦄)
-    (h_lock : atom_id.val ∈ storedAtomIds → ∃ g, Mutex.lock self.metrics_store = ok (.Ok g))
-    (h_get : ∀ g, atom_id.val ∈ storedAtomIds → Mutex.lock self.metrics_store = ok (.Ok g) →
-      guardDeref g ⦃ (hm : AtomStore) => getAtom hm atom_id ⦃ fun _ => True ⦄ ⦄)
-    (h_map_or : atom_id.val ∈ storedAtomIds → OptionMapOrSpec)
-    (h_inner : ∀ g hm inner, atom_id.val ∈ storedAtomIds →
-      Mutex.lock self.metrics_store = ok (.Ok g) → guardDeref g = ok hm →
-      getAtom hm atom_id = ok (some inner) →
-      HashMapIterSpec entries seqOf ∧ IteratorMapSpec ∧ MapNextSpec seqOf ∧
-        (∀ it, std.collections.hash.map.HashMap.iter inner = ok it → seqOf it ≠ [] →
-          AtomPayloadCloneSpec) ∧
-        (entries inner).length ≤ Std.Usize.max)
+    (h_stored : atom_id.val ∈ storedAtomIds → StoredAtomsContract entries seqOf self atom_id)
     (h_unrecognized : atom_id.val ∉ computedAtomIds ++ storedAtomIds →
       AllocFmtFormatSpec ∧ AnyhowErrorMsgStringSpec root) :
     get_atoms self atom_id
       ⦃ (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) =>
-      (atom_id = 10103#i32 → pull_storage_stats = ok result ∧
-        ∃ v, result = .Ok v ∧ v.val = storageAtoms stat) ∧
-      (atom_id = 10248#i32 → pull_keys_per_uid = ok result ∧
-        ∀ q stock sqlOwn intact keyEntries,
-          PullKeysPerUidContract q stock sqlOwn intact keyEntries →
-          ∃ v, result = .Ok v ∧ List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf q.outcome) v.val) ∧
-      (∀ (t : String) (c : Int), atom_id = 10125#i32 →
-        readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok (some t)) → parseI32 t = some c →
-        ∃ (v : alloc.vec.Vec Atom) (n : Std.I32), result = .Ok v ∧ n.val = c ∧
-          v.val = [{ payload := (KeystoreAtomPayload.KeystoreAtomPayload.CrashStats
-            ({ count_of_crash_events := n } : CrashStats.CrashStats)), count := 0#i32 }]) ∧
-      (atom_id = 10125#i32 → readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok none) →
-        ∃ e, result = .Err e ∧ root e = ErrRoot.other) ∧
-      (∀ x, atom_id = 10125#i32 → readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Err x) →
-        ∃ e, result = .Err e ∧ root e = ErrRoot.other) ∧
-      (∀ (t : String), atom_id = 10125#i32 →
-        readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok (some t)) → parseI32 t = none →
-        ∃ e, result = .Err e ∧ root e = ErrRoot.other) ∧
-      (∀ g hm, atom_id.val ∈ storedAtomIds → Mutex.lock self.metrics_store = ok (.Ok g) →
-        guardDeref g = ok hm → getAtom hm atom_id = ok none →
-        ∃ v, result = .Ok v ∧ v.val = []) ∧
-      (∀ g hm inner, atom_id.val ∈ storedAtomIds →
-        Mutex.lock self.metrics_store = ok (.Ok g) → guardDeref g = ok hm →
-        getAtom hm atom_id = ok (some inner) →
-        ∃ v, result = .Ok v ∧
-          v.val = (entries inner).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))) ∧
+      (atom_id = 10103#i32 → StorageAtomsOutcome stat result) ∧
+      (atom_id = 10248#i32 → KeysPerUidAtomsOutcome result) ∧
+      (atom_id = 10125#i32 → CrashAtomsOutcome root result) ∧
+      (atom_id.val ∈ storedAtomIds → StoredAtomsOutcome entries self atom_id result) ∧
       (atom_id.val ∉ computedAtomIds ++ storedAtomIds →
         ∃ e, result = .Err e ∧ root e = ErrRoot.other) ⦄ := by
   sorry

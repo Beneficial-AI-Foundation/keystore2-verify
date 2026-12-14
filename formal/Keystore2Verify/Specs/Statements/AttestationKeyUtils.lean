@@ -64,6 +64,7 @@ open android_system_keystore2.aidl.android.system.keystore2
 open load_attest_key_blob_and_cert.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
+open Keystore2Verify.AttestationKeyUtils (loadAttestationEntry AttestationEntryUseContract)
 
 recall load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
@@ -71,42 +72,24 @@ recall load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
     (dropsGuard : database.KeyIdGuard → Prop)
     (hblob : key.domain = 3#i32 → KsCtxAssumption root Loaded ∧ ExternalsMore.KmErrorCodesSpec)
     (hload : key.domain ≠ 3#i32 →
-      loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-        caller_uid () ⦃ (r, _) => StringCtxKeeps root r ⦄)
-    (hks : ∀ key_id_guard key_entry db1, key.domain ≠ 3#i32 →
-      loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-        caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) →
-      KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData))
-    (hks2 : ∀ key_id_guard key_entry db1 kb, key.domain ≠ 3#i32 →
-      loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-        caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) →
-      key_entry.key_blob_info = some kb →
-      KsCtxAssumption root (alloc.vec.Vec Std.U8))
-    (hdrop : ∀ key_id_guard key_entry db1, key.domain ≠ 3#i32 →
-      loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-        caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) →
-      key_entry.key_blob_info = none ∨ key_entry.cert = none →
-      dropsGuard key_id_guard) :
+      loadAttestationEntry db key caller_uid ⦃ (r, _) => StringCtxKeeps root r ⦄)
+    (hentry : ∀ key_id_guard key_entry db1, key.domain ≠ 3#i32 →
+      loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) →
+      AttestationEntryUseContract root dropsGuard key_id_guard key_entry) :
     load_attest_key_blob_and_cert key caller_uid db ⦃ (res, db1) =>
       match res with
       | .Ok (key_id_guard, blob, cert, blob_metadata) => key.domain ≠ 3#i32 ∧ ∃ key_entry,
-          loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-            caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) ∧
+          loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
           key_entry.key_blob_info = some (blob, blob_metadata) ∧ key_entry.cert = some cert
       | .Err e =>
           (key.domain = 3#i32 ∧ db1 = db ∧ root e = ErrRoot.ks (error.Error.Km (-38)#i32)) ∨
-          (key.domain ≠ 3#i32 ∧ ∃ x,
-            loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-              caller_uid () = ok (.Err x, db1) ∧
-            WithStringContext (database.KeyIdGuard × database.KeyEntry) x e ∧
-            root e = root x) ∨
+          (key.domain ≠ 3#i32 ∧ ∃ x, loadAttestationEntry db key caller_uid = ok (.Err x, db1) ∧
+            WithStringContext (database.KeyIdGuard × database.KeyEntry) x e ∧ root e = root x) ∨
           (key.domain ≠ 3#i32 ∧ ∃ key_id_guard key_entry,
-            loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-              caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) ∧
+            loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
             key_entry.key_blob_info = none ∧ root e = ErrRoot.ks invalidArgumentError) ∨
           (key.domain ≠ 3#i32 ∧ ∃ key_id_guard key_entry kb,
-            loadKeyEntry loadCheck db key database.KeyType.Client database.KeyEntryLoadBits.BOTH
-              caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) ∧
+            loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
             key_entry.key_blob_info = some kb ∧ key_entry.cert = none ∧
             root e = ErrRoot.ks invalidArgumentError) ⦄
 

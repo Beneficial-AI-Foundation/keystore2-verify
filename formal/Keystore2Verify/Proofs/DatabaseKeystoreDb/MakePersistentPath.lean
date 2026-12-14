@@ -46,26 +46,21 @@ theorem make_persistent_path_spec (db_root : std.path.Path)
     (hder : LegacyBlob.PathBufDerefSpec pview view)
     (hlossy : LegacyBlob.PathToStringLossySpec pview)
     (hcow : LegacyBlob.CowStrDerefSpec)
-    (hlen : ∀ u : String, ExternalsMore.utf8Bytes u =
-        LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val →
+    (hlen : ∀ u : String, ExternalsMore.utf8Bytes u = persistentSqlitePathBytes (pview db_root) →
       2 * ((ExternalsMore.utf8Bytes u).length + 5) ≤ Std.Isize.max)
-    (hcap : ¬ LegacyBlob.ValidUtf8
-        (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) →
-      4 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length ≤
-        Std.Isize.max) :
+    (hcap : ¬ LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root)) →
+      4 * (persistentSqlitePathBytes (pview db_root)).length ≤ Std.Isize.max) :
     make_persistent_path db_root ⦃ (result : core.result.Result String anyhow.Error) =>
       match result with
       | .Ok s =>
-          (∀ u : String, ExternalsMore.utf8Bytes u =
-              LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val →
+          (∀ u : String, ExternalsMore.utf8Bytes u = persistentSqlitePathBytes (pview db_root) →
             s = "file:" ++ u) ∧
-          (¬ LegacyBlob.ValidUtf8
-              (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) →
+          (¬ LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root)) →
             ∃ u, s = "file:" ++ u ∧
-              ExternalsMore.utf8Bytes u = LegacyBlob.utf8LossyBytes
-                (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val) ∧
+              ExternalsMore.utf8Bytes u =
+                LegacyBlob.utf8LossyBytes (persistentSqlitePathBytes (pview db_root)) ∧
               (ExternalsMore.utf8Bytes u).length ≤
-                3 * (LegacyBlob.pathPush (pview db_root) (toStr "persistent.sqlite").val).length)
+                3 * (persistentSqlitePathBytes (pview db_root)).length)
       | .Err _ => False ⦄ := by
   sorry
 

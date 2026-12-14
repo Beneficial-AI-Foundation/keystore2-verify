@@ -129,65 +129,25 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
     (dropsGuard : database.KeyIdGuard → Prop)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u ⦃ StrCtxKeeps root ⦄)
     (hdropg : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      ((∃ x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-          (some cert) none = ok (.Err x)) ∨
-        (∃ m0 x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x)) ∨
-        (∃ m0 t m1 x, database.KeystoreDB.set_blob_internal tx g
-            database.SubComponentType.CERT_CHAIN (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-          database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-          database.KeyMetaData.store_in_db m1 g tx = ok (.Err x)) ∨
-        (∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
-            (sa : Str) (x : anyhow.Error),
-          database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
-          database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-          database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-          database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
-          sa.val = ExternalsMore.utf8Bytes a ∧
-          database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x))) →
-      dropsGuard g)
+      CertificateGuardDropRequired tx d ns kt cert a g → dropsGuard g)
     (hset : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
       database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
         (some cert) none ⦃ StrCtxKeeps root ⦄)
-    (hnew : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
+    (hnew : ∀ g, CertificateBlobStored tx d ns kt u cert g →
       database.KeyMetaData.new ⦃ fun _ => True ⦄ ∧
       database.DateTime.now ⦃ fun _ => True ⦄ ∧
       DateTimeStrCtxSpec rootDt root)
-    (hadd : ∀ g m0 t, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
+    (hadd : ∀ g m0 t, CertificateBlobStored tx d ns kt u cert g →
       database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
       database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) ⦃ fun _ => True ⦄)
-    (hmeta : ∀ g m0 t m1, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-        ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
+    (hmeta : ∀ g m0 t m1, CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 →
       database.KeyMetaData.store_in_db m1 g tx ⦃ StrCtxKeeps root ⦄)
-    (hrebind : ∀ g m0 t m1, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-        ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
-      database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) →
+    (hrebind : ∀ g m0 t m1, CertificateMetadataStored tx d ns kt u cert g m0 t m1 →
       ExternalsMore.StringDerefSpec ∧ ∀ sa : Str, sa.val = ExternalsMore.utf8Bytes a →
         database.KeystoreDB.rebind_alias tx g sa d ns kt ⦃ StrCtxKeeps root ⦄)
     (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
       Std.I64 → database.KeyType → Nat)
-    (hflag : ∀ g m0 t m1 (sa : Str) b,
-      database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some cert) none = ok (.Ok ()) →
-      database.KeyMetaData.new = ok m0 → database.DateTime.now = ok (.Ok t) →
-      database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 →
-      database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) →
+    (hflag : ∀ g m0 t m1 (sa : Str) b, CertificateMetadataStored tx d ns kt u cert g m0 t m1 →
       sa.val = ExternalsMore.utf8Bytes a →
       database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b) →
       RebindAliasFlagContract updated) :
@@ -195,14 +155,8 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
         core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
       match result with
       | .Ok (b, g) =>
-          database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-          database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-            (some cert) none = ok (.Ok ()) ∧
           ∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
-            (sa : Str), database.KeyMetaData.new = ok m0 ∧
-            database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-            database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+            (sa : Str), CertificateMetadataStored tx d ns kt u cert g m0 t m1 ∧
             sa.val = ExternalsMore.utf8Bytes a ∧
             database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b) ∧
             b = decide (0 < updated tx g sa d ns kt)
@@ -213,27 +167,15 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
             database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
               (some cert) none = ok (.Err x) ∧
             WithStrContext Unit x e ∧ root e = root x) ∨
-          (∃ g m0 x, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
+          (∃ g m0 x, CertificateBlobStored tx d ns kt u cert g ∧
             database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x) ∧
             root e = rootDt x) ∨
-          (∃ g m0 t m1 x, database.KeystoreDB.create_key_entry_internal tx d ns kt u =
-              ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
-            database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+          (∃ g m0 t m1 x, CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 ∧
             database.KeyMetaData.store_in_db m1 g tx = ok (.Err x) ∧
             WithStrContext Unit x e ∧ root e = root x) ∨
           (∃ (g : database.KeyIdGuard) (m0 : database.KeyMetaData) (t : database.DateTime)
               (m1 : database.KeyMetaData) (sa : Str) (x : anyhow.Error),
-            database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
-            database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-              (some cert) none = ok (.Ok ()) ∧
-            database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
-            database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
-            database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+            CertificateMetadataStored tx d ns kt u cert g m0 t m1 ∧
             sa.val = ExternalsMore.utf8Bytes a ∧
             database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x) ∧
             WithStrContext Bool x e ∧ root e = root x) ⦄ := by

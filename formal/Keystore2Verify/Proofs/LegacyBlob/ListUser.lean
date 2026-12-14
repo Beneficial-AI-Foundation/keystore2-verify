@@ -75,36 +75,13 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8) (dropsDir : std.fs.ReadDir → Prop)
     (nm : std.fs.DirEntry → Option Str) (sz : Std.Usize)
-    (hrd : ∃ rd, (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) ∧
-      (∀ e, rd = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted ∧
-        (k = ioNotFound → VecStringDefaultSpec) ∧
-        (k ≠ ioNotFound → AllocFmtFormatSpec ∧
-          IoErrCtxSpec rootIo root (alloc.vec.Vec String) ∧ ExternalsMore.IoRootSpec rootIo)) ∧
-      (∀ dir, rd = .Ok dir → ∃ (pre : List std.fs.DirEntry) (dirLast : std.fs.ReadDir)
-          (last : Option (core.result.Result std.fs.DirEntry IoError)) (dirEnd : std.fs.ReadDir),
-          NextPrefix readDirNext dir (pre.map okEntry) dirLast ∧
-          readDirNext dirLast = ok (last, dirEnd) ∧ dropsDir dirEnd ∧
-          (last = none ∨ ∃ e, last = some (.Err e) ∧ ExternalsMore.IoRootSpec rootIo) ∧
-          (pre ≠ [] ∨ last ≠ none → MessageSpecs ∧ IoErrCtxSpec rootIo root std.fs.DirEntry) ∧
-          (pre ≠ [] → OsStrToStrSpec osBytes) ∧ (∀ d ∈ pre, FileNameIs d (nm d)) ∧
-          (pre.filterMap nm ≠ [] → core.mem.size_of String = ok sz ∧ 0 < sz.val ∧
-            max 4 (2 * (pre.filterMap nm).length) * sz.val ≤ Std.Isize.max))) :
+    (hrd : ∃ rd, ReadsUserDirectory pview view self user rd ∧
+      UserDirListingContract root rootIo osBytes dropsDir nm sz rd) :
     list_user self user ⦃ (result : core.result.Result (alloc.vec.Vec String) anyhow.Error) =>
       match result with
-      | .Ok v => ∀ rd,
-          (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) →
-          (∃ e, rd = .Err e ∧ ioErrorKind e = ok ioNotFound ∧ v.val = []) ∨
-          ∃ dir, rd = .Ok dir ∧ ∀ (pre : List std.fs.DirEntry) dirLast last dirEnd,
-            NextPrefix readDirNext dir (pre.map okEntry) dirLast →
-            readDirNext dirLast = ok (last, dirEnd) → (∀ d, last ≠ some (.Ok d)) →
-            last = none ∧ v.val.map utf8Bytes = (pre.filterMap nm).map (·.val)
-      | .Err e' => root e' = ErrRoot.other ∧ ∀ rd,
-          (∀ q, pview q = userDirBytes (view self.path) user → readDirCall q = ok rd) →
-          (∃ e k, rd = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioNotFound) ∨
-          ∃ dir, rd = .Ok dir ∧ ∀ (pre : List std.fs.DirEntry) dirLast last dirEnd,
-            NextPrefix readDirNext dir (pre.map okEntry) dirLast →
-            readDirNext dirLast = ok (last, dirEnd) → (∀ d, last ≠ some (.Ok d)) →
-            ∃ e, last = some (.Err e) ⦄ := by
+      | .Ok v => ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListed nm rd v
+      | .Err e' => root e' = ErrRoot.other ∧
+          ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListingFailed rd ⦄ := by
   sorry
 
 end keystore2.legacy_blob.LegacyBlobLoader

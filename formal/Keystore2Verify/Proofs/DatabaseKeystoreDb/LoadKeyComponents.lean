@@ -54,37 +54,24 @@ theorem load_key_components_spec (root : anyhow.Error → ErrRoot)
     (hm : database.KeyMetaData.load_from_db key_id tx ⦃ StrCtxKeeps root ⦄)
     (hb : ∀ m, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
       database.KeystoreDB.load_blob_components key_id load_bits tx ⦃ StrCtxKeeps root ⦄)
-    (hp : ∀ m b, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
-      database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) →
+    (hp : ∀ b, KeyBlobsLoaded tx load_bits key_id b →
       database.KeystoreDB.load_key_parameters key_id tx ⦃ StrCtxKeeps root ⦄)
-    (hu : ∀ m b ps, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) →
-      database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) →
-      database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) →
+    (hu : ∀ ps, KeyParametersLoaded tx load_bits key_id ps →
       database.KeystoreDB.get_key_km_uuid tx key_id ⦃ StrCtxKeeps root ⦄) :
     load_key_components tx load_bits key_id ⦃ (result :
         core.result.Result database.KeyEntry anyhow.Error) =>
       match result with
-      | .Ok ent => ∃ m has kbi cert chain ps u,
-          database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-          database.KeystoreDB.load_blob_components key_id load_bits tx =
-            ok (.Ok (has, kbi, cert, chain)) ∧
-          database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
-          database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧
-          ent = { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
-                  km_uuid := u, parameters := ps, metadata := m, pure_cert := (¬ has) }
+      | .Ok ent => KeyComponentsLoaded tx load_bits key_id ent
       | .Err e =>
           (∃ x, database.KeyMetaData.load_from_db key_id tx = ok (.Err x) ∧
             WithStrContext database.KeyMetaData x e ∧ root e = root x) ∨
           (∃ m x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
             database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Err x) ∧
             WithStrContext BlobComponents x e ∧ root e = root x) ∨
-          (∃ m b x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-            database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) ∧
+          (∃ b x, KeyBlobsLoaded tx load_bits key_id b ∧
             database.KeystoreDB.load_key_parameters key_id tx = ok (.Err x) ∧
             WithStrContext (alloc.vec.Vec key_parameter.KeyParameter) x e ∧ root e = root x) ∨
-          (∃ m b ps x, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
-            database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b) ∧
-            database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
+          (∃ ps x, KeyParametersLoaded tx load_bits key_id ps ∧
             database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err x) ∧
             WithStrContext database.Uuid x e ∧ root e = root x) ⦄ := by
   sorry

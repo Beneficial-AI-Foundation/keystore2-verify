@@ -59,28 +59,10 @@ of metrics_store.rs:852, is logged and the function returns before the write). -
 theorem update_keystore_crash_sysprop_spec (root : anyhow.Error → ErrRoot)
     (hrc : ReadKeystoreCrashCountContract root)
     (h_read : readProperty KEYSTORE_CRASH_COUNT_PROPERTY ⦃ fun _ => True ⦄)
-    (h_next : ∀ (p : Option String) (o : Option Std.I32),
-      readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
-      crashCountOf p = some (o.map (·.val)) → crashCountNext o ⦃ fun _ => True ⦄)
-    (h_text : ∀ (p : Option String) (o : Option Std.I32) (n : Std.I32),
-      readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
-      crashCountOf p = some (o.map (·.val)) → crashCountNext o = ok n →
-      ExternalsMore.ToStringSpec ∧ ExternalsMore.StringDerefSpec)
-    (h_write : ∀ (p : Option String) (o : Option Std.I32) (n : Std.I32),
-      readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) →
-      crashCountOf p = some (o.map (·.val)) → crashCountNext o = ok n →
-      ∀ s1 : Str, s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) →
-        writeProperty KEYSTORE_CRASH_COUNT_PROPERTY s1 ⦃ fun _ => True ⦄)
-    (h_warn : (∃ x, readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Err x)) ∨
-      (∃ (p : Option String), readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) ∧
-        crashCountOf p = none) →
+    (h_update : CrashCountUpdateContract)
+    (h_warn : CrashCountReadOrParseFailed →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Warn)
-    (h_error : (∃ (p : Option String) (o : Option Std.I32) (n : Std.I32) (s1 : Str)
-        (e : PropWatchErr),
-        readProperty KEYSTORE_CRASH_COUNT_PROPERTY = ok (.Ok p) ∧
-        crashCountOf p = some (o.map (·.val)) ∧ crashCountNext o = ok n ∧
-        s1.val = ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val) ∧
-        writeProperty KEYSTORE_CRASH_COUNT_PROPERTY s1 = ok (.Err e)) →
+    (h_error : CrashCountWriteFailed →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     update_keystore_crash_sysprop ⦃ (result : Unit) =>
       result = () ⦄ := by

@@ -555,4 +555,30 @@ abbrev AnyStrCtxKeepsWalkSpec (walks : anyhow.Error → Prop) (T : Type) : Prop 
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
+/-- For a found token: the `context` call returns and `get_timestamp_token` returns. -/
+def AuthTokenTimestampContract (root : anyhow.Error → ErrRoot) (challenge : utils.Challenge) :
+    Prop :=
+  KsStringCtxAssumption root TimeStamp ∧ ∃ r, enforcements.get_timestamp_token challenge = ok r
+
+/-- For no token: the contexts and the constant of the `NO_AUTH_TOKEN_FOUND` error return. -/
+def NoAuthTokenErrorContract (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) : Prop :=
+  AuthzStringCtxAssumption root (AuthToken × TimeStamp) ∧
+    AuthzDetailCtxAssumption detail (AuthToken × TimeStamp) ∧ NoAuthTokenFoundSpec
+
+/-- `result` pairs the token of `e` with the timestamp token, or has the root of its error. -/
+def AuthTokenWithTimestamp (root : anyhow.Error → ErrRoot) (challenge : utils.Challenge)
+    (e : database.AuthTokenEntry)
+    (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) : Prop :=
+  (∀ tst, enforcements.get_timestamp_token challenge = ok (.Ok tst) →
+    result = .Ok (e.auth_token, tst)) ∧
+  (∀ te, enforcements.get_timestamp_token challenge = ok (.Err te) →
+    ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks te)
+
+/-- `result` is the error `NO_AUTH_TOKEN_FOUND` (`authorization` code 1, class `other`). -/
+def NoMatchingAuthToken (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) : Prop :=
+  ∃ e, result = .Err e ∧ root e = ErrRoot.other ∧ detail e = .authz (authorization.Error.Rc 1#i32)
+
 end Keystore2Verify.Enforcements

@@ -41,26 +41,7 @@ the tag. -/
 theorem unwrap_keyblob_spec (keyblob : Slice Std.U8)
     (hstart : CoreSliceStartsWithSpec)
     (hn : KEYBLOB_PREFIX.val <+: keyblob.val → HmacSha256LenSpec)
-    (hmac : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
-      ∀ inner : Slice Std.U8, inner.val = unwrapInner keyblob 32 →
-        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner ⦃ fun _ => True ⦄)
-    (heq : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
-      ∀ (inner : Slice Std.U8) (tag : alloc.vec.Vec Std.U8),
-        inner.val = unwrapInner keyblob 32 →
-        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Ok tag) →
-        Shared0SliceEqSpec)
-    (hlog : KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
-      ∀ (inner : Slice Std.U8) (x : keystore2_crypto.error.Error),
-        inner.val = unwrapInner keyblob 32 →
-        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY inner = ok (.Err x) →
-        LogLevelPartialCmpSpec ∧
-        (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
-            log.Level.Error log.STATIC_MAX_LEVEL = ok true →
-          LogMaxLevelSpec ∧
-          ∀ lf, log.max_level = ok lf →
-            core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
-              log.Level.Error lf = ok true →
-            LogLocSpec ∧ LogPrivateApiLogSpec)) :
+    (hmac : KeyblobHmacContract keyblob) :
     unwrap_keyblob keyblob ⦃ (result : KeyBlob) =>
       (¬ KEYBLOB_PREFIX.val <+: keyblob.val → result = .Raw keyblob) ∧
       (KEYBLOB_PREFIX.val <+: keyblob.val → (unwrapRest keyblob).length < 32 →

@@ -90,56 +90,18 @@ theorem encrypt_with_password_spec (root : anyhow.Error → ErrRoot)
     (hc1 : CryptoStrCtxSpec root (alloc.vec.Vec Std.U8))
     (ents : MetaEntries) (hkdf : KdfFn) (gcmOpen : GcmOpenFn)
     (super_key : Slice Std.U8) (pw : keystore2_crypto.Password)
-    (hsalt : keystore2_crypto.generate_salt ⦃ fun _ => True ⦄)
-    (hderive : ∀ salt, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ AllocFmtFormatSpec ∧
-      CoreFmtArgumentsFromStrNonconstSpec ∧
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH ⦃ fun _ => True ⦄)
-    (hencrypt : ∀ salt dk, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) →
-      CryptoCtxLaw root ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-        (alloc.vec.Vec Std.U8)) ∧
-      MetaInsertSpec ents ∧ ExternalsMore.HasherSeeded ∧ BlobMetaDataNewSpec ents ∧
-      DeriveKeyHkdfSpec hkdf ∧
-      ∃ s, CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-        keystore2_crypto.aes_gcm_encrypt super_key s ⦃ fun _ => True ⦄)
+    (hcalls : PasswordEncryptionContract root ents hkdf super_key pw)
     (hsealed : ∀ salt dk s ct iv tag, keystore2_crypto.generate_salt = ok (.Ok salt) →
-      keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-        keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) →
-      CoreOpsDerefDerefSliceU8.deref dk = ok s →
+      derivePasswordKey pw salt = ok (.Ok dk) → CoreOpsDerefDerefSliceU8.deref dk = ok s →
       keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Ok (ct, iv, tag)) →
       KeystoreCryptoGenerateSaltSpec ∧ EcCrypto.AesGcmEncryptSpec ∧ AesGcmSealSpec gcmOpen) :
     encrypt_with_password super_key pw ⦃ (result :
         core.result.Result (alloc.vec.Vec Std.U8 × database.BlobMetaData) anyhow.Error) =>
       match result with
-      | .Ok (ct, m) => ∃ salt dk s iv tag,
-          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-          keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-            keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) ∧
-          CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-          keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Ok (ct, iv, tag)) ∧
-          (ents m.data).Perm
-            [(0#i64, database.BlobMetaEntry.EncryptedBy database.EncryptedBy.Password),
-             (1#i64, database.BlobMetaEntry.Salt salt), (2#i64, database.BlobMetaEntry.Iv iv),
-             (3#i64, database.BlobMetaEntry.AeadTag tag)] ∧
-          salt.val.length = 16 ∧ iv.val.length = 12 ∧ tag.val.length = 16 ∧
-          ct.val.length = super_key.length ∧ s.length = 32 ∧
-          (∀ b, LegacyBlob.PasswordBytes pw b → s.val = hkdf b salt.val 32) ∧
-          gcmOpen s.val iv.val ct.val tag.val = some super_key.val
+      | .Ok (ct, m) => PasswordEncryptionOf ents hkdf gcmOpen super_key pw ct m
       | .Err e =>
-          (∃ x, keystore2_crypto.generate_salt = ok (.Err x) ∧ root e = ErrRoot.crypto x) ∨
-          (∃ salt x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-            keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-              keystore2_crypto.AES_256_KEY_LENGTH = ok (.Err x) ∧
-            root e = ErrRoot.crypto x) ∨
-          (∃ salt dk s x, keystore2_crypto.generate_salt = ok (.Ok salt) ∧
-            keystore2_crypto.Password.derive_key_hkdf pw (Vec.deref salt)
-              keystore2_crypto.AES_256_KEY_LENGTH = ok (.Ok dk) ∧
-            CoreOpsDerefDerefSliceU8.deref dk = ok s ∧
-            keystore2_crypto.aes_gcm_encrypt super_key s = ok (.Err x) ∧
-            root e = ErrRoot.crypto x) ⦄ := by
+          PasswordSaltFailed root e ∨ PasswordDerivationFailed root pw e ∨
+          PasswordGcmEncryptionFailed root super_key pw e ⦄ := by
   sorry
 
 end keystore2.super_key.SuperKeyManager

@@ -198,9 +198,19 @@ user bound to `?`. -/
 def deleteGrantsSql : String :=
   "DELETE FROM persistent.grant WHERE cast ( (grantee/100000) as int) = ?;"
 
+/-- The `conn.execute(sql, [user])` call of `delete_received_grants` on the connection `c`. -/
+noncomputable def executeDeleteReceivedGrants (c : rusqlite.Connection) (sv : Str)
+    (user : utils.AndroidUserId) : Result (core.result.Result Std.Usize rusqlite.error.Error) :=
+  rusqlite.Connection.execute Shared0SliceShared1P.Insts.RusqliteParamsParams c sv
+    (Array.to_slice (Array.make 1#usize [ Dyn.mk _ I32.Insts.RusqliteTypesTo_sqlToSql user ]))
+
 /-- The SQL text that `pragma` builds (database.rs:3128, translation patch
 `05`): `PRAGMA persistent.{name}`, for the name `nm`. -/
 def pragmaSql (nm : String) : String := "PRAGMA persistent." ++ nm
+
+/-- The bytes of `root/persistent.sqlite`, the path that `make_persistent_path` builds. -/
+def persistentSqlitePathBytes (root : List Std.U8) : List Std.U8 :=
+  LegacyBlob.pathPush root (toStr "persistent.sqlite").val
 
 /-! ## The connections of keystore2 -/
 
@@ -432,6 +442,37 @@ def DescriptorRowGetSpec (noRows : rusqlite.error.Error) : Prop :=
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql
           alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
+
+/-- `row.get::<_, i32>(0)` in the row reader of `load_key_descriptor` reads the domain `i`. -/
+def DescriptorDomainRead (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
+    (i : Std.I64) : Prop :=
+  ∃ v0, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
+    (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)
+
+/-- `row.get::<_, i64>(1)` in the row reader of `load_key_descriptor` reads the namespace `n`. -/
+def DescriptorNamespaceRead (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
+    (n : Std.I64) : Prop :=
+  ∃ v1, cell row 1#usize = some v1 ∧ vref v1 = .integer n
+
+/-- The `FromSql` and column-name premises of the row reader of `load_key_descriptor`. -/
+def KeyDescriptorRowContract (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row) :
+    Prop :=
+  (∀ (i : Std.I64) v1, DescriptorDomainRead cell vref row i → cell row 1#usize = some v1 →
+    ExternalsMore.I64FromSqlSpec vref fsk) ∧
+  (∀ (i n : Std.I64) v2, DescriptorDomainRead cell vref row i →
+    DescriptorNamespaceRead cell vref row n → cell row 2#usize = some v2 →
+    ExternalsMore.OptionStringFromSqlSpec vref fsk) ∧
+  (∀ v, cell row 0#usize = some v → (¬ ∃ i, vref v = .integer i) →
+    ExternalsMore.Utf8Ok (colName row 0#usize)) ∧
+  (∀ (i : Std.I64) v, DescriptorDomainRead cell vref row i → cell row 1#usize = some v →
+    (¬ ∃ n, vref v = .integer n) → ExternalsMore.Utf8Ok (colName row 1#usize)) ∧
+  (∀ (i n : Std.I64) v, DescriptorDomainRead cell vref row i →
+    DescriptorNamespaceRead cell vref row n → cell row 2#usize = some v →
+    vref v ≠ .null → (¬ ∃ bs, vref v = .text bs) → ExternalsMore.Utf8Ok (colName row 2#usize))
 
 /-- Assumption about an external function, over `column_result` of `String`: a text column whose
 bytes are the UTF-8 encoding of `s` gives `Ok s`; a text column that is not valid UTF-8 gives an
@@ -780,6 +821,60 @@ Intent: database.rs:2461-2482.
 Domain: successful keyentry deletions; call sites: database.rs:2329, 2517, 2699, 2759. -/
 def RemoveKeyRowsFlagContract (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat) : Prop :=
   ∀ tx id, RowChangeFlagAssumption (deleted tx id) (database.KeystoreDB.remove_key_rows tx id)
+
+/-! ### The steps of `store_new_certificate` -/
+
+/-- `store_new_certificate` creates the entry `g` and stores `cert` as its `CERT_CHAIN` blob. -/
+def CertificateBlobStored (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ())
+
+/-- `CertificateBlobStored`, then `KeyMetaData::new`, `now` and `add` give `m0`, `t` and `m1`. -/
+def CertificateMetadataPrepared (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard)
+    (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData) : Prop :=
+  CertificateBlobStored tx d ns kt u cert g ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1
+
+/-- `CertificateMetadataPrepared`, then `store_in_db` stores the metadata `m1` for `g`. -/
+def CertificateMetadataStored (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard)
+    (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData) : Prop :=
+  CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ())
+
+/-- With the entry `g`, a later step of `store_new_certificate` returns an error. -/
+def CertificateGuardDropRequired (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (cert : Slice Std.U8) (a : String) (g : database.KeyIdGuard) : Prop :=
+  (∃ x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Err x)) ∨
+  (∃ m0 x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x)) ∨
+  (∃ m0 t m1 x, database.KeystoreDB.set_blob_internal tx g
+      database.SubComponentType.CERT_CHAIN (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Err x)) ∨
+  (∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
+      (sa : Str) (x : anyhow.Error),
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+    sa.val = ExternalsMore.utf8Bytes a ∧
+    database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x))
 
 /-! ## Loading a key entry -/
 
@@ -1328,6 +1423,31 @@ def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
     (root : anyhow.Error → ErrRoot) : Prop :=
   LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
     database.KeystoreDB.load_blob_components
+
+/-- In `load_key_components`, the metadata read returns `Ok` and the blob read returns `Ok b`. -/
+def KeyBlobsLoaded (tx : rusqlite.transaction.Transaction) (load_bits : database.KeyEntryLoadBits)
+    (key_id : Std.I64) (b : BlobComponents) : Prop :=
+  ∃ m, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
+    database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b)
+
+/-- In `load_key_components`, the first two reads return `Ok` and the parameter read `Ok ps`. -/
+def KeyParametersLoaded (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (ps : alloc.vec.Vec key_parameter.KeyParameter) : Prop :=
+  ∃ b, KeyBlobsLoaded tx load_bits key_id b ∧
+    database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps)
+
+/-- The four reads of `load_key_components` return `Ok`, and `ent` is the entry built from them. -/
+def KeyComponentsLoaded (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64) (ent : database.KeyEntry) : Prop :=
+  ∃ m has kbi cert chain ps u,
+    database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
+    database.KeystoreDB.load_blob_components key_id load_bits tx =
+      ok (.Ok (has, kbi, cert, chain)) ∧
+    database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
+    database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧
+    ent = { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
+            km_uuid := u, parameters := ps, metadata := m, pure_cert := (¬ has) }
 
 /-! ## Storage sizes -/
 

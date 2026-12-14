@@ -35,20 +35,9 @@ recall had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoot
       SystemTimeCtxAssumption root core.time.Duration ∧
       std.time.SystemTime.UNIX_EPOCH ⦃ (st : std.time.SystemTime) =>
         std.time.SystemTime.duration_since creation_datetime st ⦃ fun _ => True ⦄ ⦄)
-    (htime : ∀ md st d, statTimestamp self = ok (.Ok md) →
-      std.time.SystemTime.UNIX_EPOCH = ok st →
-      std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) →
-      Database.UnixEpochSpec nanos ∧ Database.DurationSinceSpec nanos dnanos ∧
-      Database.DurationAsMillisSpec dnanos ∧ ExternalsMore.DurationFromSecsSpec dnanos ∧
-      U32TryFromU128Spec ∧
-      (Std.U32.max < periodsSince (nanos creation_datetime) →
-        nanos creation_datetime / 1000000 ≤ Std.U128.max ∧
-        ErrorFromLaw root (fun _ => ErrRoot.other)
-          (anyhow.Error.Insts.CoreConvertFrom.from
-            core.num.error.TryFromIntError.Insts.CoreErrorError)) ∧
+    (htime : ∀ md d, CreationDurationRead self creation_datetime md d →
+      RotationTimeContract root rootIo nanos dnanos creation_datetime ∧
       (periodsSince (nanos creation_datetime) ≤ Std.U32.max →
-        ExternalsMore.DurationMulU32Spec dnanos ∧ Database.SystemTimeCheckedAddSpec nanos dnanos ∧
-        OptionContextSpec root ∧ IoCtxAssumption rootIo root std.time.SystemTime ∧
         std.fs.Metadata.modified md ⦃ (r : core.result.Result std.time.SystemTime
             core.io.error.Error) =>
           match r with
@@ -58,55 +47,26 @@ recall had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoot
           | .Err _ => ExternalsMore.IoRootSpec rootIo ⦄))
     (hkind : ∀ e0, statTimestamp self = ok (.Err e0) →
       core.io.error.Error.kind e0 ⦃ fun _ => True ⦄)
-    (hcreate : ∀ e0, statTimestamp self = ok (.Err e0) →
-      core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound →
+    (hcreate : ∀ e0, TimestampMissing self e0 →
       IoCtxAssumption rootIo root std.fs.File ∧
       createTimestamp self ⦃ (r : core.result.Result std.fs.File core.io.error.Error) =>
         match r with
         | .Ok _ => StringCtxKeeps root (.Ok true)
         | .Err _ => ExternalsMore.IoRootSpec rootIo ⦄)
-    (hopen : ∀ e0 k, statTimestamp self = ok (.Err e0) → core.io.error.Error.kind e0 = ok k →
-      k ≠ core.io.error.ErrorKind.NotFound →
+    (hopen : ∀ e0, TimestampOpenError self e0 →
       IoCtxAssumption rootIo root Bool ∧ ExternalsMore.IoRootSpec rootIo ∧
-      ∀ args (msg : String) (e : anyhow.Error),
-        core.fmt.Arguments.from_str_nonconst
-          (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file.") = ok args →
-        alloc.fmt.format args = ok msg →
-        core.result.Result.Insts.AnyhowContext.context (T := Bool)
-          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
-          alloc.string.String.Insts.CoreFmtDisplay (.Err e0) msg = ok (.Err e) →
-        StringCtxKeeps (T := Bool) root (.Err e)) :
+      ∀ e, TimestampOpenErrorContext e0 e → StringCtxKeeps (T := Bool) root (.Err e)) :
     had_factory_reset_since_id_rotation self creation_datetime ⦃ (result :
         core.result.Result Bool anyhow.Error) =>
       match result with
       | .Ok b =>
-          (∃ md st d m, statTimestamp self = ok (.Ok md) ∧
-            std.time.SystemTime.UNIX_EPOCH = ok st ∧
-            std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
-            periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
-            std.fs.Metadata.modified md = ok (.Ok m) ∧
-            b = decide (periodStart (nanos creation_datetime) ≤ nanos m)) ∨
-          (∃ e0 f, statTimestamp self = ok (.Err e0) ∧
-            core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound ∧
-            createTimestamp self = ok (.Ok f) ∧ b = true)
+          RotationTimeCompared nanos self creation_datetime b ∨
+            (RotationTimestampCreated self ∧ b = true)
       | .Err e =>
           root e = ErrRoot.other ∧
-          ((∃ md st se, statTimestamp self = ok (.Ok md) ∧
-              std.time.SystemTime.UNIX_EPOCH = ok st ∧
-              std.time.SystemTime.duration_since creation_datetime st = ok (.Err se)) ∨
-            (∃ md st d, statTimestamp self = ok (.Ok md) ∧
-              std.time.SystemTime.UNIX_EPOCH = ok st ∧
-              std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
-              Std.U32.max < periodsSince (nanos creation_datetime)) ∨
-            (∃ md st d ie, statTimestamp self = ok (.Ok md) ∧
-              std.time.SystemTime.UNIX_EPOCH = ok st ∧
-              std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d) ∧
-              periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
-              std.fs.Metadata.modified md = ok (.Err ie)) ∨
-            (∃ e0 ce, statTimestamp self = ok (.Err e0) ∧
-              core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound ∧
-              createTimestamp self = ok (.Err ce)) ∨
-            (∃ e0 k, statTimestamp self = ok (.Err e0) ∧ core.io.error.Error.kind e0 = ok k ∧
-              k ≠ core.io.error.ErrorKind.NotFound)) ⦄
+          (RotationBeforeEpoch self creation_datetime ∨
+            RotationPeriodOverflow nanos self creation_datetime ∨
+            RotationModifiedTimeFailed nanos self creation_datetime ∨
+            RotationTimestampCreateFailed self ∨ ∃ e0, TimestampOpenError self e0) ⦄
 
 end keystore2.id_rotation.IdRotationState

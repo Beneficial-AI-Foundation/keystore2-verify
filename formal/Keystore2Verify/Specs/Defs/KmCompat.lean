@@ -89,4 +89,25 @@ Idealisation: allocation never fails. The calls are those of `unwrap_keyblob` (k
 Domain: every key and message; call sites: all translated uses (not restricted). -/
 def HmacSha256Spec : Prop := HmacSha256Assumption keystore2_crypto.hmac_sha256
 
+/-- The `error!` on an HMAC error returns (km_compat.rs:113-118). -/
+def HmacErrorLogContract : Prop :=
+  Externals.LogLevelPartialCmpSpec ∧
+  (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+      log.Level.Error log.STATIC_MAX_LEVEL = ok true →
+    Externals.LogMaxLevelSpec ∧
+    ∀ lf, log.max_level = ok lf →
+      core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter
+        log.Level.Error lf = ok true →
+      Externals.LogLocSpec ∧ Externals.LogPrivateApiLogSpec)
+
+/-- On a wrapped `keyblob`, `hmac_sha256` of the inner blob, then `==` or `error!`, return. -/
+def KeyblobHmacContract (keyblob : Slice Std.U8) : Prop :=
+  km_compat.KEYBLOB_PREFIX.val <+: keyblob.val → 32 ≤ (unwrapRest keyblob).length →
+    ∀ inner : Slice Std.U8, inner.val = unwrapInner keyblob 32 →
+      keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner ⦃ fun _ => True ⦄ ∧
+      (∀ tag, keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Ok tag) →
+        Shared0SliceEqSpec) ∧
+      (∀ x, keystore2_crypto.hmac_sha256 km_compat.KEYBLOB_HMAC_KEY inner = ok (.Err x) →
+        HmacErrorLogContract)
+
 end Keystore2Verify.KmCompat

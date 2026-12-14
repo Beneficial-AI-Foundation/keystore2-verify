@@ -56,7 +56,6 @@ end keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionF
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
-open I64.Insts renaming RusqliteTypesTo_sqlToSql → i64ToSql
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::get_key_km_uuid`**
 
@@ -109,39 +108,26 @@ theorem get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : RusqliteCtxSpec walksSql rootSql root database.Uuid)
-    (hfound : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-      (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) ≠ none)
-    (hrow : ∀ row, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) →
+    (hfound : foundS (conn tx) kmUuidSql (i64Params key_id) ≠ none)
+    (hrow : ∀ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) →
       ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql ∧
       Database.UuidFromSqlContract vref fsk ∧
       ∀ v, cell row 0#usize = some v → (¬ ∃ bs, vref v = .blob bs) →
         ExternalsMore.Utf8Ok (colName row 0#usize))
-    (hnorow : foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow →
-      walksSql noRows)
-    (hfail : ∀ x, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-        (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.failed x) →
+    (hnorow : foundS (conn tx) kmUuidSql (i64Params key_id) = some .noRow → walksSql noRows)
+    (hfail : ∀ x, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.failed x) →
       walksSql x) :
     get_key_km_uuid tx key_id ⦃ (result : core.result.Result database.Uuid anyhow.Error) =>
       match result with
-      | .Ok u => ∃ row v bs,
-          foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-            (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some (.row row) ∧
+      | .Ok u => ∃ row v bs, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
           cell row 0#usize = some v ∧ vref v = .blob bs ∧ bs.length = 16 ∧ u.val = bs
       | .Err e =>
-          (foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) = some .noRow ∧
+          (foundS (conn tx) kmUuidSql (i64Params key_id) = some .noRow ∧
             root e = ErrRoot.other) ∨
-          (∃ x, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.failed x) ∧
+          (∃ x, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.failed x) ∧
             root e = rootSql x) ∨
-          (∃ row, foundS (conn tx) (toStr "SELECT km_uuid FROM persistent.keyentry WHERE id = ?")
-              (Array.to_slice (Array.make 1#usize [ Dyn.mk _ i64ToSql key_id ])) =
-              some (.row row) ∧
-            (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs →
-              bs.length ≠ 16) ∧
+          (∃ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
+            (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
             root e = ErrRoot.other) ⦄ := by
   sorry
 

@@ -37,20 +37,7 @@ Intent: the derived `Ord` of `KeyParameterValue` (key_parameter.rs:825), of the 
 @[step]
 theorem cmp_spec (self other : KeyParameterValue)
     (hVec : ∀ c x y, IsVecCtor c → self = c x → other = c y → Database.VecU8CmpSpec)
-    (hKeyPurpose : ∀ a b, self = .KeyPurpose a → other = .KeyPurpose b → KeyPurposeTraitsSpec)
-    (hAlgorithm : ∀ a b, self = .Algorithm a → other = .Algorithm b → AlgorithmTraitsSpec)
-    (hBlockMode : ∀ a b, self = .BlockMode a → other = .BlockMode b → BlockModeTraitsSpec)
-    (hDigest : ∀ a b, self = .Digest a → other = .Digest b → DigestTraitsSpec)
-    (hRsaOaepMgfDigest : ∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
-      DigestTraitsSpec)
-    (hPaddingMode : ∀ a b, self = .PaddingMode a → other = .PaddingMode b →
-      PaddingModeTraitsSpec)
-    (hEcCurve : ∀ a b, self = .EcCurve a → other = .EcCurve b → EcCurveTraitsSpec)
-    (hMlDsaVariant : ∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
-      MlDsaVariantTraitsSpec)
-    (hHardwareAuthenticatorType : ∀ a b, self = .HardwareAuthenticatorType a →
-      other = .HardwareAuthenticatorType b → ExternalsMore.HardwareAuthenticatorTypeTraitsSpec)
-    (hKeyOrigin : ∀ a b, self = .KeyOrigin a → other = .KeyOrigin b → KeyOriginTraitsSpec) :
+    (hEnum : KeyParameterEnumCmpContract self other) :
     cmp self other ⦃ (result : Ordering) =>
       (self.ctorIdx < other.ctorIdx → result = Ordering.lt) ∧
       (other.ctorIdx < self.ctorIdx → result = Ordering.gt) ∧
@@ -59,26 +46,7 @@ theorem cmp_spec (self other : KeyParameterValue)
       (∀ c x y, IsI64Ctor c → self = c x → other = c y → result = compare x.val y.val) ∧
       (∀ c x y, IsVecCtor c → self = c x → other = c y →
         result = Database.lexCmp x.val y.val) ∧
-      (∀ a b, self = .KeyPurpose a → other = .KeyPurpose b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .Algorithm a → other = .Algorithm b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .BlockMode a → other = .BlockMode b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .Digest a → other = .Digest b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .PaddingMode a → other = .PaddingMode b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .EcCurve a → other = .EcCurve b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .HardwareAuthenticatorType a → other = .HardwareAuthenticatorType b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ∧
-      (∀ a b, self = .KeyOrigin a → other = .KeyOrigin b →
-        result = compare (a : Std.I32).val (b : Std.I32).val) ⦄ := by
+      KeyParameterEnumCmp self other result ⦄ := by
   sorry
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd

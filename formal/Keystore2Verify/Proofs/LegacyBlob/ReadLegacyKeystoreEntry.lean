@@ -170,72 +170,38 @@ theorem read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
     (v : legacy_blob.BlobValue) (a : DecryptArgs)
     (hwarn : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hinfo : hasKnownPrefix al.val = false → (∃ bs, fr = .bytes bs ∧
-      ((BlobHeaderOk bs ∧ BlobValueOf bs v ∧ (blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨
-          blobValueIndex v = 3 ∨ ((blobValueIndex v = 4 ∨ blobValueIndex v = 5) ∧
-            CallbackArgs v a ∧ ∃ z, inst.call_once decrypt a = ok (.Ok z)))) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) →
+    (hinfo : hasKnownPrefix al.val = false → LegacyEntryIgnored inst decrypt zconv fr v a →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Info)
     (hdrop : hasKnownPrefix al.val = true ∨
       ¬ (∃ bs, fr = .bytes bs ∧ BlobHeaderOk bs ∧ BlobValueOf bs v ∧ CallbackArgs v a) →
       drops decrypt)
-    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
-    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
-    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
-    (hlen : hasKnownPrefix al.val = false →
-      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
-    (hmsg : hasKnownPrefix al.val = false → MessageSpecs)
-    (hctx : hasKnownPrefix al.val = false →
-      ExternalsMore.AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
-    (hrd : hasKnownPrefix al.val = false → ∃ h64 : System.Platform.numBits = 64,
-      ReadGenericBlobDecryptWithAssumption h64 inst pview file root detail walks drops zconv
-        called (read_generic_blob_decrypt_with inst))
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hread : hasKnownPrefix al.val = false →
+      LegacyEntryReadContract inst pview file root detail walks drops zconv called fr)
     (hfile : hasKnownPrefix al.val = false →
       file (entryFileBytes (view self.path) user uid al.val) = some fr)
-    (hand : hasKnownPrefix al.val = false → (fr = .absent ∨ ∃ bs, fr = .bytes bs ∧
-      ((BlobHeaderOk bs ∧ BlobValueOf bs v ∧
-          (¬ CallbackArgs v a ∨ ∃ z, inst.call_once decrypt a = ok (.Ok z))) ∨
-        (BlobKmPlain bs ∧ ∃ z, zconv (blobPayload bs) = .Ok z))) →
+    (hand : hasKnownPrefix al.val = false → LegacyEntryReadOk inst decrypt zconv fr v a →
       OptionAndThenSpec (entryClosureInst inst))
-    (hvc : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobCorrupted bs →
-      ValueCorruptedSpec)
     (hv : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       (∃ v', BlobValueOf bs v') → BlobValueOf bs v)
     (ha : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       BlobValueOf bs v → (∃ a', CallbackArgs v a') → CallbackArgs v a)
-    (hcall : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs v → CallbackArgs v a → ∃ r, inst.call_once decrypt a = ok r ∧
-        ∀ z, r = .Ok z → (blobValueIndex v = 6 → ∃ s, zvecSlice z = ok s) ∧
-          (blobValueIndex v = 4 ∨ blobValueIndex v = 5 →
-            ∀ p, pview p = entryFileBytes (view self.path) user uid al.val →
-              read_generic_blob_decrypt_with inst p decrypt =
-                ok (.Ok (some { flags := bs.getD 2 0#u8, value := .Decrypted z }))))
-    (hdctx : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
-      BlobValueOf bs v → CallbackArgs v a → ∀ x, inst.call_once decrypt a = ok (.Err x) →
-      walks x ∧ AnyDetailCtxSpec walks detail (Option legacy_blob.Blob)) :
+    (hdec : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs v → CallbackArgs v a →
+      LegacyEntryDecryptContract inst decrypt pview
+        (entryFileBytes (view self.path) user uid al.val) walks detail v a bs) :
     read_legacy_keystore_entry inst self uid al decrypt
       ⦃ (result : core.result.Result (Option (alloc.vec.Vec Std.U8)) anyhow.Error) =>
       (hasKnownPrefix al.val = true → result = .Ok none) ∧
       (hasKnownPrefix al.val = false →
         (fr = .absent → result = .Ok none) ∧
-        ((fr = .failed ∨ ∃ bs, fr = .bytes bs ∧
-            (BlobBadLen bs ∨ BlobKmPlain bs ∧ ∃ x, zconv (blobPayload bs) = .Err x)) →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+        (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
         (∀ bs, fr = .bytes bs → BlobCorrupted bs →
-          ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks (error.Error.Rc 8#i32)) ∧
+          ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
         (∀ bs, fr = .bytes bs → BlobKmPlain bs → (∃ z, zconv (blobPayload bs) = .Ok z) →
           result = .Ok none) ∧
         (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
-          (∀ d, v = .Generic d → result = .Ok (some d)) ∧
-          (blobValueIndex v = 1 ∨ blobValueIndex v = 2 ∨ blobValueIndex v = 3 →
-            result = .Ok none) ∧
-          (CallbackArgs v a →
-            (∀ z, inst.call_once decrypt a = ok (.Ok z) →
-              (∀ s, zvecSlice z = ok s → blobValueIndex v = 6 →
-                ∃ w, result = .Ok (some w) ∧ w.val = s.val) ∧
-              (blobValueIndex v = 4 ∨ blobValueIndex v = 5 → result = .Ok none)) ∧
-            (∀ x, inst.call_once decrypt a = ok (.Err x) →
-              ∃ e', result = .Err e' ∧ root e' = root x ∧ detail e' = detail x)))) ⦄ := by
+          LegacyEntryBlobOutcome inst decrypt root detail v a result)) ⦄ := by
   sorry
 
 end keystore2.legacy_blob.LegacyBlobLoader

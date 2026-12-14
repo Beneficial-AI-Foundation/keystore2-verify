@@ -47,17 +47,18 @@ kind whose name, seen through `colName`, is not valid UTF-8. The private decoder
 column 1 of `SELECT tag, data` (ASCII column name `data`, database.rs:244, 256), so the panic of
 `SqlField::get` on a column name that is not valid UTF-8 is unreachable on its callers (see the
 generic `sql_field_get_invalid_type_panics` in `DatabaseUtils/SqlField.lean`).
-Hypotheses, each only on the runs that make the call: for the number of a variant, the
-component of `RowGetSpec` at the type of the read (`hget0`, `hgetV`, `hget4`, `hget6`; the errors
-that `Row::get` builds at this type have no source, so their cause chain can be walked:
-`walksSql`) and, when the index is a column of the row, the assumption about the `column_result`
-of that type (`EncryptedByFromSqlContract`, `VecU8FromSqlSpec`, `UuidFromSqlContract` or
-`I32FromSqlSpec`); when the read returns `Ok v`, that `with_context` returns `Ok v` (`hok0` to
-`hok6`; the closure is not called); when the read fails (the conditions of the `Err` case below),
-`RusqliteWithContextAssumption` at its call of `with_context` with the same `walksSql`, and
-`CoreFmtArgumentsFromStrNonconstSpec` and `AllocFmtFormatSpec` for the closure that builds the
-context message; for any other number, `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and
-`AnyhowMustUseSpec`.
+Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread` holds, for
+the number of a variant, the component of `RowGetSpec` at the type of the read (the errors that
+`Row::get` builds at this type have no source, so their cause chain can be walked: `walksSql`) and,
+when the index is a column of the row, the assumption about the `column_result` of that type
+(`EncryptedByFromSqlContract`, `VecU8FromSqlSpec`, `UuidFromSqlContract` or
+`I32FromSqlSpec`);
+`hctx` holds, when the read returns `Ok v`, that `with_context` returns `Ok v`
+(`MetadataContextKeepsOk`; the closure is not called), and, when the read fails (the conditions of
+the `Err` case below), `RusqliteWithContextAssumption` at its call of `with_context` with the same
+`walksSql`; `hfmt` holds `CoreFmtArgumentsFromStrNonconstSpec` and `AllocFmtFormatSpec` for the
+closure that builds the context message when the read fails (`BlobMetaColumnRejected`), and,
+for any other number, `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and `AnyhowMustUseSpec`.
 message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
@@ -72,118 +73,9 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (colName : ExternalsMore.ColNames)
-    (hget0 : db_tag = 0#i64 →
-      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
-        database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql.column_result
-        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
-          database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql))
-    (hgetV : db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
-      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
-        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql.column_result
-        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
-          alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql))
-    (hget4 : db_tag = 4#i64 →
-      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
-        database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql.column_result
-        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
-          database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql))
-    (hget6 : db_tag = 6#i64 →
-      ExternalsMore.RowGetAssumption cell colName fsk walksSql rootSql
-        I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result
-        (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
-          I32.Insts.RusqliteTypesFrom_sqlFromSql))
-    (hcol0 : db_tag = 0#i64 → sqlColumn cell vref data ≠ none →
-      EncryptedByFromSqlContract vref fsk)
-    (hcolV : db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
-      sqlColumn cell vref data ≠ none → ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (hcol4 : db_tag = 4#i64 → sqlColumn cell vref data ≠ none → UuidFromSqlContract vref fsk)
-    (hcol6 : db_tag = 6#i64 → sqlColumn cell vref data ≠ none →
-      ExternalsMore.I32FromSqlSpec vref fsk)
-    (hok0 : db_tag = 0#i64 → ∀ v,
-      database.utils.SqlField.get database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.encryptedBy.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok1 : db_tag = 1#i64 → ∀ v,
-      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.salt.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok2 : db_tag = 2#i64 → ∀ v,
-      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.iv.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok3 : db_tag = 3#i64 → ∀ v,
-      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.aeadTag.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok4 : db_tag = 4#i64 → ∀ v,
-      database.utils.SqlField.get database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.kmUuid.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok5 : db_tag = 5#i64 → ∀ v,
-      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.publicKey.inst
-        (.Ok v) () = ok (.Ok v))
-    (hok6 : db_tag = 6#i64 → ∀ v,
-      database.utils.SqlField.get I32.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok v) →
-      core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay MetadataMessage.maxBootLevel.inst
-        (.Ok v) () = ok (.Ok v))
-    (hctx0 : db_tag = 0#i64 → sqlColumn cell vref data ≠ some .null →
-      (∀ i, sqlColumn cell vref data ≠ some (.integer i)) →
-      RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root .encryptedBy)
-    (hctx1 : db_tag = 1#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
-      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .salt)
-    (hctx2 : db_tag = 2#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
-      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .iv)
-    (hctx3 : db_tag = 3#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
-      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .aeadTag)
-    (hctx4 : db_tag = 4#i64 →
-      (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) →
-      RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root .kmUuid)
-    (hctx5 : db_tag = 5#i64 → (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) →
-      RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root .publicKey)
-    (hctx6 : db_tag = 6#i64 →
-      (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-        i.val < Std.I32.min ∨ Std.I32.max < i.val) →
-      RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root .maxBootLevel)
-    (hargs : (db_tag = 0#i64 ∧ sqlColumn cell vref data ≠ some .null ∧
-        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
-      ((db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64) ∧
-        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
-      (db_tag = 4#i64 ∧ ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) ∨
-      (db_tag = 6#i64 ∧ ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-          i.val < Std.I32.min ∨ Std.I32.max < i.val) →
-      CoreFmtArgumentsFromStrNonconstSpec)
-    (hfmt : (db_tag = 0#i64 ∧ sqlColumn cell vref data ≠ some .null ∧
-        ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∨
-      ((db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64) ∧
-        ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∨
-      (db_tag = 4#i64 ∧ ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16) ∨
-      (db_tag = 6#i64 ∧ ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-          i.val < Std.I32.min ∨ Std.I32.max < i.val) ∨
-      db_tag.val < 0 ∨ 6 < db_tag.val → AllocFmtFormatSpec)
-    (hnew : db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowAdhocNewSpec root)
-    (hmu : db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowMustUseSpec)
+    (hread : BlobMetaRowReadContract cell vref fsk colName walksSql rootSql db_tag data)
+    (hctx : BlobMetaContextContract cell vref walksSql rootSql root db_tag data)
+    (hfmt : BlobMetaFormatContract cell vref root db_tag data)
     (hname : ∀ c, sqlColumn cell vref data = some c →
       ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
       (db_tag = 0#i64 → c = .null ∨ ∃ i, c = .integer i) ∧

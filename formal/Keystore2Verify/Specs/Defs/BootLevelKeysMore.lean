@@ -142,4 +142,24 @@ def KmGetOrNoneContract (walks : anyhow.Error → Prop) (root : anyhow.Error →
   KmGetOrNoneAssumption walks root raw_device.KeyMintDevice.get
     raw_device.KeyMintDevice.get_or_none
 
+/-- The property `p` gives `(level, strategy)`, and `KeyMintDevice::get(level)` gives `device`. -/
+def LevelZeroFromProperty (property : core.result.Result (Option String) PropWatchErr)
+    (device : KM) (strategy : boot_level_keys.DenyLaterStrategy) : Prop :=
+  ∃ p level, property = .Ok (some p) ∧
+    levelStrategyOf p = some (level, strategy) ∧
+    raw_device.KeyMintDevice.get level = ok (.Ok device)
+
+/-- The property gives no level, and the TEE device `tee` is acquired with the version `i`. -/
+def LevelZeroTeeProbed (property : core.result.Result (Option String) PropWatchErr) (tee : KM)
+    (i : Std.I32) : Prop :=
+  ∃ p sl, property = .Ok p ∧ p.bind levelStrategyOf = none ∧
+    SecurityLevel.SecurityLevel.TRUSTED_ENVIRONMENT = ok sl ∧
+    raw_device.KeyMintDevice.get sl = ok (.Ok tee) ∧ raw_device.KeyMintDevice.version tee = ok i
+
+/-- The TEE device `tee` is older than 41, and `SecurityLevel::STRONGBOX` gives the level `sl2`. -/
+def LevelZeroStrongBoxAsked (property : core.result.Result (Option String) PropWatchErr)
+    (tee : KM) (sl2 : SecurityLevel.SecurityLevel) : Prop :=
+  ∃ i, LevelZeroTeeProbed property tee i ∧ i.val < 41 ∧
+    SecurityLevel.SecurityLevel.STRONGBOX = ok sl2
+
 end Keystore2Verify.BootLevelKeysMore
