@@ -43,5 +43,8 @@ jobs:
       - name: Install the toolchain from lean-toolchain
         run: elan toolchain install "$(tr -d '[:space:]' < lean-toolchain)"
 
+      - name: Fetch Mathlib cache
+        run: lake exe cache get
+
       - name: Build the Lean package
         run: lake build
