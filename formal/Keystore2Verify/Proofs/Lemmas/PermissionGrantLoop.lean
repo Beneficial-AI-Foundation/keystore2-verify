@@ -67,7 +67,8 @@ theorem grant_body_some_ok (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt
 
 /-- A step of the loop at a set bit whose check returns an error `e` finishes with an error that
 has the root cause of `e`. -/
-theorem grant_body_some_err (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt.Arguments) = ok s)
+theorem grant_body_some_err {walks : anyhow.Error → Prop}
+    (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt.Arguments) = ok s)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c)
     (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)

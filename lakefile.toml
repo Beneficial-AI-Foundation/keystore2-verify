@@ -2,6 +2,10 @@ name = "keystore2-verify"
 version = "0.1.0"
 defaultTargets = ["Keystore2Verify"]
 
+# No implicit binders anywhere in the package, so every variable in a statement is written out.
+[leanOptions]
+autoImplicit = false
+
 # The Lean backend of Aeneas, at the release whose `aeneas` and `charon` made the translation.
 [[require]]
 name = "aeneas"

@@ -3701,8 +3701,9 @@ private theorem readCommit_spec {commitTx : LoadEntryCommit} {self : database.Ke
 
 open Classical in
 /-- The model of the steps after the permission callback accepted `acc`. -/
-private noncomputable def afterCheck (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
-    (self : database.KeystoreDB) (key : Keystore2Verify.Permission.KeyDesc)
+private noncomputable def afterCheck {access : LoadEntryAccess} (post : LoadEntryPost access)
+    (commitTx : LoadEntryCommit) (self : database.KeystoreDB)
+    (key : Keystore2Verify.Permission.KeyDesc)
     (kt : database.KeyType) (lb : database.KeyEntryLoadBits) (uid : utils.AppUid)
     (acc : database.KeyAccessInfo) : Result LRes :=
   match post self key kt uid with

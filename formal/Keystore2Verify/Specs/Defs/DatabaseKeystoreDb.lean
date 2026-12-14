@@ -874,7 +874,8 @@ abbrev LoadEntryCommit : Type :=
 /-- The run reads the key components of the access tuple `acc` on the transaction `tx` (observation
 `post`): `tx` is the first transaction, or the new one, in which resolving the key again by its id
 (`keyIdDescriptor`) succeeded. -/
-def LoadEntryReadTx (post : LoadEntryPost access) (self : database.KeystoreDB)
+def LoadEntryReadTx {access : LoadEntryAccess} (post : LoadEntryPost access)
+    (self : database.KeystoreDB)
     (key : Keystore2Verify.Permission.KeyDesc) (kt : database.KeyType) (uid : utils.AppUid)
     (acc : database.KeyAccessInfo) (tx : rusqlite.transaction.Transaction) : Prop :=
   access self key kt uid = .Ok acc ∧
@@ -967,7 +968,8 @@ and the root classifier `root`: a failure of rolling back or restarting, of reso
 by its id in the new transaction, of `load_key_components` on the transaction where the run reads
 it, or of its commit, is returned with its root cause; when the components are read and the commit
 succeeds, the result is the guard of the key id of `acc` and the entry read. -/
-def LoadEntryAfterCheck (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
+def LoadEntryAfterCheck {access : LoadEntryAccess} (post : LoadEntryPost access)
+    (commitTx : LoadEntryCommit)
     (root : anyhow.Error → ErrRoot) (self : database.KeystoreDB)
     (key : Keystore2Verify.Permission.KeyDesc) (kt : database.KeyType)
     (lb : database.KeyEntryLoadBits) (uid : utils.AppUid) (acc : database.KeyAccessInfo)
