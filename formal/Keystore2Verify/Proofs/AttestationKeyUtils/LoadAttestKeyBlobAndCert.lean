@@ -111,7 +111,10 @@ theorem load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
     (hentry : ∀ key_id_guard key_entry db1, key.domain ≠ 3#i32 →
       loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) →
       AttestationEntryUseContract root dropsGuard key_id_guard key_entry) :
-    load_attest_key_blob_and_cert key caller_uid db ⦃ (res, db1) =>
+    load_attest_key_blob_and_cert key caller_uid db ⦃
+        ((res : core.result.Result (database.KeyIdGuard × alloc.vec.Vec Std.U8 ×
+            alloc.vec.Vec Std.U8 × database.BlobMetaData) anyhow.Error),
+         (db1 : database.KeystoreDB)) =>
       match res with
       | .Ok (key_id_guard, blob, cert, blob_metadata) => key.domain ≠ 3#i32 ∧ ∃ key_entry,
           loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧

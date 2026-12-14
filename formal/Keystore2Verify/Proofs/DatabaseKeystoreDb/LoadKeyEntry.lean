@@ -100,7 +100,9 @@ theorem load_key_entry_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
       IsLockedErrorContract walks code ∧ FinalError walks code e ∧ AllocFmtFormatSpec ∧
       CoreFmtArgumentsFromStrNonconstSpec ∧
       ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
-    load_key_entry inst self key key_type load_bits caller_uid check_permission ⦃ (res, db1) =>
+    load_key_entry inst self key key_type load_bits caller_uid check_permission ⦃
+        ((res : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       DbFrame self db1 ∧
       match res with
       | .Ok x =>
@@ -166,7 +168,8 @@ theorem load_key_entry_loop_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
       CoreFmtArgumentsFromStrNonconstSpec ∧
       ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
     load_key_entry_loop inst check_permission self key key_type load_bits caller_uid
-        ⦃ (res, db1) =>
+        ⦃ ((res : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       DbFrame self db1 ∧
       match res with
       | .Ok x =>

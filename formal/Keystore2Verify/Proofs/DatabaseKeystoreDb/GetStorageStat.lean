@@ -67,7 +67,9 @@ theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
       ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
     (hother : storage_type.val ≠ storageAuthToken →
       AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
-    get_storage_stat self storage_type ⦃ (res, db1) =>
+    get_storage_stat self storage_type ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)

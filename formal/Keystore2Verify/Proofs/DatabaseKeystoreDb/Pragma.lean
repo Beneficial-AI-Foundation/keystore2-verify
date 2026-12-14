@@ -133,7 +133,8 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
           ∀ x, r = .Err x → walksSql x ⦄)
     (hnorow : foundU self.conn sv = some .noRow → walksSql noRows)
     (hfail : ∀ x, foundU self.conn sv = some (.failed x) → walksSql x) :
-    pragma inst self «name» ⦃ (res, db1) =>
+    pragma inst self «name» ⦃
+        ((res : core.result.Result T anyhow.Error), (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧

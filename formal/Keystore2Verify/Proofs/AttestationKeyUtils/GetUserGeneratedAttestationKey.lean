@@ -69,7 +69,9 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →
       subject cert.val = none → dropsGuard key_id_guard) :
-    get_user_generated_attestation_key key caller_uid db ⦃ (res, db1) =>
+    get_user_generated_attestation_key key caller_uid db ⦃
+        ((res : core.result.Result attestation_key_utils.AttestationKeyInfo anyhow.Error),
+         (db1 : database.KeystoreDB)) =>
       match res with
       | .Ok info => ∃ key_id_guard blob cert blob_metadata issuer_subject,
           load_attest_key_blob_and_cert key caller_uid db =

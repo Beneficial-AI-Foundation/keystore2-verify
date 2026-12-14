@@ -93,22 +93,6 @@ theorem grant_body_some_err {walks : anyhow.Error → Prop}
   erw [Std.bind_ok, Std.bind_ok, hs]
   simp [he']
 
-/-- A step of the loop at a set bit whose check fails with `x` fails with `x`. -/
-theorem grant_body_some_fail
-    (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
-    (hc : contextCStr target = ok c)
-    (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)
-    (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp) (x : Error)
-    (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
-      = fail x) :
-    permission.check_grant_permission_loop0.body caller_ctx target it = fail x := by
-  obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
-  rw [hk0] at hkp; simp only [Result.ok.injEq] at hkp; subst hkp
-  have hc' : contextCStr target = ok c := hc
-  unfold permission.check_grant_permission_loop0.body
-  rw [hn]
-  simp [hc', hchk]
-
 /-- A step of the loop with no set bit at the position or above finishes with `Ok`. -/
 theorem grant_body_none (caller_ctx : CStr) (target : keystore2_selinux.Context)
     (it : permission.perm.IntoIter) (hpos : it.pos.val ≤ 32)

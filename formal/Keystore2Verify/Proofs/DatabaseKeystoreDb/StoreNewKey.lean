@@ -55,7 +55,8 @@ theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxSpec root database.KeyIdGuard) :
     store_new_key self key key_type params blob_info cert_info metadata km_uuid
-        ⦃ (res, db1) =>
+        ⦃ ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok _ => False
@@ -71,13 +72,25 @@ open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
 
-/-! The transaction closure of `store_new_key` keeps its statements in this form, one per outcome,
-and has no single spec theorem. The translation models `set_blob_internal` as a function of its
-arguments, so when the superseded blob and its metadata equal the key blob and its metadata
-(`BlobInfo::new_with_superseded(b, m, Some((b, m)))`, database.rs:667), the two writes of
-database.rs:1962-1970 are one Lean term. SQLite can accept the first write and return an error
-(for example `SQLITE_FULL`) on the second. A single statement over every outcome would need a
-premise that keeps the two writes apart, and `store_new_key_closure_ok` has no such premise. -/
+/-! The transaction closure of `store_new_key` has no single spec theorem. Its statements are one
+triple per outcome (`store_new_key_closure_ok` and the eight `store_new_key_closure_*_error`
+triples) and the equation `store_new_key_closure_create_fails` for a panic.
+
+What the model does not observe: the translation models `set_blob_internal` as a function of its
+arguments. When the superseded blob and its metadata equal the key blob and its metadata
+(`BlobInfo::new_with_superseded(b, m, Some((b, m)))`, database.rs:667), the two successive writes
+of database.rs:1962-1983 are one Lean term, so the model gives both calls the same outcome. SQLite
+can accept the first write and return an error (for example `SQLITE_FULL`) on the second. No
+statement about the translation can describe that run, in this form or in any other.
+
+Why the nine triples stay separate: this is a choice of presentation, not a consequence of that
+limit. One triple whose domain is the union of their guards, with the post-condition of each case
+whose guard holds, states the same as the nine triples and needs no premise that keeps the two
+writes apart. On equal arguments it still allows success, as `store_new_key_closure_ok` does, and
+`store_new_key_closure_key_blob_error`, the case in which the two calls must have different
+results, already has hypotheses that contradict each other on that input (`hsup` gives `Ok` and
+`hkey` gives `Err` for the same term). That triple would only restate the nine guards in one
+hypothesis, so the cases keep their own statements. -/
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
 

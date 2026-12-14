@@ -15,15 +15,18 @@ proved from a triple and the other way round, and the pointwise pre-conditions t
 on a `.context(..)` call after a read that returns `Result<T, anyhow::Error>`.
 
 1. Triples and equations: `spec_iff_ok` and the forms of it for an equation, a conjunction, an
-   existential and a pair as post-condition; `spec_mono`, `spec_congr` and `returns_imp_iff`.
-2. `context` with a `&str` message (`strCtx`): `StrCtxKeeps root r` says that the call keeps the
-   result `r` of one read (an `Ok` stays the same, an `Err` keeps its root cause), and
-   `WithStrContext T x e` says that `e` is `x` with a context added. Its constructors take the
-   assumptions `ExternalsMore.AnyStrCtxPreservesOkSpec`, `ExternalsMore.AnyWalkedStrCtxSpec` or any
+   existential and a pair as post-condition; `spec_congr` and `returns_imp_iff`.
+2. `context` with any message type: `CtxKeeps ctx root r` says that the context call `ctx` keeps
+   the result `r` of one read (an `Ok` stays the same, an `Err` keeps its root cause), and
+   `WithContext ctx x e` says that `e` is `x` with a context added. Its constructors take an
+   `ExternalsMore.WalkedContextAssumption` on `ctx` whose observation projects to the root cause.
+3. `context` with a `&str` message (`strCtx`): `StrCtxKeeps` and `WithStrContext` are `CtxKeeps`
+   and `WithContext` at `strCtx`. Their constructors take the assumptions
+   `ExternalsMore.AnyStrCtxPreservesOkSpec`, `ExternalsMore.AnyWalkedStrCtxSpec` or any
    `ExternalsMore.WalkedContextAssumption` on `strCtx` whose observation projects to the root
    cause, such as `DatabaseKeystoreDb.BlobErrorContextSpec`.
-3. `context` with a `String` message (`stringCtx`): the same, from
-   `ExternalsMore.AnyWalkedCtxSpec`.
+4. `context` with a `String` message (`stringCtx`): `StringCtxKeeps` and `WithStringContext`, the
+   same from `ExternalsMore.AnyWalkedCtxSpec`.
 
 The file imports only `Externals` and `ExternalsMore`, so that every file under `Proofs/` can
 import it.
@@ -84,15 +87,10 @@ theorem spec_pair_eq_iff {α β : Type} {m : Result (α × β)} {a : α} {b : β
   spec_pair_iff.trans
     ⟨fun ⟨_, _, h, hr, hs⟩ => hr ▸ hs ▸ h, fun h => ⟨a, b, h, rfl, rfl⟩⟩
 
-/-- A triple stays true when its post-condition is weakened. -/
-theorem spec_mono {α : Type} {m : Result α} {p q : α → Prop} (h : m ⦃ p ⦄)
-    (hpq : ∀ x, p x → q x) : m ⦃ q ⦄ :=
-  WP.spec_mono h hpq
-
 /-- Triples with equivalent post-conditions are equivalent. -/
 theorem spec_congr {α : Type} {m : Result α} {p q : α → Prop} (hpq : ∀ x, p x ↔ q x) :
     m ⦃ p ⦄ ↔ m ⦃ q ⦄ :=
-  ⟨fun h => spec_mono h fun x => (hpq x).mp, fun h => spec_mono h fun x => (hpq x).mpr⟩
+  ⟨fun h => WP.spec_mono h fun x => (hpq x).mp, fun h => WP.spec_mono h fun x => (hpq x).mpr⟩
 
 /-- A statement conditional on the function's own return, `∀ v, m = ok v → p v`, is a triple
 whose pre-condition is that `m` returns. Such statements stay separate from the function's main
@@ -114,6 +112,46 @@ theorem of_eq_ok {α : Type} {m : Result α} {v : α} (h : m = ok v) :
     m ⦃ (result : α) => result = v ⦄ :=
   spec_eq_iff_ok.mpr h
 
+/-! ## `context` on a result that holds an `anyhow::Error` -/
+
+/-- What a `.context(..)` call `ctx` with a message of type `C` does to the result `r` of one read:
+it keeps an `Ok` value, and it turns an `Err x` into an `Err` with the root cause of `x`. It is the
+pre-condition of the read at one call site, for this result only. -/
+def CtxKeeps {T C : Type}
+    (ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error))
+    (root : anyhow.Error → ErrRoot) : core.result.Result T anyhow.Error → Prop
+  | .Ok v => ∀ c : C, ctx (.Ok v) c = ok (.Ok v)
+  | .Err x => ∀ c : C, ∃ e, ctx (.Err x) c = ok (.Err e) ∧ root e = root x
+
+/-- `e` is the error `x` with a context added by the call `ctx` (the message text is not specified,
+idealisation I6). -/
+def WithContext {T C : Type}
+    (ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error))
+    (x e : anyhow.Error) : Prop :=
+  ∃ c : C, ctx (.Err x) c = ok (.Err e)
+
+/-- On an `Ok`, a `WalkedContextAssumption` on `ctx` with a `String` or `&str` message gives
+`CtxKeeps`. -/
+theorem CtxKeeps.of_walked_ok {T C O : Type} {walks : anyhow.Error → Prop}
+    {obs : anyhow.Error → O}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {v : T}
+    (h : ExternalsMore.WalkedContextAssumption walks obs obs ctx) (hC : C = String ∨ C = Str) :
+    CtxKeeps ctx root (.Ok v) :=
+  fun c => h.1 hC v c
+
+/-- On an error whose cause chain can be walked, a `WalkedContextAssumption` on `ctx` with an
+observation `obs` that `proj` maps to the root cause gives `CtxKeeps`. -/
+theorem CtxKeeps.of_walked_err {T C O : Type} {walks : anyhow.Error → Prop}
+    {obs : anyhow.Error → O}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {x : anyhow.Error}
+    (proj : O → ErrRoot) (hproj : ∀ e, proj (obs e) = root e)
+    (h : ExternalsMore.WalkedContextAssumption walks obs obs ctx) (hw : walks x) :
+    CtxKeeps ctx root (.Err x) := fun c => by
+  obtain ⟨e, he, ho⟩ := h.2 x c hw
+  exact ⟨e, he, by rw [← hproj e, ← hproj x, ho]⟩
+
 /-! ## `context` with a `&str` message -/
 
 /-- `Result::context` with a `&str` message on a result that holds an `anyhow::Error`. -/
@@ -122,19 +160,15 @@ noncomputable abbrev strCtx {T : Type} :=
     anyhow.Error.Insts.AnyhowContextExtStdError
     (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay)
 
-/-- What `.context(..)` with a `&str` message does to the result `r` of one read: it keeps an `Ok`
-value, and it turns an `Err x` into an `Err` with the root cause of `x`. It is the pre-condition
-of the read at one call site, for this result only: it follows from `AnyStrCtxPreservesOkSpec` on an
-`Ok`, and from `AnyWalkedStrCtxSpec` and `walks x` on an `Err x`. -/
-def StrCtxKeeps {T : Type} (root : anyhow.Error → ErrRoot) :
-    core.result.Result T anyhow.Error → Prop
-  | .Ok v => ∀ c : Str, strCtx (.Ok v) c = ok (.Ok v)
-  | .Err x => ∀ c : Str, ∃ e, strCtx (T := T) (.Err x) c = ok (.Err e) ∧ root e = root x
+/-- `CtxKeeps` for a `&str` message. It follows from `AnyStrCtxPreservesOkSpec` on an `Ok`, and
+from `AnyWalkedStrCtxSpec` and `walks x` on an `Err x`. -/
+abbrev StrCtxKeeps {T : Type} (root : anyhow.Error → ErrRoot) :
+    core.result.Result T anyhow.Error → Prop :=
+  CtxKeeps strCtx root
 
-/-- `e` is the error `x` with a `&str` context added by `Result::context` at the type `T`
-(the message text is not specified, idealisation I6). -/
-def WithStrContext (T : Type) (x e : anyhow.Error) : Prop :=
-  ∃ c : Str, strCtx (T := T) (.Err x) c = ok (.Err e)
+/-- `WithContext` for a `&str` message at the type `T`. -/
+abbrev WithStrContext (T : Type) (x e : anyhow.Error) : Prop :=
+  WithContext (strCtx (T := T)) x e
 
 /-- On an `Ok`, `AnyStrCtxPreservesOkSpec` gives `StrCtxKeeps`. -/
 theorem StrCtxKeeps.of_ok {T : Type} {root : anyhow.Error → ErrRoot} {v : T}
@@ -146,26 +180,24 @@ theorem StrCtxKeeps.of_ok {T : Type} {root : anyhow.Error → ErrRoot} {v : T}
 theorem StrCtxKeeps.of_walked_ok {T : Type} {walks : anyhow.Error → Prop}
     {root : anyhow.Error → ErrRoot} {v : T} (h : ExternalsMore.AnyWalkedStrCtxSpec walks root T) :
     StrCtxKeeps root (.Ok v : core.result.Result T anyhow.Error) :=
-  fun c => h.1 (Or.inr rfl) v c
+  CtxKeeps.of_walked_ok h (Or.inr rfl)
 
 /-- On an error whose cause chain can be walked, `AnyWalkedStrCtxSpec` gives `StrCtxKeeps`. -/
 theorem StrCtxKeeps.of_walked_err {T : Type} {walks : anyhow.Error → Prop}
     {root : anyhow.Error → ErrRoot} {x : anyhow.Error}
     (h : ExternalsMore.AnyWalkedStrCtxSpec walks root T) (hw : walks x) :
     StrCtxKeeps root (.Err x : core.result.Result T anyhow.Error) :=
-  fun c => h.2 x c hw
+  CtxKeeps.of_walked_err id (fun _ => rfl) h hw
 
-/-- On an error whose cause chain can be walked, a `WalkedContextAssumption` on `strCtx` with an
-observation `obs` that `proj` maps to the root cause gives `StrCtxKeeps`. With `proj := Prod.fst`
-it takes `DatabaseKeystoreDb.BlobErrorContextSpec walks root cause`, whose observation is
+/-- `CtxKeeps.of_walked_err` for a `&str` message. With `proj := Prod.fst` it takes
+`DatabaseKeystoreDb.BlobErrorContextSpec walks root cause`, whose observation is
 `fun e => (root e, cause e)`: `StrCtxKeeps.of_walked_detail_err Prod.fst (fun _ => rfl) h hw`. -/
 theorem StrCtxKeeps.of_walked_detail_err {T O : Type} {walks : anyhow.Error → Prop}
     {obs : anyhow.Error → O} {root : anyhow.Error → ErrRoot} {x : anyhow.Error}
     (proj : O → ErrRoot) (hproj : ∀ e, proj (obs e) = root e)
     (h : ExternalsMore.WalkedContextAssumption walks obs obs (strCtx (T := T))) (hw : walks x) :
-    StrCtxKeeps root (.Err x : core.result.Result T anyhow.Error) := fun c => by
-  obtain ⟨e, he, ho⟩ := h.2 x c hw
-  exact ⟨e, he, by rw [← hproj e, ← hproj x, ho]⟩
+    StrCtxKeeps root (.Err x : core.result.Result T anyhow.Error) :=
+  CtxKeeps.of_walked_err proj hproj h hw
 
 /-! ## `context` with a `String` message -/
 
@@ -174,29 +206,26 @@ noncomputable abbrev stringCtx {T : Type} :=
   core.result.Result.Insts.AnyhowContext.context (T := T)
     anyhow.Error.Insts.AnyhowContextExtStdError alloc.string.String.Insts.CoreFmtDisplay
 
-/-- `StrCtxKeeps` for a `String` message: the pre-condition that `AnyWalkedCtxSpec` gives. -/
-def StringCtxKeeps {T : Type} (root : anyhow.Error → ErrRoot) :
-    core.result.Result T anyhow.Error → Prop
-  | .Ok v => ∀ c : String, stringCtx (.Ok v) c = ok (.Ok v)
-  | .Err x => ∀ c : String,
-      ∃ e, stringCtx (T := T) (.Err x) c = ok (.Err e) ∧ root e = root x
+/-- `CtxKeeps` for a `String` message: the pre-condition that `AnyWalkedCtxSpec` gives. -/
+abbrev StringCtxKeeps {T : Type} (root : anyhow.Error → ErrRoot) :
+    core.result.Result T anyhow.Error → Prop :=
+  CtxKeeps stringCtx root
 
-/-- `e` is the error `x` with a `String` context added by `Result::context` at the type `T`
-(the message text is not specified, idealisation I6). -/
-def WithStringContext (T : Type) (x e : anyhow.Error) : Prop :=
-  ∃ c : String, stringCtx (T := T) (.Err x) c = ok (.Err e)
+/-- `WithContext` for a `String` message at the type `T`. -/
+abbrev WithStringContext (T : Type) (x e : anyhow.Error) : Prop :=
+  WithContext (stringCtx (T := T)) x e
 
 /-- On an `Ok`, `AnyWalkedCtxSpec` gives `StringCtxKeeps`. -/
 theorem StringCtxKeeps.of_walked_ok {T : Type} {walks : anyhow.Error → Prop}
     {root : anyhow.Error → ErrRoot} {v : T} (h : ExternalsMore.AnyWalkedCtxSpec walks root T) :
     StringCtxKeeps root (.Ok v : core.result.Result T anyhow.Error) :=
-  fun c => h.1 (Or.inl rfl) v c
+  CtxKeeps.of_walked_ok h (Or.inl rfl)
 
 /-- On an error whose cause chain can be walked, `AnyWalkedCtxSpec` gives `StringCtxKeeps`. -/
 theorem StringCtxKeeps.of_walked_err {T : Type} {walks : anyhow.Error → Prop}
     {root : anyhow.Error → ErrRoot} {x : anyhow.Error}
     (h : ExternalsMore.AnyWalkedCtxSpec walks root T) (hw : walks x) :
     StringCtxKeeps root (.Err x : core.result.Result T anyhow.Error) :=
-  fun c => h.2 x c hw
+  CtxKeeps.of_walked_err id (fun _ => rfl) h hw
 
 end Keystore2Verify.SpecStyle

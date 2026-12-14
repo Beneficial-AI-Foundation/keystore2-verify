@@ -91,8 +91,9 @@ theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
     (hcreate : ∀ db1, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1) →
       CreateSuperKeyContract view ∧
       create_super_key self db1 user key_type password reencrypt_with ⦃ fun _ => True ⦄) :
-    get_or_create_super_key self db user key_type password reencrypt_with
-      ⦃ (res, self1, db1) =>
+    get_or_create_super_key self db user key_type password reencrypt_with ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error), (self1 : SuperKeyManager),
+         (db1 : database.KeystoreDB)) =>
       self1 = self ∧
       (match res with
       | .Ok k =>

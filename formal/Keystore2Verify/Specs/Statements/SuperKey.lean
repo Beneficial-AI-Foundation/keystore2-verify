@@ -176,7 +176,8 @@ recall populate_cache_from_super_key_blob_spec (root : anyhow.Error → ErrRoot)
       InstallCredentialKeyContract view walks root ukEnts kiEnts weakTo weak drops ∧
       (strong k : Int) ≤ Std.Isize.max ∧ (weak self user k : Int) ≤ Std.Isize.max ∧
       drops self user k) :
-    populate_cache_from_super_key_blob self user algorithm entry pw ⦃ (res, self1) =>
+    populate_cache_from_super_key_blob self user algorithm entry pw ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error), (self1 : SuperKeyManager)) =>
       match res with
       | .Ok k =>
           extract_super_key_from_key_entry algorithm entry pw none = ok (.Ok k) ∧
@@ -252,8 +253,9 @@ recall get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
     (hcreate : ∀ db1, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1) →
       CreateSuperKeyContract view ∧
       create_super_key self db1 user key_type password reencrypt_with ⦃ fun _ => True ⦄) :
-    get_or_create_super_key self db user key_type password reencrypt_with
-      ⦃ (res, self1, db1) =>
+    get_or_create_super_key self db user key_type password reencrypt_with ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error), (self1 : SuperKeyManager),
+         (db1 : database.KeystoreDB)) =>
       self1 = self ∧
       (match res with
       | .Ok k =>

@@ -55,7 +55,9 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
       key.blob ≠ none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    store_new_certificate self key key_type cert km_uuid ⦃ (res, db1) =>
+    store_new_certificate self key key_type cert km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok _ => False

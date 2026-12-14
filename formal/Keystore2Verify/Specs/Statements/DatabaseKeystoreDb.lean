@@ -171,7 +171,9 @@ recall get_storage_stat_spec (root : anyhow.Error → ErrRoot)
       ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
     (hother : storage_type.val ≠ storageAuthToken →
       AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
-    get_storage_stat self storage_type ⦃ (res, db1) =>
+    get_storage_stat self storage_type ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
@@ -306,7 +308,8 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxSpec root database.KeyIdGuard) :
     store_new_key self key key_type params blob_info cert_info metadata km_uuid
-        ⦃ (res, db1) =>
+        ⦃ ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok _ => False
@@ -642,7 +645,9 @@ recall store_new_certificate_spec (root : anyhow.Error → ErrRoot)
       key.blob ≠ none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    store_new_certificate self key key_type cert km_uuid ⦃ (res, db1) =>
+    store_new_certificate self key key_type cert km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok _ => False
@@ -821,7 +826,9 @@ recall load_key_entry_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
       IsLockedErrorContract walks code ∧ FinalError walks code e ∧ AllocFmtFormatSpec ∧
       CoreFmtArgumentsFromStrNonconstSpec ∧
       ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
-    load_key_entry inst self key key_type load_bits caller_uid check_permission ⦃ (res, db1) =>
+    load_key_entry inst self key key_type load_bits caller_uid check_permission ⦃
+        ((res : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       DbFrame self db1 ∧
       match res with
       | .Ok x =>
@@ -855,7 +862,8 @@ recall load_key_entry_loop_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
       CoreFmtArgumentsFromStrNonconstSpec ∧
       ExternalsMore.AnyWalkedCtxSpec walks root (database.KeyIdGuard × database.KeyEntry)) :
     load_key_entry_loop inst check_permission self key key_type load_bits caller_uid
-        ⦃ (res, db1) =>
+        ⦃ ((res : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
       DbFrame self db1 ∧
       match res with
       | .Ok x =>
@@ -1520,7 +1528,8 @@ recall pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
           ∀ x, r = .Err x → walksSql x ⦄)
     (hnorow : foundU self.conn sv = some .noRow → walksSql noRows)
     (hfail : ∀ x, foundU self.conn sv = some (.failed x) → walksSql x) :
-    pragma inst self «name» ⦃ (res, db1) =>
+    pragma inst self «name» ⦃
+        ((res : core.result.Result T anyhow.Error), (db1 : database.KeystoreDB)) =>
       db1 = self ∧
       match res with
       | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧

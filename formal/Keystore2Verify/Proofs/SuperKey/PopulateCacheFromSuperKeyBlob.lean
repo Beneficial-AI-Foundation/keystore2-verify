@@ -79,7 +79,8 @@ theorem populate_cache_from_super_key_blob_spec (root : anyhow.Error → ErrRoot
       InstallCredentialKeyContract view walks root ukEnts kiEnts weakTo weak drops ∧
       (strong k : Int) ≤ Std.Isize.max ∧ (weak self user k : Int) ≤ Std.Isize.max ∧
       drops self user k) :
-    populate_cache_from_super_key_blob self user algorithm entry pw ⦃ (res, self1) =>
+    populate_cache_from_super_key_blob self user algorithm entry pw ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error), (self1 : SuperKeyManager)) =>
       match res with
       | .Ok k =>
           extract_super_key_from_key_entry algorithm entry pw none = ok (.Ok k) ∧

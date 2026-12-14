@@ -147,16 +147,6 @@ theorem grant_tail_deref_fail (caller_ctx : CStr) (av : permission.KeyPermSet)
   unfold grantTail
   simp [hc']
 
-/-- A failing check of `Grant` ends `grantTail` with that failure. -/
-theorem grant_tail_check_fail (caller_ctx : CStr) (av : permission.KeyPermSet)
-    (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c) (x : Error)
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      permission.KeyPerm.Grant = fail x) :
-    grantTail caller_ctx av ctx = fail x := by
-  have hc' : contextCStr ctx = ok c := hc
-  unfold grantTail
-  simp [hc', hcheck]
-
 /-- A check of `Grant` that returns an error `e` ends `grantTail` with an error of the same root
 cause. -/
 theorem grant_tail_check_err (root : anyhow.Error → ErrRoot)

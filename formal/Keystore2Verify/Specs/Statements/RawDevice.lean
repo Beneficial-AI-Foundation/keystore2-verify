@@ -31,7 +31,9 @@ recall lookup_from_desc_spec (root : anyhow.Error → ErrRoot)
     (hk : rustutils.android.users.AID_KEYSTORE = ok k)
     (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
       (UScalar.hcast .I64 k) () ⦃ (r, _) => StringCtxKeeps root r ⦄) :
-    lookup_from_desc db key_desc key_type ⦃ (res, db1) =>
+    lookup_from_desc db key_desc key_type ⦃
+        ((res : core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error),
+         (db1 : database.KeystoreDB)) =>
       match res with
       | .Ok v =>
           loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM

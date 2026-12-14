@@ -37,7 +37,9 @@ recall get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot)
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →
       subject cert.val = none → dropsGuard key_id_guard) :
-    get_user_generated_attestation_key key caller_uid db ⦃ (res, db1) =>
+    get_user_generated_attestation_key key caller_uid db ⦃
+        ((res : core.result.Result attestation_key_utils.AttestationKeyInfo anyhow.Error),
+         (db1 : database.KeystoreDB)) =>
       match res with
       | .Ok info => ∃ key_id_guard blob cert blob_metadata issuer_subject,
           load_attest_key_blob_and_cert key caller_uid db =
@@ -76,7 +78,10 @@ recall load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
     (hentry : ∀ key_id_guard key_entry db1, key.domain ≠ 3#i32 →
       loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) →
       AttestationEntryUseContract root dropsGuard key_id_guard key_entry) :
-    load_attest_key_blob_and_cert key caller_uid db ⦃ (res, db1) =>
+    load_attest_key_blob_and_cert key caller_uid db ⦃
+        ((res : core.result.Result (database.KeyIdGuard × alloc.vec.Vec Std.U8 ×
+            alloc.vec.Vec Std.U8 × database.BlobMetaData) anyhow.Error),
+         (db1 : database.KeystoreDB)) =>
       match res with
       | .Ok (key_id_guard, blob, cert, blob_metadata) => key.domain ≠ 3#i32 ∧ ∃ key_entry,
           loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
