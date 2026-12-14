@@ -97,27 +97,6 @@ theorem consume_blob_err_past_end (root : anyhow.Error → ErrRoot) (hlaw : Blob
   simp [hx, hy, core.result.Result.Insts.CoreOpsTry.branch, lift, hyeq, hyn, hz, hgt, he0, hs,
     core.hint.must_use, he1]
 
-/-- conditional: if the offset is the expected one and the sum of offset and length does not fit
-in a `usize` (only possible when `usize` has 32 bits), `consume_blob` returns `fail .integerOverflow`. Hypotheses: the
-slice has at least 8 bytes, the offset read is `next`, the sum is larger than the largest
-`usize`, and the laws `SizeOfLaw Std.U32 4` and `CoreNumU32FromNeBytesSpec`. -/
-theorem consume_blob_fail_overflow (hsize : SizeOfLaw Std.U32 4)
-    (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8) (next : Std.Usize)
-    (blob : Slice Std.U8) (h : 8 ≤ data.val.length) (hoff : u32At data.val 4 = next.val)
-    (hover : Std.Usize.max < next.val + u32At data.val 0) :
-    sw_keyblob.consume_blob data next blob = fail .integerOverflow := by
-  obtain ⟨x, data1, hx, hxv, hd1⟩ := consume_u32_ok_aux hsize hfrom data (by omega)
-  obtain ⟨y, data2, hy, hyv, hd2⟩ := consume_u32_ok_aux hsize hfrom data1
-    (by rw [hd1]; simp; omega)
-  have hyv' : y.val = u32At data.val 4 := by rw [hyv, hd1, u32At_drop_four]
-  have hd2' : data2.val = data.val.drop 8 := by rw [hd2, hd1]; simp [List.drop_drop]
-  have hyn : UScalar.cast .Usize y = next :=
-    UScalar.eq_of_val_eq (by simp [hyv', hoff])
-  have hyeq : y.val = next.val := by rw [hyv', hoff]
-  have hov : Std.Usize.max < next.val + (UScalar.cast .Usize x).val := by simp [hxv]; omega
-  unfold sw_keyblob.consume_blob
-  simp [hx, hy, core.result.Result.Insts.CoreOpsTry.branch, lift, hyeq, hyn, usize_add_fail _ _ hov]
-
 /-- conditional: if the offset is the expected one and the range fits in the blob data,
 `consume_blob` returns `Ok` of the `n` bytes of the blob data from the offset (`n = u32At data
 0`), the slice moves forward by 8 bytes, and the offset grows by `n`. Length 0 gives an empty

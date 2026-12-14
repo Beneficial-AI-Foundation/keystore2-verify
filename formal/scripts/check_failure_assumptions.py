@@ -4,10 +4,16 @@
 A failure assumption is a hypothesis of a statement in
 `formal/Keystore2Verify/Specs/Statements/*.lean` that says a function fails,
 for example `(h : keystore2_crypto.hkdf_extract a b = fail x)`, or an
-implication inside the statement whose antecedent says so.  Each assumption is
-grouped by the function assumed to fail (the callee).  Callee names are
-resolved to their full Lean names, so that local `open ... renaming` aliases
-and `open` namespaces give one key per function.
+implication inside the statement whose antecedent says so.  The failure may be
+written `fail`, `.fail`, `Result.fail` or `Aeneas.Std.Result.fail`, and the
+antecedent may be parenthesized or sit inside a `⦃ ... ⦄` postcondition.  A
+predicate in `Specs/Defs/*.lean` whose body equates a call to one of its
+`Result` parameters (a wrapper, such as `ParsesTo data params r`) forwards a
+failure: a statement that passes a failure for that parameter assumes that the
+wrapped call fails.  Each assumption is grouped by the function assumed to
+fail (the callee).  Callee names are resolved to their full Lean names, so
+that local `open ... renaming` aliases and `open` namespaces give one key per
+function.
 
 `failure_callees.json`, next to this script, gives each callee one class:
 
@@ -51,7 +57,12 @@ DECL_RE = re.compile(
     r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:noncomputable|private|protected|partial|unsafe|nonrec)\s+)*"
     + DECL_KW + r"\s+(" + IDENT + r")")
 STMT_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:private|protected)\s+)?(recall|theorem|lemma)\s+(" + IDENT + r")")
-FAIL_RE = re.compile(r"=\s*fail\b")
+FAIL_CTOR = r"(?:(?:Aeneas\.Std\.|Std\.)?Result\.|\.)?fail\b"
+FAIL_RE = re.compile(r"=\s*" + FAIL_CTOR)
+FAIL_ARG_RE = re.compile(r"\(\s*" + FAIL_CTOR)
+RESULT_TYPE_RE = re.compile(r"(?:Aeneas\.Std\.|Std\.)?Result(?![\w.])")
+DEF_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:(?:noncomputable|private|protected)\s+)*(def|abbrev)\s+("
+                    + IDENT + r")")
 STOP_CHARS = ",→∧∨↔¬:"
 
 
@@ -220,7 +231,11 @@ def lhs_head(text, pos):
 
 
 def is_antecedent(text, pos):
-    """True when an implication arrow follows `pos` inside the same bracket group."""
+    """True when an implication arrow follows `pos` inside the same bracket group.
+
+    A closing `)` of a parenthesized group around `pos` is crossed, so that
+    `(f x = fail e) → P` counts; any other closing bracket ends the search.
+    """
     depth = 0
     for c in text[pos:]:
         if c in OPEN_BR:
@@ -228,7 +243,9 @@ def is_antecedent(text, pos):
         elif c in CLOSE_BR:
             depth -= 1
             if depth < 0:
-                return False
+                if c != ")":
+                    return False
+                depth = 0
         elif depth == 0 and c == "→":
             return True
     return False
@@ -243,9 +260,9 @@ def binder_types(binder):
     return {nm: typ.strip() for nm in names.split()}
 
 
-def statements(names, spaces):
+def statements(names, spaces, paths=None, decl_re=STMT_RE, keep_body=False):
     """Yield (file, line, name, signature, line offsets, scope snapshot) for each statement."""
-    for path in sorted(STATEMENTS.glob("*.lean")):
+    for path in sorted(STATEMENTS.glob("*.lean")) if paths is None else paths:
         text = strip_comments(path.read_text(encoding="utf-8"))
         lines = text.splitlines()
         scope = Scope(names, spaces)
@@ -269,12 +286,91 @@ def statements(names, spaces):
             block = "\n".join(lines[i:j])
             if line.startswith("open "):
                 scope.open_command(block.replace("\n", " "))
-            m = STMT_RE.match(line)
+            m = decl_re.match(line)
             if m:
                 sig = block[m.end():]
-                sig = sig[:top_level_body(sig)]
+                sig = sig if keep_body else sig[:top_level_body(sig)]
                 yield path.name, i + 1, clean(m.group(2)), sig, i + 1 + block[:m.end()].count("\n"), scope
             i = j
+
+
+def wrapper_target(sig):
+    """(explicit parameter index, call head) pairs of a predicate that forwards a `Result`.
+
+    `sig` is the text after the name of a `def` or `abbrev`, body included.  A
+    pair is returned for each explicit `Result` parameter `r` whose body has a
+    `call = r`.
+    """
+    end = top_level_body(sig)
+    binders, _ = split_top(sig[:end])
+    body = sig[end + 2:]
+    found, idx = [], 0
+    for _, b in binders:
+        if not b.startswith("("):
+            continue
+        for name, typ in binder_types(b).items():
+            if RESULT_TYPE_RE.match(typ):
+                pat = r"(?<![:≠<>=])=\s*" + re.escape(name) + r"(?=\s*(?:$|[)\]}⦄⟩,∧∨→↔]))"
+                found += [(idx, lhs_head(body, m.start())) for m in re.finditer(pat, body)]
+            idx += 1
+    return found
+
+
+def app_args(text, pos):
+    """Top-level arguments of the application whose head ends at `pos`."""
+    args, i, n = [], pos, len(text)
+    while i < n:
+        while i < n and text[i].isspace():
+            i += 1
+        if i >= n or text[i] in CLOSE_BR or text[i] in STOP_CHARS or text[i] == "=":
+            break
+        if text[i] in OPEN_BR:
+            depth, j = 0, i
+            while j < n:
+                if text[j] in OPEN_BR:
+                    depth += 1
+                elif text[j] in CLOSE_BR:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            args.append((i, text[i:j + 1]))
+            i = j + 1
+        else:
+            m = re.match(IDENT, text[i:])
+            if not m:
+                break
+            args.append((i, m.group(0)))
+            i += m.end()
+    return args
+
+
+def wrapper_failures(text, wrappers, resolve):
+    """(position, callee) of each wrapper call in `text` that is passed a failure."""
+    found = []
+    for m in re.finditer(IDENT, text):
+        if m.start() and not (text[m.start() - 1].isspace() or text[m.start() - 1] in OPEN_BR):
+            continue
+        targets = wrappers.get(resolve(m.group(0)))
+        if not targets:
+            continue
+        args = app_args(text, m.end())
+        for idx, head in targets:
+            if idx < len(args) and FAIL_ARG_RE.match(args[idx][1]):
+                found.append((m.start(), head))
+    return found
+
+
+def find_wrappers(names, spaces):
+    """Map each forwarding predicate in Specs/Defs to its (index, callee) pairs."""
+    wrappers = {}
+    for path in sorted(DEFS.glob("*.lean")):
+        for _, _, name, sig, _, scope in statements(names, spaces, [path], DEF_RE, keep_body=True):
+            targets = wrapper_target(sig)
+            if targets:
+                full = scope.resolve(name, names)
+                wrappers[full] = [(i, display(scope.resolve(h))) for i, h in targets]
+    return wrappers
 
 
 def display(name):
@@ -283,6 +379,7 @@ def display(name):
 
 def scan():
     names, spaces = known_names()
+    wrappers = find_wrappers(names, spaces)
     assumptions, self_failures = {}, []
     for fname, line, stmt, sig, sig_line, scope in statements(names, spaces):
         binders, colon = split_top(sig)
@@ -302,12 +399,14 @@ def scan():
         for start, b in binders:
             for m in FAIL_RE.finditer(b):
                 found.append((callee(lhs_head(b, m.start())), start + m.start(), "premise"))
+            for off, head in wrapper_failures(b, wrappers, scope.resolve):
+                found.append((head, start + off, "premise"))
         concl = sig[colon:]
         concluded = None
-        for m in FAIL_RE.finditer(concl):
-            head = callee(lhs_head(concl, m.start()))
-            if is_antecedent(concl, m.start()):
-                found.append((head, colon + m.start(), "implication"))
+        hits = [(m.start(), callee(lhs_head(concl, m.start()))) for m in FAIL_RE.finditer(concl)]
+        for off, head in hits + wrapper_failures(concl, wrappers, scope.resolve):
+            if is_antecedent(concl, off):
+                found.append((head, colon + off, "implication"))
             else:
                 concluded = concluded or head
         for head, off, kind in found:
@@ -320,9 +419,30 @@ def scan():
     return assumptions, self_failures
 
 
+def validate_classification(data):
+    """Return (well-formed entries, errors) of a parsed classification file."""
+    callees = data.get("callees") if isinstance(data, dict) else None
+    if not isinstance(callees, dict):
+        return {}, ['top-level "callees" must be an object']
+    classes, errors = {}, []
+    for key, entry in sorted(callees.items()):
+        if not isinstance(entry, dict):
+            errors.append(f"{key}: entry must be an object")
+            continue
+        bad = []
+        if not isinstance(entry.get("class"), str) or entry["class"] not in CLASSES:
+            bad.append(f"class must be one of {', '.join(CLASSES)}")
+        for field in ("reason", "citation"):
+            if not isinstance(entry.get(field), str) or not entry[field].strip():
+                bad.append(f"{field} must be a non-empty string")
+        errors += [f"{key}: {b}" for b in bad]
+        if not bad:
+            classes[key] = entry
+    return classes, errors
+
+
 def load_classification():
-    data = json.loads(CLASSIFICATION.read_text(encoding="utf-8"))
-    return data.get("callees", {})
+    return validate_classification(json.loads(CLASSIFICATION.read_text(encoding="utf-8")))
 
 
 def print_list(assumptions, self_failures, classes):
@@ -341,19 +461,12 @@ def print_list(assumptions, self_failures, classes):
           + ", ".join(f"{counts[c]} {c}" for c in CLASSES) + f", {missing} unclassified")
 
 
-def check(assumptions, classes):
-    errors = []
+def check(assumptions, classes, schema_errors):
+    errors = list(schema_errors)
     for key in sorted(assumptions):
         if key not in classes:
             sites = ", ".join(f"{a['file']}:{a['line']}" for a in assumptions[key])
             errors.append(f"unclassified callee {key} (assumed at {sites})")
-    for key, entry in sorted(classes.items()):
-        if not isinstance(entry, dict) or entry.get("class") not in CLASSES:
-            errors.append(f"{key}: class must be one of {', '.join(CLASSES)}")
-            continue
-        for field in ("reason", "citation"):
-            if not str(entry.get(field, "")).strip():
-                errors.append(f"{key}: missing {field}")
     for key in sorted(assumptions):
         if classes.get(key, {}).get("class") == "unreachable":
             for a in assumptions[key]:
@@ -383,6 +496,53 @@ def self_test():
     body = "(h : f { a := b } = fail x) : g = fail x := by simp"
     assert top_level_body(body) == body.rindex(":=")
     assert strip_comments('a -- c\n/- x\n-/ "s--"') == 'a     \n    \n   "   "'
+
+    # Parenthesized antecedents, qualified failure constructors, `⦃ ... ⦄` postconditions.
+    for ctor in ("fail", ".fail", "Result.fail", "Aeneas.Std.Result.fail", "Std.Result.fail"):
+        concl = f" (f x = {ctor} e) → g x = ok y"
+        m = FAIL_RE.search(concl)
+        assert m and lhs_head(concl, m.start()) == "f" and is_antecedent(concl, m.start()), ctor
+    assert not FAIL_RE.search("fr = .failed ∨ x = fail_count")
+    post = " g x ⦃ (r : T) => (f x = .fail e) → r = a ⦄ ∧ (h y = fail e)"
+    occ = [m.start() for m in FAIL_RE.finditer(post)]
+    assert is_antecedent(post, occ[0]) and not is_antecedent(post, occ[1])
+    step = "@[step] theorem t (x : T) : g x ⦃ r => (k x = Aeneas.Std.Result.fail e) → r = a ⦄"
+    m = STMT_RE.match(step)
+    assert m and m.group(2) == "t"
+    concl = step[m.end():][split_top(step[m.end():])[1]:]
+    m = FAIL_RE.search(concl)
+    assert lhs_head(concl, m.start()) == "k" and is_antecedent(concl, m.start())
+
+    # A wrapper predicate forwards a failure of the call it equates to its `Result` parameter.
+    wsig = (" (data : Slice Std.U8) (params : Slice KeyParam)\n"
+            "    (r : Result (core.result.Result sw_keyblob.KeyBlob anyhow.Error)) : Prop :=\n"
+            "  ∃ hidden, HiddenOf params hidden ∧ sw_keyblob.KeyBlob.new_from_serialized data hidden = r")
+    assert wrapper_target(wsig) == [(2, "sw_keyblob.KeyBlob.new_from_serialized")]
+    assert wrapper_target(" (f : A → Result B) : Prop := ∀ a, f a = ok b") == []
+    wrappers = {"W.ParsesTo": [(2, "sw_keyblob.KeyBlob.new_from_serialized")]}
+    res = lambda n: "W." + n if n == "ParsesTo" else n
+    for ctor in ("fail x", ".fail x", "Result.fail x", "Aeneas.Std.Result.fail x"):
+        hits = wrapper_failures(f"(hp : ParsesTo data params ({ctor}))", wrappers, res)
+        assert [h for _, h in hits] == ["sw_keyblob.KeyBlob.new_from_serialized"], ctor
+    assert wrapper_failures("(hp : ParsesTo data params (ok (.Ok kb)))", wrappers, res) == []
+    concl = " ParsesTo d p (.fail x) → export_key d p = fail x"
+    (off, _), = wrapper_failures(concl, wrappers, res)
+    assert is_antecedent(concl, off)
+    assumptions, _ = scan()
+    assert any(a["statement"] == "export_key_fail_parse"
+               for a in assumptions.get("sw_keyblob.KeyBlob.new_from_serialized", [])), \
+        "export_key_fail_parse is not attributed to sw_keyblob.KeyBlob.new_from_serialized"
+
+    # Malformed classification entries are rejected, not coerced.
+    good = {"class": "reachable", "reason": "r", "citation": "c"}
+    assert validate_classification({"callees": {"f": good}}) == ({"f": good}, [])
+    for bad in ({**good, "reason": None}, {**good, "reason": []}, {**good, "citation": ""},
+                {**good, "citation": "  "}, {**good, "class": ["reachable"]},
+                {**good, "class": "maybe"}, "reachable", None):
+        classes, errors = validate_classification({"callees": {"f": bad}})
+        assert classes == {} and errors, bad
+    assert validate_classification({"callees": []})[1]
+    assert validate_classification([])[1]
     print("self-test ok")
     return 0
 
@@ -398,7 +558,7 @@ def main():
     if args.self_test:
         return self_test()
     assumptions, self_failures = scan()
-    classes = load_classification() if CLASSIFICATION.exists() else {}
+    classes, schema_errors = load_classification() if CLASSIFICATION.exists() else ({}, [])
     if args.list:
         if args.json:
             json.dump({"callees": assumptions, "self_failures": self_failures}, sys.stdout, indent=2)
@@ -409,7 +569,7 @@ def main():
     if not CLASSIFICATION.exists():
         print(f"error: {CLASSIFICATION.name} not found", file=sys.stderr)
         return 1
-    return check(assumptions, classes)
+    return check(assumptions, classes, schema_errors)
 
 
 if __name__ == "__main__":

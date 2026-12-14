@@ -2,7 +2,7 @@ name = "keystore2-verify"
 version = "0.1.0"
 defaultTargets = ["Keystore2Verify"]
 
-# No implicit binders anywhere in the package, so every variable in a statement is written out.
+# Disable auto-bound implicit variables package-wide so every binder is declared explicitly.
 [leanOptions]
 autoImplicit = false
 
@@ -20,7 +20,7 @@ srcDir = "formal"
 globs = ["Keystore2Verify.Extraction.+"]
 leanOptions = { weak.linter.style.nameCheck = false }
 
-# Handwritten laws and recalls (Specs) and theorem origins (Proofs) use the default linters.
+# Handwritten definitions and statements (Specs) and theorem origins (Proofs) use the default linters.
 [[lean_lib]]
 name = "Keystore2Verify"
 srcDir = "formal"

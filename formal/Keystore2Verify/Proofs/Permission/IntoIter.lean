@@ -92,18 +92,6 @@ private theorem body_end (it : permission.perm.IntoIter) (h : it.pos.val = 32) :
   have : it.pos = 32#u8 := UScalar.val_eq_imp _ _ (by simpa using h)
   simp [this]
 
-/-- A step at a position above 32 fails, because the shift is out of range. -/
-private theorem body_fail (it : permission.perm.IntoIter) (h : 32 < it.pos.val) :
-    ∃ x, nextBody it = fail x := by
-  unfold nextBody CoreIterTraitsIteratorIteratorKeyPerm.next_loop.body
-  have : ¬ it.pos = 32#u8 := fun e => by simp [e] at h
-  have hs : (1#i32 <<< it.pos) = fail .integerOverflow := by
-    have : ¬ it.pos.val < IScalarTy.I32.numBits := by simp; omega
-    show IScalar.shiftLeft (1#i32) it.pos.val = _
-    unfold IScalar.shiftLeft
-    simp only [this, ↓reduceIte]
-  simp [this, hs]
-
 /-- A step that continues leaves the loop at the new state. -/
 private theorem nextLoop_cont (it it' : permission.perm.IntoIter)
     (h : nextBody it = ok (.cont it')) :
@@ -118,15 +106,6 @@ private theorem nextLoop_cont (it it' : permission.perm.IntoIter)
 private theorem nextLoop_done (it : permission.perm.IntoIter) r
     (h : nextBody it = ok (.done r)) :
     CoreIterTraitsIteratorIteratorKeyPerm.next_loop it = ok r := by
-  unfold CoreIterTraitsIteratorIteratorKeyPerm.next_loop
-  rw [loop]
-  simp only [nextBody] at h
-  simp [h]
-
-/-- A step that fails makes the loop fail. -/
-private theorem nextLoop_fail (it : permission.perm.IntoIter) x
-    (h : nextBody it = fail x) :
-    CoreIterTraitsIteratorIteratorKeyPerm.next_loop it = fail x := by
   unfold CoreIterTraitsIteratorIteratorKeyPerm.next_loop
   rw [loop]
   simp only [nextBody] at h

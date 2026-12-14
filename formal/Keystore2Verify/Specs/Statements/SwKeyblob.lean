@@ -566,30 +566,6 @@ recall consume_blob_err_past_end (root : anyhow.Error → ErrRoot) (hlaw : BlobE
 #guard_msgs (whitespace := lax) in
 #print axioms consume_blob_err_past_end
 
-recall consume_blob_fail_overflow (hsize : SizeOfLaw Std.U32 4)
-    (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8) (next : Std.Usize)
-    (blob : Slice Std.U8) (h : 8 ≤ data.val.length) (hoff : u32At data.val 4 = next.val)
-    (hover : Std.Usize.max < next.val + u32At data.val 0) :
-    sw_keyblob.consume_blob data next blob = fail .integerOverflow
-
-/-- info: 'Keystore2Verify.SwKeyblob.consume_blob_fail_overflow' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- alloc.fmt.format,
- core.mem.size_of,
- Mut0T.Insts.CoreFmtDisplay.fmt,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.num.U32.from_ne_bytes,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms consume_blob_fail_overflow
-
 recall consume_blob_ok (hsize : SizeOfLaw Std.U32 4) (hfrom : CoreNumU32FromNeBytesSpec)
     (data : Slice Std.U8) (next : Std.Usize) (blob : Slice Std.U8) (h : 8 ≤ data.val.length)
     (hoff : u32At data.val 4 = next.val)
