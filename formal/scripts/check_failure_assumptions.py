@@ -26,7 +26,12 @@ its conclusion when the branch is reached through an implication there.  A
 branch inside a disjunction, a negation or an equivalence is not followed: the
 contract allows that failure, but no single hypothesis selects it.  An
 antecedent that the hypotheses only imply (an arithmetic bound, for example)
-is not matched.
+is not matched, except by an implied-guard rule (`IMPLIED_GUARDS`): a rule
+names a contract, the callee of one of its failure branches, and patterns for
+the hypotheses that imply the guards of that branch.  A statement that applies
+the contract and whose hypotheses match every pattern assumes that the callee
+fails.  So `--check` covers the contract branches that literal hypotheses
+select and the branches that a rule names; other implied guards are not seen.
 
 Each assumption is grouped by the function assumed to fail (the callee).
 Callee names are resolved to their full Lean names, so that local
@@ -47,17 +52,24 @@ generic over a trait instance can be classified per instance: its entry adds
 and an entry with the key `callee[instance]` classifies the callee at one
 declared instance constant (for example
 `keystore2_selinux.check_permission[permission.KeyPerm.Insts.Keystore2_selinuxClassPermission]`).
-An assumption that passes a declared constant at index `n` is keyed by that
-constant, and the key needs its own entry; an assumption that passes a variable
-or any other term is keyed by the callee alone.
+An assumption that passes a declared constant at index `n`, with or without
+redundant parentheses, is keyed by that constant, and the key needs its own
+entry; an assumption that passes a variable or any other term is keyed by the
+callee alone.
+
+`REVIEWED_UNREACHABLE` pins the `unreachable` keys whose failure statements were
+removed as vacuous.  No statement assumes them, so only this pin keeps their
+entries from being deleted or reclassified.
 
 Modes:
 
 * `--list`: print every failure assumption grouped by callee, then the
   statements that conclude a failure without assuming one (`--json` for JSON).
 * `--check` (default): exit 1 if a callee has no entry in the classification
-  file, if an entry is malformed, or if a statement assumes that an
-  `unreachable` callee fails.
+  file, if an entry is malformed, if a statement assumes that an
+  `unreachable` callee fails, or if a key of `REVIEWED_UNREACHABLE` is missing
+  or not classified `unreachable`.  Assumptions selected through contracts are
+  those that literal hypotheses or an implied-guard rule select (see above).
 
 Run from anywhere: `python3 formal/scripts/check_failure_assumptions.py`.
 Uses the Python 3 standard library only.
@@ -81,6 +93,49 @@ CLASSIFICATION = Path(__file__).resolve().with_name("failure_callees.json")
 CLASSES = ("reachable", "unreachable", "untraced")
 FIELDS = ("class", "reason", "citation", "instance_arg")
 INSTANCE_KEY_RE = re.compile(r"([^\[\]\s]+)\[([^\[\]\s]+)\]")
+# The reviewed `unreachable` keys.  Their failure statements were removed as vacuous, so no
+# statement assumes them now; this pin keeps a deleted or reclassified entry from passing --check.
+REVIEWED_UNREACHABLE = frozenset({
+    "ec_crypto.ECDHPrivateKey.agree_key",
+    "ec_crypto.ECDHPrivateKey.generate",
+    "keystore2_crypto.OwnedECPoint.get_point",
+    "keystore2_crypto.ec_key_generate_key",
+    "keystore2_crypto.ec_key_get0_public_key",
+    "keystore2_crypto.ec_key_marshal_private_key",
+    "keystore2_crypto.ec_key_parse_private_key",
+    "keystore2_crypto.ec_point_oct_to_point",
+    "keystore2_crypto.ec_point_point_to_oct",
+    "keystore2_crypto.ecdh_compute_key",
+    "keystore2_crypto.hkdf_expand",
+    "keystore2_crypto.hkdf_extract",
+    "keystore2_crypto.hmac_sha256",
+    "keystore2_selinux.check_permission[permission.KeyPerm.Insts.Keystore2_selinuxClassPermission]",
+    "keystore2_selinux.check_permission[permission.KeystorePerm.Insts.Keystore2_selinuxClassPermission]",
+    "keystore2_selinux.getcon",
+    "sw_keyblob.deserialize_params",
+    "sw_keyblob.get_tag_value",
+    "sw_keyblob.hidden_params",
+})
+# Implied-guard rules: (contract, callee of the selected failure branch, hypothesis patterns).
+# When one hypothesis applies the contract and the others match every pattern (`?x` is a pattern
+# variable, shared between patterns), the statement assumes that the callee fails.  The callee
+# must head a failure branch of the contract.  shortcut: patterns are syntactic, so a bound
+# spelled differently (`10^19 ≤ v.val`) is not matched; add a pattern when a statement needs it.
+IMPLIED_GUARDS = (
+    # round_logarithmic calls 10u64.pow(val.ilog10() + 1) for val above the threshold
+    # (metrics_store.rs:777-781); for 10^19 ≤ val, U64Ilog10Spec gives the exponent 20, and
+    # 2^64 ≤ 10^20 selects the overflow branch of U64PowSpec.
+    ("Keystore2Verify.MetricsStore.U64PowSpec", "core.num.U64.pow",
+     ("Keystore2Verify.MetricsStore.U64Ilog10Spec", "?t.val < ?v.val", "10 ^ 19 ≤ ?v.val")),
+    # The entry path is the path of the read (PathSpecs), and CallbackArgs holds only for the
+    # encrypted values, so a failing closure call selects the closure-failure branch of
+    # DecryptOutcome inside the contract (legacy_blob.rs:790-803).
+    ("Keystore2Verify.LegacyBlob.ReadGenericBlobDecryptWithContract",
+     "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with",
+     ("Keystore2Verify.LegacyBlob.PathSpecs ?pv ?vw", "?file ?path = some (.bytes ?bs)",
+      "Keystore2Verify.LegacyBlob.BlobHeaderOk ?bs", "Keystore2Verify.LegacyBlob.BlobValueOf ?bs ?val",
+      "Keystore2Verify.LegacyBlob.CallbackArgs ?val ?a", "?f.call_once ?d ?a = fail ?e")),
+)
 
 OPEN_BR = "([{⦃⟨"
 CLOSE_BR = ")]}⦄⟩"
@@ -605,7 +660,8 @@ def unify(p, t, b):
             if var in b:
                 return b if b[var] == t else None
             return {**b, var: t}
-        if isinstance(t, str) and (p == t or p[0] == "." and t.endswith(p) or t[0] == "." and p.endswith(t)):
+        if isinstance(t, str) and (p == t or p[0] == "." and t.endswith(p) or t[0] == "." and p.endswith(t)
+                                   or FAIL_TOKEN_RE.fullmatch(p) and FAIL_TOKEN_RE.fullmatch(t)):
             return b
         return None
     if isinstance(t, str) or len(p) != len(t):
@@ -669,6 +725,15 @@ def activated(facts, contracts):
             b = select(guards, nodes, {})
             if b is not None:
                 yield subst(atom, b), fact, node[1][0]
+        for contract, target, patterns in IMPLIED_GUARDS:
+            pats = [logic(terms(p.replace("?", PVAR))) for p in patterns]
+            if contract != node[1][0] or select(pats, nodes, {}) is None:
+                continue
+            atoms = [a for _, a in instantiate(node[1], [], contracts, frozenset())
+                     if display(head_of(a[:fail_index(a)])[0]) == target]
+            if not atoms:
+                raise ValueError(f"implied-guard rule: {contract} has no failure branch of {target}")
+            yield atoms[0], fact, contract
 
 
 def head_of(items):
@@ -705,8 +770,14 @@ def scan(paths=None):
             return display(scope.resolve(head))
 
         def args_of(items):
-            """Each argument that is a declared constant, by name; None for any other term."""
-            return [display(a) if isinstance(a, str) and a in names else None for a in items]
+            """Each argument that is a declared constant, by name, inside any redundant parentheses;
+            None for any other term."""
+            out = []
+            for a in items:
+                while isinstance(a, tuple) and a[0] == "(" and len(a[1]) == 1:
+                    a = a[1][0]
+                out.append(display(a) if isinstance(a, str) and a in names else None)
+            return out
 
         def call_args(text, pos):
             return args_of(head_of(norm(resolve_items(terms(lhs_text(text, pos)), scope.resolve, local)))[1])
@@ -840,12 +911,18 @@ def check(assumptions, classes, schema_errors):
             for a in assumptions[key]:
                 errors.append(f"{a['file']}:{a['line']}: {a['statement']} assumes that {key} fails, "
                               "but it is classified unreachable")
+    for key in sorted(REVIEWED_UNREACHABLE):
+        if classes.get(key, {}).get("class") != "unreachable":
+            errors.append(f"reviewed callee {key} must stay classified unreachable "
+                          f"(found {classes.get(key, {}).get('class', 'no entry')})")
     for e in errors:
         print("error: " + e, file=sys.stderr)
     if errors:
         print(f"{len(errors)} error(s)", file=sys.stderr)
         return 1
-    print(f"ok: {len(assumptions)} callees, every one classified, none unreachable")
+    print(f"ok: {len(assumptions)} callees, every one classified, none unreachable; "
+          f"{len(REVIEWED_UNREACHABLE)} reviewed unreachable keys unchanged; contract failure branches "
+          "checked where literal hypotheses or an implied-guard rule select them")
     return 0
 
 
@@ -968,14 +1045,21 @@ def self_test():
            "auth_info_after_finish_tls_panics", "find_auth_token_tls_panics",
            "get_app_uids_affected_by_sid_tls_panics"}
     expected = {"std.thread.local.LocalKey.with": tls,
-                "rusqlite.row.Row.get": {"sql_field_get_invalid_type_panics"},
+                "rusqlite.row.Row.get": {"sql_field_get_invalid_type_panics", "sql_field_get_conversion_fails"},
                 "database.KeystoreDB.with_transaction": {"store_new_key_transaction_fails",
-                                                         "store_new_certificate_transaction_fails"}}
+                                                         "store_new_certificate_transaction_fails"},
+                "core.num.U64.pow": {"round_logarithmic_high_bucket"},
+                "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with":
+                    {"read_legacy_keystore_entry_decrypt_fails"}}
     real, real_self = scan()
     for key, stmts in expected.items():
         missing = stmts - {a["statement"] for a in real.get(key, []) if a["kind"] == "contract"}
         assert not missing, f"{sorted(missing)} not attributed to {key}"
     assert not {s["statement"] for s in real_self} & set().union(*expected.values())
+    # The implied-guard rules select only these statements: the other round_logarithmic
+    # statements apply U64PowSpec with val below 10^19.
+    for key in ("core.num.U64.pow", "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with"):
+        assert {a["statement"] for a in real[key]} == expected[key], key
     classes, errors = load_classification()
     assert not errors
 
@@ -993,6 +1077,17 @@ def self_test():
         assert quiet_check(real, {k: v for k, v in classes.items() if k != key}) == 1, key
         assert quiet_check(real, {**classes, key: {**classes[key], "class": "unreachable"}}) == 1, key
 
+    # The reviewed unreachable keys are pinned: deleting one, or classing it reachable or
+    # untraced, fails the check although no statement assumes it.
+    assert len(REVIEWED_UNREACHABLE) == 19
+    assert all(classes[k]["class"] == "unreachable" for k in REVIEWED_UNREACHABLE)
+    for key in sorted(REVIEWED_UNREACHABLE):
+        status, err = run_check(real, {k: v for k, v in classes.items() if k != key})
+        assert status == 1 and key in err, key
+        for cls in ("reachable", "untraced"):
+            status, err = run_check(real, {**classes, key: {**classes[key], "class": cls}})
+            assert status == 1 and key in err, (key, cls)
+
     # Synthetic statements: a branch that the premises do not select is not an assumption, and
     # check_permission is classified by its ClassPermission instance.
     lk = "std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB)"
@@ -1007,6 +1102,7 @@ def self_test():
                    " (v : V) (fe : F) (hcell : cell row index = some v)\n"
                    "    (hconv : inst.column_result v = ok (.Err fe)) (hkind : fsk fe = .invalidType)")
     perm = "(ctx t : core.ffi.c_str.CStr) (e : Error)"
+    ilog, above = "(hil : MetricsStore.U64Ilog10Spec) ", "(hgt : no_round_threshold.val < val.val) "
     src = "\n".join([
         "namespace Keystore2Verify.SelfTest",
         "open Aeneas Aeneas.Std Result keystore2",
@@ -1027,6 +1123,20 @@ def self_test():
         "    g = fail e",
         f"recall perm_any {{P : Type}} (inst : keystore2_selinux.ClassPermission P) {perm} (p : P)\n"
         "    (h : keystore2_selinux.check_permission inst ctx t p = fail e) :\n    g = fail e",
+        *(f"recall perm_{n}_paren{len(o)} {perm} (p : permission.{t})\n"
+          f"    (h : keystore2_selinux.check_permission {o}permission.{t}.Insts.Keystore2_selinuxClassPermission"
+          f"{c} ctx t p = fail e) :\n    g = fail e"
+          for n, t in (("key", "KeyPerm"), ("keystore", "KeystorePerm")) for o, c in (("(", ")"), ("((", "))"))),
+        f"recall perm_any_paren {{P : Type}} (inst : keystore2_selinux.ClassPermission P) {perm} (p : P)\n"
+        "    (h : keystore2_selinux.check_permission (inst) ctx t p = fail e) :\n    g = fail e",
+        # Implied-guard rule of U64PowSpec: only val at least 10^19 above the threshold selects it.
+        *(f"recall {n} {il}(hpow : MetricsStore.U64PowSpec)\n"
+          f"    (val no_round_threshold : Std.U64) {gt}{hv} :\n    g = ok 0"
+          for n, il, gt, hv in (
+              ("pow_high", ilog, above, "(hval : 10 ^ 19 ≤ val.val)"),
+              ("pow_low", ilog, above, "(hval : val.val < 10 ^ 19)"),
+              ("pow_no_threshold", ilog, "", "(hval : 10 ^ 19 ≤ val.val)"),
+              ("pow_no_ilog", "", above, "(hval : 10 ^ 19 ≤ val.val)"))),
         "end Keystore2Verify.SelfTest", ""])
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "SelfTest.lean"
@@ -1038,10 +1148,16 @@ def self_test():
     assert {"tls_some", "row_utf8"} <= {s["statement"] for s in syn_self}
     keyed = by_instance(syn, classes)
     perm_key = "keystore2_selinux.check_permission[permission.{}.Insts.Keystore2_selinuxClassPermission]"
+    assert attributed("core.num.U64.pow") == {"pow_high"}
     for stmt, key, status in (("perm_key", perm_key.format("KeyPerm"), 1),
                               ("perm_keystore", perm_key.format("KeystorePerm"), 1),
-                              ("perm_any", "keystore2_selinux.check_permission", 0)):
-        assert {a["statement"] for a in keyed.get(key, [])} == {stmt}, (stmt, key)
+                              ("perm_any", "keystore2_selinux.check_permission", 0),
+                              ("perm_key_paren1", perm_key.format("KeyPerm"), 1),
+                              ("perm_key_paren2", perm_key.format("KeyPerm"), 1),
+                              ("perm_keystore_paren1", perm_key.format("KeystorePerm"), 1),
+                              ("perm_keystore_paren2", perm_key.format("KeystorePerm"), 1),
+                              ("perm_any_paren", "keystore2_selinux.check_permission", 0)):
+        assert stmt in {a["statement"] for a in keyed.get(key, [])}, (stmt, key)
         only = {k: [a for a in v if a["statement"] == stmt] for k, v in syn.items()}
         assert quiet_check({k: v for k, v in only.items() if v}, classes) == status, stmt
 

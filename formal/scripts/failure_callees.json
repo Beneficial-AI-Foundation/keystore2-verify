@@ -56,6 +56,11 @@
       "reason": "KeyPermSet::includes is generic over T: Into<KeyPermSet>; an implementation of From<T> for KeyPermSet may panic.",
       "citation": "keystore2/src/permission.rs:236-237"
     },
+    "core.num.U64.pow": {
+      "class": "reachable",
+      "reason": "With overflow checks on (the Android build), pow calls strict_pow, which panics through overflow_panic::pow when checked_pow overflows; round_logarithmic calls 10u64.pow(val.ilog10() + 1), which overflows for val at least 10^19 (exponent 20, 10^20 > u64::MAX).",
+      "citation": "keystore2/src/metrics_store.rs:780-781; library/core/src/num/uint_macros.rs:2504-2508, 3664-3669"
+    },
     "core.ops.function.Fn.call": {
       "class": "reachable",
       "reason": "The check_permission argument of the public KeystoreDB::unbind_key is a generic Fn; any closure may panic, and keystore2 passes check_key_permission, which reaches the LazyLock initialiser unwrap.",
@@ -231,6 +236,11 @@
       "class": "unreachable",
       "reason": "Returns Err when libselinux getcon fails or returns null. The unwrap of LIB_SELINUX_LOCK needs a poisoned lock, which no holder can cause apart from allocation failure.",
       "citation": "keystore2/selinux/src/lib.rs:50, 64-66, 232-250"
+    },
+    "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with": {
+      "class": "reachable",
+      "reason": "Generic over its F: FnOnce decrypt closure, which it passes to new_from_stream_decrypt_with; that calls the closure for an Encrypted, PwEncrypted or EncryptedGeneric blob, so a panic of the closure propagates.",
+      "citation": "keystore2/src/legacy_blob.rs:790-803, 485-507"
     },
     "maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once": {
       "class": "reachable",
