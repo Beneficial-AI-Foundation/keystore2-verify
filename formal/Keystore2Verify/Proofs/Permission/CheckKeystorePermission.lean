@@ -72,33 +72,6 @@ theorem check_keystore_permission_check_err (root : anyhow.Error → ErrRoot)
   unfold permission.check_keystore_permission
   simp [hget, hctx.1, tryBranch, hc', hcheck]
 
-/-- conditional: if `getcon` fails with `x`, the function returns the same `fail x`. In the Rust
-source this path returns before `check_permission` is called. Hypothesis: the outcome of `getcon`.
-No law is needed. -/
-theorem check_keystore_permission_getcon_fail (caller_ctx : CStr)
-    (perm : permission.KeystorePerm) (x : Error)
-    (hget : keystore2_selinux.getcon = fail x) :
-    permission.check_keystore_permission caller_ctx perm = fail x := by
-  unfold permission.check_keystore_permission
-  simp [hget]
-
-/-- conditional: if `getcon` returns the context `ctx` and the check of `perm` fails with `x`, the
-function returns the same `fail x`. Hypotheses: the `context` law of
-`check_keystore_permission_ok`, and the outcomes of `getcon`, of the view of `ctx`, and of
-`check_permission`. -/
-theorem check_keystore_permission_check_fail (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_ctx : CStr) (perm : permission.KeystorePerm)
-    (ctx : keystore2_selinux.Context) (c : CStr) (x : Error)
-    (hget : keystore2_selinux.getcon = ok (.Ok ctx)) (hc : contextCStr ctx = ok c)
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      perm = fail x) :
-    permission.check_keystore_permission caller_ctx perm = fail x := by
-  have hc' : contextCStr ctx = ok c := hc
-  unfold permission.check_keystore_permission
-  simp [hget, hctx.1, tryBranch, hc', hcheck]
-
-
 /-- Successful authorization used the returned context and a successful check of this permission. -/
 theorem check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
     (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)

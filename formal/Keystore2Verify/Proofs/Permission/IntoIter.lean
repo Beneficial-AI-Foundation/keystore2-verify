@@ -208,13 +208,4 @@ theorem into_iter_next_none (it : permission.perm.IntoIter) (hpos : it.pos.val �
   refine ⟨⟨it.vec, pos'⟩, ?_, rfl, h3⟩
   simp [iterNext, CoreIterTraitsIteratorIteratorKeyPerm.next, h2]
 
-/-- exact: a position above 32 makes `next` panic, because the shift `1 << pos` is out of range.
-Rust code cannot build such an iterator: the field `pos` is private and only `next` changes it,
-so this is a fact about the Lean model only. -/
-theorem into_iter_next_pos_too_large (it : permission.perm.IntoIter) (hpos : 32 < it.pos.val) :
-    ∃ x, iterNext it = fail x := by
-  obtain ⟨x, hx⟩ := body_fail it hpos
-  exact ⟨x, by simp [iterNext, CoreIterTraitsIteratorIteratorKeyPerm.next,
-    nextLoop_fail it x hx]⟩
-
 end Keystore2Verify.Permission

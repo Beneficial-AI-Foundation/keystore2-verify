@@ -99,19 +99,6 @@ theorem check_grant_permission_selinux_lookup_err (root : anyhow.Error → ErrRo
     fromResidual]
   exact hf2 _ _
 
-/-- conditional: the domain is `APP`, the caller uid equals the namespace, and `getcon` fails with
-`x`. The result is `fail x`. Hypothesis: the outcome of `getcon`. No law is
-needed. -/
-theorem check_grant_permission_app_getcon_fail
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc)
-    (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
-    (x : Error) (hget : keystore2_selinux.getcon = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  have hd' : key.domain = 0#iscalar := hdom
-  unfold permission.check_grant_permission
-  simp [hd', heq, hget]
-
 /-- conditional: the domain is `SELINUX` and the lookup of the namespace fails with `x`.
 The result is `fail x`; this equation does not identify the cause of the opaque failure. Hypothesis: the
 outcome of the lookup. No law is needed. -/
@@ -174,26 +161,6 @@ theorem check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
         ok (.Err e') ∧ root e' = root e := by
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   exact grant_tail_check_err root hctxU caller_ctx access_vec ctx c hc e hcheck
-
-/-- conditional: the target is `c` and the check of `Grant` fails with `x`. The
-result is `fail x`, whatever `access_vec` is. Hypotheses: the `context` law for a context value
-(`AnyhowStrCtxLaw`), and the outcomes that `htarget` names, of the view of `ctx` and of
-`check_permission` for `Grant`. -/
-theorem check_grant_permission_grant_check_fail (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
-    (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error)
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      permission.KeyPerm.Grant = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
-  exact grant_tail_check_fail caller_ctx access_vec ctx c hc x hcheck
 
 /-- conditional: the target is `c`, the check of `Grant` returns `Ok`, and `access_vec` has bit 3
 set (the value of `Grant`). The result is an error whose root cause is

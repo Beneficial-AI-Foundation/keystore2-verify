@@ -212,31 +212,6 @@ theorem new_from_serialized_err_hw
     core.slice.index.SliceIndexRangeFromUsizeSlice.index,
     core.slice.index.SliceIndexRangeToUsizeSlice.index]
 
-/-- conditional: if all checks before the parameter lists pass and the first `deserialize_params`
-fails, then `new_from_serialized` returns the same `fail x`. Hypotheses: as for
-`new_from_serialized_err_hw`, without `d3`, with the failure `x` as the
-outcome of `deserialize_params d2`. -/
-theorem new_from_serialized_fail_hw (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
-    (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
-    (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
-    (hd2 : d2.val = data.val.drop (5 + u32At data.val 1)) (x : Error)
-    (hdes : sw_keyblob.deserialize_params d2 = fail x) :
-    sw_keyblob.KeyBlob.new_from_serialized data hidden = fail x := by
-  obtain ⟨z, s, m, data1, data2, vec, hn, hz, hzle, key, hmc, hb, hc8, hd1, hcv, hvv, hd2'⟩ :=
-    nfs_key_facts hsize hne hfirst hfrom data hidden hpast
-  have hdd : data2 = d2 := Slice.ext _ _ (by rw [hd2', hd2])
-  subst hdd
-  obtain ⟨h12, h13, h21⟩ := nfs_consts
-  have hlt : ¬ (data.val.length < 21) := by
-    have := hpast.1.1; unfold minBlobLen at this; omega
-  unfold sw_keyblob.KeyBlob.new_from_serialized
-  simp [hn, mac_len_eq, h12, h13, h21, hlt, hz, hzle, key, hmc, hb, hc8, key_blob_version_eq,
-    hcv, hdes, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index]
-
 /-- conditional: if all checks before the parameter lists pass, the first `deserialize_params`
 returns `Ok` and the second returns `Err e`, then `new_from_serialized` returns the same error
 `e`: the error value is passed through unchanged. Hypotheses: as for
@@ -251,33 +226,6 @@ theorem new_from_serialized_err_sw
     (hdes1 : sw_keyblob.deserialize_params d2 = ok (.Ok hw, d3)) (e : anyhow.Error)
     (d4 : Slice Std.U8) (hdes2 : sw_keyblob.deserialize_params d3 = ok (.Err e, d4)) :
     sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) := by
-  obtain ⟨z, s, m, data1, data2, vec, hn, hz, hzle, key, hmc, hb, hc8, hd1, hcv, hvv, hd2'⟩ :=
-    nfs_key_facts hsize hne hfirst hfrom data hidden hpast
-  have hdd : data2 = d2 := Slice.ext _ _ (by rw [hd2', hd2])
-  subst hdd
-  obtain ⟨h12, h13, h21⟩ := nfs_consts
-  have hlt : ¬ (data.val.length < 21) := by
-    have := hpast.1.1; unfold minBlobLen at this; omega
-  unfold sw_keyblob.KeyBlob.new_from_serialized
-  simp [hn, mac_len_eq, h12, h13, h21, hlt, hz, hzle, key, hmc, hb, hc8, key_blob_version_eq,
-    hcv, hdes1, hdes2, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index]
-
-/-- conditional: if all checks before the parameter lists pass, the first `deserialize_params`
-returns `Ok` and the second fails, then `new_from_serialized` returns the same `fail x`.
-Hypotheses: as for `new_from_serialized_err_sw`, without `d4`, with the failure `x`
-as the outcome of the second call. -/
-theorem new_from_serialized_fail_sw (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
-    (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
-    (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
-    (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
-    (hw : alloc.vec.Vec KeyParam) (d3 : Slice Std.U8)
-    (hdes1 : sw_keyblob.deserialize_params d2 = ok (.Ok hw, d3)) (x : Error)
-    (hdes2 : sw_keyblob.deserialize_params d3 = fail x) :
-    sw_keyblob.KeyBlob.new_from_serialized data hidden = fail x := by
   obtain ⟨z, s, m, data1, data2, vec, hn, hz, hzle, key, hmc, hb, hc8, hd1, hcv, hvv, hd2'⟩ :=
     nfs_key_facts hsize hne hfirst hfrom data hidden hpast
   have hdd : data2 = d2 := Slice.ext _ _ (by rw [hd2', hd2])

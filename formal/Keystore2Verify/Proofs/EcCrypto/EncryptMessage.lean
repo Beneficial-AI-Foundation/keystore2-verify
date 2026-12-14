@@ -400,13 +400,4 @@ theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, h1]
 
-/-- conditional: if `generate` fails, then `encrypt_message` returns the same `fail x`. Hypothesis:
-the outcome of this call. No law is needed. -/
-theorem encrypt_message_fail_generate (recipient message : Slice Std.U8)
-    (x : Error)
-    (hg : ec_crypto.ECDHPrivateKey.generate = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg]
-
 end Keystore2Verify.EcCrypto

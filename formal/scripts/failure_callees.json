@@ -1,0 +1,365 @@
+{
+  "description": "Class of every function that a statement in formal/Keystore2Verify/Specs/Statements assumes to fail. reachable: the Rust function has a panic or overflow path for some input, state or trait implementation its types admit. unreachable: the Rust function only returns Err, fails only on allocation failure or capacity overflow (idealisation I5), or panics only through a platform call that cannot fail. untraced: the sources in this repository do not settle the question. Paths are relative to the repository root unless they name a Cargo registry crate (name-version/...) or the Rust standard library of the extraction toolchain nightly-2026-09-17 (library/...). Checked by check_failure_assumptions.py.",
+  "callees": {
+    "Keystore2Verify.LegacyBlob.DecryptFn.call_once": {
+      "class": "reachable",
+      "reason": "The decrypt callback is a generic FnOnce parameter of the public read_legacy_keystore_entry; any closure may panic, and the closure that keystore2 passes unwraps a RwLock read.",
+      "citation": "keystore2/src/legacy_blob.rs:494, 820; keystore2/legacykeystore/lib.rs:516-525"
+    },
+    "async_task.AsyncTask.queue_if": {
+      "class": "reachable",
+      "reason": "Locks the shared state with unwrap, joins a finished worker with expect, and spawns a thread, which panics when the OS cannot create one.",
+      "citation": "keystore2/src/async_task.rs:186, 224, 230; library/std/src/thread/functions.rs:131"
+    },
+    "attestation_key_utils.load_attest_key_blob_and_cert": {
+      "class": "reachable",
+      "reason": "Calls KeystoreDB::load_key_entry, which arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/attestation_key_utils.rs:107; keystore2/src/database.rs:2352; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "audit_log.log_key_deleted": {
+      "class": "reachable",
+      "reason": "log_key_event queues the audit record on LOGS_HANDLER with AsyncTask::queue_lo, which reaches the panics of AsyncTask::queue_if.",
+      "citation": "keystore2/src/audit_log.rs:56-58, 70-76; keystore2/src/async_task.rs:186, 224, 230"
+    },
+    "audit_log.log_key_generated": {
+      "class": "reachable",
+      "reason": "log_key_event queues the audit record on LOGS_HANDLER with AsyncTask::queue_lo, which reaches the panics of AsyncTask::queue_if.",
+      "citation": "keystore2/src/audit_log.rs:46-48, 70-76; keystore2/src/async_task.rs:186, 224, 230"
+    },
+    "audit_log.log_key_imported": {
+      "class": "reachable",
+      "reason": "log_key_event queues the audit record on LOGS_HANDLER with AsyncTask::queue_lo, which reaches the panics of AsyncTask::queue_if.",
+      "citation": "keystore2/src/audit_log.rs:51-53, 70-76; keystore2/src/async_task.rs:186, 224, 230"
+    },
+    "boot_level_keys.BootLevelKeyCache.expand_key": {
+      "class": "reachable",
+      "reason": "Calls get_hkdf_key, whose usize addition current + cache.len() can overflow; hkdf_expand itself only returns Err.",
+      "citation": "keystore2/src/boot_level_keys.rs:272-282, 223"
+    },
+    "boot_level_keys.BootLevelKeyCache.get_hkdf_key": {
+      "class": "reachable",
+      "reason": "current + cache.len() overflows usize once the cache holds the levels from current up to usize::MAX; the private fields reach that state through advance_boot_level, at the cost of one hkdf_expand per level passed, so the bound is not an allocation bound. The unwraps at :229 and :236 cannot panic: the cache is non-empty and holds index boot_level - current after the loop.",
+      "citation": "keystore2/src/boot_level_keys.rs:223, 229, 236, 239-261"
+    },
+    "core.cell.RefCell.borrow": {
+      "class": "reachable",
+      "reason": "Panics when the cell is already mutably borrowed, a state the type admits.",
+      "citation": "library/core/src/cell.rs:1127"
+    },
+    "core.cell.RefCell.borrow_mut": {
+      "class": "reachable",
+      "reason": "Panics when the cell is already borrowed, a state the type admits.",
+      "citation": "library/core/src/cell.rs:1227"
+    },
+    "core.convert.Into.into": {
+      "class": "reachable",
+      "reason": "KeyPermSet::includes is generic over T: Into<KeyPermSet>; an implementation of From<T> for KeyPermSet may panic.",
+      "citation": "keystore2/src/permission.rs:236-237"
+    },
+    "core.ops.function.Fn.call": {
+      "class": "reachable",
+      "reason": "The check_permission argument of the public KeystoreDB::unbind_key is a generic Fn; any closure may panic, and keystore2 passes check_key_permission, which reaches the LazyLock initialiser unwrap.",
+      "citation": "keystore2/src/database.rs:2499, 2514; keystore2/src/service.rs:355; keystore2/src/permission.rs:47-48"
+    },
+    "database.KeyMetaData.load_from_db": {
+      "class": "reachable",
+      "reason": "Builds an empty HashMap, whose RandomState seeding panics when the OS random source fails.",
+      "citation": "keystore2/src/database.rs:173; library/std/src/hash/random.rs:67-71; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "database.KeyMetaData.new": {
+      "class": "reachable",
+      "reason": "HashMap::new seeds a RandomState, which panics when the OS random source fails.",
+      "citation": "keystore2/src/database/utils.rs:220; library/std/src/hash/random.rs:67-71; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "database.KeystoreDB.check_and_update_key_usage_count": {
+      "class": "reachable",
+      "reason": "Arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/database.rs:2304; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "database.KeystoreDB.create_key_entry_internal": {
+      "class": "reachable",
+      "reason": "rand::random initialises the thread RNG, which panics when the OS random source fails.",
+      "citation": "keystore2/src/database.rs:2997; rand-0.9.2/src/rngs/thread.rs:124, 158"
+    },
+    "database.KeystoreDB.get_app_uids_affected_by_sid": {
+      "class": "reachable",
+      "reason": "Arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/database.rs:3065; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "database.KeystoreDB.load_key_entry": {
+      "class": "reachable",
+      "reason": "Arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/database.rs:2352; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "database.KeystoreDB.load_key_entry_internal": {
+      "class": "reachable",
+      "reason": "Calls its generic check_permission argument, which may panic, and loads key metadata through KeyMetaData::load_from_db (RandomState seeding).",
+      "citation": "keystore2/src/database.rs:2375, 2401, 173; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "database.KeystoreDB.load_super_key": {
+      "class": "reachable",
+      "reason": "Arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/database.rs:1550; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError.call": {
+      "class": "reachable",
+      "reason": "The transaction closure calls create_key_entry_internal (thread RNG initialisation) and KeyMetaData::new (RandomState seeding).",
+      "citation": "keystore2/src/database.rs:2997, 2044; rand-0.9.2/src/rngs/thread.rs:124; keystore2/src/database/utils.rs:220"
+    },
+    "database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError.call": {
+      "class": "reachable",
+      "reason": "The transaction closure calls create_key_entry_internal, whose thread RNG initialisation panics when the OS random source fails.",
+      "citation": "keystore2/src/database.rs:1641-1658, 2997; rand-0.9.2/src/rngs/thread.rs:124, 158"
+    },
+    "ec_crypto.ECDHPrivateKey.agree_key": {
+      "class": "unreachable",
+      "reason": "Every callee only returns Err or fails on allocation: hkdf_extract, ec_point_oct_to_point, OwnedECPoint::get_point (non-null by construction), ecdh_compute_key and hkdf_expand; the context messages are format! of strings and integers.",
+      "citation": "keystore2/src/ec_crypto.rs:54-75; keystore2/src/crypto/lib.rs:250-293, 318-323, 355-382, 447-456"
+    },
+    "ec_crypto.ECDHPrivateKey.generate": {
+      "class": "unreachable",
+      "reason": "Maps the result of ec_key_generate_key, which returns Err when BoringSSL gives a null key, and adds a context message.",
+      "citation": "keystore2/src/ec_crypto.rs:31-33; keystore2/src/crypto/lib.rs:385-392"
+    },
+    "ec_crypto.ECDHPrivateKey.public_key": {
+      "class": "untraced",
+      "reason": "Calls BorrowedECPoint::get_point on the point returned by EC_KEY_get0_public_key; whether that pointer is non-null for every key built by ec_key_generate_key or ec_key_parse_private_key depends on BoringSSL, whose source is not in this repository. The other callees only return Err.",
+      "citation": "keystore2/src/ec_crypto.rs:46-49; keystore2/src/crypto/lib.rs:326-331, 422-426; keystore2/src/crypto/crypto.cpp:226-262"
+    },
+    "enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once": {
+      "class": "reachable",
+      "reason": "The closure mutably borrows the database RefCell and calls check_and_update_key_usage_count (watchdog).",
+      "citation": "keystore2/src/enforcements.rs:325-326; library/core/src/cell.rs:1227; keystore2/src/database.rs:2304"
+    },
+    "enforcements.Enforcements.find_auth_token": {
+      "class": "reachable",
+      "reason": "Accesses the DB thread local (panics after its destruction) and borrows its RefCell.",
+      "citation": "keystore2/src/enforcements.rs:661; library/std/src/thread/local.rs:429; library/core/src/cell.rs:1127"
+    },
+    "enforcements.get_timestamp_token": {
+      "class": "reachable",
+      "reason": "Calls expect on the result of get_timestamp_service, which is Err when no secure clock service is available.",
+      "citation": "keystore2/src/enforcements.rs:235-238; library/core/src/result.rs:1184"
+    },
+    "error.anyhow_error_to_cstring": {
+      "class": "reachable",
+      "reason": "format!(\"{e:?}\") on an arbitrary anyhow::Error panics when a wrapped error's Debug or Display implementation returns Err.",
+      "citation": "keystore2/src/error.rs:235; library/alloc/src/fmt.rs:657"
+    },
+    "keystore2_crypto.BorrowedECPoint.get_point": {
+      "class": "untraced",
+      "reason": "Unwraps a possibly null pointer. The only constructor stores the result of BoringSSL EC_KEY_get0_public_key for an ECKey from ec_key_generate_key or ec_key_parse_private_key; whether it is non-null for those keys depends on BoringSSL EC_KEY_generate_key and EC_KEY_parse_private_key, whose source is not in this repository.",
+      "citation": "keystore2/src/crypto/lib.rs:326-331, 385-426; keystore2/src/crypto/crypto.cpp:226-262"
+    },
+    "keystore2_crypto.OwnedECPoint.get_point": {
+      "class": "unreachable",
+      "reason": "The pointer field is private and its only constructor, ec_point_oct_to_point, returns Err on a null pointer, so the unwrap cannot fail.",
+      "citation": "keystore2/src/crypto/lib.rs:310, 318-323, 447-456"
+    },
+    "keystore2_crypto.ec_key_generate_key": {
+      "class": "unreachable",
+      "reason": "FFI call followed by a null check that returns Err; no panic site.",
+      "citation": "keystore2/src/crypto/lib.rs:385-392"
+    },
+    "keystore2_crypto.ec_key_get0_public_key": {
+      "class": "unreachable",
+      "reason": "Total function: wraps the FFI result in a BorrowedECPoint without checks or panics.",
+      "citation": "keystore2/src/crypto/lib.rs:422-426"
+    },
+    "keystore2_crypto.ec_key_marshal_private_key": {
+      "class": "unreachable",
+      "reason": "ZVec::new (allocation or mlock Err) and an FFI call whose length mismatch returns Err; no panic site.",
+      "citation": "keystore2/src/crypto/lib.rs:395-407; keystore2/src/crypto/zvec.rs:46-54"
+    },
+    "keystore2_crypto.ec_key_parse_private_key": {
+      "class": "unreachable",
+      "reason": "FFI call followed by a null check that returns Err; no panic site.",
+      "citation": "keystore2/src/crypto/lib.rs:410-419"
+    },
+    "keystore2_crypto.ec_point_oct_to_point": {
+      "class": "unreachable",
+      "reason": "FFI call followed by a null check that returns Err; no panic site.",
+      "citation": "keystore2/src/crypto/lib.rs:447-456"
+    },
+    "keystore2_crypto.ec_point_point_to_oct": {
+      "class": "unreachable",
+      "reason": "Allocates a 133-byte buffer, returns Err for a zero or too large FFI result, and shrinks the buffer; no panic site apart from allocation.",
+      "citation": "keystore2/src/crypto/lib.rs:429-444"
+    },
+    "keystore2_crypto.ecdh_compute_key": {
+      "class": "unreachable",
+      "reason": "ZVec::new is allocation or mlock Err. The result.try_into().unwrap() converts the int returned by BoringSSL ECDH_compute_key after the -1 case returned Err; BoringSSL documents that it returns -1 or the number of bytes written (at most 66 here), so the conversion cannot fail. BoringSSL's source is not in this repository; the classification takes its documented return contract.",
+      "citation": "keystore2/src/crypto/lib.rs:355-382; keystore2/src/crypto/crypto.cpp:222-224"
+    },
+    "keystore2_crypto.hkdf_expand": {
+      "class": "unreachable",
+      "reason": "ZVec::new (allocation, capacity overflow or mlock Err) and an FFI call whose failure returns Err; no other panic site.",
+      "citation": "keystore2/src/crypto/lib.rs:280-291; keystore2/src/crypto/zvec.rs:46-54"
+    },
+    "keystore2_crypto.hkdf_extract": {
+      "class": "unreachable",
+      "reason": "The constant conversion EVP_MAX_MD_SIZE.try_into().unwrap() cannot fail; ZVec::new is allocation or mlock Err; the FFI failure and an oversized output return Err.",
+      "citation": "keystore2/src/crypto/lib.rs:250-277; keystore2/src/crypto/zvec.rs:46-54"
+    },
+    "keystore2_crypto.hmac_sha256": {
+      "class": "unreachable",
+      "reason": "Allocates the tag buffer and maps the FFI result to Ok or Err; no panic site apart from allocation.",
+      "citation": "keystore2/src/crypto/lib.rs:84-96"
+    },
+    "keystore2_selinux.check_permission": {
+      "class": "unreachable",
+      "reason": "check_access returns Err for a name with a NUL byte or a failed access check. Its only panic, the unwrap of LIB_SELINUX_LOCK, needs a poisoned lock, and every holder of that lock runs only FFI calls and allocation while holding it. keystore2's permission types implement name and class_name by total matches.",
+      "citation": "keystore2/selinux/src/lib.rs:50, 176, 206, 234, 256-290, 595-611"
+    },
+    "keystore2_selinux.getcon": {
+      "class": "unreachable",
+      "reason": "Returns Err when libselinux getcon fails or returns null. The unwrap of LIB_SELINUX_LOCK needs a poisoned lock, which no holder can cause apart from allocation failure.",
+      "citation": "keystore2/selinux/src/lib.rs:50, 64-66, 232-250"
+    },
+    "maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once": {
+      "class": "reachable",
+      "reason": "The closure mutably borrows the database RefCell and calls KeystoreDB::get_app_uids_affected_by_sid (watchdog).",
+      "citation": "keystore2/src/maintenance.rs:399; library/core/src/cell.rs:1227; keystore2/src/database.rs:3065"
+    },
+    "metrics_store.pull_keys_per_uid": {
+      "class": "reachable",
+      "reason": "Accesses the DB thread local, mutably borrows its RefCell, and arms a watchdog watch point in the database query.",
+      "citation": "keystore2/src/metrics_store.rs:635-636; library/std/src/thread/local.rs:429; library/core/src/cell.rs:1227"
+    },
+    "metrics_store.pull_storage_stats": {
+      "class": "reachable",
+      "reason": "Accesses the DB thread local, mutably borrows its RefCell, and arms a watchdog watch point in the database query.",
+      "citation": "keystore2/src/metrics_store.rs:614-615; library/std/src/thread/local.rs:429; library/core/src/cell.rs:1227"
+    },
+    "permission.check_key_permission": {
+      "class": "reachable",
+      "reason": "For a SELINUX key it calls lookup_keystore2_key_context, whose LazyLock initialiser unwraps KeystoreKeyBackend::new.",
+      "citation": "keystore2/src/permission.rs:340-369, 47-52; library/std/src/sync/lazy_lock.rs:414-415"
+    },
+    "permission.lookup_keystore2_key_context": {
+      "class": "reachable",
+      "reason": "The LazyLock initialiser unwraps KeystoreKeyBackend::new, which returns Err when libselinux gives no key context handle; a later access to the poisoned LazyLock panics too.",
+      "citation": "keystore2/src/permission.rs:47-52; keystore2/selinux/src/lib.rs:174-183; library/std/src/sync/lazy_lock.rs:414-415"
+    },
+    "raw_device.KeyMintDevice.get": {
+      "class": "reachable",
+      "reason": "get_keymint_device unwraps the result of get_declared_instances, a Binder call that can fail.",
+      "citation": "keystore2/src/raw_device.rs:70-72; keystore2/src/globals.rs:202, 344"
+    },
+    "raw_device.KeyMintDevice.get_or_none": {
+      "class": "reachable",
+      "reason": "Reaches get_keymint_device, which unwraps the result of get_declared_instances, a Binder call that can fail.",
+      "citation": "keystore2/src/raw_device.rs:84; keystore2/src/globals.rs:202, 344"
+    },
+    "rkpd_client.get_rkpd_attestation_key": {
+      "class": "reachable",
+      "reason": "Converts caller_uid: u32 to i32 with unwrap, which panics for a uid above i32::MAX.",
+      "citation": "keystore2/rkpd_client/src/lib.rs:217, 329-333"
+    },
+    "rusqlite.types.from_sql.FromSql.column_result": {
+      "class": "reachable",
+      "reason": "SqlField::get is generic over T: FromSql, a public trait; an implementation of column_result may panic.",
+      "citation": "keystore2/src/database/utils.rs:65; rusqlite-0.32.1/src/row.rs:288"
+    },
+    "service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once": {
+      "class": "reachable",
+      "reason": "The closure mutably borrows the database RefCell and calls count_key_entries (watchdog).",
+      "citation": "keystore2/src/service.rs:319; library/core/src/cell.rs:1227; keystore2/src/database.rs:2870"
+    },
+    "service.KeystoreService.get_key_descriptor_for_lookup": {
+      "class": "reachable",
+      "reason": "Calls check_key_permission, which reaches the LazyLock initialiser unwrap of the key label backend.",
+      "citation": "keystore2/src/service.rs:294; keystore2/src/permission.rs:369, 47-48"
+    },
+    "service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError.call_once": {
+      "class": "reachable",
+      "reason": "The closure mutably borrows the database RefCell and calls list_key_entries (watchdog).",
+      "citation": "keystore2/src/service.rs:313; library/core/src/cell.rs:1227; keystore2/src/database.rs:2814"
+    },
+    "service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError.call_once": {
+      "class": "reachable",
+      "reason": "The closure mutably borrows the database RefCell and calls list_key_entries (watchdog).",
+      "citation": "keystore2/src/service.rs:343; library/core/src/cell.rs:1227; keystore2/src/database.rs:2814"
+    },
+    "std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default": {
+      "class": "reachable",
+      "reason": "HashMap::default seeds a RandomState, which panics when the OS random source fails.",
+      "citation": "keystore2/src/apc.rs:167; library/std/src/hash/random.rs:67-71; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "std.hash.random.RandomState.Insts.CoreDefaultDefault.default": {
+      "class": "reachable",
+      "reason": "The first seeding on a thread reads the OS random source and panics when that read fails.",
+      "citation": "library/std/src/hash/random.rs:55-71; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default": {
+      "class": "reachable",
+      "reason": "The default RwLock<HashSet<_>> builds a HashSet, whose RandomState seeding panics when the OS random source fails.",
+      "citation": "keystore2/src/database/perboot.rs:66-71; library/std/src/hash/random.rs:67-71; library/std/src/sys/random/linux.rs:127, 159"
+    },
+    "super_key.SuperKeyManager.create_super_key": {
+      "class": "reachable",
+      "reason": "Stores the key with KeystoreDB::store_super_key, which arms a watchdog watch point.",
+      "citation": "keystore2/src/super_key.rs:785; keystore2/src/database.rs:1505; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "sw_keyblob.KeyBlob.compute_hmac": {
+      "class": "reachable",
+      "reason": "Calls serialize_params, whose u32 blob-size sums overflow.",
+      "citation": "keystore2/src/sw_keyblob.rs:265-273, 500, 549"
+    },
+    "sw_keyblob.deserialize_params": {
+      "class": "unreachable",
+      "reason": "Every read is length-checked and returns Err; the unwraps convert slices of the checked length; in consume_blob the offset is at most the blob data length and the length at most u32::MAX, so the usize sum cannot overflow on the 64-bit extraction target. Only allocation can fail otherwise.",
+      "citation": "keystore2/src/sw_keyblob.rs:320-392, 397-462; formal/EXTRACTION.md:49-52"
+    },
+    "sw_keyblob.get_tag_value": {
+      "class": "unreachable",
+      "reason": "Total function: a find_map over the slice comparing tags, returning an Option.",
+      "citation": "keystore2/src/sw_keyblob.rs:45-47"
+    },
+    "sw_keyblob.hidden_params": {
+      "class": "unreachable",
+      "reason": "Total function apart from allocation: get_tag_value, clones and pushes onto a new Vec.",
+      "citation": "keystore2/src/sw_keyblob.rs:279-294"
+    },
+    "sw_keyblob.serialize_params": {
+      "class": "reachable",
+      "reason": "blob_size += v.len() as u32 and blob_offset += blob_len overflow u32 when the blob parameters total at least 2^32 bytes, which the types admit on the 64-bit target; overflow checks are on in the Android build.",
+      "citation": "keystore2/src/sw_keyblob.rs:500, 549"
+    },
+    "utils.AesGcmKey.key": {
+      "class": "reachable",
+      "reason": "AesGcmKey is a public trait and AesGcm is implemented for every T: AesGcmKey; an implementation of key may panic.",
+      "citation": "keystore2/src/utils.rs:698-711"
+    },
+    "utils.check_android_permission": {
+      "class": "reachable",
+      "reason": "Arms a watchdog watch point (thread spawn, lock unwrap, join expect).",
+      "citation": "keystore2/src/utils.rs:228; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "utils.check_get_app_uids_affected_by_sid_permissions": {
+      "class": "reachable",
+      "reason": "Calls check_android_permission, which arms a watchdog watch point.",
+      "citation": "keystore2/src/utils.rs:210-214, 228; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "utils.count_key_entries": {
+      "class": "reachable",
+      "reason": "KeystoreDB::count_keys arms a watchdog watch point.",
+      "citation": "keystore2/src/utils.rs:665-672; keystore2/src/database.rs:2870; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "utils.list_key_entries": {
+      "class": "reachable",
+      "reason": "KeystoreDB::list_past_alias arms a watchdog watch point.",
+      "citation": "keystore2/src/utils.rs:633-645; keystore2/src/database.rs:2814; keystore2/watchdog/src/lib.rs:315, 338, 343"
+    },
+    "watchdog_helper.watchdog.watch": {
+      "class": "reachable",
+      "reason": "Arming locks the watchdog state with unwrap, joins the old thread with expect, and spawns a thread.",
+      "citation": "keystore2/src/watchdog_helper.rs:39-41; keystore2/watchdog/src/lib.rs:315, 338, 343; library/std/src/thread/functions.rs:131"
+    },
+    "watchdog_helper.watchdog.watch_millis": {
+      "class": "reachable",
+      "reason": "Arming locks the watchdog state with unwrap, joins the old thread with expect, and spawns a thread.",
+      "citation": "keystore2/src/watchdog_helper.rs:34-36; keystore2/watchdog/src/lib.rs:315, 338, 343; library/std/src/thread/functions.rs:131"
+    }
+  }
+}

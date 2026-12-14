@@ -57,26 +57,6 @@ recall add_der_len_ok (buf : alloc.vec.Vec Std.U8) (len : Std.Usize)
 #guard_msgs (whitespace := lax) in
 #print axioms add_der_len_ok
 
-recall add_der_len_fail_capacity (buf : alloc.vec.Vec Std.U8) (len : Std.Usize)
-    (hlen : len.val ≤ 0xffff)
-    (hover : Std.Usize.max < buf.val.length + (derLen len.val).length) :
-    sw_keyblob.add_der_len buf len = fail .maximumSizeExceeded
-
-/-- info: 'Keystore2Verify.SwKeyblob.add_der_len_fail_capacity' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- alloc.fmt.format,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms add_der_len_fail_capacity
-
 recall add_der_len_err (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
     (buf : alloc.vec.Vec Std.U8) (len : Std.Usize) (hlen : 0xffff < len.val) :
     ∃ e, sw_keyblob.add_der_len buf len = ok (.Err e, buf) ∧ IsBlobErr root e
@@ -740,44 +720,6 @@ recall compute_hmac_err_hmac (root : anyhow.Error → ErrRoot) (hfrom : CryptoFr
 #guard_msgs (whitespace := lax) in
 #print axioms compute_hmac_err_hmac
 
-recall compute_hmac_fail_hmac (data : Slice Std.U8) (hidden : Slice KeyParam)
-    (hd : alloc.vec.Vec Std.U8) (msg : Slice Std.U8) (x : Error)
-    (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
-    (hmsg : msg.val = data.val ++ hd.val)
-    (hhmac : keystore2_crypto.hmac_sha256 sw_keyblob.KeyBlob.LEGACY_HMAC_KEY msg = fail x) :
-    sw_keyblob.KeyBlob.compute_hmac data hidden = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.compute_hmac_fail_hmac' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.serialize_params,
- Vec.truncate,
- anyhow.Error.Insts.CoreConvertFrom.from,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms compute_hmac_fail_hmac
-
-recall compute_hmac_fail_capacity (data : Slice Std.U8) (hidden : Slice KeyParam)
-    (hd : alloc.vec.Vec Std.U8) (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
-    (hover : Std.Usize.max < data.val.length + hd.val.length) :
-    sw_keyblob.KeyBlob.compute_hmac data hidden = fail .panic
-
-/-- info: 'Keystore2Verify.SwKeyblob.compute_hmac_fail_capacity' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.serialize_params,
- Vec.truncate,
- anyhow.Error.Insts.CoreConvertFrom.from,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms compute_hmac_fail_capacity
-
 recall compute_hmac_ok_of_result (htrunc : AllocVecTruncateSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (t : alloc.vec.Vec Std.U8)
     (h : sw_keyblob.KeyBlob.compute_hmac data hidden = ok (.Ok t)) :
@@ -1058,40 +1000,6 @@ recall new_from_serialized_err_hw
 #guard_msgs (whitespace := lax) in
 #print axioms new_from_serialized_err_hw
 
-recall new_from_serialized_fail_hw (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
-    (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
-    (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
-    (hd2 : d2.val = data.val.drop (5 + u32At data.val 1)) (x : Error)
-    (hdes : sw_keyblob.deserialize_params d2 = fail x) :
-    sw_keyblob.KeyBlob.new_from_serialized data hidden = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.new_from_serialized_fail_hw' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms new_from_serialized_fail_hw
-
 recall new_from_serialized_err_sw
     (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec)
     (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8) (hidden : Slice KeyParam)
@@ -1128,42 +1036,6 @@ recall new_from_serialized_err_sw
  keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
 #guard_msgs (whitespace := lax) in
 #print axioms new_from_serialized_err_sw
-
-recall new_from_serialized_fail_sw (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
-    (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
-    (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
-    (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
-    (hw : alloc.vec.Vec KeyParam) (d3 : Slice Std.U8)
-    (hdes1 : sw_keyblob.deserialize_params d2 = ok (.Ok hw, d3)) (x : Error)
-    (hdes2 : sw_keyblob.deserialize_params d3 = fail x) :
-    sw_keyblob.KeyBlob.new_from_serialized data hidden = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.new_from_serialized_fail_sw' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms new_from_serialized_fail_sw
 
 recall new_from_serialized_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
@@ -1351,44 +1223,6 @@ recall new_from_serialized_ok_layout_of_result (hsize : SizeOfLaw Std.U32 4)
  keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
 #guard_msgs (whitespace := lax) in
 #print axioms new_from_serialized_ok_layout_of_result
-
-recall export_key_fail_hidden (data : Slice Std.U8) (params : Slice KeyParam) (x : Error)
-    (hh : sw_keyblob.hidden_params params
-      (Array.to_slice (Array.make 1#usize [sw_keyblob.SOFTWARE_ROOT_OF_TRUST])) = fail x) :
-    sw_keyblob.export_key data params = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.export_key_fail_hidden' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.get_tag_value,
- sw_keyblob.hidden_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- EcCurve.EcCurve.Insts.CoreFmtDebug.fmt,
- KeyFormat.KeyFormat.Insts.CoreFmtDebug.fmt,
- KeyParameter.KeyParameter.Insts.CoreCloneClone.clone,
- KeyParameterValue.KeyParameterValue.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms export_key_fail_hidden
 
 recall export_key_ok_mac (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
     (data : Slice Std.U8) (params : Slice KeyParam)
@@ -1629,44 +1463,6 @@ recall export_key_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeS
 #guard_msgs (whitespace := lax) in
 #print axioms export_key_fail_rest
 
-recall export_key_fail_capacity (data : Slice Std.U8) (params : Slice KeyParam)
-    (kb : sw_keyblob.KeyBlob) (hp : ParsesTo data params (ok (.Ok kb)))
-    (hover : ¬ CombinedFits kb) :
-    sw_keyblob.export_key data params = fail .panic
-
-/-- info: 'Keystore2Verify.SwKeyblob.export_key_fail_capacity' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.get_tag_value,
- sw_keyblob.hidden_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- EcCurve.EcCurve.Insts.CoreFmtDebug.fmt,
- KeyFormat.KeyFormat.Insts.CoreFmtDebug.fmt,
- KeyParameter.KeyParameter.Insts.CoreCloneClone.clone,
- KeyParameterValue.KeyParameterValue.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms export_key_fail_capacity
-
 recall export_key_err_no_algorithm (root : anyhow.Error → ErrRoot) (hlaw : BlobErrLaws root)
     (hclone : KeyParameterCloneLaw) (data : Slice Std.U8) (params : Slice KeyParam)
     (kb : sw_keyblob.KeyBlob) (hp : ParsesTo data params (ok (.Ok kb)))
@@ -1870,87 +1666,6 @@ recall export_key_err_no_curve (root : anyhow.Error → ErrRoot) (hlaw : BlobErr
  KeyParameterValue.KeyParameterValue.Insts.CoreFmtDebug.fmt] -/
 #guard_msgs (whitespace := lax) in
 #print axioms export_key_err_no_curve
-
-recall export_key_fail_get_algorithm (hclone : KeyParameterCloneLaw) (data : Slice Std.U8)
-    (params : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
-    (hp : ParsesTo data params (ok (.Ok kb))) (comb : Slice KeyParam)
-    (hcomb : CombinedOf kb comb) (x : Error)
-    (hget : sw_keyblob.get_tag_value comb Tag.Tag.ALGORITHM = fail x) :
-    sw_keyblob.export_key data params = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.export_key_fail_get_algorithm' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.get_tag_value,
- sw_keyblob.hidden_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- EcCurve.EcCurve.Insts.CoreFmtDebug.fmt,
- KeyFormat.KeyFormat.Insts.CoreFmtDebug.fmt,
- KeyParameter.KeyParameter.Insts.CoreCloneClone.clone,
- KeyParameterValue.KeyParameterValue.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms export_key_fail_get_algorithm
-
-recall export_key_fail_get_curve (hclone : KeyParameterCloneLaw) (data : Slice Std.U8)
-    (params : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
-    (hp : ParsesTo data params (ok (.Ok kb))) (comb : Slice KeyParam)
-    (hcomb : CombinedOf kb comb) (x : Error)
-    (hget : sw_keyblob.get_tag_value comb Tag.Tag.ALGORITHM = ok (some (algV algEC)))
-    (hcurve : sw_keyblob.get_tag_value comb Tag.Tag.EC_CURVE = fail x) :
-    sw_keyblob.export_key data params = fail x
-
-/-- info: 'Keystore2Verify.SwKeyblob.export_key_fail_get_curve' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- anyhow.Error,
- binder.ExceptionCode,
- binder.StatusCode,
- keystore2_crypto.hmac_sha256,
- sw_keyblob.deserialize_params,
- sw_keyblob.get_tag_value,
- sw_keyblob.hidden_params,
- sw_keyblob.serialize_params,
- alloc.fmt.format,
- core.mem.size_of,
- Shared0Slice.Insts.CoreCmpPartialEqVec.ne,
- Vec.truncate,
- anyhow.error.Error.context,
- anyhow.error.Error.new,
- core.fmt.Arguments.from_str_nonconst,
- core.num.U32.from_ne_bytes,
- core.slice.Slice.first,
- anyhow.Error.Insts.CoreConvertFrom.from,
- error.Error.Insts.CoreFmtDebug.fmt,
- error.Error.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreFmtDisplay.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
- keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
- EcCurve.EcCurve.Insts.CoreFmtDebug.fmt,
- KeyFormat.KeyFormat.Insts.CoreFmtDebug.fmt,
- KeyParameter.KeyParameter.Insts.CoreCloneClone.clone,
- KeyParameterValue.KeyParameterValue.Insts.CoreFmtDebug.fmt] -/
-#guard_msgs (whitespace := lax) in
-#print axioms export_key_fail_get_curve
 
 recall export_key_err_curve (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
     (hclone : KeyParameterCloneLaw) (data : Slice Std.U8) (params : Slice KeyParam)

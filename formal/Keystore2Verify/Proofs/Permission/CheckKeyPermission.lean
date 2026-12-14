@@ -187,24 +187,6 @@ theorem check_key_permission_lookup_err (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from]
 
-/-- conditional: the access vector does not cover `perm`, the domain is `APP`, the caller uid
-equals the namespace, and `getcon` fails with `x`. The result is `fail x`.
-Hypothesis: the outcome of `getcon`. No law is needed. -/
-theorem check_key_permission_app_getcon_fail
-    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
-    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
-    (hnc : ¬ Covers perm access_vector)
-    (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
-    (x : Error) (hget : keystore2_selinux.getcon = fail x) :
-    permission.check_key_permission caller_uid caller_ctx perm key access_vector = fail x := by
-  have hd : key.domain = (0#iscalar : Std.I32) := hdom
-  have hne : (caller_uid != key.nspace) = false := by simp [heq]
-  rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
-    simp [includes_false, hnc, hd, hne, hget,
-      core.hint.must_use, CoreOpsTry.branch,
-      CoreOpsTry_traitFromResidualResult.from_residual,
-      FromSame.from]
-
 /-- conditional: the access vector does not cover `perm`, the domain is `SELINUX` or `BLOB`, and
 the namespace lookup returns `fail x`. The caller returns the same `fail x`; the statement does
 not identify the cause of the opaque lookup failure. Hypothesis: the outcome of the lookup. No law is needed. -/

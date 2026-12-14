@@ -51,43 +51,6 @@ theorem add_der_len_ok (buf : alloc.vec.Vec Std.U8) (len : Std.Usize)
       simpa using Nat.and_two_pow_sub_one_eq_mod len.val 8
     simp [this]
 
-/-- exact: for a length up to `0xffff`, if the buffer has no room for the encoding (one push per
-byte of `derLen len`), a push fails and `add_der_len` returns `fail .maximumSizeExceeded`. Room means the bound of the
-Aeneas vector model (at most `usize::MAX` bytes). In Rust the panic comes at the lower limit of
-`isize::MAX` bytes, so this statement describes the model and is not a capacity guarantee for the
-Rust code. -/
-theorem add_der_len_fail_capacity (buf : alloc.vec.Vec Std.U8) (len : Std.Usize)
-    (hlen : len.val ≤ 0xffff)
-    (hover : Std.Usize.max < buf.val.length + (derLen len.val).length) :
-    sw_keyblob.add_der_len buf len = fail .maximumSizeExceeded := by
-  unfold sw_keyblob.add_der_len
-  by_cases h1 : len.val ≤ 127
-  · have hd : derLen len.val = [len.val] := by simp [derLen, h1]
-    rw [hd] at hover
-    simp [lift, h1, push_fail_aux buf _ (by simpa using hover)]
-  by_cases h2 : len.val ≤ 255
-  · have hd : derLen len.val = [0x81, len.val] := by simp [derLen, h1, h2]
-    rw [hd] at hover
-    simp at hover
-    by_cases c1 : buf.val.length + 1 ≤ Std.Usize.max
-    · obtain ⟨b1, hb1, hv1⟩ := push_ok_aux buf 129#u8 c1
-      simp [lift, h1, h2, hb1, push_fail_aux b1 _ (by rw [hv1]; simp; omega)]
-    · simp [lift, h1, h2, push_fail_aux buf _ (by omega)]
-  · have hd : derLen len.val = [0x82, len.val / 256, len.val % 256] := by
-      simp [derLen, h1, h2]
-    rw [hd] at hover
-    simp at hover
-    have hl : len.val ≤ 65535 := hlen
-    obtain ⟨z, hz, hzv⟩ := usize_shr8 len
-    by_cases c1 : buf.val.length + 1 ≤ Std.Usize.max
-    · obtain ⟨b1, hb1, hv1⟩ := push_ok_aux buf 130#u8 c1
-      by_cases c2 : b1.val.length + 1 ≤ Std.Usize.max
-      · obtain ⟨b2, hb2, hv2⟩ := push_ok_aux b1 (UScalar.cast .U8 z) c2
-        simp [lift, h1, h2, hl, hz, hb1, hb2,
-          push_fail_aux b2 _ (by rw [hv2, hv1]; simp; omega)]
-      · simp [lift, h1, h2, hl, hz, hb1, push_fail_aux b1 _ (by omega)]
-    · simp [lift, h1, h2, hl, push_fail_aux buf _ (by omega)]
-
 /-- conditional: for a length above `0xffff`, `add_der_len` returns an error whose root cause is
 `INVALID_KEY_BLOB`, and the buffer is returned unchanged. Hypotheses: the length is above
 `0xffff`, and the shared laws of `BlobErrFmtLaws`. -/

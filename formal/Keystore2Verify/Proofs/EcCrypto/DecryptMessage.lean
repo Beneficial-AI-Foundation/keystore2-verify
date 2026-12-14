@@ -355,23 +355,6 @@ theorem decrypt_message_fail_public_key (self : ec_crypto.ECDHPrivateKey)
     FromSame.from,
     Result.or_else]
 
-/-- conditional: if `public_key` returns `Ok` and `agree_key` (version `Current`) fails, then
-`decrypt_message` returns the same `fail x`. Hypotheses: the outcomes of the two calls. No law is
-needed. -/
-theorem decrypt_message_fail_agree_key (self : ec_crypto.ECDHPrivateKey)
-    (sender salt iv ct tag : Slice Std.U8)
-    (rpk : alloc.vec.Vec Std.U8) (x : Error)
-    (hpk : ec_crypto.ECDHPrivateKey.public_key self = ok (.Ok rpk))
-    (ha : ec_crypto.ECDHPrivateKey.agree_key self salt sender sender
-      (Vec.deref rpk) keystore2_crypto.EcdhComputeKeyVersion.Current = fail x) :
-    ec_crypto.ECDHPrivateKey.decrypt_message self sender salt iv ct tag = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.decrypt_message
-  simp [hpk, ha,
-    core.hint.must_use, CoreOpsTry.branch,
-    CoreOpsTry_traitFromResidualResult.from_residual,
-    FromSame.from,
-    Result.or_else]
-
 /-- exact: the fallback closure of `decrypt_message` does not look at the error of the first
 decryption. Its result is the same for every error value. -/
 theorem decrypt_message_closure_ignores_error

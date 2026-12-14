@@ -97,43 +97,6 @@ theorem compute_hmac_err_hmac (root : anyhow.Error → ErrRoot) (hfrom : CryptoF
   simp [hser, hv, hc, hm, hhmac, he, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-/-- conditional: if `serialize_params hidden` returns `Ok hd` and `hmac_sha256` fails on the
-message `data ++ hd`, then `compute_hmac` returns the same `fail x`.
-Hypotheses: the two outcomes, and `msg` is the bytes `data ++ hd`. -/
-theorem compute_hmac_fail_hmac (data : Slice Std.U8) (hidden : Slice KeyParam)
-    (hd : alloc.vec.Vec Std.U8) (msg : Slice Std.U8) (x : Error)
-    (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
-    (hmsg : msg.val = data.val ++ hd.val)
-    (hhmac : keystore2_crypto.hmac_sha256 sw_keyblob.KeyBlob.LEGACY_HMAC_KEY msg = fail x) :
-    sw_keyblob.KeyBlob.compute_hmac data hidden = fail x := by
-  obtain ⟨v, c, hv, hc, hcv⟩ := hmac_combine_ok data hd (fits_of_msg data hd msg hmsg)
-  have hm := deref_eq_of_val c msg (by rw [hmsg, hcv])
-  unfold sw_keyblob.KeyBlob.compute_hmac
-  simp [hser, hv, hc, hm, hhmac, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-- conditional: if `serialize_params hidden` returns `Ok hd` and `data ++ hd` is longer than the
-largest vector, `compute_hmac` panics. Hypotheses: the outcome of `serialize_params`, and the
-total length is above `Usize.max`. That is the bound of the Aeneas vector model; in Rust the panic
-comes at the lower limit of `isize::MAX` bytes. So this statement describes the model and is not a
-capacity guarantee for the Rust code. -/
-theorem compute_hmac_fail_capacity (data : Slice Std.U8) (hidden : Slice KeyParam)
-    (hd : alloc.vec.Vec Std.U8) (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
-    (hover : Std.Usize.max < data.val.length + hd.val.length) :
-    sw_keyblob.KeyBlob.compute_hmac data hidden = fail .panic := by
-  have hl : ¬ (data.val.length + hd.val.length ≤ Std.Usize.max) := by omega
-  obtain ⟨v, hv, hvv⟩ := to_vec_u8 data
-  have hl' : ¬ (v.length + (alloc.vec.Vec.deref hd).length ≤ Std.Usize.max) := by
-    have hdv : (alloc.vec.Vec.deref hd).val = hd.val := by simp [alloc.vec.Vec.deref]
-    simp only [alloc.vec.Vec.length, Slice.length, hdv, hvv]
-    exact hl
-  have hext : alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v (alloc.vec.Vec.deref hd)
-      = fail .panic := by
-    unfold alloc.vec.Vec.extend_from_slice
-    simp [hl']
-  unfold sw_keyblob.KeyBlob.compute_hmac
-  simp [hser, hv, hext, core.result.Result.Insts.CoreOpsTry.branch]
-
 /-- The returned bytes come from truncating the primitive tag for the actual serialized input. -/
 theorem compute_hmac_ok_of_result (htrunc : AllocVecTruncateSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (t : alloc.vec.Vec Std.U8)
@@ -172,8 +135,18 @@ theorem compute_hmac_ok_of_result (htrunc : AllocVecTruncateSpec) (data : Slice 
           simp [hs, hv, hc, hr, core.result.Result.Insts.CoreOpsTry.branch] at h
         · unfold sw_keyblob.KeyBlob.compute_hmac at h
           simp [hs, hv, hc, hr, core.result.Result.Insts.CoreOpsTry.branch] at h
-      · rw [compute_hmac_fail_capacity data hidden hd hs (by omega)] at h
-        simp at h
+      · have hl : ¬ (data.val.length + hd.val.length ≤ Std.Usize.max) := hfit
+        obtain ⟨v, hv, hvv⟩ := to_vec_u8 data
+        have hl' : ¬ (v.length + (alloc.vec.Vec.deref hd).length ≤ Std.Usize.max) := by
+          have hdv : (alloc.vec.Vec.deref hd).val = hd.val := by simp [alloc.vec.Vec.deref]
+          simp only [alloc.vec.Vec.length, Slice.length, hdv, hvv]
+          exact hl
+        have hext : alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v (alloc.vec.Vec.deref hd)
+            = fail .panic := by
+          unfold alloc.vec.Vec.extend_from_slice
+          simp [hl']
+        unfold sw_keyblob.KeyBlob.compute_hmac at h
+        simp [hs, hv, hext, core.result.Result.Insts.CoreOpsTry.branch] at h
     | Err e =>
       rw [compute_hmac_err_serialize data hidden e hs] at h
       simp at h

@@ -40,12 +40,4 @@ theorem generate_err (root : anyhow.Error → ErrRoot)
     call_once]
   exact h1
 
-/-- conditional: if `ec_key_generate_key` fails, then `generate` returns the same `fail x`.
-Hypothesis: the outcome of the call. No law is needed. -/
-theorem generate_fail (x : Error)
-    (hgen : keystore2_crypto.ec_key_generate_key = fail x) :
-    ec_crypto.ECDHPrivateKey.generate = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.generate
-  simp [hgen]
-
 end Keystore2Verify.EcCrypto

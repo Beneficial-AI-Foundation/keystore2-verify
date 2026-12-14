@@ -71,28 +71,6 @@ theorem public_key_fail_get_point (self : ec_crypto.ECDHPrivateKey)
   unfold ec_crypto.ECDHPrivateKey.public_key
   simp [hkey, hpt]
 
-/-- conditional: if `ec_key_get0_public_key` fails, then `public_key` returns the same `fail x`.
-Hypothesis: the outcome of this call. No law is needed. -/
-theorem public_key_fail_get0_public_key (self : ec_crypto.ECDHPrivateKey) (x : Error)
-    (hkey : keystore2_crypto.ec_key_get0_public_key self = fail x) :
-    ec_crypto.ECDHPrivateKey.public_key self = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.public_key
-  simp [hkey]
-
-/-- conditional: if `ec_key_get0_public_key` and `get_point` succeed and `ec_point_point_to_oct`
-fails, then `public_key` returns the same `fail x`. Hypotheses: the outcomes of the three calls. No
-law is needed. -/
-theorem public_key_fail_point_to_oct (self : ec_crypto.ECDHPrivateKey)
-    (pt : keystore2_crypto.BorrowedECPoint) (eps : keystore2_crypto_bindgen.ec_point_st)
-    (x : Error)
-    (hkey : keystore2_crypto.ec_key_get0_public_key self = ok pt)
-    (hpt : keystore2_crypto.BorrowedECPoint.get_point pt = ok eps)
-    (hoct : keystore2_crypto.ec_point_point_to_oct eps = fail x) :
-    ec_crypto.ECDHPrivateKey.public_key self = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.public_key
-  simp [hkey, hpt, hoct]
-
-
 /-- Length bounds on the public key bytes returned to the caller. -/
 theorem public_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
     (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8)) (hlen : EcPointPointToOctSpec)

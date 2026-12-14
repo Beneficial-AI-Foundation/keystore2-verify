@@ -50,15 +50,6 @@ theorem private_key_err (root : anyhow.Error → ErrRoot)
   simp [hm, ha, hs, core.hint.must_use]
   exact h1
 
-/-- conditional: if `ec_key_marshal_private_key key` fails, then `private_key key` returns the same
-`fail x`. Hypothesis: the outcome of the call. No law is needed. -/
-theorem private_key_fail (self : ec_crypto.ECDHPrivateKey) (x : Error)
-    (hm : keystore2_crypto.ec_key_marshal_private_key self = fail x) :
-    ec_crypto.ECDHPrivateKey.private_key self = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.private_key
-  simp [hm]
-
-
 /-- Length of the private key bytes returned to the caller. -/
 theorem private_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
     (hctx : CryptoCtxLaw root keystore2_crypto.zvec.ZVec) (hlen : EcKeyMarshalPrivateKeySpec)

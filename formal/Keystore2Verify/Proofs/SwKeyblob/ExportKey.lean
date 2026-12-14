@@ -16,17 +16,6 @@ enforced parameters followed by the software enforced ones, and the tag lookups 
 allocation success. Outcomes of opaque calls are explicit hypotheses in the forward statements
 and recovered witnesses in the inverses. -/
 
-/-- conditional: if `hidden_params` fails, `export_key` returns the same `fail x`. The translated
-`hidden_params` returns a vector, never `Err`, so there is no error case to state. It is the
-first call of `export_key`. Hypothesis: the failure `x` as the outcome of `hidden_params` on
-`params` and the software root of trust. -/
-theorem export_key_fail_hidden (data : Slice Std.U8) (params : Slice KeyParam) (x : Error)
-    (hh : sw_keyblob.hidden_params params
-      (Array.to_slice (Array.make 1#usize [sw_keyblob.SOFTWARE_ROOT_OF_TRUST])) = fail x) :
-    sw_keyblob.export_key data params = fail x := by
-  unfold sw_keyblob.export_key
-  simp [lift, hh]
-
 /-- conditional: if `export_key` returns `Ok`, the blob passed the MAC check. There is a hidden
 input `hidden`, the outcome of `hidden_params` on `params` (`HiddenOf`), such that the blob has at
 least 21 bytes and its last 8 bytes equal the MAC computed over the other bytes and `hidden`
@@ -105,25 +94,6 @@ theorem export_key_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNe
   obtain ⟨x, hx⟩ := nfs_fail_rest hsize hne hfirst hfrom data hidden hpast d2 hd2 hw d3 hdes1 sw
     d4 hdes2 hrest
   exact ⟨x, ek_fail_parse data params x ⟨hidden, hid, hx⟩⟩
-
-/-- conditional: if the parser returns a blob whose two parameter lists do not fit in one vector,
-`export_key` panics. Hypotheses: `ParsesTo` with `Ok kb`, and the lengths of the two lists add up
-to more than `Usize.max`. That is the bound of the Aeneas vector model (`CombinedFits`); in Rust
-the panic comes at the lower limit of `isize::MAX` bytes, which for `KeyParameter` is a smaller
-count. So this statement describes the model and is not a capacity guarantee for the Rust code. -/
-theorem export_key_fail_capacity (data : Slice Std.U8) (params : Slice KeyParam)
-    (kb : sw_keyblob.KeyBlob) (hp : ParsesTo data params (ok (.Ok kb)))
-    (hover : ¬ CombinedFits kb) :
-    sw_keyblob.export_key data params = fail .panic := by
-  obtain ⟨hidden, ⟨rots, hv, hr, hh, hd⟩, hn⟩ := hp
-  subst hr hd
-  unfold sw_keyblob.export_key
-  have hover' : ¬ ((kb.hw_enforced.val).length + (Vec.deref kb.sw_enforced).val.length ≤
-      Std.Usize.max) := by
-    unfold CombinedFits at hover
-    simpa [Vec.deref] using hover
-  simp [lift, hh, hn, core.result.Result.Insts.CoreOpsTry.branch,
-    alloc.vec.Vec.extend_from_slice, hover']
 
 /-- conditional: if the `ALGORITHM` lookup returns `none`, `export_key` returns an error whose root
 cause is `INVALID_KEY_BLOB`. Hypotheses: `ParsesTo` with `Ok kb`, `comb` is the two lists joined,
@@ -266,40 +236,6 @@ theorem export_key_err_no_curve (root : anyhow.Error → ErrRoot) (hlaw : BlobEr
     he0, ha, hs0, core.hint.must_use, he1,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
-
-/-- conditional: if `get_tag_value comb ALGORITHM` fails, `export_key` returns the same `fail x`.
-The translated `get_tag_value` returns an `Option`, never `Err`, so there is no error case to
-state. Hypotheses: `ParsesTo` with `Ok kb`, `comb` is the two lists joined, the failure
-`x` as the outcome of `get_tag_value`, and the law `KeyParameterCloneLaw`. -/
-theorem export_key_fail_get_algorithm (hclone : KeyParameterCloneLaw) (data : Slice Std.U8)
-    (params : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
-    (hp : ParsesTo data params (ok (.Ok kb))) (comb : Slice KeyParam)
-    (hcomb : CombinedOf kb comb) (x : Error)
-    (hget : sw_keyblob.get_tag_value comb Tag.Tag.ALGORITHM = fail x) :
-    sw_keyblob.export_key data params = fail x := by
-  obtain ⟨hidden, ⟨rots, hv, hr, hh, hd⟩, hn⟩ := hp
-  subst hr hd
-  obtain ⟨cs, hex, hcs⟩ := ek_comb hclone kb comb hcomb
-  unfold sw_keyblob.export_key
-  simp [lift, hh, hn, hex, hcs, hget, core.result.Result.Insts.CoreOpsTry.branch]
-
-/-- conditional: for an EC key, if `get_tag_value comb EC_CURVE` fails, `export_key` returns
-the same `fail x`. Hypotheses: as for `export_key_fail_get_algorithm`, with `Algorithm(EC)` as the
-outcome of the first lookup and the failure `x` as the outcome of the second. -/
-theorem export_key_fail_get_curve (hclone : KeyParameterCloneLaw) (data : Slice Std.U8)
-    (params : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
-    (hp : ParsesTo data params (ok (.Ok kb))) (comb : Slice KeyParam)
-    (hcomb : CombinedOf kb comb) (x : Error)
-    (hget : sw_keyblob.get_tag_value comb Tag.Tag.ALGORITHM = ok (some (algV algEC)))
-    (hcurve : sw_keyblob.get_tag_value comb Tag.Tag.EC_CURVE = fail x) :
-    sw_keyblob.export_key data params = fail x := by
-  obtain ⟨hidden, ⟨rots, hv, hr, hh, hd⟩, hn⟩ := hp
-  subst hr hd
-  obtain ⟨cs, hex, hcs⟩ := ek_comb hclone kb comb hcomb
-  unfold sw_keyblob.export_key
-  simp [lift, hh, hn, hex, hcs, hget, hcurve, core.result.Result.Insts.CoreOpsTry.branch,
-    core.option.Option.ok_or_else, algEC, KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt,
-    IScalar.ofIntCore]
 
 /-- conditional: for an EC key whose returned `EC_CURVE` value is not `EcCurve` of P-224, P-256,
 P-384, P-521 or Curve25519, `export_key` returns an error whose root cause is `INVALID_KEY_BLOB`.
@@ -472,6 +408,8 @@ theorem export_key_err_nist_body_len (root : anyhow.Error → ErrRoot)
        EcCurve.EcCurve.P_384, EcCurve.EcCurve.P_521, hw,
        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
        core.convert.FromSame.from])
+
+set_option maxHeartbeats 400000 in
 /-- Recover the parse and the actual tag lookups from the returned triple. NIST wrapping
 specifies bytes constructed by this function, not whether an ASN.1 decoder accepts them. -/
 theorem export_key_ok_of_result (hclone : KeyParameterCloneLaw) (data : Slice Std.U8)
@@ -494,7 +432,16 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneLaw) (data : Slice St
   have hp' : ParsesTo data params (ok (.Ok kb)) := ⟨_, ⟨rots, hv, hr, hh, hd⟩, hn⟩
   have hfit : CombinedFits kb := by
     by_contra hover
-    rw [export_key_fail_capacity data params kb hp' hover] at h0
+    have hover' : ¬ ((kb.hw_enforced.val).length + (Vec.deref kb.sw_enforced).val.length ≤
+        Std.Usize.max) := by
+      unfold CombinedFits at hover
+      simpa [Vec.deref] using hover
+    have hpanic : sw_keyblob.export_key data params = fail .panic := by
+      subst hr hd
+      unfold sw_keyblob.export_key
+      simp [lift, hh, hn, core.result.Result.Insts.CoreOpsTry.branch,
+        alloc.vec.Vec.extend_from_slice, hover']
+    rw [hpanic] at h0
     simp at h0
   have hlt : (kb.hw_enforced.val ++ kb.sw_enforced.val).length ≤ Std.Usize.max := by
     unfold CombinedFits at hfit
