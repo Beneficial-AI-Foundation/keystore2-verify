@@ -15,7 +15,7 @@ theorem bind_eq_ok_inv {A B : Type} (x : Result A) (k : A → Result B) (b : B)
   | vis i k' => simp at h
   | div => simp at h
 
-/-- For a length above `0xffff`, `add_der_len` never returns `Ok`, whatever the laws. -/
+/-- For a length above `0xffff`, `add_der_len` never returns `Ok`, whatever the assumptions. -/
 theorem add_der_len_big (buf : alloc.vec.Vec Std.U8) (len : Std.Usize) (hlen : 0xffff < len.val)
     (r : core.result.Result Unit anyhow.Error) (b : alloc.vec.Vec Std.U8)
     (h : sw_keyblob.add_der_len buf len = ok (r, b)) : ∃ e, r = .Err e := by

@@ -3,7 +3,7 @@ import Keystore2Verify.Specs.Defs.Externals
 /-!
 # Definitions for the statements about `entropy.rs`
 
-The `context` call of `get_entropy` is the shared assumption `ResultContextLaw` at one
+The `context` call of `get_entropy` is the shared assumption `ResultContextAssumption` at one
 instance. Nothing here is an axiom.
 -/
 
@@ -21,7 +21,7 @@ Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
 Domain: every crypto error (none has a source) and every `&str` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev CryptoStrCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.crypto x) root
+  ResultContextAssumption (fun x => ErrRoot.crypto x) root
     (context (T := T) (Blanket CoreErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 

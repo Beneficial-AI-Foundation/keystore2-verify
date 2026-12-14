@@ -32,22 +32,22 @@ open Aeneas Aeneas.Std Result keystore2
 namespace Keystore2Verify.Externals
 
 /-!
-# The laws about external functions can hold together
+# The assumptions about external functions can hold together
 
-These are abstract model obligations for the queue, error and byte-reading laws. The queue
+These are abstract model obligations for the queue, error and byte-reading assumptions. The queue
 statement covers each element type; the error statement chooses one classifier across result
-and context types. The crypto length laws are tested together by `ec_crypto_laws_satisfiable`.
+and context types. The crypto length assumptions are tested together by `ec_crypto_assumptions_satisfiable`.
 Neither module supplies a joint model for all closed contracts on concrete extracted symbols.
 Each statement here is proved by an explicit model.
 -/
 
-theorem vecdeque_laws_satisfiable (T : Type) :
+theorem vecdeque_assumptions_satisfiable (T : Type) :
     ∃ (Q : Type) (view : Q → List T) (new : Result Q) (len : Q → Result Std.Usize)
       (is_empty : Q → Result Bool) (clear : Q → Result Q) (push_back : Q → T → Result Q)
       (split_off : Q → Std.Usize → Result (Q × Q)),
-      VecDequeNewLaw view new ∧ VecDequeLenLaw view len ∧ VecDequeIsEmptyLaw view is_empty ∧
-      VecDequeClearLaw view clear ∧ VecDequePushBackLaw view push_back ∧
-      VecDequeSplitOffLaw view split_off := by
+      VecDequeNewAssumption view new ∧ VecDequeLenAssumption view len ∧ VecDequeIsEmptyAssumption view is_empty ∧
+      VecDequeClearAssumption view clear ∧ VecDequePushBackAssumption view push_back ∧
+      VecDequeSplitOffAssumption view split_off := by
   let Q := {l : List T // l.length ≤ Std.Usize.max}
   have hb : queueBound ≤ Std.Usize.max := Nat.div_le_self _ _
   refine ⟨Q, Subtype.val, ok ⟨[], by simp⟩,
@@ -71,7 +71,7 @@ theorem vecdeque_laws_satisfiable (T : Type) :
     exact ⟨⟨_, by have := q.2; simp; omega⟩, ⟨_, by have := q.2; simp; omega⟩,
       by simp [h], rfl, rfl⟩
 
-theorem anyhow_laws_satisfiable :
+theorem anyhow_assumptions_satisfiable :
     ∃ (Err : Type) (root : Err → ErrRoot), ∀ (T C : Type),
     ∃ (newKs : error.Error → Result Err) (newSel : keystore2_selinux.Error → Result Err)
       (newCrypto : keystore2_crypto.error.Error → Result Err)
@@ -86,17 +86,17 @@ theorem anyhow_laws_satisfiable :
         Result (core.result.Result T Err))
       (resCrypto : core.result.Result T keystore2_crypto.error.Error → C →
         Result (core.result.Result T Err)),
-      ErrorNewLaw root ErrRoot.ks newKs ∧ ErrorNewLaw root ErrRoot.selinux newSel ∧
-      ErrorNewLaw root ErrRoot.crypto newCrypto ∧
-      ErrorFromLaw root ErrRoot.ks fromKs ∧ ErrorFromLaw root ErrRoot.selinux fromSel ∧
-      ErrorFromLaw root ErrRoot.crypto fromCrypto ∧
-      ErrorContextLaw root context ∧ ExtContextErrorLaw root extError ∧
-      ExtContextBlanketLaw root ErrRoot.ks extKs ∧
-      ExtContextBlanketLaw root ErrRoot.selinux extSel ∧
-      ExtContextBlanketLaw root ErrRoot.crypto extCrypto ∧
-      ResultContextLaw root root resAny ∧ ResultContextLaw ErrRoot.ks root resKs ∧
-      ResultContextLaw ErrRoot.selinux root resSel ∧
-      ResultContextLaw ErrRoot.crypto root resCrypto := by
+      ErrorNewAssumption root ErrRoot.ks newKs ∧ ErrorNewAssumption root ErrRoot.selinux newSel ∧
+      ErrorNewAssumption root ErrRoot.crypto newCrypto ∧
+      ErrorFromAssumption root ErrRoot.ks fromKs ∧ ErrorFromAssumption root ErrRoot.selinux fromSel ∧
+      ErrorFromAssumption root ErrRoot.crypto fromCrypto ∧
+      ErrorContextAssumption root context ∧ ExtContextErrorAssumption root extError ∧
+      ExtContextBlanketAssumption root ErrRoot.ks extKs ∧
+      ExtContextBlanketAssumption root ErrRoot.selinux extSel ∧
+      ExtContextBlanketAssumption root ErrRoot.crypto extCrypto ∧
+      ResultContextAssumption root root resAny ∧ ResultContextAssumption ErrRoot.ks root resKs ∧
+      ResultContextAssumption ErrRoot.selinux root resSel ∧
+      ResultContextAssumption ErrRoot.crypto root resCrypto := by
   refine ⟨ErrRoot, id, fun T C => ?_⟩
   let res : ∀ {E : Type}, (E → ErrRoot) → core.result.Result T E → C →
       Result (core.result.Result T ErrRoot) := fun w r _ =>
@@ -115,11 +115,11 @@ theorem anyhow_laws_satisfiable :
     ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩,
     ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩, ⟨fun _ _ => rfl, fun _ _ => ⟨_, rfl, rfl⟩⟩⟩
 
-theorem std_laws_satisfiable :
+theorem std_assumptions_satisfiable :
     ∃ (u32 : Array Std.U8 4#usize → Result Std.U32) (i32 : Array Std.U8 4#usize → Result Std.I32)
       (i64 : Array Std.U8 8#usize → Result Std.I64),
-      FromNeBytesLaw 4#usize (fun x => x.bv) u32 ∧ FromNeBytesLaw 4#usize (fun x => x.bv) i32 ∧
-      FromNeBytesLaw 8#usize (fun x => x.bv) i64 := by
+      FromNeBytesAssumption 4#usize (fun x => x.bv) u32 ∧ FromNeBytesAssumption 4#usize (fun x => x.bv) i32 ∧
+      FromNeBytesAssumption 8#usize (fun x => x.bv) i64 := by
   refine ⟨fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩, fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩,
     fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩, ?_, ?_, ?_⟩ <;>
   exact fun b => ⟨_, rfl, rfl⟩
@@ -152,7 +152,7 @@ private theorem utf8Bytes_inj {s t : String} (h : utf8Bytes s = utf8Bytes t) : s
   simp only at h1
   rw [Array.toList_inj.mp h1]
 
-theorem string_laws_satisfiable :
+theorem string_assumptions_satisfiable :
     ∃ (to_owned : Str → Result String) (push_str : String → Str → Result String)
       (deref : String → Result Str) (ofStr : Str → Result String)
       (ofI32 : Std.I32 → Result String) (ofI64 : Std.I64 → Result String)
@@ -177,7 +177,7 @@ theorem string_laws_satisfiable :
   · intro s h
     exact ⟨Slice.from (utf8Bytes s) h, by simp [h], Slice.from_val _ _⟩
 
-theorem io_laws_satisfiable (T C : Type) :
+theorem io_assumptions_satisfiable (T C : Type) :
     ∃ (source : core.io.error.Error → Result (Option Unit)) (rootIo : core.io.error.Error → ErrRoot)
       (Err : Type) (root : Err → ErrRoot)
       (ctx : core.result.Result T core.io.error.Error → C → Result (core.result.Result T Err)),
@@ -187,10 +187,10 @@ theorem io_laws_satisfiable (T C : Type) :
       | .Err _ => ok (.Err .other),
     fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, rfl⟩⟩
 
-theorem context_laws_satisfiable (T E C O : Type) (rootE : E → ErrRoot) (obsE : E → O) :
+theorem context_assumptions_satisfiable (T E C O : Type) (rootE : E → ErrRoot) (obsE : E → O) :
     ∃ (Err : Type) (root : Err → ErrRoot) (obs : Err → O)
       (ctx : core.result.Result T E → C → Result (core.result.Result T Err)),
-      ResultContextLaw rootE root ctx ∧ ResultContextObsAssumption obsE obs ctx :=
+      ResultContextAssumption rootE root ctx ∧ ResultContextObsAssumption obsE obs ctx :=
   ⟨ErrRoot × O, Prod.fst, Prod.snd, fun r _ => match r with
       | .Ok v => ok (.Ok v)
       | .Err x => ok (.Err (rootE x, obsE x)),
@@ -216,7 +216,7 @@ theorem option_helpers_satisfiable (T U F V E G : Type)
       | none => ok d
       | some x => call_once f x, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩⟩
 
-theorem hash_map_laws_satisfiable (K V : Type) :
+theorem hash_map_assumptions_satisfiable (K V : Type) :
     ∃ (M : Type) (ents : M → List (K × V)) (insert : M → K → V → Result (Option V × M))
       (mk : Result M),
       Globals.HashMapInsertAssumption ents insert ∧
@@ -283,7 +283,7 @@ theorem hash_map_get_satisfiable (K V : Type) (ents : Globals.Entries K V)
     simp only [reduceCtorEq, false_iff]
     exact fun hv => h ⟨v, hv⟩
 
-theorem meta_map_laws_satisfiable (V : Type) :
+theorem meta_map_assumptions_satisfiable (V : Type) :
     ∃ (M : Type) (view : M → Std.I64 → Option V)
       (insert : M → Std.I64 → V → Result (Option V × M)) (default : Result M),
       Database.HashMapInsertAssumption view insert ∧
@@ -353,7 +353,7 @@ theorem slice_any_satisfiable (T F : Type) (inst : core.ops.function.FnMut F T B
     · simp only [Slice.from_val, List.drop_zero, hc.2]
   exact ⟨any, fun _ => key, fun _ => key⟩
 
-theorem system_time_laws_satisfiable (lo hi : Int) :
+theorem system_time_assumptions_satisfiable (lo hi : Int) :
     ∃ (Tm Du : Type) (nanos : Tm → Int) (dnanos : Du → Nat)
       (sub add : Tm → Du → Result (Option Tm)),
       Database.SystemTimeCheckedSubAssumption nanos dnanos lo hi sub ∧
@@ -426,7 +426,7 @@ private def flatNextModel {A U F B : Type} (call : F → A → Result (U × F))
       flatNextModel call innerNext (i', f', some u)
 partial_fixpoint
 
-theorem flat_map_laws_satisfiable (A U F B : Type) (call : F → A → Result (U × F))
+theorem flat_map_assumptions_satisfiable (A U F B : Type) (call : F → A → Result (U × F))
     (innerNext : U → Result (Option B × U)) (dropsInner : U → Prop) :
     ∃ (M : Type) (src : M → alloc.vec.into_iter.IntoIter A) (fn : M → F) (front : M → Option U)
       (valid : M → Prop) (mk : alloc.vec.into_iter.IntoIter A → F → Result M)
@@ -493,7 +493,7 @@ theorem os_str_satisfiable (O : Type) (bytes : O → List Std.U8) :
       exact Slice.from_val _ _
     · simp only [h, _root_.dite_false, ok.injEq, reduceCtorEq] at hf
 
-theorem cstring_laws_satisfiable :
+theorem cstring_assumptions_satisfiable :
     ∃ (S C : Type) (sBytes : S → List Std.U8) (cBytes : C → List Std.U8) (deref : S → Result C)
       (as_deref : Option S → Result (Option C)),
       Error.CStringDerefAssumption sBytes cBytes deref ∧ Error.AsDerefAssumption deref as_deref :=
@@ -502,7 +502,7 @@ theorem cstring_laws_satisfiable :
       | some x => ok (some x),
     fun x => ⟨x, rfl, rfl⟩, rfl, fun x y h => by simp only [ok.injEq] at h; subst h; rfl⟩
 
-theorem container_laws_satisfiable (T : Type) :
+theorem container_assumptions_satisfiable (T : Type) :
     (∃ (inner : T → T) (new : T → Result T), ContainerNewAssumption inner new) ∧
       (∀ (P : T → Prop) (v : T), P v →
         ∃ (inner : T → T) (mk : Result T), ContainerDefaultAssumption inner P mk) ∧
@@ -542,7 +542,7 @@ at an extracted symbol, the statement is about the assumption it instantiates.
 2^31 - 1 bytes). -/
 abbrev SqlCol : Type := {v : SqlValue // ∀ bs, v = .blob bs → bs.length ≤ Std.Usize.max}
 
-theorem sql_column_laws_satisfiable :
+theorem sql_column_assumptions_satisfiable :
     ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
       (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
       (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V) (colName : Rw → Std.Usize → List Std.U8)
@@ -634,7 +634,7 @@ theorem sql_column_laws_satisfiable :
     all_goals exact ⟨fun b hb => by simp at hb, fun b hb => by simp at hb,
       fun _ => ⟨_, rfl, rfl⟩⟩
 
-theorem lock_and_set_laws_satisfiable :
+theorem lock_and_set_assumptions_satisfiable :
     (∃ (G S : Type) (held : G → S) (elems : S → List Std.I64)
       (deref_mut : G → Result (S × (S → G))) (insert : S → Std.I64 → Result (Bool × S))
       (len : S → Result Std.Usize),
@@ -695,7 +695,7 @@ symbol, the statement is about the assumption it instantiates.
 
 universe u
 
-theorem query_row_laws_satisfiable :
+theorem query_row_assumptions_satisfiable :
     ∃ (Er : Type) (noRows : Er) (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
       rootSql noRows = ErrRoot.other ∧
       (∀ (Rw T V FE : Type) (cell : Rw → Std.Usize → Option V)
@@ -1968,7 +1968,7 @@ and `AnyStringCtxPreservesOkSpec`), never turns an `Err` into an `Ok`
 (`ContextPreservesErrAssumption`, the shape of `AnyStrCtxPreservesErrSpec`), and keeps the root of
 the walkable error (`WalkedContextAssumption`, the shape of `AnyWalkedStrCtxSpec`). It wraps every
 error as `true`, so it does not keep the root of the unwalkable `false`: the unrestricted assumption
-`ResultContextLaw` fails for it, and the walked assumption does not. -/
+`ResultContextAssumption` fails for it, and the walked assumption does not. -/
 theorem walked_str_ctx_satisfiable (T : Type) :
     ∃ (root : Bool → ErrRoot)
       (ctxS : core.result.Result T Bool → Str → Result (core.result.Result T Bool))
@@ -1977,7 +1977,7 @@ theorem walked_str_ctx_satisfiable (T : Type) :
       WalkedContextAssumption (fun e => e = true) root root ctxS ∧
       ContextPreservesOkAssumption ctxO ∧ ContextPreservesErrAssumption ctxO ∧
       WalkedContextAssumption (fun e => e = true) root root ctxO ∧
-      ¬ ResultContextLaw root root ctxS := by
+      ¬ ResultContextAssumption root root ctxS := by
   let ctx {C : Type} : core.result.Result T Bool → C → Result (core.result.Result T Bool) :=
     fun r _ => match r with
       | .Ok v => ok (.Ok v)
@@ -2295,7 +2295,7 @@ theorem km_get_or_none_satisfiable {D Err : Type} (walks : Err → Prop) (root :
 
 /-- `BlobMetaData::new` is the shared assumption about an empty collection at the metadata type,
 whose map is its field: a model of `HashMap::insert` and of a constructor of an empty map
-satisfies both assumptions together, as `WitnessB2.hash_map_laws_satisfiable` shows; here the
+satisfies both assumptions together, as `WitnessB2.hash_map_assumptions_satisfiable` shows; here the
 metadata is the map itself. This witness instantiates the parameterised shape
 (`EmptyCollectionAssumption` with a model constructor and carrier), not the closed contract
 `SuperKey.BlobMetaDataNewSpec` on the opaque `BlobMetaData::new`, as the convention of this file
@@ -2305,7 +2305,7 @@ theorem blob_metadata_new_satisfiable (V : Type) :
       (insert : M → Std.I64 → V → Result (Option V × M)) (B : Type) (data : B → M) (new : Result B),
       Globals.HashMapInsertAssumption ents insert ∧
         EmptyCollectionAssumption (fun b => ents (data b) = []) new := by
-  obtain ⟨M, ents, insert, mk, hins, hmk⟩ := WitnessB2.hash_map_laws_satisfiable Std.I64 V
+  obtain ⟨M, ents, insert, mk, hins, hmk⟩ := WitnessB2.hash_map_assumptions_satisfiable Std.I64 V
   exact ⟨M, ents, insert, M, id, mk, hins, hmk⟩
 
 /-- A super key of the model is its fields and its key bytes. -/
@@ -2573,17 +2573,17 @@ theorem arc_clone_satisfiable (A : Type) (strong : A → Nat) :
   ⟨fun a => ok a, fun o => ok o, fun _ _ => rfl, fun _ _ => rfl⟩
 
 /-- The crypto context assumptions (`Entropy.CryptoStrCtxAssumption`, `SuperKey.CryptoStrCtxSpec`)
-are the shape `ResultContextLaw` with the crypto root class, at `anyhow`'s `context`. This witness,
-like `Externals.anyhow_laws_satisfiable`, instantiates the parameterised shape with a model context
+are the shape `ResultContextAssumption` with the crypto root class, at `anyhow`'s `context`. This witness,
+like `Externals.anyhow_assumptions_satisfiable`, instantiates the parameterised shape with a model context
 function and the carrier `ErrRoot × Unit`, not the closed assumption on the opaque `context`, as
 the convention of this file says. -/
 theorem crypto_context_satisfiable (T C : Type) :
     ∃ (Err : Type) (root : Err → ErrRoot)
       (ctx : core.result.Result T keystore2_crypto.error.Error → C →
         Result (core.result.Result T Err)),
-      ResultContextLaw (fun x => ErrRoot.crypto x) root ctx := by
+      ResultContextAssumption (fun x => ErrRoot.crypto x) root ctx := by
   obtain ⟨Err, root, _, ctx, h, -⟩ :=
-    WitnessB2.context_laws_satisfiable T keystore2_crypto.error.Error C Unit
+    WitnessB2.context_assumptions_satisfiable T keystore2_crypto.error.Error C Unit
       (fun x => ErrRoot.crypto x) (fun _ => ())
   exact ⟨Err, root, ctx, h⟩
 
@@ -2878,7 +2878,7 @@ private def mU64OfI64 (m : Std.I64) :
 /-- The time assumptions hold together for one observation of the times and the durations in
 nanoseconds: times are the integers between `unixNanosMin` and `unixNanosMax`, durations the
 natural numbers below `2^64` seconds, and each function computes on them. -/
-theorem time_laws_satisfiable :
+theorem time_assumptions_satisfiable :
     ∃ (Tm Du E : Type) (nanos : Tm → Int) (dnanos : Du → Nat) (epoch : Result Tm)
       (since : Tm → Tm → Result (core.result.Result Du E)) (as_millis : Du → Result Std.U128)
       (from_millis : Std.U64 → Result Du) (partial_cmp : Du → Du → Result (Option Ordering))
@@ -3083,7 +3083,7 @@ the errors and every observation `formats`, a serializer that returns the wire c
 every error, a message helper that gives no message, and a status that is its code. The cause
 chain of every error is walked, and the message helper returns for every error that `formats`
 holds of. -/
-theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop)
+theorem into_binder_assumptions_satisfiable (formats : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (M : Type) :
     ∃ (walks : anyhow.Error → Prop) (ser : anyhow.Error → Result Std.I32)
       (cstr : anyhow.Error → Result (Option alloc.ffi.c_str.CString)) (S : Type)
@@ -3099,7 +3099,7 @@ theorem into_binder_laws_satisfiable (formats : anyhow.Error → Prop)
 `Duration * u32`, together with the shape of `Database.DurationCheckedSubAssumption` (written
 out, since that one is stated at the opaque type `Duration`), on durations that are numbers of
 nanoseconds. -/
-theorem duration_laws_satisfiable :
+theorem duration_assumptions_satisfiable :
     ∃ (Du : Type) (dnanos : Du → Nat) (from_secs : Std.U64 → Result Du)
       (checked_mul : Du → Std.U32 → Result (Option Du)) (mul : Du → Std.U32 → Result Du)
       (checked_sub : Du → Du → Result (Option Du)),
@@ -3146,7 +3146,7 @@ theorem u32_try_from_u128_satisfiable :
 /-- The assumptions that `had_factory_reset_ok` takes about times, together, on times that are
 numbers of nanoseconds since the epoch and durations that are numbers of nanoseconds: the order of
 times, `checked_add` on the Unix range, `from_secs`, `Duration * u32` and `u32::try_from`. -/
-theorem id_rotation_time_laws_satisfiable :
+theorem id_rotation_time_assumptions_satisfiable :
     ∃ (Tm Du : Type) (nanos : Tm → Int) (dnanos : Du → Nat)
       (partial_cmp : Tm → Tm → Result (Option Ordering)) (add : Tm → Du → Result (Option Tm))
       (from_secs : Std.U64 → Result Du) (mul : Du → Std.U32 → Result Du)
@@ -3345,7 +3345,7 @@ hold together, with one class `root` of the new errors and every classifier `roo
 `io::Error`: `Option::context`, which gives the class `other` for `None`, `context` on an
 `io::Error`, which gives the class of its root cause, and `context` on a `SystemTimeError`, which
 gives `other`. In the model an error is its class. -/
-theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
+theorem id_rotation_context_assumptions_satisfiable (T₁ T₂ T₃ C : Type)
     (rootIo : core.io.error.Error → ErrRoot) (drops : C → Prop) :
     ∃ (Err : Type) (root : Err → ErrRoot)
       (optCtx : Option T₁ → C → Result (core.result.Result T₁ Err))
@@ -3354,7 +3354,7 @@ theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
       (timeCtx : core.result.Result T₃ std.time.SystemTimeError → C →
         Result (core.result.Result T₃ Err)),
       IdRotation.OptionContextAssumption root drops optCtx ∧ IoContextAssumption rootIo root ioCtx ∧
-        ResultContextLaw (fun _ => ErrRoot.other) root timeCtx :=
+        ResultContextAssumption (fun _ => ErrRoot.other) root timeCtx :=
   ⟨ErrRoot, id,
     fun o _ => match o with
       | some v => ok (.Ok v)
@@ -3371,7 +3371,7 @@ theorem id_rotation_context_laws_satisfiable (T₁ T₂ T₃ C : Type)
 /-- The prefix test and the comparison of a slice with a vector that `unwrap_keyblob` calls: a
 `starts_with` that decides the prefix relation and an `eq` that decides the equality of the bytes
 satisfy the two assumptions. -/
-theorem km_compat_byte_laws_satisfiable :
+theorem km_compat_byte_assumptions_satisfiable :
     (∃ f, KmCompat.CoreSliceStartsWithAssumption f) ∧ ∃ f, KmCompat.Shared0SliceEqAssumption f := by
   classical
   exact ⟨⟨fun s p => ok (decide (p.val <+: s.val)), fun s p => ⟨_, rfl, by simp⟩⟩,
@@ -3387,7 +3387,7 @@ theorem anyhow_kind_trait_new_satisfiable :
 
 /-- The two orders that the derived `Ord` of `SharedSecretParticipant` calls: the order of booleans
 and the lexicographic order of pairs of `usize`. -/
-theorem participant_order_laws_satisfiable :
+theorem participant_order_assumptions_satisfiable :
     (∃ cmp, SharedSecretNegotiation.BoolCmpAssumption cmp) ∧
       ∃ cmp, SharedSecretNegotiation.PairCmpAssumption cmp :=
   ⟨⟨fun a b => ok (compare a b), fun _ _ => rfl⟩,
@@ -3460,7 +3460,7 @@ extracted symbol, the statement is about the assumption it instantiates.
 
 universe u
 
-theorem descriptor_row_laws_satisfiable :
+theorem descriptor_row_assumptions_satisfiable :
     ∃ (Er : Type) (noRows : Er) (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
       rootSql noRows = ErrRoot.other ∧
       (∀ (Rw T V FE : Type) (cell : Rw → Std.Usize → Option V)
@@ -3541,7 +3541,7 @@ theorem string_from_sql_satisfiable :
 private abbrev LossyPath : Type :=
   {p : List Std.U8 // LegacyBlob.ValidUtf8 p ∨ LegacyBlob.ValidUtf8 (LegacyBlob.utf8LossyBytes p)}
 
-theorem path_laws_satisfiable :
+theorem path_assumptions_satisfiable :
     ∃ (P B : Type) (pview : P → List Std.U8) (view : B → List Std.U8) (own : P → Result B)
       (deref : B → Result P) (lossy : P → Result (alloc.borrow.Cow Str String))
       (cowDeref : alloc.borrow.Cow Str String → Result Str),
@@ -3568,7 +3568,7 @@ theorem path_laws_satisfiable :
   · intro s h
     exact ⟨Slice.from (utf8Bytes s) h, by simp [h], Slice.from_val _ _⟩
 
-theorem transaction_laws_satisfiable (T F : Type)
+theorem transaction_assumptions_satisfiable (T F : Type)
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error))
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
@@ -4192,9 +4192,9 @@ hold for every observation of a duration.
 together: `Row::get` (with its panic for a column name that is not valid UTF-8), the five
 `column_result` functions over one observation of the column values, and `with_context` at every
 result type and metadata message, with the same `walksSql` and `rootSql` (the model of
-`WitnessB3.sql_column_laws_satisfiable`, where every error can be walked and is its own root cause
+`WitnessB3.sql_column_assumptions_satisfiable`, where every error can be walked and is its own root cause
 of class `other`, and the `with_context` of `WitnessB2.with_context_satisfiable`). -/
-theorem metadata_read_laws_satisfiable :
+theorem metadata_read_assumptions_satisfiable :
     ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
       (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
       (∀ (Rw T : Type) (cell : Rw → Std.Usize → Option V) (colName : Rw → Std.Usize → List Std.U8)
@@ -4208,7 +4208,7 @@ theorem metadata_read_laws_satisfiable :
         (ctx : core.result.Result T Er → Result (core.result.Result T Err)),
         Database.WithContextAssumption walksSql rootSql root ctx message) := by
   obtain ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid⟩ :=
-    WitnessB3.sql_column_laws_satisfiable
+    WitnessB3.sql_column_assumptions_satisfiable
   exact ⟨V, FE, Er, vref, fsk, walksSql, rootSql, hg, h32, hvec, hdt, henc, huuid,
     fun T C message => WitnessB2.with_context_satisfiable T Er C walksSql rootSql message⟩
 
@@ -4457,10 +4457,10 @@ the observations it is stated over.
 /-- For every observation `ivGen` of the IV generation, the model returns the error
 `RandomNumberGenerationFailed` when the IV is not generated, `InvalidKeyLength` for a key of
 neither 16 nor 32 bytes, and otherwise vectors of zeros of the lengths that
-`EcCrypto.AesGcmEncryptLenLaw` asks for. So the key-size cases and the length assumption hold
+`EcCrypto.AesGcmEncryptLenAssumption` asks for. So the key-size cases and the length assumption hold
 together, and every call that the key-size cases allow to succeed succeeds. -/
 theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) :
-    ∃ enc, Utils.AesGcmEncryptKeyAssumption ivGen enc ∧ EcCrypto.AesGcmEncryptLenLaw enc ∧
+    ∃ enc, Utils.AesGcmEncryptKeyAssumption ivGen enc ∧ EcCrypto.AesGcmEncryptLenAssumption enc ∧
       ∀ m k, ivGen m k = true → (k.length = 16 ∨ k.length = 32) → ∃ v, enc m k = ok (.Ok v) := by
   have h16 : 16 ≤ Std.Usize.max := by scalar_tac
   have h12 : 12 ≤ Std.Usize.max := by scalar_tac
@@ -4569,21 +4569,21 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
         exact ⟨he.symm, Or.inr ⟨Or.inl rfl, st, rfl, by simp [hl], rfl⟩⟩
       | true => simp [hi] at h
 
-/-- `ErrorFromLaw` holds for every input error type `E` and every classification `wrap` of its
-values, with the error type and root classifier of `Externals.anyhow_laws_satisfiable` (`ErrRoot`
+/-- `ErrorFromAssumption` holds for every input error type `E` and every classification `wrap` of its
+values, with the error type and root classifier of `Externals.anyhow_assumptions_satisfiable` (`ErrRoot`
 and `id`), so together with the other assumptions about `anyhow`: the model wraps the class of the
 input. -/
-theorem error_from_law_satisfiable (E : Type) (wrap : E → ErrRoot) :
-    ∃ from_ : E → Result ErrRoot, ErrorFromLaw id wrap from_ :=
+theorem error_from_assumption_satisfiable (E : Type) (wrap : E → ErrRoot) :
+    ∃ from_ : E → Result ErrRoot, ErrorFromAssumption id wrap from_ :=
   ⟨fun x => ok (wrap x), fun _ => ⟨_, rfl, rfl⟩⟩
 
-/-- The instance of `ErrorFromLaw` that `Globals.StatusCodeFromSpec` assumes: the input type is the
+/-- The instance of `ErrorFromAssumption` that `Globals.StatusCodeFromSpec` assumes: the input type is the
 Binder `StatusCode` and every status code has the class `other`. The model wraps every status code
 in an error of the class `other`, with the root classifier of the other assumptions about
-`anyhow` (`error_from_law_satisfiable`). -/
+`anyhow` (`error_from_assumption_satisfiable`). -/
 theorem status_code_from_satisfiable :
-    ∃ from_ : binder.StatusCode → Result ErrRoot, ErrorFromLaw id (fun _ => ErrRoot.other) from_ :=
-  error_from_law_satisfiable binder.StatusCode (fun _ => ErrRoot.other)
+    ∃ from_ : binder.StatusCode → Result ErrRoot, ErrorFromAssumption id (fun _ => ErrRoot.other) from_ :=
+  error_from_assumption_satisfiable binder.StatusCode (fun _ => ErrRoot.other)
 
 end Keystore2Verify.WitnessC7
 
@@ -4595,7 +4595,7 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
 The statement exhibits a decryption that satisfies the assumption about the bytes and the errors
 of `aes_gcm_decrypt` (`LegacyBlob.AesGcmOpenAssumption`) and, with the same view of a `ZVec`, the
-assumption about the length of its plaintext (`EcCrypto.AesGcmDecryptLenLaw`), for every function
+assumption about the length of its plaintext (`EcCrypto.AesGcmDecryptLenAssumption`), for every function
 `gcmOpen` whose plaintext is as long as the ciphertext, as that of AES-GCM is. The model of a
 `ZVec` is its slice.
 -/
@@ -4615,7 +4615,7 @@ theorem aes_gcm_open_satisfiable
     (hlen : ∀ k iv c t m, gcmOpen k iv c t = some m → m.length = c.length) :
     ∃ dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error),
-      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec := by
+      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenAssumption ok dec := by
   refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => ?_⟩,
     fun data iv tag key p hp => ?_⟩
   · unfold gcmModel at hp
@@ -4652,9 +4652,9 @@ The statement exhibits functions `hkdf`, `kdf` and `gcmOpen` and models of `deri
 the four external functions together: the bytes of the derived keys
 (`SuperKey.DeriveKeyHkdfAssumption`, `LegacyBlob.DeriveKeyPbkdf2Assumption`), the encryption that
 decrypts back to its plaintext (`SuperKey.AesGcmSealAssumption`) with the lengths of its result
-(`EcCrypto.AesGcmEncryptLenLaw`), and the authenticated decryption
+(`EcCrypto.AesGcmEncryptLenAssumption`), and the authenticated decryption
 (`LegacyBlob.AesGcmOpenAssumption`) with the length of its plaintext
-(`EcCrypto.AesGcmDecryptLenLaw`). The PBKDF2 model rejects invalid lengths in source order. The other models and
+(`EcCrypto.AesGcmDecryptLenAssumption`). The PBKDF2 model rejects invalid lengths in source order. The other models and
 valid PBKDF2 inputs return `Ok`. The model of a `ZVec` is its slice. With `WitnessB7.super_key_contracts_satisfiable`, which
 holds for every `hkdf`, `kdf` and `gcmOpen`, the contract of `extract_super_key_from_key_entry`
 holds jointly with these assumptions.
@@ -4671,8 +4671,8 @@ theorem password_crypto_satisfiable :
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error)),
       SuperKey.DeriveKeyHkdfAssumption ok LegacyBlob.PasswordBytes hkdf derive ∧
       LegacyBlob.DeriveKeyPbkdf2Assumption ok LegacyBlob.PasswordBytes kdf pbkdf2 ∧
-      SuperKey.AesGcmSealAssumption gcmOpen enc ∧ EcCrypto.AesGcmEncryptLenLaw enc ∧
-      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenLaw ok dec ∧
+      SuperKey.AesGcmSealAssumption gcmOpen enc ∧ EcCrypto.AesGcmEncryptLenAssumption enc ∧
+      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenAssumption ok dec ∧
       (∀ pw salt n, ∃ z, derive pw salt n = ok (.Ok z)) ∧
       (∀ pw salt n, salt.length = 16 → (n.val = 16 ∨ n.val = 32) →
         ∃ z, pbkdf2 pw salt n = ok (.Ok z)) ∧

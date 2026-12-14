@@ -31,7 +31,7 @@ the same arguments have the same outcome in every statement. For the domain `BLO
 it covers the runs in which the repeated check gives the same answer each time (`Ok`). A run in
 which the policy answer changes between the two calls is outside the model. The final-check error and failure statements need no separate `perm ≠ ManageBlob` hypothesis:
 when `perm = ManageBlob`, the same call cannot both succeed and return the later error or failure.
-Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at once. The statements about `fail` for the lookup and for `getcon` need no law: the
+Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at once. The statements about `fail` for the lookup and for `getcon` need no assumption: the
 generated body binds these results first. -/
 
 /-- exact: the access vector is `some av` and `av` includes the bit set of `perm`. The result is
@@ -73,10 +73,10 @@ private theorem bind_ok_inv {α β : Type} {c : Result α} {f : α → Result β
 private theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   simpa using h
 
-/-- A `context` call that satisfies the law and receives an `Err` does not return `Ok`. -/
+/-- A `context` call that satisfies the assumption and receives an `Err` does not return `Ok`. -/
 private theorem ctx_err_not_ok {T E Er C : Type} {rE : E → ErrRoot} {rt : Er → ErrRoot}
     {ctx : core.result.Result T E → C → Result (core.result.Result T Er)}
-    (hl : ResultContextLaw rE rt ctx) (x : E) (c : C) (v : T) :
+    (hl : ResultContextAssumption rE rt ctx) (x : E) (c : C) (v : T) :
     ctx (.Err x) c ≠ ok (.Ok v) := by
   obtain ⟨e, he, -⟩ := hl.2 x c
   rw [he]; simp
@@ -94,10 +94,10 @@ private theorem includes_false (perm : permission.KeyPerm) (s : permission.KeyPe
 
 /-- conditional: the access vector does not cover `perm`, the domain is `APP`, and the caller uid
 differs from the namespace. The result is an error whose root cause is
-`selinux::Error::PermissionDenied`. Hypothesis: the `context` law for a SELinux error with a
-`&str` message (`SelinuxStrCtxLaw`). -/
+`selinux::Error::PermissionDenied`. Hypothesis: the `context` assumption for a SELinux error with a
+`&str` message (`SelinuxStrCtxSpec`). -/
 theorem check_key_permission_foreign_app (root : anyhow.Error → ErrRoot)
-    (hctx : SelinuxStrCtxLaw root)
+    (hctx : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -118,14 +118,14 @@ theorem check_key_permission_foreign_app (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the access vector does not cover `perm`, the domain is `APP`, the caller uid
 equals the namespace, and `getcon` returns an error `e`. The result is an error with the same root
-cause as `e`. Hypotheses: the `from_str_nonconst` and `format` laws
-(`CoreFmtArgumentsFromStrNonconstSpec`, `AllocFmtFormatSpec`), the `context` law for an
-`anyhow::Error` result with a `String` message and a context value (`AnyhowStringCtxLaw`), and the
+cause as `e`. Hypotheses: the `from_str_nonconst` and `format` assumptions
+(`CoreFmtArgumentsFromStrNonconstSpec`, `AllocFmtFormatSpec`), the `context` assumption for an
+`anyhow::Error` result with a `String` message and a context value (`AnyhowStringCtxSpec`), and the
 outcome of `getcon`. -/
 theorem check_key_permission_app_getcon_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -149,11 +149,11 @@ theorem check_key_permission_app_getcon_err (walks : anyhow.Error → Prop)
 the lookup of the namespace returns an error `e`. The result is an error with the same root cause
 as `e`. In the Rust source this path returns before the uid is compared (`SELINUX`, `BLOB`) and
 before `check_permission` is called for `BLOB`. Hypotheses:
-the laws of `check_key_permission_app_getcon_err`, and the outcome of the lookup. -/
+the assumptions of `check_key_permission_app_getcon_err`, and the outcome of the lookup. -/
 theorem check_key_permission_lookup_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -189,7 +189,7 @@ theorem check_key_permission_lookup_err (walks : anyhow.Error → Prop)
 
 /-- conditional: the access vector does not cover `perm`, the domain is `SELINUX` or `BLOB`, and
 the namespace lookup returns `fail x`. The caller returns the same `fail x`; the statement does
-not identify the cause of the opaque lookup failure. Hypothesis: the outcome of the lookup. No law is needed. -/
+not identify the cause of the opaque lookup failure. Hypothesis: the outcome of the lookup. No assumption is needed. -/
 theorem check_key_permission_lookup_fail
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
@@ -207,10 +207,10 @@ theorem check_key_permission_lookup_fail
 
 /-- conditional: the access vector does not cover `perm`, the domain is `GRANT`, and the access
 vector is `some av`. The result is an error whose root cause is
-`selinux::Error::PermissionDenied`. Hypotheses: the `format` law (`AllocFmtFormatSpec`), and the
-`context` law for a SELinux error with a `String` message (`SelinuxStringCtxLaw`). -/
+`selinux::Error::PermissionDenied`. Hypotheses: the `format` assumption (`AllocFmtFormatSpec`), and the
+`context` assumption for a SELinux error with a `String` message (`SelinuxStringCtxSpec`). -/
 theorem check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : SelinuxStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : SelinuxStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (av : permission.KeyPermSet)
     (hnc : ¬ Covers perm (some av)) (hdom : key.domain = domainGrant) :
@@ -230,11 +230,11 @@ theorem check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the domain is `GRANT` and there is no access vector. The result is an error whose
 root cause is the keystore2 error with the response code `SYSTEM_ERROR`. Hypotheses: the
-`from_str_nonconst` and `format` laws, and the `context` law for a keystore2 error with a `String`
-message (`KsStringCtxLaw`). -/
+`from_str_nonconst` and `format` assumptions, and the `context` assumption for a keystore2 error with a `String`
+message (`KsStringCtxSpec`). -/
 theorem check_key_permission_grant_no_vector (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxLaw root)
+    (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (hdom : key.domain = domainGrant) :
     ∃ e, permission.check_key_permission caller_uid caller_ctx perm key none = ok (.Err e) ∧
@@ -253,10 +253,10 @@ theorem check_key_permission_grant_no_vector (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the access vector does not cover `perm` and the domain is `KEY_ID`. The result is
 an error whose root cause is the keystore2 error with the response code `SYSTEM_ERROR`.
-Hypotheses: the laws of `check_key_permission_grant_no_vector`. -/
+Hypotheses: the assumptions of `check_key_permission_grant_no_vector`. -/
 theorem check_key_permission_key_id (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxLaw root)
+    (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainKeyId) :
@@ -276,11 +276,11 @@ theorem check_key_permission_key_id (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the access vector does not cover `perm` and the domain is not one of the five
 named numbers 0 to 4 (a negative number, or 5 and above). The result is an error whose root cause
-is the keystore2 error with the response code `INVALID_ARGUMENT`. Hypotheses: the `format` law
-(`AllocFmtFormatSpec`), and the `context` law for a keystore2 error with a `String` message
-(`KsStringCtxLaw`). -/
+is the keystore2 error with the response code `INVALID_ARGUMENT`. Hypotheses: the `format` assumption
+(`AllocFmtFormatSpec`), and the `context` assumption for a keystore2 error with a `String` message
+(`KsStringCtxSpec`). -/
 theorem check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -311,13 +311,13 @@ theorem check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
 /-- conditional: the access vector does not cover `perm`, the domain is `BLOB`, the lookup returns
 the context `ctx`, and the check of `ManageBlob` returns an error `e`. The function returns the
 same error `e`. In the Rust source this path returns before the check of `perm`. Hypotheses: the
-laws of `check_key_permission_app_getcon_err` (the `context` call of the lookup keeps the `Ok`),
+assumptions of `check_key_permission_app_getcon_err` (the `context` call of the lookup keeps the `Ok`),
 and the outcomes of the lookup, of the view of `ctx`, and of `check_permission` for
 `ManageBlob`. -/
 theorem check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -342,12 +342,12 @@ theorem check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
 /-- conditional: the access vector does not cover `perm`, the domain is `APP` (the uid equals the
 namespace and `getcon` returns `ctx`) or `SELINUX` (the lookup returns `ctx`), and the check of
 `perm` against the view `c` of `ctx` returns `Ok`. The result is `Ok`. Hypotheses: the
-`from_str_nonconst` and `format` laws, the `context` law of `check_key_permission_app_getcon_err`,
+`from_str_nonconst` and `format` assumptions, the `context` assumption of `check_key_permission_app_getcon_err`,
 and the outcomes of `getcon` or the lookup, of the view of `ctx`, and of the check of `perm`. -/
 theorem check_key_permission_app_selinux_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -386,7 +386,7 @@ returns an error `e`. The function returns the same error `e`. Hypotheses: the s
 theorem check_key_permission_app_selinux_check_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -426,12 +426,12 @@ theorem check_key_permission_app_selinux_check_err (walks : anyhow.Error → Pro
 `perm` against `c` returns `Ok`. The result is `Ok`. For `perm = ManageBlob` the two checks are the
 same call: the statement covers the runs in which it gives the same answer (`Ok`) both times. A
 run in which the policy answer changes between the two calls is outside the model. Hypotheses: the
-laws of `check_key_permission_app_selinux_check_ok`, and the outcomes of the lookup, of the view
+assumptions of `check_key_permission_app_selinux_check_ok`, and the outcomes of the lookup, of the view
 of `ctx`, and of the two checks. -/
 theorem check_key_permission_blob_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -462,7 +462,7 @@ two outcomes). Hypotheses: the same. -/
 theorem check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -493,17 +493,17 @@ paths was taken: `APP` with the uid equal to the namespace and `getcon` returnin
 with the lookup returning `ctx`, or `BLOB` with the lookup returning `ctx` and the check of
 `ManageBlob` against `c` returning `Ok`. The access vector may cover `perm` for every domain, so
 the first case says nothing about the domain. Every other branch of the body ends in an error
-under the laws: the `GRANT`, `KEY_ID` and unknown-domain branches and the foreign `APP` branch
+under the assumptions: the `GRANT`, `KEY_ID` and unknown-domain branches and the foreign `APP` branch
 build an error through `context`, and a failed `getcon`, lookup or `ManageBlob` check goes to
-`from_residual`. Hypotheses: the `context` laws for a context value with a `String` message
-(`AnyhowStringCtxLaw`), for a SELinux error with a `&str` and with a `String` message
-(`SelinuxStrCtxLaw`, `SelinuxStringCtxLaw`) and for a keystore2 error with a `String` message
-(`KsStringCtxLaw`), and the outcome of the call. -/
+`from_residual`. Hypotheses: the `context` assumptions for a context value with a `String` message
+(`AnyhowStringCtxSpec`), for a SELinux error with a `&str` and with a `String` message
+(`SelinuxStrCtxSpec`, `SelinuxStringCtxSpec`) and for a keystore2 error with a `String` message
+(`KsStringCtxSpec`), and the outcome of the call. -/
 theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec keystore2_selinux.Context)
-    (hselStr : SelinuxStrCtxLaw root) (hselString : SelinuxStringCtxLaw root)
-    (hks : KsStringCtxLaw root)
+    (hselStr : SelinuxStrCtxSpec root) (hselString : SelinuxStringCtxSpec root)
+    (hks : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hok : permission.check_key_permission caller_uid caller_ctx perm key access_vector =

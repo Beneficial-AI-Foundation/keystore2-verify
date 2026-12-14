@@ -86,8 +86,8 @@ recall BootLevelKeyCache_new_current (k : keystore2_crypto.zvec.ZVec) (s : BootL
 #print axioms BootLevelKeyCache_new_current
 
 recall BootLevelKeyCache_new_ok (view : View)
-    (hnew : ZVecQueueNewLaw view)
-    (hpush : ZVecQueuePushBackLaw view)
+    (hnew : ZVecQueueNewSpec view)
+    (hpush : ZVecQueuePushBackSpec view)
     (k : keystore2_crypto.zvec.ZVec) :
     ∃ s, BootLevelKeyCache.new k = ok s ∧ s.current.val = 0 ∧ view s.cache = [k]
 
@@ -116,7 +116,7 @@ recall BootLevelKeyCache_level_accessible_lt (s : BootLevelKeyCache) (L : BootLe
 #print axioms BootLevelKeyCache_level_accessible_lt
 
 recall BootLevelKeyCache_level_accessible_iff (view : View)
-    (hempty : ZVecQueueIsEmptyLaw view) (s : BootLevelKeyCache)
+    (hempty : ZVecQueueIsEmptySpec view) (s : BootLevelKeyCache)
     (L : BootLevel) :
     ∃ b, BootLevelKeyCache.level_accessible s L = ok b ∧
       (b = true ↔ s.current.val ≤ L.val ∧ view s.cache ≠ [])
@@ -172,7 +172,7 @@ depends on axioms:
 
 recall BootLevelKeyCache_advance_boot_level_not_accessible_ok (view : View)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenLaw view)
+    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenSpec view)
     (s : BootLevelKeyCache) (L : BootLevel)
     (hacc : BootLevelKeyCache.level_accessible s L = ok false) :
     BootLevelKeyCache.advance_boot_level s L = ok (ROk (), s)
@@ -212,7 +212,7 @@ depends on axioms:
 
 recall BootLevelKeyCache_advance_boot_level_below (view : View)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenLaw view)
+    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenSpec view)
     (s : BootLevelKeyCache) (L : BootLevel) (hlt : L.val < s.current.val) :
     BootLevelKeyCache.advance_boot_level s L = ok (ROk (), s)
 
@@ -293,7 +293,7 @@ depends on axioms:
 
 recall BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -337,8 +337,8 @@ recall BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_advance_boot_level_ok (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hsplit : ZVecQueueSplitOffSpec view)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -383,8 +383,8 @@ recall BootLevelKeyCache_advance_boot_level_ok (view : View)
 
 recall BootLevelKeyCache_advance_boot_level_ok_retained (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hsplit : ZVecQueueSplitOffSpec view)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -482,7 +482,7 @@ recall BootLevelKeyCache_finish_current (s s' : BootLevelKeyCache)
 #print axioms BootLevelKeyCache_finish_current
 
 recall BootLevelKeyCache_finish_ok (view : View)
-    (hclear : ZVecQueueClearLaw view) (s : BootLevelKeyCache) :
+    (hclear : ZVecQueueClearSpec view) (s : BootLevelKeyCache) :
     ∃ s', BootLevelKeyCache.finish s = ok s' ∧ s'.current = s.current ∧ view s'.cache = []
 
 /-- info: 'Keystore2Verify.BootLevelKeys.BootLevelKeyCache_finish_ok' depends on axioms:
@@ -525,7 +525,7 @@ recall BootLevelKeyCache_expand_key_state
 
 recall BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (e : anyhow.Error) (hwe : walks e)
@@ -558,7 +558,7 @@ recall BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk none, s1)) :
@@ -589,7 +589,7 @@ recall BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_expand_key_some (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k z : keystore2_crypto.zvec.ZVec)
@@ -623,7 +623,7 @@ recall BootLevelKeyCache_expand_key_some (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (ce : keystore2_crypto.error.Error)
@@ -657,7 +657,7 @@ recall BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
 #print axioms BootLevelKeyCache_expand_key_err_expand
 
 recall BootLevelKeyCache_expand_key_len (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hcc : ContextCryptoLaw root)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hcc : ContextCryptoSpec root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.expand_key s L n info = ok (ROk (some z), s')) :
@@ -743,7 +743,7 @@ recall BootLevelKeyCache_aes_key_state
 
 recall BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -776,7 +776,7 @@ recall BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (v : Option keystore2_crypto.zvec.ZVec)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -808,9 +808,9 @@ recall BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
 
 recall BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw walks root)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeySpec walks root)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec (Option keystore2_crypto.zvec.ZVec))
-    (hcc : ContextCryptoLaw root)
+    (hcc : ContextCryptoSpec root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.aes_key s L = ok (ROk (some z), s')) :
     ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32

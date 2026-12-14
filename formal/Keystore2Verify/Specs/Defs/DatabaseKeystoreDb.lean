@@ -37,7 +37,7 @@ open alloc.string.String renaming push_str → stringPushStr
 
 /-! ## The `context` calls with a standard error type
 
-`Externals.lean` has the assumption for a call on an `anyhow::Error` (`AnyCtxLaw`). The two other
+`Externals.lean` has the assumption for a call on an `anyhow::Error` (`AnyCtxSpec`). The two other
 kinds of call in these methods start from a keystore2 error or from a `rusqlite` error. -/
 
 /-- A call `Err(keystore2_error).context(s)` with a `String` message, on a result that holds a
@@ -46,7 +46,7 @@ Domain: every keystore2 error (no variant of `error::Error` has a source, error.
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 /-- A call `r.context(s)` with a `String` message, on a result that holds a `rusqlite::Error` and
@@ -184,7 +184,7 @@ database.rs:2046, the transaction closure of `store_new_certificate`);
 call sites: all translated uses (not restricted). -/
 abbrev DateTimeStrCtxSpec (rootDt : database.DateTimeError → ErrRoot)
     (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw rootDt root
+  ResultContextAssumption rootDt root
     (context (T := database.DateTime)
       (StdBlanket database.DateTimeError.Insts.CoreErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))

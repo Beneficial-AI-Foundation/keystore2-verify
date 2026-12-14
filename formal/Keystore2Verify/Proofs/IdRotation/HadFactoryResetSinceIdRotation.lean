@@ -44,7 +44,7 @@ assumptions about `UNIX_EPOCH`, `duration_since`, `as_millis`, `from_secs` and `
 with the observations `nanos` of a time and `dnanos` of a duration in nanoseconds; if the index of
 the period is above `u32::MAX`, its millisecond count fits in a `u128`, the result type of
 `as_millis` (every Unix `SystemTime` has fewer than `2^73` milliseconds), and the assumption about
-the conversion `From<TryFromIntError>` (`ErrorFromLaw`); if it fits, the assumptions about
+the conversion `From<TryFromIntError>` (`ErrorFromAssumption`); if it fits, the assumptions about
 `Duration * u32`, `checked_add`, `Option::context` and `context` for an `io::Error`, and
 `Metadata::modified md` returns; on `Ok m` the assumption about the order of `SystemTime` and the
 final `context` keeps `Ok b` (`StringCtxKeeps`), on an error the premise `IoRootSpec rootIo`. If

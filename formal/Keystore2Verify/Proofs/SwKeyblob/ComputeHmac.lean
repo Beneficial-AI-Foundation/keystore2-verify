@@ -24,7 +24,7 @@ private theorem fits_of_msg (data : Slice Std.U8) (hd : alloc.vec.Vec Std.U8) (m
 /-- conditional: if `serialize_params hidden` returns `Ok hd` and `hmac_sha256` returns `Ok tag`
 on the key `LEGACY_HMAC_KEY` and the message `data ++ hd`, then `compute_hmac` returns `Ok` of
 the first 8 bytes of `tag`. Hypotheses: the two outcomes, `msg` is the bytes `data ++ hd`, and
-the law `AllocVecTruncateSpec`. -/
+the assumption `AllocVecTruncateSpec`. -/
 theorem compute_hmac_ok (htrunc : AllocVecTruncateSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hd tag : alloc.vec.Vec Std.U8) (msg : Slice Std.U8)
     (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
@@ -41,7 +41,7 @@ theorem compute_hmac_ok (htrunc : AllocVecTruncateSpec) (data : Slice Std.U8)
   simp [hser, hv, hc, hm, hhmac, hw, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-/-- conditional: under the hypotheses of `compute_hmac_ok` and the law
+/-- conditional: under the hypotheses of `compute_hmac_ok` and the assumption
 `KeystoreCryptoHmacSha256Spec`
 (an `Ok` tag has 32 bytes), the MAC that `compute_hmac` returns has exactly 8 bytes. -/
 theorem compute_hmac_ok_length (htrunc : AllocVecTruncateSpec)
@@ -78,9 +78,9 @@ theorem compute_hmac_fail_serialize (data : Slice Std.U8) (hidden : Slice KeyPar
 
 /-- conditional: if `serialize_params hidden` returns `Ok hd` and `hmac_sha256` returns the
 crypto error `x` on the message `data ++ hd`, then `compute_hmac` returns an error whose root
-cause is `x`. Hypotheses: the two outcomes, `msg` is the bytes `data ++ hd`, and the law
-`CryptoFromLaw`. -/
-theorem compute_hmac_err_hmac (root : anyhow.Error → ErrRoot) (hfrom : CryptoFromLaw root)
+cause is `x`. Hypotheses: the two outcomes, `msg` is the bytes `data ++ hd`, and the assumption
+`CryptoFromSpec`. -/
+theorem compute_hmac_err_hmac (root : anyhow.Error → ErrRoot) (hfrom : CryptoFromSpec root)
     (data : Slice Std.U8) (hidden : Slice KeyParam) (hd : alloc.vec.Vec Std.U8)
     (msg : Slice Std.U8) (x : keystore2_crypto.error.Error)
     (hser : sw_keyblob.serialize_params hidden = ok (.Ok hd))
@@ -155,7 +155,7 @@ theorem compute_hmac_ok_of_result (htrunc : AllocVecTruncateSpec) (data : Slice 
   · unfold sw_keyblob.KeyBlob.compute_hmac at h
     simp [hs] at h
 
-/-- The length laws constrain the observed MAC without assuming a successful primitive call. -/
+/-- The length specs constrain the observed MAC without assuming a successful primitive call. -/
 theorem compute_hmac_ok_length_of_result (htrunc : AllocVecTruncateSpec)
     (hlen : KeystoreCryptoHmacSha256Spec) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (t : alloc.vec.Vec Std.U8) (h : sw_keyblob.KeyBlob.compute_hmac data hidden = ok (.Ok t)) :

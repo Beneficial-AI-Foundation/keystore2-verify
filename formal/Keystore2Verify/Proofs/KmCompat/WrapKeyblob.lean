@@ -22,7 +22,7 @@ crypto error `HmacSha256Failed` (the one error that `hmac_sha256` returns). The 
 is not stated (message text not specified, idealisation I6).
 Hypotheses: the assumptions `AllocFmtFormatSpec` and `CoreFmtArgumentsFromStrNonconstSpec` (in
 the Rust source the error message is built before the result of `hmac_sha256` is examined) and
-the assumption `CryptoCtxLaw` about `context`; the assumption that `HMAC_SHA256_LEN`, which
+the assumption `CryptoCtxSpec` about `context`; the assumption that `HMAC_SHA256_LEN`, which
 sizes the buffer, is 32; the assumption about `hmac_sha256`, which gives a tag of 32 bytes; that
 the buffer of `20 + keyblob.len() + 32` bytes is at most `isize::MAX` bytes (above that,
 `Vec::with_capacity` panics with a capacity overflow, which the model does not represent:
@@ -35,7 +35,7 @@ passed to the caller with a context; `hmac_sha256` reports a failed BoringSSL ca
 @[step]
 theorem wrap_keyblob_spec (root : anyhow.Error → ErrRoot) (keyblob : Slice Std.U8)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hctx : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
     (hcap : KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max) :
     wrap_keyblob keyblob ⦃ (result : core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) =>

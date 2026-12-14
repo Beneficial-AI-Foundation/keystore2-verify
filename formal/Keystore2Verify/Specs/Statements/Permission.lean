@@ -423,7 +423,7 @@ open core.ffi.c_str
 open permission.KeystorePerm.Insts
 
 recall check_keystore_permission_ok (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)
     (ctx : keystore2_selinux.Context) (c : CStr)
     (hget : keystore2_selinux.getcon = ok (.Ok ctx)) (hc : contextCStr ctx = ok c)
@@ -450,7 +450,7 @@ recall check_keystore_permission_ok (root : anyhow.Error → ErrRoot)
 #print axioms check_keystore_permission_ok
 
 recall check_keystore_permission_getcon_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)
     (e : anyhow.Error) (hget : keystore2_selinux.getcon = ok (.Err e)) :
     ∃ e', permission.check_keystore_permission caller_ctx perm = ok (.Err e') ∧
@@ -476,7 +476,7 @@ recall check_keystore_permission_getcon_err (root : anyhow.Error → ErrRoot)
 #print axioms check_keystore_permission_getcon_err
 
 recall check_keystore_permission_check_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)
     (ctx : keystore2_selinux.Context) (c : CStr) (e : anyhow.Error)
     (hget : keystore2_selinux.getcon = ok (.Ok ctx)) (hc : contextCStr ctx = ok c)
@@ -504,7 +504,7 @@ recall check_keystore_permission_check_err (root : anyhow.Error → ErrRoot)
 #print axioms check_keystore_permission_check_err
 
 recall check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)
     (h : permission.check_keystore_permission caller_ctx perm = ok (.Ok ())) :
     ∃ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) ∧ contextCStr ctx = ok c ∧
@@ -538,7 +538,7 @@ open permission.KeyPerm.Insts
 open CoreConvertFromI32 renaming «from» → keyPermFromI32
 
 recall check_grant_permission_foreign_app (root : anyhow.Error → ErrRoot)
-    (hctx : SelinuxStrCtxLaw root)
+    (hctx : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainApp) (hne : caller_uid ≠ key.nspace) :
@@ -574,7 +574,7 @@ recall check_grant_permission_foreign_app (root : anyhow.Error → ErrRoot)
 #print axioms check_grant_permission_foreign_app
 
 recall check_grant_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
@@ -611,7 +611,7 @@ recall check_grant_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
 #print axioms check_grant_permission_app_getcon_err
 
 recall check_grant_permission_selinux_lookup_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainSelinux)
@@ -683,7 +683,7 @@ recall check_grant_permission_selinux_lookup_fail
 #print axioms check_grant_permission_selinux_lookup_fail
 
 recall check_grant_permission_other_domain (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (happ : key.domain ≠ domainApp) (hsel : key.domain ≠ domainSelinux) :
@@ -719,8 +719,8 @@ recall check_grant_permission_other_domain (root : anyhow.Error → ErrRoot)
 #print axioms check_grant_permission_other_domain
 
 recall check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -762,8 +762,8 @@ recall check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
 #print axioms check_grant_permission_grant_check_err
 
 recall check_grant_permission_grant_in_set (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hsel : SelinuxStrCtxLaw root)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit) (hsel : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -806,8 +806,8 @@ recall check_grant_permission_grant_in_set (root : anyhow.Error → ErrRoot)
 #print axioms check_grant_permission_grant_in_set
 
 recall check_grant_permission_ok_empty (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -899,7 +899,7 @@ recall check_grant_permission_loop_err (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
     (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxS : AnyhowStringCtxSpec walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -955,7 +955,7 @@ recall check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     (herrU : ExternalsMore.AnyStrCtxPreservesErrSpec Unit)
     (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
-    (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
+    (hsel : SelinuxStrCtxSpec root) (hks : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hok : permission.check_grant_permission caller_uid caller_ctx access_vec key =
@@ -1048,7 +1048,7 @@ recall check_key_permission_none_perm
 
 
 recall check_key_permission_foreign_app (root : anyhow.Error → ErrRoot)
-    (hctx : SelinuxStrCtxLaw root)
+    (hctx : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -1073,7 +1073,7 @@ recall check_key_permission_foreign_app (root : anyhow.Error → ErrRoot)
 recall check_key_permission_app_getcon_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -1099,7 +1099,7 @@ recall check_key_permission_app_getcon_err (walks : anyhow.Error → Prop)
 recall check_key_permission_lookup_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -1146,7 +1146,7 @@ recall check_key_permission_lookup_fail
 #print axioms check_key_permission_lookup_fail
 
 recall check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : SelinuxStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : SelinuxStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (av : permission.KeyPermSet)
     (hnc : ¬ Covers perm (some av)) (hdom : key.domain = domainGrant) :
@@ -1169,7 +1169,7 @@ recall check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
 
 recall check_key_permission_grant_no_vector (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxLaw root)
+    (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (hdom : key.domain = domainGrant) :
     ∃ e, permission.check_key_permission caller_uid caller_ctx perm key none = ok (.Err e) ∧
@@ -1191,7 +1191,7 @@ recall check_key_permission_grant_no_vector (root : anyhow.Error → ErrRoot)
 
 recall check_key_permission_key_id (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxLaw root)
+    (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainKeyId) :
@@ -1213,7 +1213,7 @@ recall check_key_permission_key_id (root : anyhow.Error → ErrRoot)
 #print axioms check_key_permission_key_id
 
 recall check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector)
@@ -1240,7 +1240,7 @@ recall check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
 recall check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -1269,7 +1269,7 @@ recall check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
 recall check_key_permission_app_selinux_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -1300,7 +1300,7 @@ recall check_key_permission_app_selinux_check_ok (walks : anyhow.Error → Prop)
 recall check_key_permission_app_selinux_check_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (c : CStr)
@@ -1332,7 +1332,7 @@ recall check_key_permission_app_selinux_check_err (walks : anyhow.Error → Prop
 recall check_key_permission_blob_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -1363,7 +1363,7 @@ recall check_key_permission_blob_check_ok (walks : anyhow.Error → Prop)
 recall check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hnc : ¬ Covers perm access_vector) (hdom : key.domain = domainBlob)
@@ -1393,10 +1393,10 @@ recall check_key_permission_blob_check_err (walks : anyhow.Error → Prop)
 #print axioms check_key_permission_blob_check_err
 
 recall check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStringCtxLaw walks root keystore2_selinux.Context)
+    (hctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec keystore2_selinux.Context)
-    (hselStr : SelinuxStrCtxLaw root) (hselString : SelinuxStringCtxLaw root)
-    (hks : KsStringCtxLaw root)
+    (hselStr : SelinuxStrCtxSpec root) (hselString : SelinuxStringCtxSpec root)
+    (hks : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
     (hok : permission.check_key_permission caller_uid caller_ctx perm key access_vector =

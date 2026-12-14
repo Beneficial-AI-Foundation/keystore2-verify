@@ -767,7 +767,7 @@ an effect the translation does not show, are listed in
 
 ## What the statement milestone leaves open
 
-* Boot advancement splits the cache returned by the opaque `get_hkdf_key`. No law relates that
+* Boot advancement splits the cache returned by the opaque `get_hkdf_key`. No assumption relates that
   queue to the *input* cache, identifies its entries with a derivation history, or equates the
   retained entry to the returned key. The suffix statements refer to the post-lookup queue only.
 * Successful export identifies its returned bytes, format and ordered parameter lists relative to

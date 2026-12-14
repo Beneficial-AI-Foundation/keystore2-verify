@@ -32,11 +32,11 @@ theorem BootLevelKeyCache_aes_key_state
 
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) returned
 `Err e` with the cache `s1`, then `aes_key` returns an `Err` with the same root cause and the
-cache `s1`. Hypotheses: the outcome of `expand_key` (`hexp`); `ContextKeyLaw`; the laws `format`
+cache `s1`. Hypotheses: the outcome of `expand_key` (`hexp`); `ContextKeySpec`; the assumptions `format`
 and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -53,10 +53,10 @@ theorem BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) returned
 `Ok v` with the cache `s1`, then `aes_key` returns the same `Ok v` and the cache `s1`. This
 covers `Ok None` (level not accessible) and `Ok (some key)`. Hypotheses: the outcome of
-`expand_key` (`hexp`); `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
+`expand_key` (`hexp`); `ContextKeySpec`; the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (v : Option keystore2_crypto.zvec.ZVec)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -68,13 +68,13 @@ theorem BootLevelKeyCache_aes_key_ok (walks : anyhow.Error → Prop)
   simp [hexp, ha, hs, hctx.1 (Or.inl rfl) v str, core.hint.must_use]
 
 /-- conditional: if `aes_key` returns `Ok (some z)`, then `z` has exactly 32 bytes.
-Hypotheses: the shared law for the length of `hkdf_expand` (`KeystoreCryptoHkdfExpandSpec`);
-`ContextKeyLaw` and `ContextCryptoLaw`. -/
+Hypotheses: the shared assumption for the length of `hkdf_expand` (`KeystoreCryptoHkdfExpandSpec`);
+`ContextKeySpec` and `ContextCryptoSpec`. -/
 theorem BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeyLaw walks root)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hctx : ContextKeySpec walks root)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec (Option keystore2_crypto.zvec.ZVec))
-    (hcc : ContextCryptoLaw root)
+    (hcc : ContextCryptoSpec root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.aes_key s L = ok (ROk (some z), s')) :
     ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32 := by
@@ -91,7 +91,7 @@ theorem BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
 
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) fails
 (returns `fail x`), then `aes_key` fails with the same `x`. Hypothesis: the outcome of
-`expand_key` (`hexp`). No law is needed. -/
+`expand_key` (`hexp`). No assumption is needed. -/
 theorem BootLevelKeyCache_aes_key_fail_expand_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -101,7 +101,7 @@ theorem BootLevelKeyCache_aes_key_fail_expand_key
   simp [hexp]
 
 /-- conditional: if `get_hkdf_key` fails (returns `fail x`), then `aes_key` fails with the same
-`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No law is needed. -/
+`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No assumption is needed. -/
 theorem BootLevelKeyCache_aes_key_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hget : BootLevelKeyCache.get_hkdf_key s L = fail x) :

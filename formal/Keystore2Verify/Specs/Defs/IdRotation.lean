@@ -39,7 +39,7 @@ as `ErrRoot.other`.
 Domain: every `SystemTimeError` (it has no source) and every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev SystemTimeCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := T) (Blanket std.time.SystemTimeError.Insts.CoreErrorError) StringDisplay)
 
 /-- Assumption about an external function: `Option::context` with a `String` message (record
@@ -161,7 +161,7 @@ def RotationTimeContract (root : anyhow.Error → ErrRoot) (rootIo : core.io.err
   U32TryFromU128Spec ∧
   (Std.U32.max < periodsSince (nanos creation_datetime) →
     nanos creation_datetime / 1000000 ≤ Std.U128.max ∧
-    ErrorFromLaw root (fun _ => ErrRoot.other)
+    ErrorFromAssumption root (fun _ => ErrRoot.other)
       (anyhow.Error.Insts.CoreConvertFrom.from
         core.num.error.TryFromIntError.Insts.CoreErrorError)) ∧
   (periodsSince (nanos creation_datetime) ≤ Std.U32.max →

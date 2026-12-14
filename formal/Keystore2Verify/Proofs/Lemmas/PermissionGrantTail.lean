@@ -117,7 +117,7 @@ theorem grant_eq_tail_ok
     rfl
 
 theorem grant_eq_tail (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (ctx : keystore2_selinux.Context)
@@ -150,7 +150,7 @@ theorem grant_tail_deref_fail (caller_ctx : CStr) (av : permission.KeyPermSet)
 /-- A check of `Grant` that returns an error `e` ends `grantTail` with an error of the same root
 cause. -/
 theorem grant_tail_check_err (root : anyhow.Error → ErrRoot)
-    (hctxU : AnyhowStrCtxLaw root Unit) (caller_ctx : CStr) (av : permission.KeyPermSet)
+    (hctxU : AnyhowStrCtxSpec root Unit) (caller_ctx : CStr) (av : permission.KeyPermSet)
     (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c) (e : anyhow.Error)
     (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
       permission.KeyPerm.Grant = ok (.Err e)) :
@@ -165,7 +165,7 @@ theorem grant_tail_check_err (root : anyhow.Error → ErrRoot)
 /-- If `Grant` passes and bit 3 of the access vector is set, `grantTail` returns the error
 `PermissionDenied`. -/
 theorem grant_tail_in_set (root : anyhow.Error → ErrRoot)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hsel : SelinuxStrCtxLaw root)
+    (hctxU : AnyhowStrCtxSpec root Unit) (hsel : SelinuxStrCtxSpec root)
     (caller_ctx : CStr) (av : permission.KeyPermSet)
     (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c)
     (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
@@ -204,7 +204,7 @@ theorem grant_tail_loop_ok (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
 
 /-- As `grant_tail_loop_ok`, from the full `&str` context assumption. -/
 theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
-    (hctxU : AnyhowStrCtxLaw root Unit)
+    (hctxU : AnyhowStrCtxSpec root Unit)
     (caller_ctx : CStr) (av : permission.KeyPermSet)
     (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c)
     (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
@@ -218,7 +218,7 @@ theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
 predicate: no error is in its error clause. -/
 theorem string_ok_walked (root : anyhow.Error → ErrRoot)
     (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit) :
-    AnyhowStringCtxLaw (fun _ => False) root Unit :=
+    AnyhowStringCtxSpec (fun _ => False) root Unit :=
   ⟨fun _ => hokS, fun _ _ hf => hf.elim⟩
 
 /-- If `grantTail` returns `Ok`, bit 3 is clear, `Grant` passed, and every set bit passed. -/
@@ -227,7 +227,7 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
     (herrU : ExternalsMore.AnyStrCtxPreservesErrSpec Unit)
     (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
-    (hsel : SelinuxStrCtxLaw root)
+    (hsel : SelinuxStrCtxSpec root)
     (caller_ctx : CStr) (av : permission.KeyPermSet) (ctx : keystore2_selinux.Context)
     (h : grantTail caller_ctx av ctx = ok (.Ok ())) :
     ¬ HasBit av 3 ∧ ∃ c, contextCStr ctx = ok c ∧
@@ -271,7 +271,7 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
 to the namespace) or from the lookup (domain `SELINUX`). -/
 theorem grant_front_inv (root : anyhow.Error → ErrRoot)
     (herrC : ExternalsMore.AnyStrCtxPreservesErrSpec keystore2_selinux.Context)
-    (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
+    (hsel : SelinuxStrCtxSpec root) (hks : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (av : permission.KeyPermSet) (key : KeyDesc)
     (h : permission.check_grant_permission caller_uid caller_ctx av key = ok (.Ok ())) :

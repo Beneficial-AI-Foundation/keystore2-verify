@@ -74,7 +74,7 @@ Domain: every keystore2 error (no variant of `error::Error` has a source, error.
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev KsStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
@@ -85,7 +85,7 @@ Domain: every `authorization::Error` (no variant has a source, authorization.rs)
 context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev AuthzStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
@@ -127,7 +127,7 @@ constructor for `RecvError`.
 Domain: every `RecvError` (a unit struct with no source) and every `&str` context;
 call sites: all translated uses (not restricted). -/
 abbrev RecvStrCtxAssumption (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := TsResult)
       (StdBlanket RecvErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))

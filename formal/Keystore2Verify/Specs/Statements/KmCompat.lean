@@ -28,7 +28,7 @@ open Keystore2Verify.Externals Keystore2Verify.KmCompat
 
 recall wrap_keyblob_spec (root : anyhow.Error → ErrRoot) (keyblob : Slice Std.U8)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hctx : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hn : HmacSha256LenSpec) (hh : HmacSha256Spec)
     (hcap : KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Isize.max) :
     wrap_keyblob keyblob ⦃ (result : core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) =>

@@ -21,11 +21,11 @@ theorem BootLevelKeyCache_new_current (k : keystore2_crypto.zvec.ZVec) (s : Boot
   rfl
 
 /-- conditional: `new k` returns a cache at level 0 whose queue holds exactly the key `k`. The
-hypotheses are the shared laws for `VecDeque::new` and `VecDeque::push_back`, for the view `view`
+hypotheses are the shared assumptions for `VecDeque::new` and `VecDeque::push_back`, for the view `view`
 of the queue. -/
 theorem BootLevelKeyCache_new_ok (view : View)
-    (hnew : ZVecQueueNewLaw view)
-    (hpush : ZVecQueuePushBackLaw view)
+    (hnew : ZVecQueueNewSpec view)
+    (hpush : ZVecQueuePushBackSpec view)
     (k : keystore2_crypto.zvec.ZVec) :
     ∃ s, BootLevelKeyCache.new k = ok s ∧ s.current.val = 0 ∧ view s.cache = [k] := by
   obtain ⟨q, hq, hv⟩ := hnew

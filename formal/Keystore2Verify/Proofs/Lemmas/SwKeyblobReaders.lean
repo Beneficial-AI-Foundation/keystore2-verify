@@ -66,10 +66,10 @@ theorem to_vec_u8 (s : Slice Std.U8) :
     simp_all [alloc.vec.Vec.val]
 
 /-- `consume_u32` on fewer than 4 bytes. -/
-theorem consume_u32_err_aux (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
-    (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8) (h : data.val.length < 4) :
+theorem consume_u32_err_aux (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
+    (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (h : data.val.length < 4) :
     ∃ e, sw_keyblob.consume_u32 data = ok (.Err e, data) ∧ IsBlobErr root e := by
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨n, hn, hn4⟩ := hsize
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s, hs⟩ := hfmt noArgs
@@ -82,7 +82,7 @@ theorem consume_u32_err_aux (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmt
   simp [hlt, he0, hs, core.hint.must_use, he1]
 
 /-- `consume_u32` on at least 4 bytes. -/
-theorem consume_u32_ok_aux (hsize : SizeOfLaw Std.U32 4) (hfrom : CoreNumU32FromNeBytesSpec)
+theorem consume_u32_ok_aux (hsize : SizeOfSpec Std.U32 4) (hfrom : CoreNumU32FromNeBytesSpec)
     (data : Slice Std.U8) (h : 4 ≤ data.val.length) :
     ∃ x data', sw_keyblob.consume_u32 data = ok (.Ok x, data') ∧
       x.val = u32At data.val 0 ∧ data'.val = data.val.drop 4 := by

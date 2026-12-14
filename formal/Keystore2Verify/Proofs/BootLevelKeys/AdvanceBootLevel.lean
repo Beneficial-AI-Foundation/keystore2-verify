@@ -71,11 +71,11 @@ theorem BootLevelKeyCache_advance_boot_level_not_accessible
   grind
 
 /-- conditional: if the level is not accessible, `advance_boot_level` does not fail: it returns
-`Ok ()` and the same cache. Hypotheses: the shared laws for the log calls (`max_level`,
+`Ok ()` and the same cache. Hypotheses: the shared assumptions for the log calls (`max_level`,
 `Level` comparison, `loc`, `log`) and for `VecDeque::len`, for the view `view` of the queue. -/
 theorem BootLevelKeyCache_advance_boot_level_not_accessible_ok (view : View)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenLaw view)
+    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenSpec view)
     (s : BootLevelKeyCache) (L : BootLevel)
     (hacc : BootLevelKeyCache.level_accessible s L = ok false) :
     BootLevelKeyCache.advance_boot_level s L = ok (ROk (), s) := by
@@ -91,11 +91,11 @@ theorem BootLevelKeyCache_advance_boot_level_not_accessible_ok (view : View)
   simp
 
 /-- conditional: a level below the current level is not advanced to. `advance_boot_level`
-returns `Ok ()` and the same cache, without a change. Hypotheses: the shared laws of
+returns `Ok ()` and the same cache, without a change. Hypotheses: the shared assumptions of
 `advance_boot_level_not_accessible_ok`. -/
 theorem BootLevelKeyCache_advance_boot_level_below (view : View)
     (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenLaw view)
+    (hlog : LogPrivateApiLogSpec) (hlen : ZVecQueueLenSpec view)
     (s : BootLevelKeyCache) (L : BootLevel) (hlt : L.val < s.current.val) :
     BootLevelKeyCache.advance_boot_level s L = ok (ROk (), s) :=
   BootLevelKeyCache_advance_boot_level_not_accessible_ok view hmax hcmp hloc hlog hlen s L
@@ -128,12 +128,12 @@ theorem BootLevelKeyCache_advance_boot_level_accessible_shape
 /-- conditional: if the level is accessible and `get_hkdf_key` returned `Err e` with the cache
 `s1`, then `advance_boot_level` returns an `Err` with the same root cause and the cache `s1`:
 the wrapper returns the state supplied by the lookup, without further change. Hypotheses: the
-outcome of `get_hkdf_key` (`hget`), the shared law `ResultContextLaw` for `Result::context`
-(`ContextKeyLaw`), and the shared laws that the message building does not panic (`format`,
+outcome of `get_hkdf_key` (`hget`), the shared assumption `ResultContextAssumption` for `Result::context`
+(`ContextKeySpec`), and the shared assumptions that the message building does not panic (`format`,
 `from_str_nonconst`). -/
 theorem BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (e : anyhow.Error) (hwe : walks e)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -158,12 +158,12 @@ extraction. The theorem `advance_boot_level_ok_retained` below adds the outcome 
 a hypothesis and concludes that the queue is not empty. Hypotheses: the outcome of
 `get_hkdf_key` (`hget`); that the cache `s1` has current level at most `L` (`hle`) and at least
 `L - current` entries (`hlen`), which is what makes the subtraction and the split succeed; the
-shared law for `VecDeque::split_off`; `ContextKeyLaw`; the laws `format` and
+shared assumption for `VecDeque::split_off`; `ContextKeySpec`; the assumptions `format` and
 `from_str_nonconst`. -/
 theorem BootLevelKeyCache_advance_boot_level_ok (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hsplit : ZVecQueueSplitOffSpec view)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -189,12 +189,12 @@ until it has an element at the requested offset, and the split keeps the element
 offset; the translation leaves `get_hkdf_key` opaque, so `hlong` is a hypothesis here, not a
 consequence (blocked by extraction). The statement does not relate the returned key `o` to the
 retained entry, for the same reason. Hypotheses: the outcome of `get_hkdf_key` (`hget`); that
-the cache `s1` has current level at most `L` (`hle`); `hlong`; the shared law for
-`VecDeque::split_off`; `ContextKeyLaw`; the laws `format` and `from_str_nonconst`. -/
+the cache `s1` has current level at most `L` (`hle`); `hlong`; the shared assumption for
+`VecDeque::split_off`; `ContextKeySpec`; the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_advance_boot_level_ok_retained (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hsplit : ZVecQueueSplitOffLaw view)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hsplit : ZVecQueueSplitOffSpec view)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (o : Option keystore2_crypto.zvec.ZVec)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)
@@ -212,7 +212,7 @@ theorem BootLevelKeyCache_advance_boot_level_ok_retained (view : View)
 
 /-- conditional: if the level is accessible and `get_hkdf_key` fails (returns `fail x`), then
 `advance_boot_level` fails with the same `x`. Hypotheses: the level is accessible (`hacc`) and
-the outcome of `get_hkdf_key` (`hget`). No law is needed. -/
+the outcome of `get_hkdf_key` (`hget`). No assumption is needed. -/
 theorem BootLevelKeyCache_advance_boot_level_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)

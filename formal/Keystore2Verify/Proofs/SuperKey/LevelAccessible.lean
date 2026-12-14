@@ -42,7 +42,7 @@ theorem level_accessible_spec
     (self : SuperKeyManager) (boot_level : boot_level_keys.BootLevel)
     (hcache : ∀ m, self.data.boot_level_key_cache = some m →
       ∃ g c, Mutex.lock m = ok (.Ok g) ∧ CoreOpsDerefDeref.deref g = ok c ∧
-        (c.current.val ≤ boot_level.val → ZVecQueueIsEmptyLaw view)) :
+        (c.current.val ≤ boot_level.val → ZVecQueueIsEmptySpec view)) :
     level_accessible self boot_level ⦃ (result : Bool) =>
       (self.data.boot_level_key_cache = none → result = false) ∧
       (∀ m g c, self.data.boot_level_key_cache = some m → Mutex.lock m = ok (.Ok g) →

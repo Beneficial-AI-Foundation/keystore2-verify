@@ -42,7 +42,7 @@ specified, idealisation I6).
 Hypotheses: `format` and `from_str_nonconst` do not fail; the load returns (it does not panic, see
 `get_user_generated_attestation_key_load_fail`), and the `context` call after it keeps its result
 (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). Only when
-the load returns `Ok`: `CryptoCtxLaw` describes context on a crypto error, and the assumption
+the load returns `Ok`: `CryptoCtxSpec` describes context on a crypto error, and the assumption
 about `parse_subject_from_certificate` (`ParseSubjectSpec subject`). Only when, in addition,
 `subject` gives `none` for the certificate: `dropsGuard key_id_guard`, the drop of the guard that
 the load returned returns.
@@ -64,7 +64,7 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
     (hparse : ∀ key_id_guard blob cert blob_metadata db1,
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →
-      CryptoCtxLaw root (alloc.vec.Vec Std.U8) ∧ ParseSubjectSpec subject)
+      CryptoCtxSpec root (alloc.vec.Vec Std.U8) ∧ ParseSubjectSpec subject)
     (hdrop : ∀ key_id_guard blob cert blob_metadata db1,
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →

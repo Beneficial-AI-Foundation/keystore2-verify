@@ -26,7 +26,7 @@ conditional: let `k` be the key of `self` and let `aes_gcm_decrypt data iv tag k
 `decrypt` returns `Ok z` when `r` is `Ok z`, and an `Err` whose root cause is `x`, a
 `keystore2_crypto::error::Error`, when `r` is `Err x`. Hypotheses: the key call returns `k` (`hk`)
 and the decryption call returns `r` (`hdec`); the shared assumptions about `from_str_nonconst` and
-`format` (the message is built before the call to `context`), and `CryptoCtxLaw` for the `context`
+`format` (the message is built before the call to `context`), and `CryptoCtxSpec` for the `context`
 call, which keeps an `Ok` and the root cause of an `Err`.
 Intent: the doc comment of `AesGcm::decrypt` (utils.rs:686-688: it deciphers `data` with the IV
 and the AEAD tag, the key material coming from the implementation) and the blanket implementation
@@ -38,7 +38,7 @@ theorem decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (r : core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.error.Error)
     (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (hk : inst.key self = ok k)
     (hdec : keystore2_crypto.aes_gcm_decrypt data iv tag k = ok r) :
     decrypt inst self data iv tag
@@ -66,7 +66,7 @@ error: with it, `x` is `RandomNumberGenerationFailed` when the IV could not be g
 the length of the key (the IV is generated before the key is checked), and `InvalidKeyLength` when
 it was generated and the key has neither 16 nor 32 bytes. Hypotheses: the key call returns `k`
 (`hk`) and the encryption call returns `r` (`henc`); the shared assumptions about
-`from_str_nonconst` and `format`, and `CryptoCtxLaw` for the `context` call; only when `r` is
+`from_str_nonconst` and `format`, and `CryptoCtxSpec` for the `context` call; only when `r` is
 `Ok`: the assumptions about the lengths of the result of `aes_gcm_encrypt`
 (`EcCrypto.AesGcmEncryptSpec`), about the opening of its result (`SuperKey.AesGcmSealSpec`) and
 about its key-size cases (`AesGcmEncryptKeySpec`, with the observation `ivGen` of the IV
@@ -86,7 +86,7 @@ theorem encrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
       keystore2_crypto.error.Error)
     (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root
+    (hctx : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (gcmOpen : Keystore2Verify.SuperKey.GcmOpenFn) (ivGen : Slice Std.U8 → Slice Std.U8 → Bool)
     (hlen : ∀ c, r = .Ok c → Keystore2Verify.EcCrypto.AesGcmEncryptSpec)

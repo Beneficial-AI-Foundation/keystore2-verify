@@ -32,7 +32,7 @@ recall get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot)
     (hparse : ∀ key_id_guard blob cert blob_metadata db1,
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →
-      CryptoCtxLaw root (alloc.vec.Vec Std.U8) ∧ ParseSubjectSpec subject)
+      CryptoCtxSpec root (alloc.vec.Vec Std.U8) ∧ ParseSubjectSpec subject)
     (hdrop : ∀ key_id_guard blob cert blob_metadata db1,
       load_attest_key_blob_and_cert key caller_uid db =
         ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) →

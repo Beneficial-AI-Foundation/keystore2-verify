@@ -6,20 +6,20 @@ namespace Keystore2Verify.Externals
 
 /-! The statements of `Proofs/Externals/Satisfiable.lean`, restated with `recall`. -/
 
-recall vecdeque_laws_satisfiable (T : Type) :
+recall vecdeque_assumptions_satisfiable (T : Type) :
     ∃ (Q : Type) (view : Q → List T) (new : Result Q) (len : Q → Result Std.Usize)
       (is_empty : Q → Result Bool) (clear : Q → Result Q) (push_back : Q → T → Result Q)
       (split_off : Q → Std.Usize → Result (Q × Q)),
-      VecDequeNewLaw view new ∧ VecDequeLenLaw view len ∧ VecDequeIsEmptyLaw view is_empty ∧
-      VecDequeClearLaw view clear ∧ VecDequePushBackLaw view push_back ∧
-      VecDequeSplitOffLaw view split_off
+      VecDequeNewAssumption view new ∧ VecDequeLenAssumption view len ∧ VecDequeIsEmptyAssumption view is_empty ∧
+      VecDequeClearAssumption view clear ∧ VecDequePushBackAssumption view push_back ∧
+      VecDequeSplitOffAssumption view split_off
 
-/-- info: 'Keystore2Verify.Externals.vecdeque_laws_satisfiable' depends on axioms:
+/-- info: 'Keystore2Verify.Externals.vecdeque_assumptions_satisfiable' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms vecdeque_laws_satisfiable
+#print axioms vecdeque_assumptions_satisfiable
 
-recall anyhow_laws_satisfiable :
+recall anyhow_assumptions_satisfiable :
     ∃ (Err : Type) (root : Err → ErrRoot), ∀ (T C : Type),
     ∃ (newKs : error.Error → Result Err) (newSel : keystore2_selinux.Error → Result Err)
       (newCrypto : keystore2_crypto.error.Error → Result Err)
@@ -34,32 +34,32 @@ recall anyhow_laws_satisfiable :
         Result (core.result.Result T Err))
       (resCrypto : core.result.Result T keystore2_crypto.error.Error → C →
         Result (core.result.Result T Err)),
-      ErrorNewLaw root ErrRoot.ks newKs ∧ ErrorNewLaw root ErrRoot.selinux newSel ∧
-      ErrorNewLaw root ErrRoot.crypto newCrypto ∧
-      ErrorFromLaw root ErrRoot.ks fromKs ∧ ErrorFromLaw root ErrRoot.selinux fromSel ∧
-      ErrorFromLaw root ErrRoot.crypto fromCrypto ∧
-      ErrorContextLaw root context ∧ ExtContextErrorLaw root extError ∧
-      ExtContextBlanketLaw root ErrRoot.ks extKs ∧
-      ExtContextBlanketLaw root ErrRoot.selinux extSel ∧
-      ExtContextBlanketLaw root ErrRoot.crypto extCrypto ∧
-      ResultContextLaw root root resAny ∧ ResultContextLaw ErrRoot.ks root resKs ∧
-      ResultContextLaw ErrRoot.selinux root resSel ∧
-      ResultContextLaw ErrRoot.crypto root resCrypto
+      ErrorNewAssumption root ErrRoot.ks newKs ∧ ErrorNewAssumption root ErrRoot.selinux newSel ∧
+      ErrorNewAssumption root ErrRoot.crypto newCrypto ∧
+      ErrorFromAssumption root ErrRoot.ks fromKs ∧ ErrorFromAssumption root ErrRoot.selinux fromSel ∧
+      ErrorFromAssumption root ErrRoot.crypto fromCrypto ∧
+      ErrorContextAssumption root context ∧ ExtContextErrorAssumption root extError ∧
+      ExtContextBlanketAssumption root ErrRoot.ks extKs ∧
+      ExtContextBlanketAssumption root ErrRoot.selinux extSel ∧
+      ExtContextBlanketAssumption root ErrRoot.crypto extCrypto ∧
+      ResultContextAssumption root root resAny ∧ ResultContextAssumption ErrRoot.ks root resKs ∧
+      ResultContextAssumption ErrRoot.selinux root resSel ∧
+      ResultContextAssumption ErrRoot.crypto root resCrypto
 
-/-- info: 'Keystore2Verify.Externals.anyhow_laws_satisfiable' depends on axioms:
+/-- info: 'Keystore2Verify.Externals.anyhow_assumptions_satisfiable' depends on axioms:
 [propext, Quot.sound, binder.ExceptionCode, binder.StatusCode] -/
 #guard_msgs (whitespace := lax) in
-#print axioms anyhow_laws_satisfiable
+#print axioms anyhow_assumptions_satisfiable
 
-recall std_laws_satisfiable :
+recall std_assumptions_satisfiable :
     ∃ (u32 : Array Std.U8 4#usize → Result Std.U32) (i32 : Array Std.U8 4#usize → Result Std.I32)
       (i64 : Array Std.U8 8#usize → Result Std.I64),
-      FromNeBytesLaw 4#usize (fun x => x.bv) u32 ∧ FromNeBytesLaw 4#usize (fun x => x.bv) i32 ∧
-      FromNeBytesLaw 8#usize (fun x => x.bv) i64
+      FromNeBytesAssumption 4#usize (fun x => x.bv) u32 ∧ FromNeBytesAssumption 4#usize (fun x => x.bv) i32 ∧
+      FromNeBytesAssumption 8#usize (fun x => x.bv) i64
 
-/-- info: 'Keystore2Verify.Externals.std_laws_satisfiable' depends on axioms:
+/-- info: 'Keystore2Verify.Externals.std_assumptions_satisfiable' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms std_laws_satisfiable
+#print axioms std_assumptions_satisfiable
 
 end Keystore2Verify.Externals

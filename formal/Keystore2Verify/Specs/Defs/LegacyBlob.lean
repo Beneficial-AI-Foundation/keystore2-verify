@@ -213,7 +213,7 @@ def pathPush (base s : List Std.U8) : List Std.U8 :=
 
 /-! ## `context` calls
 
-The assumptions at the `context` calls of this file. Each is `ResultContextLaw` at one error
+The assumptions at the `context` calls of this file. Each is `ResultContextAssumption` at one error
 type, so the root cause of the new error is the class of the old one. `ErrRoot` has no
 constructor for the error types `legacy_blob::Error`, `FromUtf8Error`, `io::Error` and
 `keystore2_crypto::zvec::Error`, so their class is `other`. -/
@@ -225,12 +225,12 @@ open anyhow.context.ext.StdError
 /-- The `context` assumption for a `legacy_blob::Error` (class `other`).
 Domain: `legacy_blob::Error` inputs, a `String` context; call sites: legacy_blob.rs:355, 360. -/
 abbrev LegacyErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket legacyErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket legacyErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `FromUtf8Error` (class `other`).
 Domain: `FromUtf8Error` inputs, a `String` context; call sites: legacy_blob.rs:363. -/
 abbrev Utf8ErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
 
 /-- The `context` assumption for an `io::Error` with a `String` message (record
 `ks2-ext-core-result-result-insts-anyhowcontext-context`): the shared assumption
@@ -275,13 +275,13 @@ abbrev AnyDetailCtxSpec (walks : anyhow.Error → Prop)
 The database statements use the same instance through `DatabaseKeystoreDb.KsErrCtxSpec`.
 Domain: `keystore2::error::Error` inputs, a `String` context; call sites: legacy_blob.rs:714, 1335. -/
 abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root (context (T := T) (Blanket ksErrorInst) StringDisplay)
+  ResultContextAssumption (fun x => ErrRoot.ks x) root (context (T := T) (Blanket ksErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `keystore2_crypto::zvec::Error` (class `other`).
 Domain: `keystore2_crypto::zvec::Error` inputs, a `String` context; call sites:
 legacy_blob.rs:1330. -/
 abbrev ZVecErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root (context (T := T) (Blanket zvecErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket zvecErrorInst) StringDisplay)
 
 end
 
@@ -2140,7 +2140,7 @@ def LegacySuperKeyLoadContract (root : anyhow.Error → ErrRoot)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8) (pw : keystore2_crypto.Password)
     (data salt : alloc.vec.Vec Std.U8) (n : Std.Usize) (bs : List Std.U8) : Prop :=
   (Nat.testBit (blobByte bs 2) 0 = true →
-    CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
+    CryptoCtxSpec root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
       ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (Aeneas.Std.alloc.vec.Vec.deref salt) n =
         ok (.Err e)) ∧
   (Nat.testBit (blobByte bs 2) 0 = false →

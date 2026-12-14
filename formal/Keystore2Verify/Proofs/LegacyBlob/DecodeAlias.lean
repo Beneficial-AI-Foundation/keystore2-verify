@@ -28,9 +28,9 @@ the bytes that the contract for `encode_alias` gives), `decodeNat` accepts the b
 of `a`, and `decode_alias` returns `Ok a`; the round trip is stated for an alias whose bytes,
 doubled, are at most `isize::MAX` (the bound of the vector of decoded bytes, idealisation I5).
 Hypotheses: the assumptions about the byte iterator of a string and the message assumptions.
-Only when `decodeNat` rejects the bytes: the assumption `ResultContextLaw` about `context` for a
+Only when `decodeNat` rejects the bytes: the assumption `ResultContextAssumption` about `context` for a
 `legacy_blob::Error` (`LegacyErrCtxSpec`, `LegacyErrDetailCtxSpec`). Only when it accepts them:
-the assumption about `from_utf8` and the assumption `ResultContextLaw` about `context` for a
+the assumption about `from_utf8` and the assumption `ResultContextAssumption` about `context` for a
 `FromUtf8Error` (`Utf8ErrCtxSpec`, and `Utf8ErrDetailCtxSpec` when the bytes are not valid UTF-8).
 The decoded bytes are pushed into a vector, which grows to at most double their number; above
 `isize::MAX` bytes Rust panics with a capacity overflow, which the model does not represent

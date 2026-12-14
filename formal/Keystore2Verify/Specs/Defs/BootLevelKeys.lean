@@ -5,7 +5,7 @@ import Keystore2Verify.Specs.Defs.ExternalsMore
 # Definitions for the statements about `boot_level_keys`
 
 The cache of boot level keys keeps its keys in a `VecDeque`, which the translation leaves opaque.
-The statements below look at it through the `List` view of the shared laws in `Externals`.
+The statements below look at it through the `List` view of the shared assumptions in `Externals`.
 -/
 
 namespace Keystore2Verify.BootLevelKeys
@@ -22,13 +22,13 @@ def BytesAre (b : List Std.U8) (text : String) : Prop :=
 the result of `get_hkdf_key` and of `expand_key`: an `Ok (Option ZVec)` of `anyhow::Error` stays
 `Ok` for any `String` context, and an `Err e` with a stable returning cause walk (`walks e`) keeps
 its root cause. The message type is `String`. -/
-def ContextKeyLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
+def ContextKeySpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyWalkedCtxSpec walks root (Option keystore2_crypto.zvec.ZVec)
 
-/-- The shared law `ResultContextLaw` for the call `Result::context` that `expand_key` uses on the
+/-- The shared assumption `ResultContextAssumption` for the call `Result::context` that `expand_key` uses on the
 result of `hkdf_expand`: an `Ok` stays `Ok`, and an `Err x` of `keystore2_crypto::error::Error`
 becomes an error whose root cause is `x`. The message type is `String`. -/
-def ContextCryptoLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  CryptoCtxLaw root (Option keystore2_crypto.zvec.ZVec)
+def ContextCryptoSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  CryptoCtxSpec root (Option keystore2_crypto.zvec.ZVec)
 
 end Keystore2Verify.BootLevelKeys

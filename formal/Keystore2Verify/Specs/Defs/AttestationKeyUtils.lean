@@ -25,7 +25,7 @@ message dropped; `Err` gets the message through `ext_context`).
 Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
 Domain: every keystore2 error and every `T`; call sites: all translated uses (not restricted). -/
 abbrev KsCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (Blanket CoreErrorError) StringDisplay)
 
 /-- The type of a loaded attestation key: its guard, key blob, certificate and blob metadata. -/

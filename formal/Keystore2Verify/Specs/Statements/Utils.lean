@@ -453,7 +453,7 @@ recall decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
     (r : core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.error.Error)
     (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (hk : inst.key self = ok k)
     (hdec : keystore2_crypto.aes_gcm_decrypt data iv tag k = ok r) :
     decrypt inst self data iv tag
@@ -469,7 +469,7 @@ recall encrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
       keystore2_crypto.error.Error)
     (root : anyhow.Error → ErrRoot) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : CryptoCtxLaw root
+    (hctx : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (gcmOpen : Keystore2Verify.SuperKey.GcmOpenFn) (ivGen : Slice Std.U8 → Slice Std.U8 → Bool)
     (hlen : ∀ c, r = .Ok c → Keystore2Verify.EcCrypto.AesGcmEncryptSpec)

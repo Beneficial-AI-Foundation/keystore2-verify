@@ -12,12 +12,12 @@ open core.result.Result.Insts.CoreOpsTry_traitFromResidualResult renaming
 key, salt), extract (recipient key, first output), `ec_point_oct_to_point other` with `get_point`,
 `ecdh_compute_key` (with `version`), extract (secret, second output), expand (32 bytes, info
 `aesKeyInfo`), then `agree_key` returns `Ok key`, the output of the last call. Hypotheses: the
-shared laws for `from_str_nonconst`, `format` and `context` (`CryptoCtxLaw` at `ZVec` and
+shared assumptions for `from_str_nonconst`, `format` and `context` (`CryptoCtxSpec` at `ZVec` and
 `OwnedECPoint`), and the outcomes of the calls and of the `deref` of each vector. -/
 theorem agree_key_ok (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -61,12 +61,12 @@ theorem agree_key_ok (root : anyhow.Error → ErrRoot)
     h2, g2, h3, g3, h4, g4, h5, g5, h6, g6, core.hint.must_use,
     resultBranch]
 
-/-- conditional: under the hypotheses of `agree_key_ok` and the length law
+/-- conditional: under the hypotheses of `agree_key_ok` and the length assumption
 `KeystoreCryptoHkdfExpandSpec`, `agree_key` returns `Ok key` and `key` has 32 bytes. -/
 theorem agree_key_ok_length (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (hlen : KeystoreCryptoHkdfExpandSpec)
@@ -96,12 +96,12 @@ theorem agree_key_ok_length (root : anyhow.Error → ErrRoot)
   exact ⟨s, hs, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩
 
 /-- conditional: if the first extract returns `Err e`, then `agree_key` returns an error whose root
-cause is the crypto error `e`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
-`context` law `CryptoCtxLaw` at `ZVec`, and the outcome of this call. In the Rust source the `?` of
+cause is the crypto error `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
+`context` assumption `CryptoCtxSpec` at `ZVec`, and the outcome of this call. In the Rust source the `?` of
 line 63 returns at this point, before the second extract is called. -/
 theorem agree_key_err_sender_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (e : keystore2_crypto.error.Error)
@@ -119,13 +119,13 @@ theorem agree_key_err_sender_extract (root : anyhow.Error → ErrRoot)
     h1, g1, core.hint.must_use, resultBranch]
 
 /-- conditional: if the first extract returns `Ok` and the second returns `Err e`, then `agree_key`
-returns an error whose root cause is `e`. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` law `CryptoCtxLaw` at `ZVec`, and the outcomes of the two calls and of the
+returns an error whose root cause is `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and
+`format`, the `context` assumption `CryptoCtxSpec` at `ZVec`, and the outcomes of the two calls and of the
 `deref` of the first output. In the Rust source the `?` of line 65 returns at this point, before the
 point is parsed. -/
 theorem agree_key_err_recipient_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -155,13 +155,13 @@ theorem agree_key_err_recipient_extract (root : anyhow.Error → ErrRoot)
 then `agree_key` returns an error whose root cause is `e`. The statement assumes only that
 `ec_point_oct_to_point other` returned `Err e`. In the Rust source `agree_key` returns an error
 when `other` does not decode, and the point is parsed after the two extracts. Hypotheses: the
-shared laws for `from_str_nonconst` and `format`, the `context` laws `CryptoCtxLaw` at `ZVec` and
+shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions `CryptoCtxSpec` at `ZVec` and
 `OwnedECPoint`, and the outcomes of the earlier calls and of this one. Later calls are not
 assumed. -/
 theorem agree_key_err_oct_to_point (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -192,13 +192,13 @@ theorem agree_key_err_oct_to_point (root : anyhow.Error → ErrRoot)
     h3, g3, core.hint.must_use, resultBranch]
 
 /-- conditional: if the earlier calls return `Ok` and `ecdh_compute_key` returns `Err e`, then
-`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared laws for
+`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared assumptions for
 `from_str_nonconst`, `format` and `context`, and the outcomes of the earlier calls and of this one.
 Later calls are not assumed. -/
 theorem agree_key_err_ecdh (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -235,13 +235,13 @@ theorem agree_key_err_ecdh (root : anyhow.Error → ErrRoot)
     h3, g3, h4, g4, core.hint.must_use, resultBranch]
 
 /-- conditional: if the earlier calls return `Ok` and the third extract returns `Err e`, then
-`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared laws for
+`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared assumptions for
 `from_str_nonconst`, `format` and `context`, and the outcomes of the earlier calls and of this one.
 Later calls are not assumed. -/
 theorem agree_key_err_secret_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -283,13 +283,13 @@ theorem agree_key_err_secret_extract (root : anyhow.Error → ErrRoot)
     h3, g3, h4, g4, h5, g5, core.hint.must_use, resultBranch]
 
 /-- conditional: if the earlier calls return `Ok` and `hkdf_expand` returns `Err e`, then
-`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared laws for
+`agree_key` returns an error whose root cause is `e`. Hypotheses: the shared assumptions for
 `from_str_nonconst`, `format` and `context`, and the outcomes of the earlier calls and of this one.
 Later calls are not assumed. -/
 theorem agree_key_err_expand (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
-    (hp : CryptoCtxLaw root keystore2_crypto.OwnedECPoint)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (k1 : keystore2_crypto.zvec.ZVec)
@@ -342,7 +342,7 @@ theorem agree_key_err_expand (root : anyhow.Error → ErrRoot)
 `Err`. -/
 private theorem ctx_cases {T E Er C : Type} {rootE : E → ErrRoot} {root : Er → ErrRoot}
     {ctx : core.result.Result T E → C → Result (core.result.Result T Er)}
-    (hl : ResultContextLaw rootE root ctx) (r : core.result.Result T E) (c : C)
+    (hl : ResultContextAssumption rootE root ctx) (r : core.result.Result T E) (c : C)
     (c' : core.result.Result T Er) (h : ctx r c = ok c') :
     (∃ v, r = .Ok v ∧ c' = .Ok v) ∨ (∃ e e', r = .Err e ∧ c' = .Err e') := by
   cases r with
@@ -354,7 +354,7 @@ private theorem ctx_cases {T E Er C : Type} {rootE : E → ErrRoot} {root : Er �
 
 /-- Only the final expand and its context determine the length of an observed success. -/
 theorem agree_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
-    (hz : CryptoCtxLaw root keystore2_crypto.zvec.ZVec) (hlen : KeystoreCryptoHkdfExpandSpec)
+    (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec) (hlen : KeystoreCryptoHkdfExpandSpec)
     (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion) (key : keystore2_crypto.zvec.ZVec)
     (h : ec_crypto.ECDHPrivateKey.agree_key self salt other sender recipient version =

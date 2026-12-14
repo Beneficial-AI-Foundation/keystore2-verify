@@ -38,10 +38,10 @@ private theorem dec_bind_ok {α β : Type} {c : Result α} {f : α → Result β
   | vis i k => simp at h
   | div => simp at h
 
-/-- A `context` call that satisfies the law and returns `Ok v` was given `Ok v`. -/
+/-- A `context` call that satisfies the assumption and returns `Ok v` was given `Ok v`. -/
 private theorem dec_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er → ErrRoot}
     {ctx : core.result.Result T E → C → Result (core.result.Result T Er)}
-    (hl : ResultContextLaw rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
+    (hl : ResultContextAssumption rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
     (h : ctx r c = ok (.Ok v)) : r = .Ok v := by
   cases r with
   | Ok v' => rw [hl.1] at h; simp at h; rw [h]
@@ -50,7 +50,7 @@ private theorem dec_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er �
 /-- conditional: if `public_key`, `agree_key` (version `Current`) and the first `aes_gcm_decrypt`
 return `Ok`, then `decrypt_message` returns `Ok p`, the plaintext of that decryption. In the Rust
 source `or_else` does not call its closure when the decryption returns `Ok`, so the statement takes
-no law for the closure. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
+no assumption for the closure. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
 `context` assumption `AnyWalkedCtxSpec` at line 117, and the outcomes of the calls. -/
 theorem decrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -75,7 +75,7 @@ theorem decrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error 
     FromSame.from,
     Result.or_else]
 
-/-- conditional: under the hypotheses of `decrypt_message_ok` and the length law
+/-- conditional: under the hypotheses of `decrypt_message_ok` and the length assumption
 `AesGcmDecryptSpec`, the plaintext returned by `decrypt_message` is as long as `ct`. This statement
 starts from a successful first attempt; `decrypt_message_ok_length_of_result` starts from the
 returned value. -/
@@ -100,10 +100,10 @@ theorem decrypt_message_ok_length (walks : anyhow.Error → Prop) (root : anyhow
 
 /-- conditional: if `decrypt_message` returns `Ok p`, then `p` is as long as `ct`, whichever attempt
 returned the plaintext. The hypothesis is the returned value; the outcomes of `public_key`,
-`agree_key` and the two decryptions are not assumed. Hypotheses: the `context` law `CryptoCtxLaw`
-at line 131, the length law `AesGcmDecryptSpec`, and the returned value. -/
+`agree_key` and the two decryptions are not assumed. Hypotheses: the `context` assumption `CryptoCtxSpec`
+at line 131, the length assumption `AesGcmDecryptSpec`, and the returned value. -/
 theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
-    (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc131 : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (hlen : AesGcmDecryptSpec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (p : keystore2_crypto.zvec.ZVec)
@@ -167,14 +167,14 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
 `aes_gcm_decrypt` returns `Err e1`, whatever `e1` is, `agree_key` with the version `LegacyTruncated`
 returns `Ok`, and the second `aes_gcm_decrypt` returns `Ok p`, then `decrypt_message` returns `Ok
 p`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions `AnyWalkedCtxSpec`
-at lines 117 and 129 and `CryptoCtxLaw` at line 131, and the outcomes of the calls. Model limit: the
+at lines 117 and 129 and `CryptoCtxSpec` at line 131, and the outcomes of the calls. Model limit: the
 two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the version is
 used. A run in which one of these shared steps gives different outcomes in the two calls is outside
 the model. -/
 theorem decrypt_message_ok_legacy (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc131 : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -210,7 +210,7 @@ theorem decrypt_message_ok_legacy (walks : anyhow.Error → Prop) (root : anyhow
 
 /-- conditional: if `public_key` returns `Err e`, then `decrypt_message` returns the same error `e`
 (the error value is passed through unchanged). In the Rust source the `?` returns at this point,
-before `agree_key` is called. Hypothesis: the outcome of the call. No law is needed. -/
+before `agree_key` is called. Hypothesis: the outcome of the call. No assumption is needed. -/
 theorem decrypt_message_err_public_key
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (e : anyhow.Error)
@@ -227,7 +227,7 @@ theorem decrypt_message_err_public_key
 then `decrypt_message` returns an error with the same root cause as `e`. The statement assumes only
 that `agree_key` returned `Err e`. In the Rust source `agree_key` returns an error when `sender`
 does not decode, and the `?` of line 117 returns at this point, before `aes_gcm_decrypt` is called.
-Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
+Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
 `context` assumption `AnyWalkedCtxSpec` at line 117, and the outcomes of the calls. -/
 theorem decrypt_message_err_agree_key (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -254,7 +254,7 @@ theorem decrypt_message_err_agree_key (walks : anyhow.Error → Prop) (root : an
 /-- conditional: if the first `aes_gcm_decrypt` returns `Err e1`, and the legacy `agree_key` returns
 `Err e`, then `decrypt_message` returns an error with the same root cause as `e`. The first error
 `e1` does not matter. In the Rust source the `?` of line 129 returns at this point, before the
-second `aes_gcm_decrypt` is called. Hypotheses: the shared laws for `from_str_nonconst` and
+second `aes_gcm_decrypt` is called. Hypotheses: the shared assumptions for `from_str_nonconst` and
 `format`, the `context` assumption `AnyWalkedCtxSpec` at lines 117 and 129, and the outcomes of the calls. The
 statement covers an error of the legacy `agree_key` at a step that depends on the version. Model
 limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the
@@ -296,16 +296,16 @@ theorem decrypt_message_err_legacy_agree_key (walks : anyhow.Error → Prop)
 
 /-- conditional: if the first `aes_gcm_decrypt` returns `Err e1` and the second one, with the legacy
 key, returns `Err e`, then `decrypt_message` returns an error whose root cause is the crypto error
-`e` of the second call. The first error `e1` is dropped, whatever it is. Hypotheses: the shared laws
+`e` of the second call. The first error `e1` is dropped, whatever it is. Hypotheses: the shared assumptions
 for `from_str_nonconst` and `format`, the `context` assumptions `AnyWalkedCtxSpec` at lines 117 and 129 and
-`CryptoCtxLaw` at line 131, and the outcomes of the calls. Model limit: the two `agree_key` calls
+`CryptoCtxSpec` at line 131, and the outcomes of the calls. Model limit: the two `agree_key` calls
 run the same `hkdf_extract` and point-conversion steps before the version is used. A run in which
 one of these shared steps gives different outcomes in the two calls is outside the model. -/
 theorem decrypt_message_err_legacy_decrypt (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (hc131 : CryptoCtxLaw root keystore2_crypto.zvec.ZVec)
+    (hc131 : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (self : ec_crypto.ECDHPrivateKey) (sender salt iv ct tag : Slice Std.U8)
     (rpk : alloc.vec.Vec Std.U8)
     (key : keystore2_crypto.zvec.ZVec)
@@ -343,7 +343,7 @@ theorem decrypt_message_err_legacy_decrypt (walks : anyhow.Error → Prop)
     Result.or_else]
 
 /-- conditional: if `public_key` fails, then `decrypt_message` returns the same `fail x`.
-Hypothesis: the outcome of the call. No law is needed. -/
+Hypothesis: the outcome of the call. No assumption is needed. -/
 theorem decrypt_message_fail_public_key (self : ec_crypto.ECDHPrivateKey)
     (sender salt iv ct tag : Slice Std.U8)
     (x : Error) (hpk : ec_crypto.ECDHPrivateKey.public_key self = fail x) :

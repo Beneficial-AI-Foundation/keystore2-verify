@@ -8,13 +8,13 @@ open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.
 
 /-- conditional: a blob of fewer than 21 bytes (empty included) gives an error whose root cause is
 `INVALID_KEY_BLOB`. The length is checked first, so this holds for every `hidden`. Hypotheses:
-`BlobErrFmtLaws` and the law `SizeOfLaw Std.U32 4`. -/
-theorem new_from_serialized_err_short (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
-    (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
+`BlobErrFmtSpecs` and the assumption `SizeOfSpec Std.U32 4`. -/
+theorem new_from_serialized_err_short (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
+    (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (h : data.val.length < minBlobLen) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
       IsBlobErr root e := by
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨n, hn, hn4⟩ := hsize
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s, hs⟩ := hfmt noArgs
@@ -29,9 +29,9 @@ theorem new_from_serialized_err_short (root : anyhow.Error → ErrRoot) (hlaw : 
 /-- conditional: if the blob has at least 21 bytes and `compute_hmac` on all bytes but the last 8
 returns `Err e`, then `new_from_serialized` returns the same error `e`: the error value is
 passed through unchanged. Hypotheses: the outcome of `compute_hmac` (`s` is the bytes of the
-blob but the last 8), and the law `SizeOfLaw Std.U32 4`. -/
+blob but the last 8), and the assumption `SizeOfSpec Std.U32 4`. -/
 theorem new_from_serialized_err_hmac
-    (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
+    (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) (e : anyhow.Error)
     (hmac : sw_keyblob.KeyBlob.compute_hmac s hidden = ok (.Err e)) :
@@ -55,8 +55,8 @@ theorem new_from_serialized_err_hmac
 
 /-- conditional: if the blob has at least 21 bytes and `compute_hmac` on all bytes but the last 8
 fails, then `new_from_serialized` returns the same `fail x`. Hypotheses: the outcome of
-`compute_hmac`, and the law `SizeOfLaw Std.U32 4`. -/
-theorem new_from_serialized_fail_hmac (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8)
+`compute_hmac`, and the assumption `SizeOfSpec Std.U32 4`. -/
+theorem new_from_serialized_fail_hmac (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) (x : Error)
     (hmac : sw_keyblob.KeyBlob.compute_hmac s hidden = fail x) :
@@ -81,17 +81,17 @@ theorem new_from_serialized_fail_hmac (hsize : SizeOfLaw Std.U32 4) (data : Slic
 /-- conditional: if the last 8 bytes differ from the MAC that `compute_hmac` returns for the rest,
 `new_from_serialized` returns an error whose root cause is `INVALID_KEY_BLOB`. This check comes
 before the version check and before any parsing. Hypotheses: the blob has at least 21 bytes, the
-outcome of `compute_hmac`, the last 8 bytes differ from it, `BlobErrLaws`, and the laws
-`SizeOfLaw Std.U32 4` and `Shared0SliceNeSpec`. -/
-theorem new_from_serialized_err_mac (root : anyhow.Error → ErrRoot) (hlaw : BlobErrLaws root)
-    (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec) (data : Slice Std.U8)
+outcome of `compute_hmac`, the last 8 bytes differ from it, `BlobErrSpecs`, and the assumptions
+`SizeOfSpec Std.U32 4` and `Shared0SliceNeSpec`. -/
+theorem new_from_serialized_err_mac (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
+    (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) (m : alloc.vec.Vec Std.U8)
     (hmac : sw_keyblob.KeyBlob.compute_hmac s hidden = ok (.Ok m))
     (hbad : data.val.drop (data.val.length - 8) ≠ m.val) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
       IsBlobErr root e := by
-  obtain ⟨⟨hnew, hctx, hfmt⟩, hstr⟩ := hlaw
+  obtain ⟨⟨hnew, hctx, hfmt⟩, hstr⟩ := hspecs
   obtain ⟨z, b, hn, hz, hzv, key, hb, hbiff⟩ := nfs_mac_facts hsize hne data h s hs m
   have hbt : b = true := hbiff.2 hbad
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
@@ -112,10 +112,10 @@ theorem new_from_serialized_err_mac (root : anyhow.Error → ErrRoot) (hlaw : Bl
 
 /-- conditional: if the MAC is good and the first byte is not 0, `new_from_serialized` returns an
 error whose root cause is `INVALID_KEY_BLOB`. Hypotheses: `MacOk`, the first byte `v` is not 0,
-`BlobErrFmtLaws`, and the laws `SizeOfLaw Std.U32 4`, `Shared0SliceNeSpec` and
+`BlobErrFmtSpecs`, and the assumptions `SizeOfSpec Std.U32 4`, `Shared0SliceNeSpec` and
 `CoreSliceFirstSpec`. -/
 theorem new_from_serialized_err_version (root : anyhow.Error → ErrRoot)
-    (hlaw : BlobErrFmtLaws root) (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+    (hspecs : BlobErrFmtSpecs root) (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (hmac : MacOk data hidden) (v : Std.U8) (hv : data.val.head? = some v) (hv0 : v.val ≠ 0) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
@@ -133,7 +133,7 @@ theorem new_from_serialized_err_version (root : anyhow.Error → ErrRoot)
   obtain ⟨rest, hr⟩ : ∃ rest, data.val = v :: rest := by
     cases hd : data.val <;> simp_all
   obtain ⟨data1, hc8, -⟩ := consume_u8_ok hfirst data v rest hr
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s2, hs2⟩ := hfmt noArgs
   obtain ⟨e1, he1, hr1⟩ := hctx e0 s2
@@ -149,10 +149,10 @@ theorem new_from_serialized_err_version (root : anyhow.Error → ErrRoot)
 /-- conditional: if the MAC is good, the version is 0 and the key material length `u32At data 1`
 is larger than the bytes after it, `new_from_serialized` returns an error whose root cause is
 `INVALID_KEY_BLOB`. The 8 MAC bytes count as bytes after it. Hypotheses: `MacOk`, the version is
-0, the length is too large, `BlobErrFmtLaws`, and the laws `SizeOfLaw Std.U32 4`,
+0, the length is too large, `BlobErrFmtSpecs`, and the assumptions `SizeOfSpec Std.U32 4`,
 `Shared0SliceNeSpec`, `CoreSliceFirstSpec` and `CoreNumU32FromNeBytesSpec`. -/
 theorem new_from_serialized_err_key_len (root : anyhow.Error → ErrRoot)
-    (hlaw : BlobErrFmtLaws root) (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+    (hspecs : BlobErrFmtSpecs root) (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hmac : MacOk data hidden) (hv : data.val.head? = some 0#u8)
     (hlen : data.val.length - 5 < u32At data.val 1) :
@@ -173,7 +173,7 @@ theorem new_from_serialized_err_key_len (root : anyhow.Error → ErrRoot)
   obtain ⟨data1, hc8, hd1⟩ := consume_u8_ok hfirst data 0#u8 rest hr
   have hd1' : data1.val = data.val.drop 1 := by rw [hd1, hr]; rfl
   have hu : u32At data1.val 0 = u32At data.val 1 := by simp [hd1', u32At]
-  obtain ⟨e, data2, hcv, hbe, -⟩ := consume_vec_err_len root hlaw hsize hfrom data1
+  obtain ⟨e, data2, hcv, hbe, -⟩ := consume_vec_err_len root hspecs hsize hfrom data1
     (by rw [hd1']; simp; omega) (by rw [hu, hd1']; simp; omega)
   refine ⟨e, ?_, hbe⟩
   unfold sw_keyblob.KeyBlob.new_from_serialized
@@ -187,11 +187,11 @@ theorem new_from_serialized_err_key_len (root : anyhow.Error → ErrRoot)
 /-- conditional: if all checks before the parameter lists pass and the first `deserialize_params`
 returns `Err e`, then `new_from_serialized` returns the same error `e`: the error value is
 passed through unchanged. Hypotheses: `PastKey`, `d2` is the blob after the key material
-(`5 + u32At data 1` bytes dropped), the outcome of `deserialize_params d2`, and the laws
-`SizeOfLaw Std.U32 4`, `Shared0SliceNeSpec`, `CoreSliceFirstSpec` and
+(`5 + u32At data 1` bytes dropped), the outcome of `deserialize_params d2`, and the assumptions
+`SizeOfSpec Std.U32 4`, `Shared0SliceNeSpec`, `CoreSliceFirstSpec` and
 `CoreNumU32FromNeBytesSpec`. -/
 theorem new_from_serialized_err_hw
-    (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec)
+    (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec)
     (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1)) (e : anyhow.Error)
@@ -218,7 +218,7 @@ returns `Ok` and the second returns `Err e`, then `new_from_serialized` returns 
 `new_from_serialized_err_hw`, with `d3` the slice that the first call leaves, and the outcomes
 of both calls. -/
 theorem new_from_serialized_err_sw
-    (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec)
+    (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec)
     (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
@@ -246,9 +246,9 @@ theorem new_from_serialized_err_sw
 panic (`data[8..]`) is reachable. The Lean statement assumes the parser outcomes and the length
 of the remainder. Hypotheses: all checks before the lists pass (`PastKey`), both calls of
 `deserialize_params` return `Ok`, the slice `d4` that is left is shorter than 8 bytes, and the
-laws `SizeOfLaw Std.U32 4`, `Shared0SliceNeSpec`, `CoreSliceFirstSpec` and
+assumptions `SizeOfSpec Std.U32 4`, `Shared0SliceNeSpec`, `CoreSliceFirstSpec` and
 `CoreNumU32FromNeBytesSpec`. -/
-theorem new_from_serialized_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem new_from_serialized_fail_rest (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
@@ -277,9 +277,9 @@ theorem new_from_serialized_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Share
 
 /-- conditional: both parameter lists parse and more than 8 bytes are left, so
 `new_from_serialized` returns an error whose root cause is `INVALID_KEY_BLOB`. Hypotheses: as for
-`new_from_serialized_fail_rest`, but `d4` is longer than 8 bytes, and `BlobErrFmtLaws`. -/
+`new_from_serialized_fail_rest`, but `d4` is longer than 8 bytes, and `BlobErrFmtSpecs`. -/
 theorem new_from_serialized_err_extra (root : anyhow.Error → ErrRoot)
-    (hlaw : BlobErrFmtLaws root) (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+    (hspecs : BlobErrFmtSpecs root) (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
@@ -297,7 +297,7 @@ theorem new_from_serialized_err_extra (root : anyhow.Error → ErrRoot)
   obtain ⟨h12, h13, h21⟩ := nfs_consts
   have hlt : ¬ (data.val.length < 21) := by
     have := hpast.1.1; unfold minBlobLen at this; omega
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s2, hs2⟩ := hfmt noArgs
   obtain ⟨e1, he1, hr1⟩ := hctx e0 s2
@@ -318,7 +318,7 @@ theorem new_from_serialized_err_extra (root : anyhow.Error → ErrRoot)
 the length prefix, and its two parameter lists are the results of the two calls of
 `deserialize_params`. Hypotheses: as for `new_from_serialized_fail_rest`, but `d4` has exactly 8
 bytes. -/
-theorem new_from_serialized_ok (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem new_from_serialized_ok (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))
@@ -352,9 +352,9 @@ theorem new_from_serialized_ok (hsize : SizeOfLaw Std.U32 4) (hne : Shared0Slice
 at least 21 bytes, and its last 8 bytes equal the MAC that `compute_hmac` returns for all bytes
 but the last 8 and the hidden input that the function was given (`MacOk`). The outcome of
 `compute_hmac` is derived from the observed success, not assumed. This is a fact about the control
-flow of the function; it says nothing about the strength of the MAC. Hypotheses: the laws
-`SizeOfLaw Std.U32 4` and `Shared0SliceNeSpec`. -/
-theorem new_from_serialized_ok_mac (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+flow of the function; it says nothing about the strength of the MAC. Hypotheses: the assumptions
+`SizeOfSpec Std.U32 4` and `Shared0SliceNeSpec`. -/
+theorem new_from_serialized_ok_mac (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (data : Slice Std.U8) (hidden : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
     (h : sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Ok kb)) :
     MacOk data hidden := by
@@ -402,7 +402,7 @@ theorem new_from_serialized_ok_mac (hsize : SizeOfLaw Std.U32 4) (hne : Shared0S
       simp at h
 
 /-- A successful parse passes all the checks before the parameter lists. -/
-private theorem nfs_pastkey_of_ok (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+private theorem nfs_pastkey_of_ok (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
     (h : sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Ok kb)) :
@@ -459,7 +459,7 @@ private theorem nfs_pastkey_of_ok (hsize : SizeOfLaw Std.U32 4) (hne : Shared0Sl
 
 /-- Successful parsing recovers the key field and the two decoder results in order. The
 opaque decoders determine both the parameter values and the slices they leave. -/
-theorem new_from_serialized_ok_layout_of_result (hsize : SizeOfLaw Std.U32 4)
+theorem new_from_serialized_ok_layout_of_result (hsize : SizeOfSpec Std.U32 4)
     (hne : Shared0SliceNeSpec) (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec)
     (data : Slice Std.U8) (hidden : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
     (h : sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Ok kb)) :

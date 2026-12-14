@@ -6,11 +6,11 @@ open Keystore2Verify.Externals
 
 /-- conditional: if `ec_key_parse_private_key buf` returns `Ok k`, then `from_private_key buf`
 returns `Ok k`. The whole slice `buf` goes to the parser, and `from_private_key` checks nothing
-about it (not its length either). Hypotheses: the shared laws for `from_str_nonconst`, `format` and
-`CryptoCtxLaw`, and the outcome of the call. -/
+about it (not its length either). Hypotheses: the shared assumptions for `from_str_nonconst`, `format` and
+`CryptoCtxSpec`, and the outcome of the call. -/
 theorem from_private_key_ok (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : CryptoCtxLaw root ec_crypto.ECDHPrivateKey)
+    (hctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)
     (buf : Slice Std.U8) (k : keystore2_crypto.ECKey)
     (hparse : keystore2_crypto.ec_key_parse_private_key buf = ok (.Ok k)) :
     ec_crypto.ECDHPrivateKey.from_private_key buf = ok (.Ok k) := by
@@ -23,11 +23,11 @@ theorem from_private_key_ok (root : anyhow.Error → ErrRoot)
   exact hctx.1 _ _
 
 /-- conditional: if `ec_key_parse_private_key buf` returns `Err e`, then `from_private_key buf`
-returns an error whose root cause is the crypto error `e`. Hypotheses: the same laws as
+returns an error whose root cause is the crypto error `e`. Hypotheses: the same assumptions as
 `from_private_key_ok`, and the outcome of the call. -/
 theorem from_private_key_err (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : CryptoCtxLaw root ec_crypto.ECDHPrivateKey)
+    (hctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)
     (buf : Slice Std.U8) (e : keystore2_crypto.error.Error)
     (hparse : keystore2_crypto.ec_key_parse_private_key buf = ok (.Err e)) :
     ∃ e', ec_crypto.ECDHPrivateKey.from_private_key buf = ok (.Err e') ∧

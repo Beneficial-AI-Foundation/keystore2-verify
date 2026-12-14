@@ -152,7 +152,7 @@ Domain: every crypto error (no variant of `keystore2_crypto::Error` has a source
 context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev CryptoStrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.crypto x) root
+  ResultContextAssumption (fun x => ErrRoot.crypto x) root
     (context (T := T) (StdBlanket CryptoErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
@@ -610,11 +610,11 @@ def PasswordEncryptionContract (root : anyhow.Error → ErrRoot) (ents : MetaEnt
     (hkdf : KdfFn) (super_key : Slice Std.U8) (pw : keystore2_crypto.Password) : Prop :=
   keystore2_crypto.generate_salt ⦃ fun _ => True ⦄ ∧
   (∀ salt, keystore2_crypto.generate_salt = ok (.Ok salt) →
-    CryptoCtxLaw root keystore2_crypto.zvec.ZVec ∧ AllocFmtFormatSpec ∧
+    CryptoCtxSpec root keystore2_crypto.zvec.ZVec ∧ AllocFmtFormatSpec ∧
     CoreFmtArgumentsFromStrNonconstSpec ∧ derivePasswordKey pw salt ⦃ fun _ => True ⦄) ∧
   (∀ salt dk, keystore2_crypto.generate_salt = ok (.Ok salt) →
     derivePasswordKey pw salt = ok (.Ok dk) →
-    CryptoCtxLaw root ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    CryptoCtxSpec root ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
       (alloc.vec.Vec Std.U8)) ∧
     MetaInsertSpec ents ∧ ExternalsMore.HasherSeeded ∧ BlobMetaDataNewSpec ents ∧
     DeriveKeyHkdfSpec hkdf ∧
