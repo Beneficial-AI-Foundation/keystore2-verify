@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `KeyParameterValue::cmp`
@@ -16,6 +17,41 @@ open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open Keystore2Verify Keystore2Verify.KeyParameter
 
+private lemma discriminantValue (v : KeyParameterValue) :
+    (read_discriminant v : Std.Isize).val = (v.ctorIdx : Int) := by
+  cases v <;> simp only [read_discriminant, KeyParameterValue.read_discriminant,
+    KeyParameterValue.ctorIdx] <;> apply Isize.ofInt_val_eq
+
+private lemma differentRank (self other : KeyParameterValue)
+    (hRank : self.ctorIdx ≠ other.ctorIdx) (result : Ordering) :
+    (IsUnitValue self → self.ctorIdx = other.ctorIdx → result = Ordering.eq) ∧
+    (∀ c x y, IsI32Ctor c → self = c x → other = c y → result = compare x.val y.val) ∧
+    (∀ c x y, IsI64Ctor c → self = c x → other = c y → result = compare x.val y.val) ∧
+    (∀ c x y, IsVecCtor c → self = c x → other = c y →
+      result = Database.lexCmp x.val y.val) ∧
+    KeyParameterEnumCmp self other result := by
+  unfold KeyParameterEnumCmp
+  refine ⟨fun _ h => (hRank h).elim, ?_, ?_, ?_, ?_⟩
+  · intro c x y hc hx hy
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      subst self <;> subst other <;> exact (hRank rfl).elim
+  · intro c x y hc hx hy
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      subst self <;> subst other <;> exact (hRank rfl).elim
+  · intro c x y hc hx hy
+    rcases hc with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      subst self <;> subst other <;> exact (hRank rfl).elim
+  · repeat' apply And.intro
+    all_goals
+      intro a b ha hb
+      subst self
+      subst other
+      exact (hRank rfl).elim
+
+set_option maxHeartbeats 6000000 in
+set_option maxRecDepth 2000 in
 /-- **Spec theorem for
 `keystore2::key_parameter::{impl core::cmp::Ord for keystore2::key_parameter::KeyParameterValue}::cmp`**
 
@@ -47,6 +83,74 @@ theorem cmp_spec (self other : KeyParameterValue)
       (∀ c x y, IsVecCtor c → self = c x → other = c y →
         result = Database.lexCmp x.val y.val) ∧
       KeyParameterEnumCmp self other result ⦄ := by
-  sorry
+  rcases Nat.lt_trichotomy self.ctorIdx other.ctorIdx with hlt | hRank | hgt
+  · have hc : compare (self.ctorIdx : Int) (other.ctorIdx : Int) = Ordering.lt :=
+      Int.compare_eq_lt.mpr (by exact_mod_cast hlt)
+    refine SpecStyle.spec_of_ok (v := Ordering.lt) ?_
+      ⟨fun _ => rfl, fun h => (Nat.lt_asymm hlt h).elim,
+        differentRank self other (Nat.ne_of_lt hlt) Ordering.lt⟩
+    simp only [cmp, lift, core.cmp.impls.OrdIsize.cmp, discriminantValue, hc, bind_ok]
+  · have hc : compare (self.ctorIdx : Int) (other.ctorIdx : Int) = Ordering.eq :=
+      Int.compare_eq_eq.mpr (congrArg Int.ofNat hRank)
+    cases self <;>
+      (cases other <;> simp only [KeyParameterValue.ctorIdx, Nat.reduceEqDiff] at hRank)
+    all_goals
+      apply SpecStyle.spec_iff_ok.mpr
+      simp only [cmp, lift, core.cmp.impls.OrdIsize.cmp, discriminantValue, hc, bind_ok]
+      first
+      | refine ⟨_, rfl, ?_⟩
+      | rename_i a b
+        obtain ⟨o, ho, rfl⟩ := hVec _ a b (by simp [IsVecCtor]) rfl rfl a b
+        refine ⟨_, ho, ?_⟩
+      | rename_i a b
+        rcases hEnum with ⟨hp, ha, hb, hd, hm, hpad, he, hml, hh, hk⟩
+        first
+          | refine ⟨_, (hp a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (ha a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hb a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hd a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hm a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hpad a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (he a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hml a b rfl rfl).2.2 a b, ?_⟩
+          | refine ⟨_, (hh a b rfl rfl).2 a b, ?_⟩
+          | refine ⟨_, (hk a b rfl rfl).2.2 a b, ?_⟩
+      · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · intro h
+          exact (Nat.lt_irrefl _ h).elim
+        · intro h
+          exact (Nat.lt_irrefl _ h).elim
+        · intro hu _
+          first | rfl | simp [IsUnitValue] at hu
+        · intro c x y hx hs ho
+          rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+            rfl | rfl | rfl
+          all_goals cases hs
+          all_goals cases ho
+          all_goals rfl
+        · intro c x y hx hs ho
+          rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+          all_goals cases hs
+          all_goals cases ho
+          all_goals rfl
+        · intro c x y hx hs ho
+          rcases hx with
+            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+          all_goals cases hs
+          all_goals cases ho
+          all_goals rfl
+        · unfold KeyParameterEnumCmp
+          repeat' apply And.intro
+          all_goals intro a b ha hb
+          all_goals cases ha
+          all_goals cases hb
+          all_goals rfl
+  · have hc : compare (self.ctorIdx : Int) (other.ctorIdx : Int) = Ordering.gt :=
+      Int.compare_eq_gt.mpr (by exact_mod_cast hgt)
+    refine SpecStyle.spec_of_ok (v := Ordering.gt) ?_
+      ⟨fun h => (Nat.lt_asymm hgt h).elim, fun _ => rfl,
+        differentRank self other (Nat.ne_of_gt hgt) Ordering.gt⟩
+    simp only [cmp, lift, core.cmp.impls.OrdIsize.cmp, discriminantValue, hc, bind_ok]
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd

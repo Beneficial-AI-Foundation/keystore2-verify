@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `KeyParameterValue::get_tag`
@@ -14,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open Keystore2Verify.KeyParameter
 
+set_option maxHeartbeats 1500000 in
 /-- **Spec theorem for
 `keystore2::key_parameter::{keystore2::key_parameter::KeyParameterValue}::get_tag`**
 
@@ -32,6 +34,14 @@ theorem get_tag_spec (self : KeyParameterValue)
     (h : (∀ a, self ≠ .Algorithm a) → (∀ c, self ≠ .EcCurve c) → TagConstantsSpec) :
     get_tag self ⦃ (result : Tag.Tag) =>
       result = tagNum self ⦄ := by
-  sorry
+  apply Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+  cases self
+  case Algorithm => simp only [get_tag, tagNum, Tag.Tag.ALGORITHM]
+  case EcCurve => simp only [get_tag, tagNum, Tag.Tag.EC_CURVE]
+  all_goals
+    have tags := h (by intro a ha; cases ha) (by intro c hc; cases hc)
+    simp only [TagConstantsSpec, Keystore2Verify.ExternalsMore.AidlConstAssumption] at tags
+    simp only [get_tag, tagNum]
+    exact (by tauto)
 
 end keystore2.key_parameter.KeyParameterValue

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `KeyParameterValue::eq`
@@ -15,6 +16,38 @@ open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open Keystore2Verify Keystore2Verify.KeyParameter
 
+private lemma byteListEq (xs ys : List Std.U8) (hlen : xs.length = ys.length) :
+    (List.zip xs ys).allM
+      (fun (x, y) => core.cmp.PartialEqU8.eq x y) = ok (decide (xs = ys)) := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all [pure_tc_eq]
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at hlen
+    | cons y ys =>
+      have ht : xs.length = ys.length := by simpa using hlen
+      by_cases h : x = y
+      · subst y
+        simp [pure_tc_eq, ih ys ht]
+      · simp [pure_tc_eq, h]
+
+private lemma byteVecEq (xs ys : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 xs ys =
+      ok (decide (xs = ys)) := by
+  unfold alloc.vec.partial_eq.PartialEqVec.eq
+  by_cases h : xs.val.length = ys.val.length
+  · rw [ite_eq_left h, byteListEq xs.val ys.val h]
+    simp only [alloc.vec.Vec.eq_iff]
+  · have hne : xs ≠ ys := fun he => h (congrArg (fun v => v.val.length) he)
+    simp only [ite_eq_right h, decide_eq_false hne]
+
+private lemma discriminantValue (v : KeyParameterValue) :
+    (read_discriminant v : Std.Isize).val = (v.ctorIdx : Int) := by
+  cases v <;> simp only [read_discriminant, KeyParameterValue.read_discriminant,
+    KeyParameterValue.ctorIdx] <;> apply Isize.ofInt_val_eq
+
+set_option maxHeartbeats 3000000 in
+set_option maxRecDepth 2000 in
 /-- **Spec theorem for
 `keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameterValue> for keystore2::key_parameter::KeyParameterValue}::eq`**
 
@@ -49,6 +82,43 @@ theorem eq_spec (self other : KeyParameterValue)
     (hKeyOrigin : ∀ a b, self = .KeyOrigin a → other = .KeyOrigin b → KeyOriginTraitsSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  by_cases hRank : self.ctorIdx = other.ctorIdx
+  · have hDiscr : (read_discriminant self : Std.Isize) = read_discriminant other := by
+      apply IScalar.val_eq_imp
+      rw [discriminantValue, discriminantValue, hRank]
+    cases self <;>
+      (cases other <;> simp only [KeyParameterValue.ctorIdx, Nat.reduceEqDiff] at hRank)
+    all_goals
+      unfold eq
+      rw [ite_eq_left hDiscr]
+    all_goals first
+      | exact SpecStyle.spec_of_ok rfl (by simp)
+      | rename_i a b
+        refine SpecStyle.spec_of_ok (v := decide (a = b)) ?_ (by simp)
+        exact byteVecEq a b
+      | rename_i a b
+        obtain ⟨r, hr, hiff⟩ := (by
+          first
+            | exact (hKeyPurpose a b rfl rfl).1 a b
+            | exact (hAlgorithm a b rfl rfl).1 a b
+            | exact (hBlockMode a b rfl rfl).1 a b
+            | exact (hDigest a b rfl rfl).1 a b
+            | exact (hRsaOaepMgfDigest a b rfl rfl).1 a b
+            | exact (hPaddingMode a b rfl rfl).1 a b
+            | exact (hEcCurve a b rfl rfl).1 a b
+            | exact (hMlDsaVariant a b rfl rfl).1 a b
+            | exact hHardwareAuthenticatorType a b rfl rfl a b
+            | exact (hKeyOrigin a b rfl rfl).1 a b :
+          ∃ r, _ = ok r ∧ (r = true ↔ a = b))
+        exact SpecStyle.spec_of_ok hr (by simpa using hiff)
+  · have hDiscr : (read_discriminant self : Std.Isize) ≠ read_discriminant other := by
+      intro he
+      have hv := congrArg (fun i : Std.Isize => i.val) he
+      rw [discriminantValue, discriminantValue] at hv
+      exact hRank (by exact_mod_cast hv)
+    have hne : self ≠ other := fun he => hRank (congrArg KeyParameterValue.ctorIdx he)
+    unfold eq
+    rw [ite_eq_right hDiscr]
+    exact SpecStyle.spec_of_ok rfl (by simp [hne])
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
