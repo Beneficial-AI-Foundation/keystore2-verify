@@ -798,7 +798,7 @@ open std.sync.poison std.sync.poison.mutex
 open MutexGuard.Insts.CoreOpsDerefDeref renaming deref → guardDeref
 open rustutils.android.system_properties renaming read → readProperty
 
-/-- `wd::watch(msg)` in `get_atoms` returns a point whose drop returns; then `pull` holds. -/
+/-- `wd::watch(msg)` returns, any point it returns can be dropped, and `pull` holds on return. -/
 def ComputedAtomsContract (drops : watchdog_rs.WatchPoint → Prop) (msg : Str) (pull : Prop) :
     Prop :=
   watchdog_helper.watchdog.watch msg

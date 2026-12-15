@@ -18,7 +18,7 @@ theorem includes_ok {T : Type} (inst : core.convert.Into T permission.KeyPermSet
 
 /-- conditional: for any type `T` with a conversion into `KeyPermSet`, if the conversion of
 `other` fails with `x`, `includes` fails with `x`. Hypothesis: the outcome of the
-conversion `inst.into other`. No assumption is needed. -/
+conversion `inst.into other`. No shared assumption is needed. -/
 theorem includes_fail {T : Type} (inst : core.convert.Into T permission.KeyPermSet)
     (self : permission.KeyPermSet) (other : T) (x : Error)
     (h : inst.into other = fail x) :

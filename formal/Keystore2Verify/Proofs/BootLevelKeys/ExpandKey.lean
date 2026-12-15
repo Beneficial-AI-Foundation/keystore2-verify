@@ -40,8 +40,8 @@ theorem BootLevelKeyCache_expand_key_state
 /-- conditional: if `get_hkdf_key` returned `Err e` with the cache `s1`, then `expand_key`
 returns an `Err` with the same root cause and the cache `s1`. In the Rust source this path
 returns before `hkdf_expand` is called; the statement does not say that. Hypotheses: the
-outcome of `get_hkdf_key` (`hget`); the shared assumption `ResultContextAssumption` for `Result::context`
-(`ContextKeySpec`); the assumptions `format` and `from_str_nonconst`. -/
+outcome of `get_hkdf_key` (`hget`); the shared assumption `ResultContextAssumption` for
+`Result::context` (`ContextKeySpec`); the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
@@ -175,7 +175,7 @@ theorem BootLevelKeyCache_expand_key_len (root : anyhow.Error → ErrRoot)
   · simp [resultFromResidual] at h
 
 /-- conditional: if `get_hkdf_key` fails (returns `fail x`), then `expand_key` fails with the same
-`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No assumption is needed. -/
+`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No shared assumption is needed. -/
 theorem BootLevelKeyCache_expand_key_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8) (x : Error)
     (hget : BootLevelKeyCache.get_hkdf_key s L = fail x) :

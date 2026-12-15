@@ -32,8 +32,8 @@ theorem BootLevelKeyCache_aes_key_state
 
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) returned
 `Err e` with the cache `s1`, then `aes_key` returns an `Err` with the same root cause and the
-cache `s1`. Hypotheses: the outcome of `expand_key` (`hexp`); `ContextKeySpec`; the assumptions `format`
-and `from_str_nonconst`. -/
+cache `s1`. Hypotheses: the outcome of `expand_key` (`hexp`); `ContextKeySpec`; the assumptions
+`format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_aes_key_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
@@ -91,7 +91,7 @@ theorem BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
 
 /-- conditional: if `expand_key` (called with `AES_256_KEY_LENGTH` and `HKDF_AES`) fails
 (returns `fail x`), then `aes_key` fails with the same `x`. Hypothesis: the outcome of
-`expand_key` (`hexp`). No assumption is needed. -/
+`expand_key` (`hexp`). No shared assumption is needed. -/
 theorem BootLevelKeyCache_aes_key_fail_expand_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hexp : BootLevelKeyCache.expand_key s L keystore2_crypto.AES_256_KEY_LENGTH
@@ -101,7 +101,7 @@ theorem BootLevelKeyCache_aes_key_fail_expand_key
   simp [hexp]
 
 /-- conditional: if `get_hkdf_key` fails (returns `fail x`), then `aes_key` fails with the same
-`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No assumption is needed. -/
+`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No shared assumption is needed. -/
 theorem BootLevelKeyCache_aes_key_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hget : BootLevelKeyCache.get_hkdf_key s L = fail x) :

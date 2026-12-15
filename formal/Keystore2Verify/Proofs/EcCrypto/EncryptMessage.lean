@@ -42,9 +42,9 @@ private theorem enc_walked_ctx_ok_of {T : Type} {walks : anyhow.Error → Prop}
 return `Ok`, in this order, then `encrypt_message` returns `Ok (spk, salt, iv, ciphertext, tag)`:
 the sender public key, the salt, the IV, the ciphertext and the tag. The key derivation uses the
 salt, the recipient key as the other key, `spk` as the sender key, the recipient key again as the
-recipient key, and the version `Current`. Hypotheses: the shared assumptions for `from_str_nonconst`,
-`format` and `context` (at the five calls of lines 82, 83, 84, 93 and 95), and the outcomes of the
-calls. -/
+recipient key, and the version `Current`. Hypotheses: the shared assumptions for
+`from_str_nonconst`, `format` and `context` (at the five calls of lines 82, 83, 84, 93 and 95), and
+the outcomes of the calls. -/
 theorem encrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
@@ -226,9 +226,9 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
 
 /-- conditional: if `generate` returns `Err e`, then `encrypt_message` returns an error with the
 same root cause as `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
-`context` assumption at line 82, and the outcome of `generate`. In the Rust source the `?` of line 82
-returns at this point, before `public_key` is called, so the statement takes no assumption for the later
-calls. -/
+`context` assumption at line 82, and the outcome of `generate`. In the Rust source the `?` of line
+82 returns at this point, before `public_key` is called, so the statement takes no assumption for
+the later calls. -/
 theorem encrypt_message_err_generate (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
@@ -249,9 +249,9 @@ theorem encrypt_message_err_generate (walks : anyhow.Error → Prop) (root : any
 
 /-- conditional: if `generate` returns `Ok` and `public_key` returns `Err e`, then `encrypt_message`
 returns an error with the same root cause as `e`. Hypotheses: the shared assumptions for
-`from_str_nonconst` and `format`, the `context` assumptions at lines 82 and 83, and the outcomes of the two
-calls. In the Rust source the `?` of line 83 returns at this point, before `generate_salt` is
-called. -/
+`from_str_nonconst` and `format`, the `context` assumptions at lines 82 and 83, and the outcomes of
+the two calls. In the Rust source the `?` of line 83 returns at this point, before `generate_salt`
+is called. -/
 theorem encrypt_message_err_public_key (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -278,9 +278,9 @@ theorem encrypt_message_err_public_key (walks : anyhow.Error → Prop)
 
 /-- conditional: if `generate` and `public_key` return `Ok` and `generate_salt` returns `Err e`,
 then `encrypt_message` returns an error whose root cause is the crypto error `e`. Hypotheses: the
-shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions at lines 82, 83 and 84, and the
-outcomes of the three calls. In the Rust source the `?` of line 84 returns at this point, before
-`agree_key` is called. -/
+shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions at lines 82, 83
+and 84, and the outcomes of the three calls. In the Rust source the `?` of line 84 returns at this
+point, before `agree_key` is called. -/
 theorem encrypt_message_err_generate_salt (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -354,8 +354,8 @@ theorem encrypt_message_err_agree_key (walks : anyhow.Error → Prop)
 
 /-- conditional: if the first four steps return `Ok` and `aes_gcm_encrypt` returns `Err e`, then
 `encrypt_message` returns an error whose root cause is the crypto error `e`. Hypotheses: the shared
-assumptions for `from_str_nonconst` and `format`, the `context` assumptions at the five calls of lines 82, 83, 84,
-93 and 95, and the outcomes of the calls. -/
+assumptions for `from_str_nonconst` and `format`, the `context` assumptions at the five calls of
+lines 82, 83, 84, 93 and 95, and the outcomes of the calls. -/
 theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)

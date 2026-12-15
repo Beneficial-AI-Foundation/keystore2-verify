@@ -341,8 +341,8 @@ inductive ErrDetail where
 /-- Assumption about an external function, over a `context` call on a `Result` and an observation
 `obs` of the root cause of the new error (`obsE` for the error of the input): an `Ok v` stays
 `Ok v`, and an `Err x` becomes an `Err e` whose root cause, seen through `obs`, is `obsE x`. The
-call never panics. This is `ResultContextAssumption` with another observation than `ErrRoot`. The `Ok`
-case drops the context, so it is stated only for a context type in `DropSafe`.
+call never panics. This is `ResultContextAssumption` with another observation than `ErrRoot`. The
+`Ok` case drops the context, so it is stated only for a context type in `DropSafe`.
 Idealisation: allocation never fails.
 Domain: every input error and observation, the `Ok` case at context types in `DropSafe`;
 call sites: enforcements.rs:821-822, 825-830; legacy_blob.rs:355, 360, 363 (all with a `String`

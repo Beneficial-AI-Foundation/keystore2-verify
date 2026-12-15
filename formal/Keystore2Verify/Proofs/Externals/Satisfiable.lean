@@ -36,17 +36,18 @@ namespace Keystore2Verify.Externals
 
 These are abstract model obligations for the queue, error and byte-reading assumptions. The queue
 statement covers each element type; the error statement chooses one classifier across result
-and context types. The crypto length assumptions are tested together by `ec_crypto_assumptions_satisfiable`.
-Neither module supplies a joint model for all closed contracts on concrete extracted symbols.
-Each statement here is proved by an explicit model.
+and context types. The crypto length assumptions are tested together by
+`ec_crypto_assumptions_satisfiable`. Neither module supplies a joint model for all closed contracts
+on concrete extracted symbols. Each statement here is proved by an explicit model.
 -/
 
 theorem vecdeque_assumptions_satisfiable (T : Type) :
     ∃ (Q : Type) (view : Q → List T) (new : Result Q) (len : Q → Result Std.Usize)
       (is_empty : Q → Result Bool) (clear : Q → Result Q) (push_back : Q → T → Result Q)
       (split_off : Q → Std.Usize → Result (Q × Q)),
-      VecDequeNewAssumption view new ∧ VecDequeLenAssumption view len ∧ VecDequeIsEmptyAssumption view is_empty ∧
-      VecDequeClearAssumption view clear ∧ VecDequePushBackAssumption view push_back ∧
+      VecDequeNewAssumption view new ∧ VecDequeLenAssumption view len ∧
+      VecDequeIsEmptyAssumption view is_empty ∧ VecDequeClearAssumption view clear ∧
+      VecDequePushBackAssumption view push_back ∧
       VecDequeSplitOffAssumption view split_off := by
   let Q := {l : List T // l.length ≤ Std.Usize.max}
   have hb : queueBound ≤ Std.Usize.max := Nat.div_le_self _ _
@@ -88,7 +89,8 @@ theorem anyhow_assumptions_satisfiable :
         Result (core.result.Result T Err)),
       ErrorNewAssumption root ErrRoot.ks newKs ∧ ErrorNewAssumption root ErrRoot.selinux newSel ∧
       ErrorNewAssumption root ErrRoot.crypto newCrypto ∧
-      ErrorFromAssumption root ErrRoot.ks fromKs ∧ ErrorFromAssumption root ErrRoot.selinux fromSel ∧
+      ErrorFromAssumption root ErrRoot.ks fromKs ∧
+      ErrorFromAssumption root ErrRoot.selinux fromSel ∧
       ErrorFromAssumption root ErrRoot.crypto fromCrypto ∧
       ErrorContextAssumption root context ∧ ExtContextErrorAssumption root extError ∧
       ExtContextBlanketAssumption root ErrRoot.ks extKs ∧
@@ -118,7 +120,8 @@ theorem anyhow_assumptions_satisfiable :
 theorem std_assumptions_satisfiable :
     ∃ (u32 : Array Std.U8 4#usize → Result Std.U32) (i32 : Array Std.U8 4#usize → Result Std.I32)
       (i64 : Array Std.U8 8#usize → Result Std.I64),
-      FromNeBytesAssumption 4#usize (fun x => x.bv) u32 ∧ FromNeBytesAssumption 4#usize (fun x => x.bv) i32 ∧
+      FromNeBytesAssumption 4#usize (fun x => x.bv) u32 ∧
+      FromNeBytesAssumption 4#usize (fun x => x.bv) i32 ∧
       FromNeBytesAssumption 8#usize (fun x => x.bv) i64 := by
   refine ⟨fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩, fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩,
     fun b => ok ⟨BitVec.ofNat _ (leNat b.val)⟩, ?_, ?_, ?_⟩ <;>
@@ -2573,10 +2576,10 @@ theorem arc_clone_satisfiable (A : Type) (strong : A → Nat) :
   ⟨fun a => ok a, fun o => ok o, fun _ _ => rfl, fun _ _ => rfl⟩
 
 /-- The crypto context assumptions (`Entropy.CryptoStrCtxAssumption`, `SuperKey.CryptoStrCtxSpec`)
-are the shape `ResultContextAssumption` with the crypto root class, at `anyhow`'s `context`. This witness,
-like `Externals.anyhow_assumptions_satisfiable`, instantiates the parameterised shape with a model context
-function and the carrier `ErrRoot × Unit`, not the closed assumption on the opaque `context`, as
-the convention of this file says. -/
+are the shape `ResultContextAssumption` with the crypto root class, at `anyhow`'s `context`. This
+witness, like `Externals.anyhow_assumptions_satisfiable`, instantiates the parameterised shape with
+a model context function and the carrier `ErrRoot × Unit`, not the closed assumption on the opaque
+`context`, as the convention of this file says. -/
 theorem crypto_context_satisfiable (T C : Type) :
     ∃ (Err : Type) (root : Err → ErrRoot)
       (ctx : core.result.Result T keystore2_crypto.error.Error → C →
@@ -4192,8 +4195,8 @@ hold for every observation of a duration.
 together: `Row::get` (with its panic for a column name that is not valid UTF-8), the five
 `column_result` functions over one observation of the column values, and `with_context` at every
 result type and metadata message, with the same `walksSql` and `rootSql` (the model of
-`WitnessB3.sql_column_assumptions_satisfiable`, where every error can be walked and is its own root cause
-of class `other`, and the `with_context` of `WitnessB2.with_context_satisfiable`). -/
+`WitnessB3.sql_column_assumptions_satisfiable`, where every error can be walked and is its own root
+cause of class `other`, and the `with_context` of `WitnessB2.with_context_satisfiable`). -/
 theorem metadata_read_assumptions_satisfiable :
     ∃ (V FE Er : Type) (vref : V → SqlValue) (fsk : FE → FromSqlErrorKind)
       (walksSql : Er → Prop) (rootSql : Er → ErrRoot),
@@ -4569,20 +4572,21 @@ theorem queue_if_satisfiable {F : Type} (inst : core.ops.function.FnOnce F async
         exact ⟨he.symm, Or.inr ⟨Or.inl rfl, st, rfl, by simp [hl], rfl⟩⟩
       | true => simp [hi] at h
 
-/-- `ErrorFromAssumption` holds for every input error type `E` and every classification `wrap` of its
-values, with the error type and root classifier of `Externals.anyhow_assumptions_satisfiable` (`ErrRoot`
-and `id`), so together with the other assumptions about `anyhow`: the model wraps the class of the
-input. -/
+/-- `ErrorFromAssumption` holds for every input error type `E` and every classification `wrap` of
+its values, with the error type and root classifier of `Externals.anyhow_assumptions_satisfiable`
+(`ErrRoot` and `id`), so together with the other assumptions about `anyhow`: the model wraps the
+class of the input. -/
 theorem error_from_assumption_satisfiable (E : Type) (wrap : E → ErrRoot) :
     ∃ from_ : E → Result ErrRoot, ErrorFromAssumption id wrap from_ :=
   ⟨fun x => ok (wrap x), fun _ => ⟨_, rfl, rfl⟩⟩
 
-/-- The instance of `ErrorFromAssumption` that `Globals.StatusCodeFromSpec` assumes: the input type is the
-Binder `StatusCode` and every status code has the class `other`. The model wraps every status code
-in an error of the class `other`, with the root classifier of the other assumptions about
+/-- The instance of `ErrorFromAssumption` that `Globals.StatusCodeFromSpec` assumes: the input type
+is the Binder `StatusCode` and every status code has the class `other`. The model wraps every status
+code in an error of the class `other`, with the root classifier of the other assumptions about
 `anyhow` (`error_from_assumption_satisfiable`). -/
 theorem status_code_from_satisfiable :
-    ∃ from_ : binder.StatusCode → Result ErrRoot, ErrorFromAssumption id (fun _ => ErrRoot.other) from_ :=
+    ∃ from_ : binder.StatusCode → Result ErrRoot,
+      ErrorFromAssumption id (fun _ => ErrRoot.other) from_ :=
   error_from_assumption_satisfiable binder.StatusCode (fun _ => ErrRoot.other)
 
 end Keystore2Verify.WitnessC7
@@ -4595,9 +4599,9 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 
 The statement exhibits a decryption that satisfies the assumption about the bytes and the errors
 of `aes_gcm_decrypt` (`LegacyBlob.AesGcmOpenAssumption`) and, with the same view of a `ZVec`, the
-assumption about the length of its plaintext (`EcCrypto.AesGcmDecryptLenAssumption`), for every function
-`gcmOpen` whose plaintext is as long as the ciphertext, as that of AES-GCM is. The model of a
-`ZVec` is its slice.
+assumption about the length of its plaintext (`EcCrypto.AesGcmDecryptLenAssumption`), for every
+function `gcmOpen` whose plaintext is as long as the ciphertext, as that of AES-GCM is. The model of
+a `ZVec` is its slice.
 -/
 
 /-- The model of `aes_gcm_decrypt`: the plaintext of `gcmOpen`, or `DecryptionFailed`. -/
@@ -4615,7 +4619,8 @@ theorem aes_gcm_open_satisfiable
     (hlen : ∀ k iv c t m, gcmOpen k iv c t = some m → m.length = c.length) :
     ∃ dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error),
-      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧ EcCrypto.AesGcmDecryptLenAssumption ok dec := by
+      LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧
+      EcCrypto.AesGcmDecryptLenAssumption ok dec := by
   refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => ?_⟩,
     fun data iv tag key p hp => ?_⟩
   · unfold gcmModel at hp

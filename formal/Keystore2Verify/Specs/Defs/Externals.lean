@@ -11,19 +11,19 @@ The translation of keystore2 declares some functions only by their type (an `axi
 nothing about what such a function returns. This file states what we assume about them. It
 contains definitions only: nothing here is an axiom and nothing is proved.
 
-Each assumption is a `Prop`. Some are parameterized by a function; others constrain a concrete symbol.
-A theorem about keystore2 takes the assumptions it needs as explicit hypotheses.
+Each assumption is a `Prop`. Some are parameterized by a function; others constrain a concrete
+symbol. A theorem about keystore2 takes the assumptions it needs as explicit hypotheses.
 
 * An assumption that needs a shared observation of an opaque type takes it as a parameter: a view
-  `VecDeque → List` for the queue, a classifier `root` for `anyhow::Error`. Such an assumption has no
-  closed instance.
+  `VecDeque → List` for the queue, a classifier `root` for `anyhow::Error`. Such an assumption has
+  no closed instance.
 * Closed instances named `...Spec` refer to the corresponding extracted symbols.
 
 The comments distinguish Rust behavior on valid inputs from target assumptions and stronger
 model idealisations. These hypotheses have not been discharged for a running system:
 
-* **idealisation: allocation never fails.** The real process aborts when memory runs out. An assumption
-  with this label says the call does not fail.
+* **idealisation: allocation never fails.** The real process aborts when memory runs out. An
+  assumption with this label says the call does not fail.
 * **idealisation: formatting never panics.** No `Display` or `Debug` implementation reached by
   the verified code returns an error or panics, and no writer panics. The assumption is stated for
   every argument, which is stronger than the real library.
@@ -123,8 +123,8 @@ def ErrorContextAssumption {Err C : Type} (root : Err → ErrRoot)
 `ext_context e c` never panics. The new error has the same root cause as `e`.
 Idealisation: allocation never fails. The context is moved into the new error, not dropped.
 Source: `anyhow` `src/context.rs`, where this method calls `Error::context`.
-Only the joint consistency statement `anyhow_assumptions_satisfiable` uses this assumption. The statements about
-the four Rust files take no hypothesis about this method. -/
+Only the joint consistency statement `anyhow_assumptions_satisfiable` uses this assumption. The
+statements about the four Rust files take no hypothesis about this method. -/
 def ExtContextErrorAssumption {Err C : Type} (root : Err → ErrRoot)
     (ext_context : Err → C → Result Err) : Prop :=
   ErrorContextAssumption root ext_context
@@ -134,8 +134,8 @@ def ExtContextErrorAssumption {Err C : Type} (root : Err → ErrRoot)
 `ext_context x c` never panics. The new error has the root cause `x`, of class `wrap x`.
 Idealisation: allocation never fails. The context is moved into the new error, not dropped.
 Source: `anyhow` `src/context.rs`, where this method calls `Error::from_context`.
-Only the joint consistency statement `anyhow_assumptions_satisfiable` uses this assumption. The statements about
-the four Rust files take no hypothesis about this method. -/
+Only the joint consistency statement `anyhow_assumptions_satisfiable` uses this assumption. The
+statements about the four Rust files take no hypothesis about this method. -/
 def ExtContextBlanketAssumption {Err E C : Type} (root : Err → ErrRoot) (wrap : E → ErrRoot)
     (ext_context : E → C → Result Err) : Prop :=
   ∀ x c, ∃ e, ext_context x c = ok e ∧ root e = wrap x
@@ -148,8 +148,8 @@ wrapped standard error type.
 Idealisation: allocation never fails.
 Idealisation: destruction never panics. On the `Ok` branch Rust drops the unused context, and a
 destructor may panic in general. The verified code passes two context types: `&'static str`
-literals and `String` values built by `format!`. Neither can panic when dropped: assert the assumption
-only for these two.
+literals and `String` values built by `format!`. Neither can panic when dropped: assert the
+assumption only for these two.
 Source: `anyhow` `src/context.rs`, `impl Context for Result`. -/
 def ResultContextAssumption {T E Err C : Type} (rootE : E → ErrRoot) (root : Err → ErrRoot)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -164,14 +164,14 @@ The model of formatting is small. In the Aeneas library `core.fmt.Arguments` and
 `core.fmt.rt.Argument` are `Unit`, and the argument constructors (`Argument.new_debug`,
 `new_display` and the others) drop the `Debug` or `Display` implementation they receive. So the
 translated code never calls a `fmt` function of any type. The text that formatting produces, and
-every effect of formatting, are outside the model. The assumptions here do not constrain the output text.
-Because the arguments are erased, no assumption can state the relation between the Rust input and the
-text.
+every effect of formatting, are outside the model. The assumptions here do not constrain the output
+text. Because the arguments are erased, no assumption can state the relation between the Rust input
+and the text.
 
 The only formatting assumptions that a statement can need are that `alloc::fmt::format` and
-`Arguments::from_str_nonconst` do not panic, because the translated code calls both. The assumption for
-`format` carries the label **idealisation: formatting never panics**. Real `format` panics when a
-`Display` or `Debug` implementation returns an error or panics. The assumption holds for every
+`Arguments::from_str_nonconst` do not panic, because the translated code calls both. The assumption
+for `format` carries the label **idealisation: formatting never panics**. Real `format` panics when
+a `Display` or `Debug` implementation returns an error or panics. The assumption holds for every
 argument, so it says more than the library does. It is true of the code under verification, where
 all implementations are derived or are those of integers, `str`, `String` and the error types, and
 the writer is a `String`. -/
@@ -223,7 +223,8 @@ def LogPrivateApiLogSpec : Prop :=
 
 Observation: `VecDeque T A` is an opaque type. The view `view : Q → List T` gives the elements,
 front of the queue first. Source: Rust standard library documentation of
-`alloc::collections::VecDeque`. A theorem takes the view `view` once and passes it to every assumption. -/
+`alloc::collections::VecDeque`. A theorem takes the view `view` once and passes it to every
+assumption. -/
 
 /-- Assumption for `VecDeque::new` (the register record is on `ZVecQueueNewSpec`).
 `new` never panics, and the queue it returns is empty. `new` does not allocate. -/
@@ -237,7 +238,8 @@ def VecDequeLenAssumption {Q T : Type} (view : Q → List T) (len : Q → Result
 
 /-- Assumption for `VecDeque::is_empty` (the register record is on `ZVecQueueIsEmptySpec`).
 `is_empty` never panics. It returns `true` exactly when the queue has no element. -/
-def VecDequeIsEmptyAssumption {Q T : Type} (view : Q → List T) (is_empty : Q → Result Bool) : Prop :=
+def VecDequeIsEmptyAssumption {Q T : Type} (view : Q → List T)
+    (is_empty : Q → Result Bool) : Prop :=
   ∀ q, ∃ b, is_empty q = ok b ∧ (b = true ↔ view q = [])
 
 /-- Assumption for `VecDeque::clear` (the register record is on `ZVecQueueClearSpec`).
@@ -260,8 +262,8 @@ def queueBound : Nat := Std.Usize.max / 128
 /-- Assumption for `VecDeque::push_back` (the register record is on `ZVecQueuePushBackSpec`).
 If the queue has fewer than `queueBound` elements, `push_back q x` never panics, and the queue
 it returns holds the old elements and then `x`. Nothing is said for longer queues: capacity overflow is possible
-outside this sufficient bound. The bound keeps the assumptions consistent with `len`, which returns a
-`usize`. Idealisation: allocation never fails.
+outside this sufficient bound. The bound keeps the assumptions consistent with `len`, which returns
+a `usize`. Idealisation: allocation never fails.
 The assumption is asserted of the real `push_back` only at the element type of the verified code,
 `ZVec` with the global allocator (see `ZVecQueuePushBackSpec`). For a larger element type the
 bound would have to be smaller (see `queueBound`); the abstract shape is kept for other types
@@ -352,8 +354,8 @@ For the types the code uses, the call never panics and gives the size in bytes: 
 def SizeOfSpec (T : Type) (bytes : Nat) : Prop :=
   ∃ n, core.mem.size_of T = ok n ∧ n.val = bytes
 
-/-- Assumption for `from_ne_bytes` on `n` bytes, as a shape: the call never panics and the value has the
-little-endian bit pattern of the bytes. -/
+/-- Assumption for `from_ne_bytes` on `n` bytes, as a shape: the call never panics and the value has
+the little-endian bit pattern of the bytes. -/
 def FromNeBytesAssumption {α : Type} (n : Std.Usize) (bv : α → BitVec (8 * n.val))
     (f : Array Std.U8 n → Result α) : Prop :=
   ∀ b, ∃ x, f b = ok x ∧ bv x = BitVec.ofNat (8 * n.val) (leNat b.val)
@@ -453,7 +455,8 @@ No statement takes this contract as a hypothesis. -/
 
 /-- Assumption for the result of a call that returns a salt. If the call returns `Ok s`, then `s`
 has 16 bytes (`SALT_LENGTH`). Nothing is said when it returns `Err` or panics. -/
-def SaltLenAssumption {E : Type} (gen : Result (core.result.Result (alloc.vec.Vec Std.U8) E)) : Prop :=
+def SaltLenAssumption {E : Type}
+    (gen : Result (core.result.Result (alloc.vec.Vec Std.U8) E)) : Prop :=
   ∀ s, gen = ok (.Ok s) → s.val.length = 16
 
 /-- Assumption for `keystore2_crypto::generate_salt` (register record
@@ -477,16 +480,17 @@ open anyhow.Error.Insts
 open anyhow.context.ext.StdError
 open keystore2_crypto.error.Error.Insts
 
-/-- The `context` assumption at the call `result.context(..)` where `result` holds a crypto error and a
-value of type `T`. The root cause of the new error is that crypto error. -/
+/-- The `context` assumption at the call `result.context(..)` where `result` holds a crypto error
+and a value of type `T`. The root cause of the new error is that crypto error. -/
 abbrev CryptoCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextAssumption (fun x => ErrRoot.crypto x) root
     (context (T := T)
       (Blanket CoreErrorError)
       StringDisplay)
 
-/-- The `context` assumption at the call `result.context(..)` where `result` holds an `anyhow::Error` and a
-value of type `T`. The root cause of the new error is the root cause of the old one. -/
+/-- The `context` assumption at the call `result.context(..)` where `result` holds an
+`anyhow::Error` and a value of type `T`. The root cause of the new error is the root cause of the
+old one. -/
 abbrev AnyCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
   ResultContextAssumption root root
     (context (T := T)

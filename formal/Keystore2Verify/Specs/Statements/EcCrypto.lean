@@ -1210,8 +1210,9 @@ recall ec_crypto_assumptions_satisfiable :
         keystore2_crypto.error.Error))
       (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result Z keystore2_crypto.error.Error)),
-      TotalAssumption deref ∧ HkdfExpandLenAssumption deref expand ∧ HkdfExtractLenAssumption deref extract ∧
-      SaltLenAssumption salt ∧ EcKeyMarshalLenAssumption deref marshal ∧ PointToOctLenAssumption to_oct ∧
+      TotalAssumption deref ∧ HkdfExpandLenAssumption deref expand ∧
+      HkdfExtractLenAssumption deref extract ∧ SaltLenAssumption salt ∧
+      EcKeyMarshalLenAssumption deref marshal ∧ PointToOctLenAssumption to_oct ∧
       AesGcmEncryptLenAssumption enc ∧ AesGcmDecryptLenAssumption deref dec ∧
       (∃ n prk info z, expand n prk info = ok (.Ok z)) ∧
       (∃ secret salt' z, extract secret salt' = ok (.Ok z)) ∧

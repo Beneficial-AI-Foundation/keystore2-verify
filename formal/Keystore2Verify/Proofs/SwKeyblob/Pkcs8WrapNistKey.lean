@@ -20,8 +20,9 @@ theorem pkcs8_wrap_nist_key_ok (nist_key : Slice Std.U8) (curve : EcCurve.EcCurv
 /-- conditional: for a curve that is not one of the four NIST curves (Curve25519 included),
 `pkcs8_wrap_nist_key` returns an error whose root cause is `INVALID_KEY_BLOB`. The curve is
 checked first, so this holds for every key. Hypotheses: `BlobErrFmtSpecs`. -/
-theorem pkcs8_wrap_nist_key_err_curve (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
-    (nist_key : Slice Std.U8) (curve : EcCurve.EcCurve) (hc : ¬ NistCurve curve) :
+theorem pkcs8_wrap_nist_key_err_curve (root : anyhow.Error → ErrRoot)
+    (hspecs : BlobErrFmtSpecs root) (nist_key : Slice Std.U8) (curve : EcCurve.EcCurve)
+    (hc : ¬ NistCurve curve) :
     ∃ e, sw_keyblob.pkcs8_wrap_nist_key nist_key curve = ok (.Err e) ∧ IsBlobErr root e := by
   exact wrap_err_curve root hspecs nist_key curve hc
 

@@ -6,8 +6,8 @@ open Keystore2Verify.Externals
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
 /-- conditional: on an empty slice, `consume_bool` returns an error whose root cause is
-`INVALID_KEY_BLOB`, and the slice is returned unchanged. Hypotheses: `BlobErrSpecs` and the assumption
-`CoreSliceFirstSpec`. -/
+`INVALID_KEY_BLOB`, and the slice is returned unchanged. Hypotheses: `BlobErrSpecs` and the
+assumption `CoreSliceFirstSpec`. -/
 theorem consume_bool_err_empty (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
     (hfirst : CoreSliceFirstSpec) (data : Slice Std.U8) (h : data.val = []) :
     ∃ e, sw_keyblob.consume_bool data = ok (.Err e, data) ∧ IsBlobErr root e := by
@@ -30,7 +30,8 @@ theorem consume_bool_true (hfirst : CoreSliceFirstSpec) (data : Slice Std.U8)
 
 /-- conditional: on a slice that starts with a byte other than 1 (0 included), `consume_bool`
 returns an error whose root cause is `INVALID_KEY_BLOB`, and the slice has moved forward by one
-byte. It never returns `Ok false`. Hypotheses: `BlobErrSpecs` and the assumption `CoreSliceFirstSpec`. -/
+byte. It never returns `Ok false`. Hypotheses: `BlobErrSpecs` and the assumption
+`CoreSliceFirstSpec`. -/
 theorem consume_bool_err_value (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
     (hfirst : CoreSliceFirstSpec) (data : Slice Std.U8) (b : Std.U8) (rest : List Std.U8)
     (h : data.val = b :: rest) (hb : b.val ≠ 1) :

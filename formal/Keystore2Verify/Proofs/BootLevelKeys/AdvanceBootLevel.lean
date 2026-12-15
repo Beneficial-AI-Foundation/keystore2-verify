@@ -128,9 +128,9 @@ theorem BootLevelKeyCache_advance_boot_level_accessible_shape
 /-- conditional: if the level is accessible and `get_hkdf_key` returned `Err e` with the cache
 `s1`, then `advance_boot_level` returns an `Err` with the same root cause and the cache `s1`:
 the wrapper returns the state supplied by the lookup, without further change. Hypotheses: the
-outcome of `get_hkdf_key` (`hget`), the shared assumption `ResultContextAssumption` for `Result::context`
-(`ContextKeySpec`), and the shared assumptions that the message building does not panic (`format`,
-`from_str_nonconst`). -/
+outcome of `get_hkdf_key` (`hget`), the shared assumption `ResultContextAssumption` for
+`Result::context` (`ContextKeySpec`), and the shared assumptions that the message building does not
+panic (`format`, `from_str_nonconst`). -/
 theorem BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
@@ -212,7 +212,7 @@ theorem BootLevelKeyCache_advance_boot_level_ok_retained (view : View)
 
 /-- conditional: if the level is accessible and `get_hkdf_key` fails (returns `fail x`), then
 `advance_boot_level` fails with the same `x`. Hypotheses: the level is accessible (`hacc`) and
-the outcome of `get_hkdf_key` (`hget`). No assumption is needed. -/
+the outcome of `get_hkdf_key` (`hget`). No shared assumption is needed. -/
 theorem BootLevelKeyCache_advance_boot_level_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (x : Error)
     (hacc : BootLevelKeyCache.level_accessible s L = ok true)

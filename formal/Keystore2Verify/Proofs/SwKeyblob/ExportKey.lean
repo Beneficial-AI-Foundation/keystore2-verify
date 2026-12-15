@@ -43,7 +43,8 @@ theorem export_key_err_short (root : anyhow.Error → ErrRoot) (hspecs : BlobErr
 /-- conditional: if the MAC of the blob does not match, `export_key` returns an error whose root
 cause is `INVALID_KEY_BLOB`. Hypotheses: `HiddenOf`, the blob has at least 21 bytes, the outcome
 of `compute_hmac` on all bytes but the last 8 (`s`) and the hidden input, the last 8 bytes
-differ from it, `BlobErrSpecs`, and the assumptions `SizeOfSpec Std.U32 4` and `Shared0SliceNeSpec`. -/
+differ from it, `BlobErrSpecs`, and the assumptions `SizeOfSpec Std.U32 4` and
+`Shared0SliceNeSpec`. -/
 theorem export_key_err_mac (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
     (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec) (data : Slice Std.U8)
     (params hidden : Slice KeyParam) (hid : HiddenOf params hidden)
@@ -355,8 +356,8 @@ theorem export_key_err_nist_key_len (root : anyhow.Error → ErrRoot)
   obtain ⟨hidden, ⟨rots, hv, hr, hh, hd⟩, hn⟩ := hp
   subst hr hd
   obtain ⟨cs, hex, hcs⟩ := ek_comb hclone kb comb hcomb
-  obtain ⟨e, hw, hre⟩ := pkcs8_wrap_nist_key_err_key_len root hspecs (Vec.deref kb.key_material) c hc
-    hkey
+  obtain ⟨e, hw, hre⟩ := pkcs8_wrap_nist_key_err_key_len root hspecs (Vec.deref kb.key_material) c
+    hc hkey
   refine ⟨e, ?_, hre⟩
   unfold sw_keyblob.export_key
   obtain ⟨alg, hc'⟩ := hc
@@ -373,13 +374,13 @@ theorem export_key_err_nist_key_len (root : anyhow.Error → ErrRoot)
 /-- conditional: for an EC key on a NIST curve, a key material of at most `0xffff` bytes and a
 wrapped content longer than `0xffff` bytes, `export_key` returns an error whose root cause is
 `INVALID_KEY_BLOB`. Together with `export_key_ok_nist` and `export_key_err_nist_key_len` this
-covers every outcome of `pkcs8_wrap_nist_key` on a NIST curve, under `BlobErrFmtSpecs`. Those assumptions
-keep the opaque calls that build the error (`Error::new`, `format`, `context`) from failing;
-without them an outer failure is possible on the two error paths. The success path evaluates no opaque
-call: the generated body only pushes, extends, measures lengths and adds small numbers, and no
-push comes near the capacity bound. Hypotheses: as for `export_key_ok_nist`, with the key at most
-`0xffff` bytes, the content longer than `0xffff` bytes in place of the bound on it, and
-`BlobErrFmtSpecs`. -/
+covers every outcome of `pkcs8_wrap_nist_key` on a NIST curve, under `BlobErrFmtSpecs`. Those
+assumptions keep the opaque calls that build the error (`Error::new`, `format`, `context`) from
+failing; without them an outer failure is possible on the two error paths. The success path
+evaluates no opaque call: the generated body only pushes, extends, measures lengths and adds small
+numbers, and no push comes near the capacity bound. Hypotheses: as for `export_key_ok_nist`, with
+the key at most `0xffff` bytes, the content longer than `0xffff` bytes in place of the bound on it,
+and `BlobErrFmtSpecs`. -/
 theorem export_key_err_nist_body_len (root : anyhow.Error → ErrRoot)
     (hspecs : BlobErrFmtSpecs root) (hclone : KeyParameterCloneSpec) (data : Slice Std.U8)
     (params : Slice KeyParam) (kb : sw_keyblob.KeyBlob)

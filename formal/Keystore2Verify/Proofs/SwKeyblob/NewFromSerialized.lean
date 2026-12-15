@@ -9,9 +9,9 @@ open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.
 /-- conditional: a blob of fewer than 21 bytes (empty included) gives an error whose root cause is
 `INVALID_KEY_BLOB`. The length is checked first, so this holds for every `hidden`. Hypotheses:
 `BlobErrFmtSpecs` and the assumption `SizeOfSpec Std.U32 4`. -/
-theorem new_from_serialized_err_short (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
-    (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
-    (h : data.val.length < minBlobLen) :
+theorem new_from_serialized_err_short (root : anyhow.Error → ErrRoot)
+    (hspecs : BlobErrFmtSpecs root) (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8)
+    (hidden : Slice KeyParam) (h : data.val.length < minBlobLen) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
       IsBlobErr root e := by
   obtain ⟨hnew, hctx, hfmt⟩ := hspecs

@@ -22,8 +22,8 @@ theorem generate_ok (root : anyhow.Error → ErrRoot)
   exact hctx.1 _ _
 
 /-- conditional: if `ec_key_generate_key` returns `Err e`, then `generate` returns an error whose
-root cause is the crypto error `e`. Hypotheses: the same assumptions as `generate_ok`, and the outcome of
-the call. -/
+root cause is the crypto error `e`. Hypotheses: the same assumptions as `generate_ok`, and the
+outcome of the call. -/
 theorem generate_err (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)

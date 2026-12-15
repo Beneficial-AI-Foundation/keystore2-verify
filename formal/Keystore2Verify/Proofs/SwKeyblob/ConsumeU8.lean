@@ -6,8 +6,8 @@ open Keystore2Verify.Externals
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
 /-- conditional: on an empty slice, `consume_u8` returns an error whose root cause is
-`INVALID_KEY_BLOB`, and the slice is returned unchanged. Hypotheses: `BlobErrSpecs` and the assumption
-`CoreSliceFirstSpec` for `first`. -/
+`INVALID_KEY_BLOB`, and the slice is returned unchanged. Hypotheses: `BlobErrSpecs` and the
+assumption `CoreSliceFirstSpec` for `first`. -/
 theorem consume_u8_err (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
     (hfirst : CoreSliceFirstSpec) (data : Slice Std.U8) (h : data.val = []) :
     ∃ e, sw_keyblob.consume_u8 data = ok (.Err e, data) ∧ IsBlobErr root e := by

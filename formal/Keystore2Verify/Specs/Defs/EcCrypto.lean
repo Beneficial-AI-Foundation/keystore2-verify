@@ -23,9 +23,9 @@ def aesKeyInfo : Slice Std.U8 :=
     65#u8, 69#u8, 83#u8, 45#u8, 50#u8, 53#u8, 54#u8, 45#u8,
     71#u8, 67#u8, 77#u8, 32#u8, 107#u8, 101#u8, 121#u8])
 
-/-- Assumption for the length of a marshalled private key, over the observation `deref` of a secret vector
-as a slice. If `marshal key` returns `Ok z`, then `z` has 73 bytes. Nothing is said when the call
-returns `Err` or panics. -/
+/-- Assumption for the length of a marshalled private key, over the observation `deref` of a secret
+vector as a slice. If `marshal key` returns `Ok z`, then `z` has 73 bytes. Nothing is said when the
+call returns `Err` or panics. -/
 def EcKeyMarshalLenAssumption {K Z : Type} (deref : Z → Result (Slice Std.U8))
     (marshal : K →
       Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=
@@ -38,8 +38,8 @@ the written length is 73. -/
 def EcKeyMarshalPrivateKeySpec : Prop :=
   EcKeyMarshalLenAssumption zvecDeref keystore2_crypto.ec_key_marshal_private_key
 
-/-- Assumption for the length of a point in octet form. If `to_oct p` returns `Ok v`, then `v` has at least
-1 and at most 133 bytes. Nothing is said when the call returns `Err` or panics. -/
+/-- Assumption for the length of a point in octet form. If `to_oct p` returns `Ok v`, then `v` has
+at least 1 and at most 133 bytes. Nothing is said when the call returns `Err` or panics. -/
 def PointToOctLenAssumption {P : Type}
     (to_oct : P →
       Result (core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error)) : Prop :=
@@ -64,15 +64,15 @@ def AesGcmEncryptLenAssumption
 
 /-- Assumption for `keystore2_crypto::aes_gcm_encrypt` (register record
 `ks2-ext-keystore2-crypto-aes-gcm-encrypt`). If the call returns `Ok (ciphertext, iv, tag)`, the
-lengths are those of `AesGcmEncryptLenAssumption`. Source: `crypto/lib.rs`, which makes the three buffers
-with `vec![0; plaintext.len()]`, `vec![0; GCM_IV_LENGTH]` and `vec![0; TAG_LENGTH]` and does not
-resize them. -/
+lengths are those of `AesGcmEncryptLenAssumption`. Source: `crypto/lib.rs`, which makes the three
+buffers with `vec![0; plaintext.len()]`, `vec![0; GCM_IV_LENGTH]` and `vec![0; TAG_LENGTH]` and does
+not resize them. -/
 def AesGcmEncryptSpec : Prop :=
   AesGcmEncryptLenAssumption keystore2_crypto.aes_gcm_encrypt
 
-/-- Assumption for the length of the result of an AES-GCM decryption, over the observation `deref` of a
-secret vector as a slice. If `dec data iv tag key` returns `Ok p`, then `p` is as long as `data`.
-Nothing is said when the call returns `Err` or panics. -/
+/-- Assumption for the length of the result of an AES-GCM decryption, over the observation `deref`
+of a secret vector as a slice. If `dec data iv tag key` returns `Ok p`, then `p` is as long as
+`data`. Nothing is said when the call returns `Err` or panics. -/
 def AesGcmDecryptLenAssumption {Z : Type} (deref : Z → Result (Slice Std.U8))
     (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
       Result (core.result.Result Z keystore2_crypto.error.Error)) : Prop :=

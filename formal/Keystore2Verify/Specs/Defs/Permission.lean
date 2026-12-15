@@ -4,8 +4,8 @@ import Keystore2Verify.Specs.Defs.ExternalsMore
 /-!
 # Definitions for the statements about `permission.rs`
 
-The value tables of the two permission enums, bit sets, the key domains, and the context assumptions at
-the `context` calls of the three `check_*` functions. Nothing here is an axiom.
+The value tables of the two permission enums, bit sets, the key domains, and the context assumptions
+at the `context` calls of the three `check_*` functions. Nothing here is an axiom.
 -/
 
 namespace Keystore2Verify.Permission

@@ -25,9 +25,10 @@ its root cause. The message type is `String`. -/
 def ContextKeySpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyWalkedCtxSpec walks root (Option keystore2_crypto.zvec.ZVec)
 
-/-- The shared assumption `ResultContextAssumption` for the call `Result::context` that `expand_key` uses on the
-result of `hkdf_expand`: an `Ok` stays `Ok`, and an `Err x` of `keystore2_crypto::error::Error`
-becomes an error whose root cause is `x`. The message type is `String`. -/
+/-- The shared assumption `ResultContextAssumption` for the call `Result::context` that `expand_key`
+uses on the result of `hkdf_expand`: an `Ok` stays `Ok`, and an `Err x` of
+`keystore2_crypto::error::Error` becomes an error whose root cause is `x`. The message type is
+`String`. -/
 def ContextCryptoSpec (root : anyhow.Error → ErrRoot) : Prop :=
   CryptoCtxSpec root (Option keystore2_crypto.zvec.ZVec)
 

@@ -189,7 +189,8 @@ theorem check_key_permission_lookup_err (walks : anyhow.Error → Prop)
 
 /-- conditional: the access vector does not cover `perm`, the domain is `SELINUX` or `BLOB`, and
 the namespace lookup returns `fail x`. The caller returns the same `fail x`; the statement does
-not identify the cause of the opaque lookup failure. Hypothesis: the outcome of the lookup. No assumption is needed. -/
+not identify the cause of the opaque lookup failure. Hypothesis: the outcome of the lookup.
+No shared assumption is needed. -/
 theorem check_key_permission_lookup_fail
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
     (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
@@ -207,8 +208,8 @@ theorem check_key_permission_lookup_fail
 
 /-- conditional: the access vector does not cover `perm`, the domain is `GRANT`, and the access
 vector is `some av`. The result is an error whose root cause is
-`selinux::Error::PermissionDenied`. Hypotheses: the `format` assumption (`AllocFmtFormatSpec`), and the
-`context` assumption for a SELinux error with a `String` message (`SelinuxStringCtxSpec`). -/
+`selinux::Error::PermissionDenied`. Hypotheses: the `format` assumption (`AllocFmtFormatSpec`), and
+the `context` assumption for a SELinux error with a `String` message (`SelinuxStringCtxSpec`). -/
 theorem check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hctx : SelinuxStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
@@ -230,8 +231,8 @@ theorem check_key_permission_grant_not_granted (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the domain is `GRANT` and there is no access vector. The result is an error whose
 root cause is the keystore2 error with the response code `SYSTEM_ERROR`. Hypotheses: the
-`from_str_nonconst` and `format` assumptions, and the `context` assumption for a keystore2 error with a `String`
-message (`KsStringCtxSpec`). -/
+`from_str_nonconst` and `format` assumptions, and the `context` assumption for a keystore2 error
+with a `String` message (`KsStringCtxSpec`). -/
 theorem check_key_permission_grant_no_vector (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : KsStringCtxSpec root)
@@ -276,9 +277,9 @@ theorem check_key_permission_key_id (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the access vector does not cover `perm` and the domain is not one of the five
 named numbers 0 to 4 (a negative number, or 5 and above). The result is an error whose root cause
-is the keystore2 error with the response code `INVALID_ARGUMENT`. Hypotheses: the `format` assumption
-(`AllocFmtFormatSpec`), and the `context` assumption for a keystore2 error with a `String` message
-(`KsStringCtxSpec`). -/
+is the keystore2 error with the response code `INVALID_ARGUMENT`. Hypotheses: the `format`
+assumption (`AllocFmtFormatSpec`), and the `context` assumption for a keystore2 error with a
+`String` message (`KsStringCtxSpec`). -/
 theorem check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
@@ -311,8 +312,8 @@ theorem check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
 /-- conditional: the access vector does not cover `perm`, the domain is `BLOB`, the lookup returns
 the context `ctx`, and the check of `ManageBlob` returns an error `e`. The function returns the
 same error `e`. In the Rust source this path returns before the check of `perm`. Hypotheses: the
-assumptions of `check_key_permission_app_getcon_err` (the `context` call of the lookup keeps the `Ok`),
-and the outcomes of the lookup, of the view of `ctx`, and of `check_permission` for
+assumptions of `check_key_permission_app_getcon_err` (the `context` call of the lookup keeps the
+`Ok`), and the outcomes of the lookup, of the view of `ctx`, and of `check_permission` for
 `ManageBlob`. -/
 theorem check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -342,8 +343,9 @@ theorem check_key_permission_blob_manage_err (walks : anyhow.Error → Prop)
 /-- conditional: the access vector does not cover `perm`, the domain is `APP` (the uid equals the
 namespace and `getcon` returns `ctx`) or `SELINUX` (the lookup returns `ctx`), and the check of
 `perm` against the view `c` of `ctx` returns `Ok`. The result is `Ok`. Hypotheses: the
-`from_str_nonconst` and `format` assumptions, the `context` assumption of `check_key_permission_app_getcon_err`,
-and the outcomes of `getcon` or the lookup, of the view of `ctx`, and of the check of `perm`. -/
+`from_str_nonconst` and `format` assumptions, the `context` assumption of
+`check_key_permission_app_getcon_err`, and the outcomes of `getcon` or the lookup, of the view of
+`ctx`, and of the check of `perm`. -/
 theorem check_key_permission_app_selinux_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -426,8 +428,8 @@ theorem check_key_permission_app_selinux_check_err (walks : anyhow.Error → Pro
 `perm` against `c` returns `Ok`. The result is `Ok`. For `perm = ManageBlob` the two checks are the
 same call: the statement covers the runs in which it gives the same answer (`Ok`) both times. A
 run in which the policy answer changes between the two calls is outside the model. Hypotheses: the
-assumptions of `check_key_permission_app_selinux_check_ok`, and the outcomes of the lookup, of the view
-of `ctx`, and of the two checks. -/
+assumptions of `check_key_permission_app_selinux_check_ok`, and the outcomes of the lookup, of the
+view of `ctx`, and of the two checks. -/
 theorem check_key_permission_blob_check_ok (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -493,8 +495,8 @@ paths was taken: `APP` with the uid equal to the namespace and `getcon` returnin
 with the lookup returning `ctx`, or `BLOB` with the lookup returning `ctx` and the check of
 `ManageBlob` against `c` returning `Ok`. The access vector may cover `perm` for every domain, so
 the first case says nothing about the domain. Every other branch of the body ends in an error
-under the assumptions: the `GRANT`, `KEY_ID` and unknown-domain branches and the foreign `APP` branch
-build an error through `context`, and a failed `getcon`, lookup or `ManageBlob` check goes to
+under the assumptions: the `GRANT`, `KEY_ID` and unknown-domain branches and the foreign `APP`
+branch build an error through `context`, and a failed `getcon`, lookup or `ManageBlob` check goes to
 `from_residual`. Hypotheses: the `context` assumptions for a context value with a `String` message
 (`AnyhowStringCtxSpec`), for a SELinux error with a `&str` and with a `String` message
 (`SelinuxStrCtxSpec`, `SelinuxStringCtxSpec`) and for a keystore2 error with a `String` message

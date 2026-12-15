@@ -96,9 +96,9 @@ theorem agree_key_ok_length (root : anyhow.Error → ErrRoot)
   exact ⟨s, hs, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩
 
 /-- conditional: if the first extract returns `Err e`, then `agree_key` returns an error whose root
-cause is the crypto error `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
-`context` assumption `CryptoCtxSpec` at `ZVec`, and the outcome of this call. In the Rust source the `?` of
-line 63 returns at this point, before the second extract is called. -/
+cause is the crypto error `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and
+`format`, the `context` assumption `CryptoCtxSpec` at `ZVec`, and the outcome of this call. In the
+Rust source the `?` of line 63 returns at this point, before the second extract is called. -/
 theorem agree_key_err_sender_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
@@ -119,10 +119,10 @@ theorem agree_key_err_sender_extract (root : anyhow.Error → ErrRoot)
     h1, g1, core.hint.must_use, resultBranch]
 
 /-- conditional: if the first extract returns `Ok` and the second returns `Err e`, then `agree_key`
-returns an error whose root cause is `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and
-`format`, the `context` assumption `CryptoCtxSpec` at `ZVec`, and the outcomes of the two calls and of the
-`deref` of the first output. In the Rust source the `?` of line 65 returns at this point, before the
-point is parsed. -/
+returns an error whose root cause is `e`. Hypotheses: the shared assumptions for `from_str_nonconst`
+and `format`, the `context` assumption `CryptoCtxSpec` at `ZVec`, and the outcomes of the two calls
+and of the `deref` of the first output. In the Rust source the `?` of line 65 returns at this point,
+before the point is parsed. -/
 theorem agree_key_err_recipient_extract (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
@@ -155,9 +155,9 @@ theorem agree_key_err_recipient_extract (root : anyhow.Error → ErrRoot)
 then `agree_key` returns an error whose root cause is `e`. The statement assumes only that
 `ec_point_oct_to_point other` returned `Err e`. In the Rust source `agree_key` returns an error
 when `other` does not decode, and the point is parsed after the two extracts. Hypotheses: the
-shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions `CryptoCtxSpec` at `ZVec` and
-`OwnedECPoint`, and the outcomes of the earlier calls and of this one. Later calls are not
-assumed. -/
+shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions `CryptoCtxSpec`
+at `ZVec` and `OwnedECPoint`, and the outcomes of the earlier calls and of this one. Later calls are
+not assumed. -/
 theorem agree_key_err_oct_to_point (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)

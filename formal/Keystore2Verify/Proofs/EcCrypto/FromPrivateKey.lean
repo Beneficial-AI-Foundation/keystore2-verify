@@ -6,8 +6,8 @@ open Keystore2Verify.Externals
 
 /-- conditional: if `ec_key_parse_private_key buf` returns `Ok k`, then `from_private_key buf`
 returns `Ok k`. The whole slice `buf` goes to the parser, and `from_private_key` checks nothing
-about it (not its length either). Hypotheses: the shared assumptions for `from_str_nonconst`, `format` and
-`CryptoCtxSpec`, and the outcome of the call. -/
+about it (not its length either). Hypotheses: the shared assumptions for `from_str_nonconst`,
+`format` and `CryptoCtxSpec`, and the outcome of the call. -/
 theorem from_private_key_ok (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)

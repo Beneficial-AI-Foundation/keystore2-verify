@@ -25,9 +25,9 @@ permission of the caller against that context. The theorems below name the outco
 `contextCStr ctx = ok c` says that the context `ctx` has the view `c` as a `CStr`. -/
 
 /-- conditional: if `getcon` returns the context `ctx`, and the check of `perm` against it returns
-`Ok`, then the function returns `Ok`. Hypotheses: the `context` assumption for an `anyhow::Error` result
-with a `&str` message (`AnyhowStrCtxSpec`, it keeps an `Ok`), and the outcomes of `getcon`, of the
-view of `ctx` as a `CStr`, and of `check_permission` for the class `keystore2` and `perm`. -/
+`Ok`, then the function returns `Ok`. Hypotheses: the `context` assumption for an `anyhow::Error`
+result with a `&str` message (`AnyhowStrCtxSpec`, it keeps an `Ok`), and the outcomes of `getcon`,
+of the view of `ctx` as a `CStr`, and of `check_permission` for the class `keystore2` and `perm`. -/
 theorem check_keystore_permission_ok (root : anyhow.Error → ErrRoot)
     (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_ctx : CStr) (perm : permission.KeystorePerm)

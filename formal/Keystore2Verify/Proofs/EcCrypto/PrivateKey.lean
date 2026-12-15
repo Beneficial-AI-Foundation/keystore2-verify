@@ -5,8 +5,8 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 
 /-- conditional: if `ec_key_marshal_private_key key` returns `Ok z`, then `private_key key` returns
-`Ok z`. Hypotheses: the shared assumptions for `from_str_nonconst`, `format` and the `context` of a crypto
-error (`CryptoCtxSpec`), and the outcome of the call. -/
+`Ok z`. Hypotheses: the shared assumptions for `from_str_nonconst`, `format` and the `context` of a
+crypto error (`CryptoCtxSpec`), and the outcome of the call. -/
 theorem private_key_ok (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
@@ -33,8 +33,8 @@ theorem private_key_ok_length (root : anyhow.Error → ErrRoot)
   exact ⟨private_key_ok root hargs hfmt hctx self z hm, hlen self z hm⟩
 
 /-- conditional: if `ec_key_marshal_private_key key` returns `Err e`, then `private_key key` returns
-an error whose root cause is the crypto error `e`. Hypotheses: the same assumptions as `private_key_ok`,
-and the outcome of the call. -/
+an error whose root cause is the crypto error `e`. Hypotheses: the same assumptions as
+`private_key_ok`, and the outcome of the call. -/
 theorem private_key_err (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)

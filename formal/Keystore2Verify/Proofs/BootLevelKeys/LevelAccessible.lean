@@ -36,7 +36,8 @@ theorem BootLevelKeyCache_level_accessible_lt (s : BootLevelKeyCache) (L : BootL
 /-- conditional: `level_accessible` never fails, and it returns `true` exactly when the level is
 at least the current level and the queue is not empty. This covers a level equal to the current
 level, a level above it, an empty queue after `finish`, and a fresh cache (current level 0).
-The hypothesis is the shared assumption for `VecDeque::is_empty`, for the view `view` of the queue. -/
+The hypothesis is the shared assumption for `VecDeque::is_empty`, for the view `view` of the
+queue. -/
 theorem BootLevelKeyCache_level_accessible_iff (view : View)
     (hempty : ZVecQueueIsEmptySpec view) (s : BootLevelKeyCache)
     (L : BootLevel) :
