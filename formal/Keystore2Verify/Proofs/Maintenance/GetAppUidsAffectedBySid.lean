@@ -111,7 +111,25 @@ theorem call_once_spec
             (∀ id u, (id, u) ∈ ks → bound kd id sid = some true → live id) →
             ∀ u ∈ uids.val, ∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound kd id sid
       | .Err e => candidates kd user = none ∧ walks e ∧ root e = ErrRoot.other ⦄ := by
-  sorry
+  obtain ⟨⟨r, kd'⟩, hq_call, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcall
+  have hq' := hq kd user sid r kd' hq_call
+  unfold call_once
+  simp only [hb, bind_ok, uncurry_apply_pair, hd, hq_call]
+  cases hc : candidates kd user with
+  | none =>
+    obtain ⟨e, he, hwr⟩ := hq'.1 hc
+    subst he
+    obtain ⟨hw, hr⟩ := hwr hconn
+    exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨rfl, hw, hr⟩
+  | some ks =>
+    obtain ⟨hown, hintact, hnodup, hlen⟩ := hks ks hc
+    obtain ⟨_, hagree, hok⟩ := hq'.2 ks hc hconn hown hintact
+    obtain ⟨uids, huids, huid_nodup, huid_mem⟩ := hok hnodup hlen
+    subst huids
+    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨ks, rfl, huid_nodup, huid_mem, ?_⟩
+    intro live hlive u hu
+    obtain ⟨id, hmem, hbound⟩ := (huid_mem u).mp hu
+    exact ⟨id, hmem, hlive id u hmem hbound, (hagree id u true hmem hbound).mp rfl⟩
 
 end keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
 
@@ -174,7 +192,50 @@ theorem get_app_uids_affected_by_sid_spec (root : anyhow.Error → ErrRoot)
             globals.DB = ok lk ∧
             std.thread.local.LocalKey.with uidsClosure lk (user, sid) = ok (.Err x) ∧
             WithStringContext (alloc.vec.Vec utils.AppUid) x e ∧ root e = root x) ⦄ := by
-  sorry
+  obtain ⟨r, hr, hperm_keeps⟩ := spec_iff_ok.mp hperm
+  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/maintenance.rs:398")
+  obtain ⟨s, hs⟩ := hfmt a
+  cases r with
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hperm_keeps s
+    unfold stringCtx at he
+    refine spec_of_ok (v := .Err e) ?_ (Or.inl ⟨x, hr, ⟨s, he⟩, hroot⟩)
+    unfold get_app_uids_affected_by_sid
+    simp [hr, ha, hs, core.hint.must_use, he,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+  | Ok u =>
+    cases u
+    have hctx1 := hperm_keeps s
+    unfold stringCtx at hctx1
+    obtain ⟨lk, hlk, -⟩ := spec_iff_ok.mp (hdb hr)
+    obtain ⟨r2, hr2, hw_keeps⟩ := spec_iff_ok.mp (hwith lk hr hlk)
+    have hdbg1 : core.fmt.rt.Argument.new_debug utils.AndroidUserId.Insts.CoreFmtDebug user = ok () := rfl
+    have hdbg2 : core.fmt.rt.Argument.new_debug utils.SecureUserId.Insts.CoreFmtDebug sid = ok () := rfl
+    have hnew_args : ∀ (s : Std.Array Std.U8 79#usize)
+        (a : Std.Array core.fmt.rt.Argument 2#usize),
+        core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+    obtain ⟨s2, hs2⟩ := hfmt ()
+    cases r2 with
+    | Ok uids =>
+      have hctx2 := hw_keeps s2
+      unfold stringCtx at hctx2
+      refine spec_of_ok (v := .Ok uids) ?_ ⟨lk, hr, hlk, hr2⟩
+      unfold get_app_uids_affected_by_sid
+      simp only [hr, bind_ok, ha, hs, core.hint.must_use, hctx1,
+        core.result.Result.Insts.CoreOpsTry.branch, hlk, hr2, hdbg1, hdbg2, hnew_args]
+      erw [Std.bind_ok]; erw [Std.bind_ok]; erw [Std.bind_ok]
+      simp only [hs2, bind_ok, hctx2]
+    | Err x =>
+      obtain ⟨e, he, hroot⟩ := hw_keeps s2
+      unfold stringCtx at he
+      refine spec_of_ok (v := .Err e) ?_ (Or.inr ⟨lk, x, hr, hlk, hr2, ⟨s2, he⟩, hroot⟩)
+      unfold get_app_uids_affected_by_sid
+      simp only [hr, bind_ok, ha, hs, core.hint.must_use, hctx1,
+        core.result.Result.Insts.CoreOpsTry.branch, hlk, hr2, hdbg1, hdbg2, hnew_args]
+      erw [Std.bind_ok]; erw [Std.bind_ok]; erw [Std.bind_ok]
+      simp only [hs2, bind_ok, he]
 
 end keystore2.maintenance.Maintenance
 
@@ -252,7 +313,12 @@ theorem get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     getAppUids user sid = fail Error.panic := by
-  sorry
+  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/maintenance.rs:398")
+  obtain ⟨s, hs⟩ := hfmt a
+  have hctx := hany.1 (Or.inl rfl) () s
+  have hw := (hwith.2.2.2.2.1 lk (user, sid)).1 hcell
+  unfold getAppUids
+  simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw]
 
 /-- conditional: if the permission check `MANAGE_USERS` fails with `er` (a panic in the check),
 `get_app_uids_affected_by_sid` fails with `er`. In the Rust source the database is not touched on
@@ -263,7 +329,8 @@ theorem get_app_uids_affected_by_sid_perm_fails (user : utils.AndroidUserId)
     (sid : utils.SecureUserId) (er : Error)
     (hperm : utils.check_get_app_uids_affected_by_sid_permissions = fail er) :
     getAppUids user sid = fail er := by
-  sorry
+  unfold getAppUids
+  simp [hperm]
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
 closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed,
@@ -288,7 +355,13 @@ theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Pro
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : uidsClosure.call_once (user, sid) c = fail er) :
     getAppUids user sid = fail er := by
-  sorry
+  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/maintenance.rs:398")
+  obtain ⟨s, hs⟩ := hfmt a
+  have hctx := hany.1 (Or.inl rfl) () s
+  have hw := (hwith.2.2.2.2.1 lk (user, sid)).2 c hcell
+  unfold getAppUids
+  simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
+    hdb, hw, hcl]
 
 /-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
 dropped write: the closure discards database write-back (I2).
@@ -332,7 +405,8 @@ theorem get_app_uids_closure_borrow_panics (user : utils.AndroidUserId)
     (sid : utils.SecureUserId) (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
     uidsClosure.call_once (user, sid) c = fail Error.panic := by
-  sorry
+  unfold maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once
+  simp [hb]
 
 /-- dropped write: if the query fails with `er` on the database `kd` behind the borrow of `c` (a
 panic: for example the seeding of the `RandomState` of the `HashMap` and the `HashSet` that the
@@ -353,6 +427,7 @@ theorem get_app_uids_closure_query_fails (user : utils.AndroidUserId) (sid : uti
     (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
     (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = fail er) :
     uidsClosure.call_once (user, sid) c = fail er := by
-  sorry
+  unfold maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once
+  simp [hb, hd, hcall]
 
 end Keystore2Verify.Maintenance
