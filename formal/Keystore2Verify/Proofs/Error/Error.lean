@@ -35,7 +35,23 @@ theorem eq_spec (self other : error.Error)
       StatusCodeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  unfold eq
+  cases self <;> cases other <;> try (simp [read_discriminant]; done)
+  · rename_i a b
+    obtain ⟨r, hr, hiff⟩ := hrc a b rfl rfl a b
+    simp [read_discriminant, hr, hiff]
+  · rename_i a b
+    obtain ⟨r, hr, hiff⟩ := hec a b rfl rfl a b
+    simp [read_discriminant, hr, hiff]
+  · rename_i c n c' n'
+    by_cases hn : n = n'
+    · subst hn
+      obtain ⟨r, hr, hiff⟩ := hex c c' n rfl rfl c c'
+      simp [read_discriminant, core.cmp.impls.PartialEqI32.eq, lift, hr, hiff]
+    · simp [read_discriminant, core.cmp.impls.PartialEqI32.eq, lift, hn]
+  · rename_i s s'
+    obtain ⟨r, hr, hiff⟩ := hsc s s' rfl rfl s s'
+    simp [read_discriminant, hr, hiff]
 
 end keystore2.error.Error.Insts.CoreCmpPartialEqError
 
@@ -50,6 +66,7 @@ its argument. -/
 theorem constructor_spec (sc : binder.StatusCode) :
     error.Error.BinderTransaction.constructor sc ⦃ (result : error.Error) =>
       result = error.Error.BinderTransaction sc ⦄ := by
-  sorry
+  unfold error.Error.BinderTransaction.constructor
+  simp
 
 end keystore2.error.Error.BinderTransaction

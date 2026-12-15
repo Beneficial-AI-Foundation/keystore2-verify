@@ -20,6 +20,7 @@ wraps its status. -/
 theorem from_spec (e : postprocessor_client.PostProcessorError) :
     «from» e ⦃ (result : error.Error) =>
       result = error.Error.BinderTransaction e ⦄ := by
-  sorry
+  unfold «from»
+  simp
 
 end keystore2.error.Error.Insts.CoreConvertFromPostProcessorError

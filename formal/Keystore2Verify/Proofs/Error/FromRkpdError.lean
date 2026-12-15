@@ -66,6 +66,79 @@ theorem from_spec (e : rkpd_client.Error)
       (e = .StoreUpgradedKeyFailed ∨ e = .Timeout → result = .Rc 4#i32) ∧
       (∀ s, e = .BinderTransaction s → result = .BinderTransaction s) ∧
       (e = .TooManyConcurrentOperations → result = .Rc 18#i32) ⦄ := by
-  sorry
+  unfold «from»
+  cases e with
+  | RequestCancelled =>
+    have hc := h_codes (Or.inl rfl)
+    rw [hc.2.2.2.2.2.1]; simp
+  | GetRegistrationFailed =>
+    have hc := h_codes (Or.inr (Or.inl rfl))
+    rw [hc.2.2.2.2.2.1]; simp
+  | RetryableTimeout =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inl rfl)))
+    rw [hc.2.2.2.2.2.1]; simp
+  | StoreUpgradedKeyFailed =>
+    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
+  | Timeout =>
+    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
+  | BinderTransaction s =>
+    simp
+  | TooManyConcurrentOperations =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+    rw [hc.2.1]; simp
+  | GetKeyFailed e1 =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inr (Or.inr ⟨e1, rfl⟩))))
+    dsimp only
+    split
+    · rw [hc.2.2.2.2.2.1]; simp; decide
+    · rw [hc.2.2.2.2.2.2]; simp; decide
+    · rw [hc.2.2.2.2.1]; simp; decide
+    · rw [hc.2.2.2.1]; simp; decide
+    · rename_i h1 h5 h3 h2
+      have h1' : e1 ≠ 1#i8 := h1
+      have h5' : e1 ≠ 5#i8 := h5
+      have h3' : e1 ≠ 3#i8 := h3
+      have h2' : e1 ≠ 2#i8 := h2
+      obtain ⟨hcmp, hlog1⟩ := h_log e1 rfl h1' h2' h3' h5'
+      have hle1 : ∃ b, core.cmp.PartialOrd.le.trait_default
+          log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Error
+          log.STATIC_MAX_LEVEL = ok b := by
+        obtain ⟨o, ho⟩ := hcmp log.Level.Error log.STATIC_MAX_LEVEL
+        simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
+          core.cmp.PartialOrd.le_body, ho, bind_tc_ok]
+        exact ⟨_, rfl⟩
+      obtain ⟨b, hb⟩ := hle1
+      cases b with
+      | false =>
+        simp only [hb, bind_ok, Bool.false_eq_true, ↓reduceIte]
+        rw [hc.2.2.2.2.2.1]
+        simp [h1', h2', h3', h5']
+      | true =>
+        obtain ⟨⟨lf, hlf⟩, hlog2⟩ := hlog1 hb
+        have hle2 : ∃ b1, core.cmp.PartialOrd.le.trait_default
+            log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Error lf = ok b1 := by
+          obtain ⟨o, ho⟩ := hcmp log.Level.Error lf
+          simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
+            core.cmp.PartialOrd.le_body, ho, bind_tc_ok]
+          exact ⟨_, rfl⟩
+        obtain ⟨b1, hb1⟩ := hle2
+        cases b1 with
+        | false =>
+          simp only [hb, bind_ok, ↓reduceIte, hlf, hb1, Bool.false_eq_true]
+          rw [hc.2.2.2.2.2.1]
+          simp [h1', h2', h3', h5']
+        | true =>
+          obtain ⟨⟨loc, hloc⟩, hlogp⟩ := hlog2 lf hlf hb1
+          have hnd : ∀ {T : Type} (i : core.fmt.Debug T) (x : T),
+              core.fmt.rt.Argument.new_debug i x = ok (id () : core.fmt.rt.Argument) :=
+            fun _ _ => rfl
+          have han : ∀ {N M : Usize} (x : Array U8 N) (y : Array core.fmt.rt.Argument M),
+              core.fmt.Arguments.new x y = ok (id () : core.fmt.Arguments) :=
+            fun _ _ => rfl
+          simp only [hb, bind_ok, ↓reduceIte, hlf, hb1, hnd, han, hloc]
+          rw [hlogp]
+          simp only [bind_ok]
+          rw [hc.2.2.2.2.2.1]
+          simp [h1', h2', h3', h5']
 
 end keystore2.error.Error.Insts.CoreConvertFromError

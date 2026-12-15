@@ -23,6 +23,8 @@ theorem error_to_serialized_error_spec (e : error.Error) :
       (∀ ec, e = .Km ec → result = ec) ∧
       (∀ c n, e = .Binder c n → result = 4#i32) ∧
       (∀ s, e = .BinderTransaction s → result = 4#i32) ⦄ := by
-  sorry
+  unfold error_to_serialized_error
+  cases e <;>
+    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
 
 end keystore2.error

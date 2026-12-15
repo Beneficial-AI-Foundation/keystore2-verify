@@ -28,6 +28,25 @@ theorem log_level_spec (self : error.Error) :
           else some log.Level.Error)) ∧
       (∀ c n, self = .Binder c n → result = some log.Level.Error) ∧
       (∀ s, self = .BinderTransaction s → result = some log.Level.Error) ⦄ := by
-  sorry
+  unfold log_level
+  cases self with
+  | Rc rc =>
+    dsimp only
+    split
+    · simp; decide
+    · rename_i h7
+      have h7' : rc ≠ 7#i32 := h7
+      simp [h7']
+  | Km ec =>
+    dsimp only
+    split
+    · simp; decide
+    · simp; decide
+    · rename_i h26 h67
+      have h26' : ec ≠ (-26)#i32 := h26
+      have h67' : ec ≠ (-67)#i32 := h67
+      simp [h26', h67']
+  | Binder _ _ => simp
+  | BinderTransaction _ => simp
 
 end keystore2.error.Error

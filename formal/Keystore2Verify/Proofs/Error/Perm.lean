@@ -22,6 +22,8 @@ ResponseCode.aidl (`PERMISSION_DENIED = 6`). -/
 theorem perm_spec (h : ExternalsMore.KsResponseCodesSpec) :
     perm ⦃ (result : error.Error) =>
       result = error.Error.Rc 6#i32 ⦄ := by
-  sorry
+  unfold perm
+  rw [h.1]
+  simp
 
 end keystore2.error.Error
