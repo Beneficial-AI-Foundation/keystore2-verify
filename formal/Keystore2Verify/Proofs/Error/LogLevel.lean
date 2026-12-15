@@ -1,32 +1,33 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
+/-!
+# Spec theorem for `keystore2::error::Error::log_level`
 
-/-- exact: `Error::log_level` of `Rc c` is `None` for `KEY_NOT_FOUND` (7) and `Some Error` for
-every other code. -/
-theorem Error_log_level_rc (c : Std.I32) :
-    error.Error.log_level (error.Error.Rc c) =
-      ok (if c = 7#i32 then none else some log.Level.Error) := by
+`Error::log_level` gives the level at which an error is logged, or `None` for an error that is not
+logged: `Rc KEY_NOT_FOUND` is not logged, `Km KEY_USER_NOT_AUTHENTICATED` and
+`Km ROLLBACK_RESISTANCE_UNAVAILABLE` are logged at `Info`, and every other error at `Error`.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error.Error
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{keystore2::error::Error}::log_level`**
+
+exact: `Error::log_level` of `Rc c` is `None` for `KEY_NOT_FOUND` (7) and `Some Error` for
+every other code. `Error::log_level` of `Km c` is `Some Info` for `KEY_USER_NOT_AUTHENTICATED`
+(-26) and `ROLLBACK_RESISTANCE_UNAVAILABLE` (-67), and `Some Error` for every other code.
+`Error::log_level` of a `Binder` or a `BinderTransaction` error is `Some Error`. -/
+@[step]
+theorem log_level_spec (self : error.Error) :
+    log_level self ⦃ (result : Option log.Level) =>
+      (∀ rc, self = .Rc rc → result = (if rc = 7#i32 then none else some log.Level.Error)) ∧
+      (∀ ec, self = .Km ec →
+        result = (if ec = (-26)#i32 ∨ ec = (-67)#i32 then some log.Level.Info
+          else some log.Level.Error)) ∧
+      (∀ c n, self = .Binder c n → result = some log.Level.Error) ∧
+      (∀ s, self = .BinderTransaction s → result = some log.Level.Error) ⦄ := by
   sorry
 
-/-- exact: `Error::log_level` of `Km c` is `Some Info` for `KEY_USER_NOT_AUTHENTICATED` (-26) and
-`ROLLBACK_RESISTANCE_UNAVAILABLE` (-67), and `Some Error` for every other code. -/
-theorem Error_log_level_km (c : Std.I32) :
-    error.Error.log_level (error.Error.Km c) =
-      ok (if c = (-26)#i32 ∨ c = (-67)#i32 then some log.Level.Info
-        else some log.Level.Error) := by
-  sorry
-
-/-- exact: `Error::log_level` of a `Binder` error is `Some Error`. -/
-theorem Error_log_level_binder (c : binder.ExceptionCode) (n : Std.I32) :
-    error.Error.log_level (error.Error.Binder c n) = ok (some log.Level.Error) := by
-  sorry
-
-/-- exact: `Error::log_level` of a `BinderTransaction` error is `Some Error`. -/
-theorem Error_log_level_binder_transaction (s : binder.StatusCode) :
-    error.Error.log_level (error.Error.BinderTransaction s) = ok (some log.Level.Error) := by
-  sorry
-
-end Keystore2Verify.Error
+end keystore2.error.Error

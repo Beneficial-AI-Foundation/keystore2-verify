@@ -2,6 +2,124 @@ import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenId
 import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenEntryWrap
 import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+recall eq_spec (self other : AuthTokenId)
+    (hEq : self.user_id = other.user_id → self.auth_id = other.auth_id →
+      HardwareAuthenticatorTypeEqSpec) :
+    eq self other ⦃ (result : Bool) =>
+      (result = true ↔ self = other) ⦄
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
+
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.DatabasePerboot
+
+recall cmp_spec (self other : AuthTokenId)
+    (h : self.user_id = other.user_id → self.auth_id = other.auth_id →
+      ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = (compare (idNum self.user_id) (idNum other.user_id)).then
+        ((compare (idNum self.auth_id) (idNum other.auth_id)).then
+          (compare (self.authenticator_type : Std.I32).val
+            (other.authenticator_type : Std.I32).val)) ⦄
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
+
+namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
+open Aeneas Aeneas.Std Result
+
+recall partial_cmp_spec (self other : AuthTokenId)
+    (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄
+
+end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
+
+namespace keystore2.database.perboot.AuthTokenId
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+recall from_auth_token_spec (tok : HardwareAuthToken.HardwareAuthToken) :
+    from_auth_token tok ⦃ (result : AuthTokenId) =>
+      result =
+        { user_id := tok.userId, auth_id := tok.authenticatorId,
+          authenticator_type := tok.authenticatorType } ⦄
+
+end keystore2.database.perboot.AuthTokenId
+
+namespace keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+recall clone_spec (self : AuthTokenEntryWrap) (hC : HardwareAuthTokenCloneSpec) :
+    clone self ⦃ (result : AuthTokenEntryWrap) =>
+      result = self ⦄
+
+end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCloneClone
+
+namespace keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+recall eq_spec (self other : AuthTokenEntryWrap)
+    (hEq : self.auth_token.userId = other.auth_token.userId →
+      self.auth_token.authenticatorId = other.auth_token.authenticatorId →
+      HardwareAuthenticatorTypeEqSpec) :
+    eq self other ⦃ (result : Bool) =>
+      (result = true ↔ idOf self.auth_token = idOf other.auth_token) ⦄
+
+end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
+
+namespace keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open keystore2.std.sync.poison.rwlock
+open Keystore2Verify Keystore2Verify.DatabasePerboot
+
+recall default_spec
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : ExternalsMore.HasherSeeded) :
+    «default» ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄
+
+end keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
+
+namespace keystore2.database.perboot.PerbootDB
+open Aeneas Aeneas.Std Result
+open keystore2.std.sync.poison.rwlock
+open keystore2.std.collections.hash.set
+open keystore2.std.hash.random.RandomState.Insts
+open Keystore2Verify.DatabasePerboot
+open Aeneas.Std.core.result.Result renaming Ok → ROk
+
+recall insert_auth_token_entry_spec (self : PerbootDB) (entry : database.AuthTokenEntry)
+    (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
+    (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap)
+    (replace : TokenReplaceSpec view)
+    (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
+    (hw : RwLock.write self.auth_tokens = ok (ROk g))
+    (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
+      CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
+    insert_auth_token_entry self entry ⦃ (result : Unit) =>
+      r.1 = view (held g) (idOf entry.auth_token) ∧
+      view r.2 (idOf entry.auth_token) = some entry ∧
+      ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id ⦄
+
+recall auth_tokens_len_spec (self : PerbootDB)
+    (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
+    (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
+    auth_tokens_len self ⦃ (result : Usize) =>
+      result.val = (elems (held g)).length ⦄
+
+end keystore2.database.perboot.PerbootDB
+
 namespace Keystore2Verify.DatabasePerboot
 
 section AuthTokenId
@@ -16,42 +134,10 @@ open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
 open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
 open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd renaming cmp → hatyCmp
 
-recall auth_token_id_eq_user_id_differs (a b : AuthTokenId) (h : a.user_id ≠ b.user_id) :
-    idEq a b = ok false
-
-recall auth_token_id_eq_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id ≠ b.auth_id) :
-    idEq a b = ok false
-
 recall auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
     (h2 : a.auth_id = b.auth_id) :
     idEq a b
       = hatyEq a.authenticator_type b.authenticator_type
-
-recall auth_token_id_eq (hEq : HardwareAuthenticatorTypeEqSpec) (a b : AuthTokenId) :
-    ∃ r, idEq a b = ok r ∧
-      (r = true ↔ a = b)
-
-recall auth_token_id_cmp_user_id_differs (a b : AuthTokenId) (h : a.user_id ≠ b.user_id) :
-    idCmp a b = ok (compare (idNum a.user_id) (idNum b.user_id))
-
-recall auth_token_id_cmp_auth_id_differs (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id ≠ b.auth_id) :
-    idCmp a b = ok (compare (idNum a.auth_id) (idNum b.auth_id))
-
-recall auth_token_id_cmp_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) (h : ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) :
-    idCmp a b = ok (compare (a.authenticator_type : Std.I32).val
-      (b.authenticator_type : Std.I32).val)
-
-recall auth_token_id_partial_cmp_ok (a b : AuthTokenId) (o : Ordering)
-    (h : idCmp a b = ok o) :
-    idPartialCmp a b = ok (some o)
-
-recall auth_token_id_from_auth_token (tok : HardwareAuthToken.HardwareAuthToken) :
-    AuthTokenId.from_auth_token tok = ok
-      { user_id := tok.userId, auth_id := tok.authenticatorId,
-        authenticator_type := tok.authenticatorType }
 
 end AuthTokenId
 
@@ -68,30 +154,16 @@ open HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone renaming clone →
 open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
 open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
 
-recall auth_token_entry_wrap_clone (hC : HardwareAuthTokenCloneSpec)
-    (self : AuthTokenEntryWrap) :
-    wrapClone self = ok self
-
 recall auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
     (self : AuthTokenEntryWrap) (state : H) :
     wrapHash inst self state
       = idHash inst (idOf self.auth_token) state
-
-recall auth_token_entry_wrap_eq_ids_differ (a b : AuthTokenEntryWrap)
-    (h : a.auth_token.userId ≠ b.auth_token.userId ∨
-      a.auth_token.authenticatorId ≠ b.auth_token.authenticatorId) :
-    wrapEq a b = ok false
 
 recall auth_token_entry_wrap_eq_same_ids (a b : AuthTokenEntryWrap)
     (h1 : a.auth_token.userId = b.auth_token.userId)
     (h2 : a.auth_token.authenticatorId = b.auth_token.authenticatorId) :
     wrapEq a b
       = hatyEq a.auth_token.authenticatorType b.auth_token.authenticatorType
-
-recall auth_token_entry_wrap_eq (hEq : HardwareAuthenticatorTypeEqSpec)
-    (a b : AuthTokenEntryWrap) :
-    ∃ r, wrapEq a b = ok r ∧
-      (r = true ↔ idOf a.auth_token = idOf b.auth_token)
 
 end AuthTokenEntryWrap
 
@@ -109,38 +181,12 @@ open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 
-recall perboot_db_default_ok
-    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
-      Option (alloc.sync.Arc async_task.AsyncTask))
-    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
-    (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
-    (hseed : ExternalsMore.HasherSeeded) :
-    ∃ rl, perbootDefault = ok { auth_tokens := rl } ∧ elems (tokens rl) = []
-
 recall perboot_db_default_fail (e : Error)
     (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
       CoreDefaultDefault) = fail e) :
     perbootDefault = fail e
 
 recall perboot_db_new : PerbootDB.new = perbootDefault
-
-recall perboot_db_insert_auth_token_entry_ok (self : PerbootDB) (entry : database.AuthTokenEntry)
-    (held : RwLockWriteGuard TokenSet → TokenSet) (hdm : TokenSetWriteDerefMutSpec held)
-    (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap) (replace : TokenReplaceSpec view)
-    (g : RwLockWriteGuard TokenSet) (r : Option AuthTokenEntryWrap × TokenSet)
-    (hw : RwLock.write self.auth_tokens = ok (ROk g))
-    (hr : HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq AuthTokenEntryWrap.Insts.CoreHashHash
-      CoreHashBuildHasherDefaultHasher (held g) entry = ok r) :
-    PerbootDB.insert_auth_token_entry self entry = ok () ∧
-      r.1 = view (held g) (idOf entry.auth_token) ∧
-      view r.2 (idOf entry.auth_token) = some entry ∧
-      ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id
-
-recall perboot_db_auth_tokens_len_ok (self : PerbootDB)
-    (held : RwLockReadGuard TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
-    (hd : TokenSetReadDerefSpec held) (hl : TokenSetLenSpec elems)
-    (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
-    ∃ n, PerbootDB.auth_tokens_len self = ok n ∧ n.val = (elems (held g)).length
 
 end PerbootDB
 

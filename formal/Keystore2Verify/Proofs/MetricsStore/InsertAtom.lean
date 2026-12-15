@@ -1,5 +1,102 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 
+/-!
+# Spec theorem for `keystore2::metrics_store::MetricsStore::insert_atom`
+
+`insert_atom` counts one atom object in the store under its atom number: the count of an
+object that the inner map already holds is incremented, and a new object is inserted with
+count 1 while the inner map has fewer than 250 objects; a new object for a full map is
+counted under the overflow atom instead. The translation does not write the changed map
+back, so the statements say when `insert_atom` returns and when it fails.
+
+Source: "keystore2/src/metrics_store.rs"
+-/
+
+/-! `insert_atom` locks the store and counts `atom` under `atom_id`. The translation does not write
+the modified map back: the function returns `()` and the `back` functions of the library calls are
+dropped. So the statements say when `insert_atom` returns `()` and when it fails; they say nothing
+about the counts that the store holds afterwards. The spec theorem takes, as one nested triple,
+that every call on the path returns; each separate statement names the outcome of every call that
+its path evaluates. In the Rust source the lock is taken first on every path. -/
+
+namespace keystore2.metrics_store.MetricsStore
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.MetricsStore
+open android_security_metrics.aidl.android.security.metrics
+open std.collections.hash.map
+open std.sync.poison.mutex
+open MutexGuard.Insts.CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
+open std.hash.random.RandomState.Insts renaming
+  CoreHashBuildHasherDefaultHasher → buildHasher, CoreDefaultDefault → randomStateDefault
+open EntryAKVGlobal renaming or_default → entryOrDefault
+open HashMapKVSGlobal.Insts renaming CoreDefaultDefault → hashMapDefault
+open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomIdHash
+open KeystoreAtomPayload.KeystoreAtomPayload.Insts renaming
+  CoreCmpEq → payloadEq, CoreHashHash → payloadHash
+
+/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
+
+boundary(MutexGuard::deref_mut): the statement pins the outcomes of the `deref_mut` of the guard
+and of the map calls through it on each path (BD-049).
+dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2), nor are the inner
+and overflow maps that `entry(..).or_default()` creates through it; no statement claims the counts
+that the store holds afterwards.
+conditional: `insert_atom` returns `()` on every path that does not panic. The lock is taken first
+on every path. If the inner map of `atom_id` (`m`, made by `entry(atom_id).or_default()`) has
+fewer than 250 entries (`i`), the count of `atom` in it (`c`, given by `or_insert`) is incremented.
+Otherwise, for a new `atom`, the overflow map (the inner map of `KEYSTORE2_ATOM_WITH_OVERFLOW`,
+`m2`) is taken: if it has fewer than 250 entries (`i1`), the count of the overflow atom object of
+`atom_id` in it is incremented; if it is full too and does not hold that overflow atom object yet
+(`entry` on it gives a vacant entry), nothing is counted and the call logs an error, if the log
+level allows it. The statement covers an inner map with fewer than 250 entries, and, when the inner
+map has 250 or more entries, an `atom` that it does not hold yet (a new object: `entry` on it gives
+a vacant entry). An `atom` that a full inner map already holds is covered by the separate open
+statements `insert_atom_full_existing_ok` and `insert_atom_full_existing_count_overflow`; an
+overflow atom object that a full overflow map already holds, by the separate open statements
+`insert_atom_full_overflow_existing_ok` and `insert_atom_full_overflow_existing_count_overflow`.
+Hypotheses: `lock` returns a guard (a poison error panics, `insert_atom_poisoned`); every call on
+the path returns: `deref_mut`, `entry` and `or_default` on the outer map, `len` of the inner map,
+and then either `entry` and `or_insert` on the inner map, or the second `deref_mut`, the constant
+`KEYSTORE2_ATOM_WITH_OVERFLOW`, `entry` and `or_default` on the outer map and `len` of the overflow
+map, then `entry` and `or_insert` on the overflow map when it is not full; when the inner map is
+full, that `atom` is a new object (`entry` on it gives a vacant entry, an observation of the map);
+the count that `or_insert` returns is below `i32::MAX`, since its increment overflows otherwise
+(`insert_atom_count_overflow`, `insert_atom_overflow_count_overflow`); when both maps are full,
+the overflow atom object of `atom_id` is new in the overflow map (`entry` on it gives a vacant
+entry, an observation of the map) and the returning-log assumption
+`ExternalsMore.LogCallReturnsSpec` at target `"keystore2::metrics_store"` and level `Error`
+(logging is disabled by the static or the runtime level, or it is enabled and `loc` and `log`
+return).
+Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
+number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
+(metrics_store.rs:188-205).
+Intent: the doc comments metrics_store.rs:87-90 (an atom object that is not yet in the inner map is
+inserted) and metrics_store.rs:120-125 (the overflow atom is created when the number of atom objects
+created for an atom exceeds the limit `SINGLE_ATOM_STORE_MAX_SIZE`, 250), and the code
+metrics_store.rs:188-205.
+Intent: the doc comments metrics_store.rs:84-92 (an atom object that is not yet in the inner map
+is inserted) and metrics_store.rs:120-125 (at most 250 atom objects for an atom; a new object
+beyond that is counted under the overflow atom, whose map has the same limit), so a new object for
+two full maps is not counted. -/
+@[step]
+theorem insert_atom_spec (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (atom : AtomPayload)
+    (h_lock : ∃ g, Mutex.lock self.metrics_store = ok (.Ok g))
+    (h_path : ∀ g, Mutex.lock self.metrics_store = ok (.Ok g) →
+      guardDerefMut g ⦃ (hm, dmb) =>
+      HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id ⦃ (e, eb) =>
+      entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e ⦃ (m, odb) =>
+      HashMap.len m ⦃ (i : Std.Usize) =>
+        (i.val < 250 → AtomIncrementReady m atom) ∧
+        (250 ≤ i.val →
+          AtomEntryVacant m atom ∧ OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) ⦄ ⦄ ⦄ ⦄) :
+    insert_atom self atom_id atom ⦃ (result : Unit) =>
+      result = () ⦄ := by
+  sorry
+
+end keystore2.metrics_store.MetricsStore
+
 namespace Keystore2Verify.MetricsStore
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
@@ -16,12 +113,6 @@ open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomI
 open KeystoreAtomPayload.KeystoreAtomPayload.Insts renaming
   CoreCmpEq → payloadEq, CoreHashHash → payloadHash
 
-/-! `insert_atom` locks the store and counts `atom` under `atom_id`. The translation does not write
-the modified map back: the function returns `()` and the `back` functions of the library calls are
-dropped. So the statements say when `insert_atom` returns `()` and when it fails; they say nothing
-about the counts that the store holds afterwards. Each theorem names the outcome of every call
-that its path evaluates. In the Rust source the lock is taken first on every path. -/
-
 /-- dropped write: no count is written on this path; the counts that the other paths write through
 the mutex guard are not applied by the translation (idealisation I2).
 conditional: if `Mutex::lock` returns a poison error `p`, `insert_atom` fails with a panic (the
@@ -34,36 +125,6 @@ theorem insert_atom_poisoned
     (p : PoisonError (MutexGuard AtomStore))
     (hlock : Mutex.lock self.metrics_store = ok (RErr p)) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.panic := by
-  sorry
-
-/-- dropped write: the count that the Rust source increments through the mutex guard
-(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
-the counts that the store holds afterwards.
-conditional: if the inner map of `atom_id` has fewer than 250 entries (`i`) and the count `c`
-that `or_insert` returns for `atom` is below `i32::MAX`, `insert_atom` returns `()`. Hypotheses:
-the outcomes of `lock`, `deref_mut`, the two `entry` calls, `or_default`, `len` and `or_insert`.
-Intent: the doc comment metrics_store.rs:184 (the atom is counted in the store under its atom
-number) and the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) with the overflow atom
-(metrics_store.rs:188-205). -/
-theorem insert_atom_count_ok
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
-    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
-    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
-    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
-    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
-    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
-    (hdm : guardDerefMut g = ok (hm, dmb))
-    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
-    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
-    (hlen : HashMap.len m = ok i)
-    (e1 : Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (e1b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (hi : i.val < 250)
-    (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (e1, e1b))
-    (hins : Entry.or_insert e1 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
   sorry
 
 /-- dropped write: the count that the Rust source increments through the mutex guard
@@ -93,57 +154,6 @@ theorem insert_atom_count_overflow
     (hins : Entry.or_insert e1 0#i32 = ok (c, cb))
     (hc : c.val = 2 ^ 31 - 1) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
-  sorry
-
-/-- dropped write: the count that the Rust source increments through the mutex guard
-(`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
-the counts that the store holds afterwards.
-conditional: if the inner map of `atom_id` has 250 or more entries and does not hold the atom
-object `atom` (a new object), the overflow map (the inner map of `KEYSTORE2_ATOM_WITH_OVERFLOW`)
-has fewer than 250 (`i1`) and the count `c` that `or_insert` returns for the overflow payload is
-below `i32::MAX`, `insert_atom` returns `()`. Hypotheses: the outcomes of the calls on this path,
-in the order of the Rust source; that `atom` is not in the full inner map (`entry` on it gives a
-vacant entry: an observation of the map, which the Rust source does not call on this path).
-Intent: the doc comments metrics_store.rs:87-90 (an atom object that is not yet in the inner map is
-inserted) and metrics_store.rs:120-125 (the overflow atom is created when the number of atom objects
-created for an atom exceeds the limit `SINGLE_ATOM_STORE_MAX_SIZE`, 250), and the code
-metrics_store.rs:188-205. -/
-theorem insert_atom_overflow_ok
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
-    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
-    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
-    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
-    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
-    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
-    (hdm : guardDerefMut g = ok (hm, dmb))
-    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
-    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
-    (hlen : HashMap.len m = ok i)
-    (hi : 250 ≤ i.val)
-    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
-    (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
-    (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
-    (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
-    (m2 : AtomMap) (odb2 : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global)
-    (i1 : Std.Usize)
-    (hdm2 : guardDerefMut (dmb (eb (odb m))) = ok (hm2, dmb2))
-    (hai : AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW = ok ai)
-    (he2 : HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai = ok (e2, eb2))
-    (hod2 : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 =
-      ok (m2, odb2))
-    (hlen2 : HashMap.len m2 = ok i1)
-    (hi1 : i1.val < 250)
-    (e3 : Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (e3b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (hent3 : HashMap.entry payloadEq payloadHash buildHasher m2
-      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
-        ok (e3, e3b))
-    (hins : Entry.or_insert e3 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
   sorry
 
 /-- dropped write: the count that the Rust source increments through the mutex guard
@@ -192,59 +202,9 @@ theorem insert_atom_overflow_count_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
 
-/-- dropped write: on this path the Rust source writes no count, but the inner and overflow maps
-that `entry(..).or_default()` creates through the mutex guard are not written back by the
-translation (idealisation I2).
-conditional: if both the inner map of `atom_id` and the overflow map have 250 or more
-entries, the inner map does not hold the atom object `atom` and the overflow map does not hold the
-overflow atom object of `atom_id` (both are new objects), nothing is counted and `insert_atom`
-returns `()`. The call logs an error, if the log level allows it. Hypotheses: the outcomes of the
-calls on this path; that `atom` is not in the full inner map and the overflow atom object is not in
-the full overflow map (`entry` on each gives a vacant entry: observations of the maps, which the
-Rust source does not call on this path); the shared assumptions about the log calls (`max_level`,
-the `Level` comparison, `loc`, `log`).
-Intent: the doc comments metrics_store.rs:84-92 (an atom object that is not yet in the inner map
-is inserted) and metrics_store.rs:120-125 (at most 250 atom objects for an atom; a new object
-beyond that is counted under the overflow atom, whose map has the same limit), so a new object for
-two full maps is not counted. -/
-theorem insert_atom_full
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
-    (hmax : LogMaxLevelSpec) (hcmp : LogLevelPartialCmpSpec) (hloc : LogLocSpec)
-    (hlog : LogPrivateApiLogSpec)
-    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
-    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
-    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
-    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
-    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
-    (hdm : guardDerefMut g = ok (hm, dmb))
-    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
-    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
-    (hlen : HashMap.len m = ok i)
-    (hi : 250 ≤ i.val)
-    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
-    (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
-    (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
-    (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
-    (m2 : AtomMap) (odb2 : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global)
-    (i1 : Std.Usize)
-    (hdm2 : guardDerefMut (dmb (eb (odb m))) = ok (hm2, dmb2))
-    (hai : AtomID.AtomID.KEYSTORE2_ATOM_WITH_OVERFLOW = ok ai)
-    (he2 : HashMap.entry atomIdEq atomIdHash buildHasher hm2 ai = ok (e2, eb2))
-    (hod2 : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e2 =
-      ok (m2, odb2))
-    (hlen2 : HashMap.len m2 = ok i1)
-    (hi1 : 250 ≤ i1.val)
-    (v2 : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (vb2 : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hnew2 : HashMap.entry payloadEq payloadHash buildHasher m2
-      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
-        ok (Entry.Vacant v2, vb2)) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
-  sorry
+/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
-/-- dropped write: the count that the intended behaviour increments through the mutex guard is not
+dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2), nor are the inner and overflow maps that
 `entry(..).or_default()` creates through it; no statement claims the counts that the store holds
 afterwards.
@@ -295,7 +255,8 @@ theorem insert_atom_full_overflow_existing_ok
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
     (hc : c.val < 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
+    metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
+      result = () ⦄ := by
   sorry
 
 /-- dropped write: the count that the intended behaviour increments through the mutex guard is not
@@ -349,7 +310,9 @@ theorem insert_atom_full_overflow_existing_count_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
 
-/-- dropped write: the count that the intended behaviour increments through the mutex guard is not
+/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
+
+dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2); no statement claims the counts that the store
 holds afterwards.
 conditional: if the inner map of `atom_id` has 250 or more entries and already holds the atom
@@ -380,7 +343,8 @@ theorem insert_atom_full_existing_ok
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o) 0#i32 = ok (c, cb))
     (hc : c.val < 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = ok () := by
+    metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
+      result = () ⦄ := by
   sorry
 
 /-- dropped write: the count that the intended behaviour increments through the mutex guard is not

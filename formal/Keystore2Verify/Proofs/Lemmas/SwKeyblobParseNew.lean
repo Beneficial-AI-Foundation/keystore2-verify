@@ -33,7 +33,7 @@ theorem len_sub8 (data : Slice Std.U8) (h : 8 ≤ data.val.length) :
 /-- The facts about the first steps of `new_from_serialized` on a blob of at least 21 bytes: the
 size of `u32`, the offset `len - 8`, the two slices that the code takes, and the comparison of
 the last 8 bytes with a MAC `m`. -/
-theorem nfs_mac_facts (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem nfs_mac_facts (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (data : Slice Std.U8) (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) (m : alloc.vec.Vec Std.U8) :
     ∃ z b, core.mem.size_of Std.U32 = ok 4#usize ∧ data.len - 8#usize = ok z ∧
@@ -54,7 +54,7 @@ theorem nfs_mac_facts (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
 
 /-- The facts about the steps of `new_from_serialized` up to the first call of
 `deserialize_params`, when all checks before the parameter lists pass (`PastKey`). -/
-theorem nfs_key_facts (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem nfs_key_facts (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hpast : PastKey data hidden) :
     ∃ (z : Usize) (s : Slice Std.U8) (m : alloc.vec.Vec Std.U8) (data1 data2 : Slice Std.U8)
@@ -89,8 +89,8 @@ theorem nfs_key_facts (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
   · rw [hd2, hu, hd1']; simp; congr 1; omega
 
 /-- If the length prefix is larger than the bytes after it, `consume_vec` never returns `Ok`,
-whatever the error laws are. -/
-theorem consume_vec_big (hsize : SizeOfLaw Std.U32 4) (hfrom : CoreNumU32FromNeBytesSpec)
+whatever the error assumptions are. -/
+theorem consume_vec_big (hsize : SizeOfSpec Std.U32 4) (hfrom : CoreNumU32FromNeBytesSpec)
     (data : Slice Std.U8) (h : 4 ≤ data.val.length)
     (hbig : data.val.length - 4 < u32At data.val 0) (r : core.result.Result (alloc.vec.Vec Std.U8)
       anyhow.Error) (d' : Slice Std.U8) (hr : sw_keyblob.consume_vec data = ok (r, d')) :

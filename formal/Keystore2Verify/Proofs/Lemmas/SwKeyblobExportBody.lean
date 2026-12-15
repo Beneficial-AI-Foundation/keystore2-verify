@@ -14,9 +14,9 @@ theorem from_residual_err (T : Type) (e : anyhow.Error) :
   simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 
-/-- With the clone law, appending a list of key parameters that fits in the vector model
+/-- With the clone assumption, appending a list of key parameters that fits in the vector model
 concatenates the two lists. -/
-theorem extend_kp_ok (hclone : KeyParameterCloneLaw) (v : alloc.vec.Vec KeyParam)
+theorem extend_kp_ok (hclone : KeyParameterCloneSpec) (v : alloc.vec.Vec KeyParam)
     (s : Slice KeyParam) (h : v.val.length + s.val.length ≤ Std.Usize.max) :
     ∃ v', alloc.vec.Vec.extend_from_slice KeyParameter.KeyParameter.Insts.CoreCloneClone v s
         = ok v' ∧ v'.val = v.val ++ s.val := by
@@ -29,7 +29,7 @@ theorem extend_kp_ok (hclone : KeyParameterCloneLaw) (v : alloc.vec.Vec KeyParam
 
 /-- The first step of `export_key` after a successful parse: the two parameter lists of the blob
 are joined into a vector `cs`, which is the slice `comb`. -/
-theorem ek_comb (hclone : KeyParameterCloneLaw) (kb : sw_keyblob.KeyBlob)
+theorem ek_comb (hclone : KeyParameterCloneSpec) (kb : sw_keyblob.KeyBlob)
     (comb : Slice KeyParam) (hcomb : CombinedOf kb comb) :
     ∃ cs, alloc.vec.Vec.extend_from_slice KeyParameter.KeyParameter.Insts.CoreCloneClone
         kb.hw_enforced (Vec.deref kb.sw_enforced) = ok cs ∧ Vec.deref cs = comb := by

@@ -1,69 +1,70 @@
 import Keystore2Verify.Specs.Defs.Globals
 
-namespace Keystore2Verify.Globals
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+/-!
+# Spec theorem for `keystore2::globals::watch_for_boot_completed`
 
-open rustutils.android.system_properties
+`watch_for_boot_completed` makes a watcher of the system property `sys.boot_completed` and waits,
+with no timeout, until the property has the value `1`. It returns `Ok(())` when the wait ends, and
+an error when the watcher cannot be made or the wait fails.
+
+Source: "keystore2/src/globals.rs"
+-/
 
 /-! `watch_for_boot_completed` makes a watcher of the system property `sys.boot_completed` and
 waits, with no timeout, until the property has the value `1`. The property store is ambient state
-that the model does not represent (idealisation I9): each statement pins the property, the value
-waited for and the outcomes of the two calls (idealisation I3). A wait in which the property never
-takes the value blocks forever; such a run does not return, and nothing is stated about it
-(idealisation I7): no statement says that the function returns. The root cause of a property watcher
-error is not a class that the model knows (`ErrRoot.other`). The context texts of the Rust source
-are `keystore2/src/globals.rs:486: PropertyWatcher::new failed` and
-`keystore2/src/globals.rs:487: Failed to wait for sys.boot_completed`; they are not specified
+that the model does not represent (idealisation I9): the spec theorem pins the property, the value
+waited for and the timeout, and names the outcomes of the two calls (idealisation I3). A wait in
+which the property never takes the value blocks forever; such a run does not return, and nothing is
+stated about it (idealisation I7): the spec theorem assumes that the two calls return. The root
+cause of a property watcher error is not a class that the model knows (`ErrRoot.other`). The
+context texts of the Rust source are `keystore2/src/globals.rs:486: PropertyWatcher::new failed`
+and `keystore2/src/globals.rs:487: Failed to wait for sys.boot_completed`; they are not specified
 (idealisation I6). -/
 
-/-- boundary(PropertyWatcher::new, PropertyWatcher::wait_for_value): the statement pins the
+namespace keystore2.globals
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.Globals
+open keystore2.rustutils.android.system_properties
+
+/-- **Spec theorem for `keystore2::globals::watch_for_boot_completed`**
+
+boundary(PropertyWatcher::new, PropertyWatcher::wait_for_value): the statement pins the
 property, the value and the timeout, and the outcomes of the two calls.
 conditional: if `PropertyWatcher::new("sys.boot_completed")` returns a watcher `w` and
 `w.wait_for_value("1", None)` returns `Ok(())` (the watcher saw the property with the value `1`),
-the function returns `Ok(())`. Hypotheses: the outcomes of the two calls, the assumptions for
-`format` and `from_str_nonconst`, and the assumptions for `Result::context` at the two calls.
+the function returns `Ok(())`. If `PropertyWatcher::new("sys.boot_completed")` returns an error,
+the function returns an error; in the Rust source this path returns before `wait_for_value` is
+called. This error branch of `new` is counterfactual on Android 17: the name is the fixed literal
+`"sys.boot_completed"`, which has no NUL byte, and Android 17's `PropertyWatcher::new` fails only
+when `CString::new` finds an interior NUL; the property itself is looked up lazily, at the first
+wait, so `new` returns a watcher even for a property that does not exist yet (system/librustutils,
+rustutils/src/android/system_properties.rs:44, tag android-17.0.0_r1). The branch is kept only
+because `PropertyWatcher.new` is opaque in the extraction, so the model does not exclude it.
+If `new` returns a watcher `w` and `w.wait_for_value("1", None)` returns an error, the
+function returns an error. The root cause of each error is not a class that the model knows.
+Hypotheses: `new` returns, the assumptions for `format` and `from_str_nonconst`, and the assumption
+for `Result::context` at the first call; on the path where `new` returns a watcher, `wait_for_value`
+returns and the assumption for `Result::context` at the second call.
 Intent: the doc comment globals.rs:463-464 (the wait blocks, so it runs on its own thread) and the
 caller `await_boot_completed` (globals.rs:470-477), which sets the boot flag only after this
-returns `Ok`. -/
-theorem watch_for_boot_completed_ok (root : anyhow.Error → ErrRoot)
+returns `Ok`; the `?` at globals.rs:485-487 and the caller `await_boot_completed`
+(globals.rs:470-473), which logs the error and tries again after 5 seconds. -/
+@[step]
+theorem watch_for_boot_completed_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx1 : WatcherCtxSpec root PropertyWatcher) (hctx2 : WatcherCtxSpec root Unit)
-    (w w' : PropertyWatcher)
-    (hnew : PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w))
-    (hwait : PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Ok (), w')) :
-    globals.watch_for_boot_completed = ok (.Ok ()) := by
+    (hctx1 : WatcherCtxSpec root PropertyWatcher)
+    (h_new : PropertyWatcher.new (toStr "sys.boot_completed") ⦃ fun _ => True ⦄)
+    (h_wait : ∀ w, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w) →
+      PropertyWatcher.wait_for_value w (toStr "1") none ⦃ fun _ => True ⦄ ∧
+        WatcherCtxSpec root Unit) :
+    watch_for_boot_completed ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok _ => ∃ w w', PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w) ∧
+          PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Ok (), w')
+      | .Err e => root e = ErrRoot.other ∧
+          ((∃ x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Err x)) ∨
+            ∃ w w' x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w) ∧
+              PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Err x, w')) ⦄ := by
   sorry
 
-/-- boundary(PropertyWatcher::new): the statement pins the property and the outcome of the call.
-conditional: if `PropertyWatcher::new("sys.boot_completed")` returns an error, the function
-returns an error. In the Rust source this path returns before `wait_for_value` is called.
-Hypotheses: the outcome of `new`, the assumptions for `format` and `from_str_nonconst`, and the
-assumption for `Result::context` at the first call.
-Intent: the `?` at globals.rs:485-486 and the caller `await_boot_completed` (globals.rs:470-473),
-which logs the error and tries again after 5 seconds. -/
-theorem watch_for_boot_completed_new_error (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx1 : WatcherCtxSpec root PropertyWatcher) (e : PropertyWatcherError)
-    (hnew : PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Err e)) :
-    ∃ e', globals.watch_for_boot_completed = ok (.Err e') ∧ root e' = ErrRoot.other := by
-  sorry
-
-/-- boundary(PropertyWatcher::new, PropertyWatcher::wait_for_value): the statement pins the
-property, the value and the timeout, and the outcomes of the two calls.
-conditional: if `PropertyWatcher::new("sys.boot_completed")` returns a watcher `w` and
-`w.wait_for_value("1", None)` returns an error, the function returns an error. Hypotheses: the
-outcomes of the two calls, the assumptions for `format` and `from_str_nonconst`, and the assumptions
-for `Result::context` at the two calls.
-Intent: the `?` at globals.rs:487 and the caller `await_boot_completed` (globals.rs:470-473), which
-logs the error and tries again after 5 seconds. -/
-theorem watch_for_boot_completed_wait_error (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx1 : WatcherCtxSpec root PropertyWatcher) (hctx2 : WatcherCtxSpec root Unit)
-    (w w' : PropertyWatcher) (e : PropertyWatcherError)
-    (hnew : PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w))
-    (hwait : PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Err e, w')) :
-    ∃ e', globals.watch_for_boot_completed = ok (.Err e') ∧ root e' = ErrRoot.other := by
-  sorry
-
-end Keystore2Verify.Globals
+end keystore2.globals

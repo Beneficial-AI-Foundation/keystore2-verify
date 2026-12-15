@@ -138,12 +138,12 @@ theorem wrap_body_ok (alg key : Slice Std.U8)
     core.fmt.rt.Argument.new_debug i x = ok noArg := rfl
 
 /-- A key longer than `0xffff` bytes gives a blob error in the body of the wrapper. -/
-theorem wrap_body_err_key (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
+theorem wrap_body_err_key (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
     (alg key : Slice Std.U8) (hkey : 0xffff < key.val.length) :
     ∃ e, wrapBody alg key = ok (.Err e) ∧ IsBlobErr root e := by
   obtain ⟨n0, h0, hv0⟩ := push_ok_aux (alloc.vec.Vec.new Std.U8) 4#u8
     (by simp [alloc.vec.Vec.new]; scalar_tac)
-  obtain ⟨e, he, hr⟩ := add_der_len_err root hlaw n0 key.len (by simpa using hkey)
+  obtain ⟨e, he, hr⟩ := add_der_len_err root hspecs n0 key.len (by simpa using hkey)
   refine ⟨e, ?_, hr⟩
   unfold wrapBody
   simp [h0, he, core.result.Result.Insts.CoreOpsTry.branch,
@@ -151,7 +151,7 @@ theorem wrap_body_err_key (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLa
     core.convert.FromSame.from]
 
 /-- A content longer than `0xffff` bytes gives a blob error in the body of the wrapper. -/
-theorem wrap_body_err_body (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
+theorem wrap_body_err_body (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
     (alg key : Slice Std.U8) (halg : alg.val.length ≤ 0xffff) (hkey : key.val.length ≤ 0xffff)
     (hbody : 0xffff < (pkcs8Body (nums alg.val) (nums key.val)).length) :
     ∃ e, wrapBody alg key = ok (.Err e) ∧ IsBlobErr root e := by
@@ -179,7 +179,7 @@ theorem wrap_body_err_body (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtL
     simp [hi3v, der_version_val]; omega)
   have hi5n : i5.val = (pkcs8Body (nums alg.val) (nums key.val)).length := by
     simp [hi5v, hi3v, der_version_val, hl2, hbl]
-  obtain ⟨e, he, hr⟩ := add_der_len_err root hlaw b0 i5 (by omega)
+  obtain ⟨e, he, hr⟩ := add_der_len_err root hspecs b0 i5 (by omega)
   refine ⟨e, ?_, hr⟩
   unfold wrapBody
   simp [h0, h1, h2, hb0, hi3, hi5, he, core.result.Result.Insts.CoreOpsTry.branch,
@@ -197,10 +197,10 @@ theorem nist_alg_len (curve : EcCurve.EcCurve) (alg : Slice Std.U8) (hc : NistAl
     | (unfold sw_keyblob.DER_ALGORITHM_ID_P521; simp)
 
 /-- A curve that is not a NIST curve gives a blob error. -/
-theorem wrap_err_curve (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
+theorem wrap_err_curve (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
     (key : Slice Std.U8) (curve : EcCurve.EcCurve) (hc : ¬ NistCurve curve) :
     ∃ e, sw_keyblob.pkcs8_wrap_nist_key key curve = ok (.Err e) ∧ IsBlobErr root e := by
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s, hs⟩ := hfmt noArgs
   obtain ⟨e1, he1, hr1⟩ := hctx e0 s

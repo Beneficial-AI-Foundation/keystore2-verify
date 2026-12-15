@@ -422,7 +422,7 @@ Domain: every keystore2 error (no variant of `error::Error` has a source, error.
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev KsCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
@@ -438,7 +438,7 @@ android-17.0.0_r1 the only variants of `PropertyWatcherError` with a source are 
 of them (and `wait_for_value` wraps the result of its read callback in `Ok`);
 call sites: all translated uses (not restricted). -/
 abbrev WatcherCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket WatcherErrorError) StringDisplay)
 
 /-- Assumption about `anyhow::Error::from` at a binder status code (register record
@@ -448,7 +448,7 @@ fails.
 Domain: every binder `StatusCode` (an `i32` newtype with no source);
 call sites: all translated uses (not restricted). -/
 def StatusCodeFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
-  ErrorFromLaw root (fun _ => ErrRoot.other)
+  ErrorFromAssumption root (fun _ => ErrRoot.other)
     (anyhowFrom statusErrorError).«from»
 
 /-- State of the single shared `BOOT_COMPLETED` atomic flag (globals.rs:455, 460-482):

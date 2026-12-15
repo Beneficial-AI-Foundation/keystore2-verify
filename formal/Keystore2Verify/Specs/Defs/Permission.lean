@@ -4,8 +4,8 @@ import Keystore2Verify.Specs.Defs.ExternalsMore
 /-!
 # Definitions for the statements about `permission.rs`
 
-The value tables of the two permission enums, bit sets, the key domains, and the context laws at
-the `context` calls of the three `check_*` functions. Nothing here is an axiom.
+The value tables of the two permission enums, bit sets, the key domains, and the context assumptions
+at the `context` calls of the three `check_*` functions. Nothing here is an axiom.
 -/
 
 namespace Keystore2Verify.Permission
@@ -120,30 +120,30 @@ def deniedRoot : ErrRoot := .selinux .PermissionDenied
 /-! ## The `context` calls
 
 One abbreviation for each kind of `.context(..)` call in `permission.rs`. They all instantiate
-`ResultContextLaw`. The first word says what the error is before the call: `anyhow` for an
+`ResultContextAssumption`. The first word says what the error is before the call: `anyhow` for an
 `anyhow::Error`, `selinux` or `ks` for a wrapped error. The second says whether the message is a
 `&str` constant or a `String` made by `format!` or `ks_err!`. -/
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `r.context("..")` on a result that holds an `anyhow::Error` and a `T`. The new error
 has the root cause of the old one. -/
-abbrev AnyhowStrCtxLaw (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw root root
+abbrev AnyhowStrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
+  ResultContextAssumption root root
     (context (T := T) AnyhowExtStdError
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
 /-- A call `r.context(s)` with a `String` message on a result that holds an `anyhow::Error` and
 a `T`. The new error has the root cause of the old one when the cause chain of the old error can
 be walked (`walks`). -/
-abbrev AnyhowStringCtxLaw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+abbrev AnyhowStringCtxSpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (T : Type) : Prop :=
   ExternalsMore.AnyWalkedCtxSpec walks root T
 
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(selinux_error).context("..")`. The root cause of the new error is the SELinux
 error. -/
-abbrev SelinuxStrCtxLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.selinux x) root
+abbrev SelinuxStrCtxSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  ResultContextAssumption (fun x => ErrRoot.selinux x) root
     (context (T := Unit)
       (StdBlanket SelinuxErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
@@ -151,8 +151,8 @@ abbrev SelinuxStrCtxLaw (root : anyhow.Error → ErrRoot) : Prop :=
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(selinux_error).context(format!(..))`. The root cause of the new error is the
 SELinux error. -/
-abbrev SelinuxStringCtxLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.selinux x) root
+abbrev SelinuxStringCtxSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  ResultContextAssumption (fun x => ErrRoot.selinux x) root
     (context (T := Unit)
       (StdBlanket SelinuxErrorError)
       StringDisplay)
@@ -160,8 +160,8 @@ abbrev SelinuxStringCtxLaw (root : anyhow.Error → ErrRoot) : Prop :=
 open core.result.Result.Insts.AnyhowContext in
 /-- A call `Err(keystore2_error).context(..)` with a `String` message. The root cause of the new
 error is the keystore2 error. -/
-abbrev KsStringCtxLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+abbrev KsStringCtxSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := Unit)
       (StdBlanket KsErrorError)
       StringDisplay)

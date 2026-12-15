@@ -1,23 +1,35 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 
-namespace Keystore2Verify.SuperKey
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.Globals
-open std.sync.poison.mutex
-open super_key.SuperKeyManager.Insts
+/-!
+# Spec theorems for `SuperKeyManager::default`
 
-/-- conditional: the default `SuperKeyManager` holds the default `SkmState`: no user keys, an
-empty key index and no boot level cache. Hypotheses: the same as for `SkmState_default`.
+The derived `Default` of `SuperKeyManager` holds the default `SkmState`: no user keys, an empty
+key index and no boot level key cache.
+
+Source: "keystore2/src/super_key.rs"
+-/
+
+namespace keystore2.super_key.SuperKeyManager.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
+open std.sync.poison.mutex
+
+/-- **Spec theorem for `keystore2::super_key::{impl core::default::Default for keystore2::super_key::SuperKeyManager}::default`**
+
+conditional: the default `SuperKeyManager` holds the default `SkmState`: no user keys, an
+empty key index and no boot level cache. Hypotheses: the same as for the default of `SkmState`.
 Premise `HasherSeeded`: the hasher seed of the thread is available.
 Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
 gives no random seed, so the statement takes `HasherSeeded`. -/
-theorem SuperKeyManager_default (entsU : UserKeyEntries)
-    (entsK : Entries Std.I64 (alloc.sync.Weak super_key.SuperKey alloc.alloc.Global))
+@[step]
+theorem default_spec (entsU : UserKeyEntries)
+    (entsK : Entries Std.I64 (alloc.sync.Weak SuperKey alloc.alloc.Global))
     (hu : UserKeysEmptySpec entsU) (hk : KeyIndexEmptySpec entsK)
     (hm : OptionDefaultSpec (Mutex boot_level_keys.BootLevelKeyCache))
     (hseed : ExternalsMore.HasherSeeded) :
-    ∃ m, CoreDefaultDefault.default = ok m ∧
-      entsU m.data.user_keys = [] ∧ entsK m.data.key_index = [] ∧
-      m.data.boot_level_key_cache = none := by
+    «default» ⦃ (result : SuperKeyManager) =>
+      entsU result.data.user_keys = [] ∧ entsK result.data.key_index = [] ∧
+      result.data.boot_level_key_cache = none ⦄ := by
   sorry
 
-end Keystore2Verify.SuperKey
+end keystore2.super_key.SuperKeyManager.Insts.CoreDefaultDefault

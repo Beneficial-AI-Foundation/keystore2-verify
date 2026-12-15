@@ -5,9 +5,9 @@ import Keystore2Verify.Specs.Defs.Externals
 
 The code parses a software key blob: a version byte, the key material, two lists of key
 parameters and an 8 byte MAC. The definitions below name the byte layouts that the statements
-talk about, the error class that every `bloberr!` error has, the shared laws that the error
-paths need, and the one law this file adds (the clone of a `KeyParameter`). Nothing here is an
-axiom.
+talk about, the error class that every `bloberr!` error has, the shared assumptions that the error
+paths need, and the one assumption this file adds (the clone of a `KeyParameter`). Nothing here is
+an axiom.
 -/
 
 namespace Keystore2Verify.SwKeyblob
@@ -66,32 +66,33 @@ of `anyhow::Error`. -/
 def IsBlobErr (root : anyhow.Error → ErrRoot) (e : anyhow.Error) : Prop :=
   root e = ErrRoot.ks (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
 
-/-- The shared laws that a `bloberr!` error with a formatted message needs: `anyhow::Error::new`
-of a keystore2 error (`ErrorNewLaw`), `Error::context` with a `String` (`ErrorContextLaw`) and
-`format` (`AllocFmtFormatSpec`). With them, such an error has the root cause of `IsBlobErr`. -/
-def BlobErrFmtLaws (root : anyhow.Error → ErrRoot) : Prop :=
-  ErrorNewLaw root ErrRoot.ks (anyhowNew ksErrorError) ∧
-  ErrorContextLaw root (anyhowContext stringDisplay) ∧
+/-- The shared assumptions that a `bloberr!` error with a formatted message needs:
+`anyhow::Error::new` of a keystore2 error (`ErrorNewAssumption`), `Error::context` with a `String`
+(`ErrorContextAssumption`) and `format` (`AllocFmtFormatSpec`). With them, such an error has the
+root cause of `IsBlobErr`. -/
+def BlobErrFmtSpecs (root : anyhow.Error → ErrRoot) : Prop :=
+  ErrorNewAssumption root ErrRoot.ks (anyhowNew ksErrorError) ∧
+  ErrorContextAssumption root (anyhowContext stringDisplay) ∧
   AllocFmtFormatSpec
 
-/-- The shared laws that the `bloberr!` macro needs for a message with no arguments: those of
-`BlobErrFmtLaws`, and `from_str_nonconst`. The paths with a formatted message evaluate no
-`from_str_nonconst` and use `BlobErrFmtLaws` instead. -/
-def BlobErrLaws (root : anyhow.Error → ErrRoot) : Prop :=
-  BlobErrFmtLaws root ∧ CoreFmtArgumentsFromStrNonconstSpec
+/-- The shared assumptions that the `bloberr!` macro needs for a message with no arguments: those of
+`BlobErrFmtSpecs`, and `from_str_nonconst`. The paths with a formatted message evaluate no
+`from_str_nonconst` and use `BlobErrFmtSpecs` instead. -/
+def BlobErrSpecs (root : anyhow.Error → ErrRoot) : Prop :=
+  BlobErrFmtSpecs root ∧ CoreFmtArgumentsFromStrNonconstSpec
 
-/-- The shared law `ErrorFromLaw` for the conversion of a `keystore2_crypto` error into an
-`anyhow::Error`, which `?` applies to the result of `hmac_sha256`. -/
-def CryptoFromLaw (root : anyhow.Error → ErrRoot) : Prop :=
-  ErrorFromLaw root ErrRoot.crypto
+/-- The shared assumption `ErrorFromAssumption` for the conversion of a `keystore2_crypto` error
+into an `anyhow::Error`, which `?` applies to the result of `hmac_sha256`. -/
+def CryptoFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
+  ErrorFromAssumption root ErrRoot.crypto
     (anyhowFrom cryptoErrorError)
 
-/-- Law for the clone of a `KeyParameter` (register record
+/-- Assumption for the clone of a `KeyParameter` (register record
 `ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-corecloneclone-clone`).
 `clone p` never panics and returns a value equal to `p`. Idealisation: allocation never fails.
 Source: the AIDL stand-in derives `Clone` for `KeyParameter`, and a derived clone copies each
 field. -/
-def KeyParameterCloneLaw : Prop :=
+def KeyParameterCloneSpec : Prop :=
   ∀ p : KeyParam,
     keyParamClone p = ok p
 
@@ -101,8 +102,8 @@ def KeyParameterCloneLaw : Prop :=
 def nums (l : List Std.U8) : List Nat := l.map (·.val)
 
 /-- The little-endian number made of the 4 bytes of `l` that start at index `i`. It is the value
-that `u32::from_ne_bytes` gives on a little-endian target (the law `CoreNumU32FromNeBytesSpec`).
-When fewer than 4 bytes remain, the missing high bytes count as 0. -/
+that `u32::from_ne_bytes` gives on a little-endian target (the assumption
+`CoreNumU32FromNeBytesSpec`). When fewer than 4 bytes remain, the missing high bytes count as 0. -/
 def u32At (l : List Std.U8) (i : Nat) : Nat := leNat ((l.drop i).take 4)
 
 /-- The DER encoding of a length, as numbers: `[n]` up to `0x7f`, `[0x81, n]` up to `0xff` and

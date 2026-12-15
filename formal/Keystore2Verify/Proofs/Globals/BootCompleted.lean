@@ -1,12 +1,23 @@
 import Keystore2Verify.Specs.Defs.Globals
 
-namespace Keystore2Verify.Globals
-open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
+/-!
+# Spec theorem for `keystore2::globals::boot_completed`
+
+`boot_completed` says whether the system has finished booting, and so whether permanent changes to
+state are safe: it loads the shared `BOOT_COMPLETED` flag with `Acquire` ordering.
+
+Source: "keystore2/src/globals.rs"
+-/
+
+namespace keystore2.globals
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Globals
 open core.sync.atomic
 open core.sync.atomic.private
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
-/-- boundary(AtomicBool::load): the statement pins the shared `BOOT_COMPLETED` flag, the `Acquire`
+/-- **Spec theorem for `keystore2::globals::boot_completed`**
+
+boundary(AtomicBool::load): the statement pins the shared `BOOT_COMPLETED` flag, the `Acquire`
 load order, and the shared flag state `s` (`BootFlagContract obs s`), tying `boot_completed` to
 the initial `false` state and the post-watch `Release` store of `true` in `await_boot_completed`
 (globals.rs:455-482).
@@ -19,13 +30,16 @@ Hypotheses: `BootFlagContract obs s`, the outcome of `globals.BOOT_COMPLETED` (`
 outcome of `AtomicBool::load a Ordering.Acquire` (`b`).
 Intent: the doc comment globals.rs:457-459 (whether boot is complete, and so whether permanent
 changes to state are safe), globals.rs:466-482 (`await_boot_completed` stores `true` with
-`Release`), and the caller in gc.rs:138-149, which skips garbage collection until the flag is set. -/
-theorem boot_completed_load (obs : BootFlagObs) (s : BootFlagState)
+`Release`), and the caller in gc.rs:138-149, which skips garbage collection until the flag is
+set. -/
+@[step]
+theorem boot_completed_spec (obs : BootFlagObs) (s : BootFlagState)
     (hflag : BootFlagContract obs s)
     (a : Atomic Bool (Align1 Std.U8))
-    (b : Bool) (hstatic : globals.BOOT_COMPLETED = ok a)
+    (b : Bool) (hstatic : BOOT_COMPLETED = ok a)
     (hload : AtomicBoolAlign1U8.load a Ordering.Acquire = ok b) :
-    globals.boot_completed = ok b ∧ b = obs.loadVal s Ordering.Acquire ∧ b = s.value := by
+    boot_completed ⦃ (result : Bool) =>
+      result = b ∧ b = obs.loadVal s Ordering.Acquire ∧ b = s.value ⦄ := by
   sorry
 
-end Keystore2Verify.Globals
+end keystore2.globals

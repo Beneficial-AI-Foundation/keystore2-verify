@@ -1,30 +1,146 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.KeyMetaEntry renaming db_tag → keyMetaEntryDbTag
-open database.KeyMetaData renaming add → keyMetaDataAdd
-open database.KeyMetaData.Insts
-open database.KeyMetaEntry.Insts
-open CoreDefaultDefault renaming default → keyMetaDataDefault
-open CoreCmpPartialEqKeyMetaData renaming eq → keyMetaDataEq
-open database.KeyMetaData renaming creation_date → kmdCreationDate
-open database.KeyMetaData renaming attestation_expiration_date → kmdAttestationExpirationDate
-open database.KeyMetaData renaming attestation_maced_public_key → kmdAttestationMacedPublicKey
-open database.KeyMetaData renaming attestation_raw_pub_key → kmdAttestationRawPubKey
-open database.KeyMetaData renaming sec1_public_key → kmdSec1PublicKey
+/-!
+# Spec theorems for `KeyMetaData`
 
-/-- conditional: `add` never fails. The new map holds the entry under its number (the result of
+`KeyMetaData` is a map from the number of a `KeyMetaEntry` variant to the entry. The
+statements cover `add`, the derived `default` and `eq`, and one getter per variant
+(`creation_date`, `attestation_expiration_date`, `attestation_maced_public_key`,
+`attestation_raw_pub_key`, `sec1_public_key`).
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeyMetaData.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::KeyMetaData}::default`**
+
+conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
+for the view `view`.
+Premise `HasherSeeded`: the hasher seed of the thread is available. A missing seed is
+`key_meta_data_default_seed_panics`.
+Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
+gives no random seed, so the statement takes `HasherSeeded`. -/
+@[step]
+theorem default_spec (view : MetaView database.KeyMetaEntry)
+    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
+    (hseed : ExternalsMore.HasherSeeded) :
+    default ⦃ (result : database.KeyMetaData) =>
+      ∀ k, view result.data k = none ⦄ := by
+  sorry
+
+end keystore2.database.KeyMetaData.Insts.CoreDefaultDefault
+
+namespace keystore2.database.KeyMetaData.Insts.CoreCmpPartialEqKeyMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaData> for keystore2::database::KeyMetaData}::eq`**
+
+conditional: `eq` never fails. It returns `true` exactly when both maps have the same numbers,
+with equal entries under each. Hypothesis: `HashMapEqSpec` for the view `view` and the derived
+`eq` of the entries. -/
+@[step]
+theorem eq_spec (self other : database.KeyMetaData) (view : MetaView database.KeyMetaEntry)
+    (heq : HashMapEqSpec view database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ ∀ k, (view self.data k = none ∧ view other.data k = none) ∨
+        ∃ x y, view self.data k = some x ∧ view other.data k = some y ∧ x = y ⦄ := by
+  sorry
+
+end keystore2.database.KeyMetaData.Insts.CoreCmpPartialEqKeyMetaData
+
+namespace keystore2.database.KeyMetaData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::add`**
+
+conditional: `add` never fails. The new map holds the entry under its number (the result of
 `db_tag`), and every other number keeps its entry. An earlier entry of the same variant is
 replaced. Hypothesis: `HashMapInsertSpec` (assumption about `HashMap::insert`) for the view
 `view`. -/
-theorem key_meta_data_add (view : MetaView database.KeyMetaEntry)
-    (hins : HashMapInsertSpec view) (self : database.KeyMetaData)
-    (e : database.KeyMetaEntry) :
-    ∃ t md, keyMetaEntryDbTag e = ok t ∧ keyMetaDataAdd self e = ok md ∧
-      view md.data t = some e ∧ ∀ j, j ≠ t → view md.data j = view self.data j := by
+@[step]
+theorem add_spec (self : database.KeyMetaData) (entry : database.KeyMetaEntry)
+    (view : MetaView database.KeyMetaEntry) (hins : HashMapInsertSpec view) :
+    add self entry ⦃ (result : database.KeyMetaData) =>
+      ∃ t, database.KeyMetaEntry.db_tag entry = ok t ∧ view result.data t = some entry ∧
+        ∀ j, j ≠ t → view result.data j = view self.data j ⦄ := by
   sorry
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::creation_date`**
+
+conditional: `creation_date` never fails. It returns `Some v` exactly when the number 0 holds the
+entry `CreationDate v`, and `None` otherwise (no entry, or an entry of another variant). Hypothesis:
+`HashMapGetSpec` (assumption about `HashMap::get`) for the view `view`. -/
+@[step]
+theorem creation_date_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    creation_date self ⦃ (result : Option database.DateTime) =>
+      ∀ v, result = some v ↔ view self.data 0#i64 = some (.CreationDate v) ⦄ := by
+  sorry
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_expiration_date`**
+
+conditional: `attestation_expiration_date` never fails. It returns `Some v` exactly when the number
+1 holds the entry `AttestationExpirationDate v`, and `None` otherwise (no entry, or an entry of
+another variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view
+`view`. -/
+@[step]
+theorem attestation_expiration_date_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_expiration_date self ⦃ (result : Option database.DateTime) =>
+      ∀ v, result = some v ↔
+        view self.data 1#i64 = some (.AttestationExpirationDate v) ⦄ := by
+  sorry
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_maced_public_key`**
+
+conditional: `attestation_maced_public_key` never fails. It returns `Some v` exactly when the number
+2 holds the entry `AttestationMacedPublicKey v`, and `None` otherwise (no entry, or an entry of
+another variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view
+`view`. -/
+@[step]
+theorem attestation_maced_public_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_maced_public_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔
+        view self.data 2#i64 = some (.AttestationMacedPublicKey v) ⦄ := by
+  sorry
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_raw_pub_key`**
+
+conditional: `attestation_raw_pub_key` never fails. It returns `Some v` exactly when the number 3
+holds the entry `AttestationRawPubKey v`, and `None` otherwise (no entry, or an entry of another
+variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view `view`. -/
+@[step]
+theorem attestation_raw_pub_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    attestation_raw_pub_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 3#i64 = some (.AttestationRawPubKey v) ⦄ := by
+  sorry
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::sec1_public_key`**
+
+conditional: `sec1_public_key` never fails. It returns `Some v` exactly when the number 4 holds the
+entry `Sec1PublicKey v`, and `None` otherwise (no entry, or an entry of another variant).
+Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view `view`. -/
+@[step]
+theorem sec1_public_key_spec (self : database.KeyMetaData)
+    (view : MetaView database.KeyMetaEntry) (hget : HashMapGetSpec view) :
+    sec1_public_key self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
+      ∀ v, result = some v ↔ view self.data 4#i64 = some (.Sec1PublicKey v) ⦄ := by
+  sorry
+
+end keystore2.database.KeyMetaData
+
+namespace Keystore2Verify.Database
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
+open database.KeyMetaData.Insts
+open CoreDefaultDefault renaming default → keyMetaDataDefault
 
 /-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
 Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
@@ -34,71 +150,4 @@ theorem key_meta_data_default_seed_panics
     keyMetaDataDefault = fail .panic := by
   sorry
 
-/-- conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
-for the view `view`.
-Premise `HasherSeeded`: the hasher seed of the thread is available.
-Intent: the derived `Default` of the Rust type builds empty maps; Rust panics instead when the OS
-gives no random seed, so the statement takes `HasherSeeded`. -/
-theorem key_meta_data_default (view : MetaView database.KeyMetaEntry)
-    (hdef : HashMapDefaultSpec database.KeyMetaEntry view)
-    (hseed : ExternalsMore.HasherSeeded) :
-    ∃ md, keyMetaDataDefault = ok md ∧ ∀ k, view md.data k = none := by
-  sorry
-
-/-- conditional: `eq` never fails. It returns `true` exactly when both maps have the same numbers,
-with equal entries under each. Hypothesis: `HashMapEqSpec` for the view `view` and the derived
-`eq` of the entries. -/
-theorem key_meta_data_eq (view : MetaView database.KeyMetaEntry)
-    (heq : HashMapEqSpec view CoreCmpPartialEqKeyMetaEntry) (a b : database.KeyMetaData) :
-    ∃ r, keyMetaDataEq a b = ok r ∧
-      (r = true ↔ ∀ k, (view a.data k = none ∧ view b.data k = none) ∨
-        ∃ x y, view a.data k = some x ∧ view b.data k = some y ∧ x = y) := by
-  sorry
-
-/-- conditional: `creation_date` never fails. It returns `Some v` exactly when the number 0 holds
-the entry `CreationDate v`, and `None` otherwise (no entry, or an entry of another variant).
-Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view `view`. -/
-theorem key_meta_data_creation_date (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdCreationDate self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 0#i64 = some (.CreationDate v) := by
-  sorry
-
-/-- conditional: `attestation_expiration_date` never fails. It returns `Some v` exactly when the
-number 1 holds the entry `AttestationExpirationDate v`, and `None` otherwise (no entry, or an
-entry of another variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for
-the view `view`. -/
-theorem key_meta_data_attestation_expiration_date (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationExpirationDate self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 1#i64 = some (.AttestationExpirationDate v) := by
-  sorry
-
-/-- conditional: `attestation_maced_public_key` never fails. It returns `Some v` exactly when the
-number 2 holds the entry `AttestationMacedPublicKey v`, and `None` otherwise (no entry, or an
-entry of another variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for
-the view `view`. -/
-theorem key_meta_data_attestation_maced_public_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationMacedPublicKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 2#i64 = some (.AttestationMacedPublicKey v) := by
-  sorry
-
-/-- conditional: `attestation_raw_pub_key` never fails. It returns `Some v` exactly when the number
-3 holds the entry `AttestationRawPubKey v`, and `None` otherwise (no entry, or an entry of
-another variant). Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view
-`view`. -/
-theorem key_meta_data_attestation_raw_pub_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdAttestationRawPubKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 3#i64 = some (.AttestationRawPubKey v) := by
-  sorry
-
-/-- conditional: `sec1_public_key` never fails. It returns `Some v` exactly when the number 4 holds
-the entry `Sec1PublicKey v`, and `None` otherwise (no entry, or an entry of another variant).
-Hypothesis: `HashMapGetSpec` (assumption about `HashMap::get`) for the view `view`. -/
-theorem key_meta_data_sec1_public_key (view : MetaView database.KeyMetaEntry)
-    (hget : HashMapGetSpec view) (self : database.KeyMetaData) :
-    ∃ r, kmdSec1PublicKey self = ok r ∧
-      ∀ v, r = some v ↔ view self.data 4#i64 = some (.Sec1PublicKey v) := by
-  sorry
+end Keystore2Verify.Database

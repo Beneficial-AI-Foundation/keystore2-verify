@@ -1,35 +1,69 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.CertificateInfo.Insts.CoreDefaultDefault renaming default → certInfoDefault
-open database.CertificateInfo renaming take_cert → certInfoTakeCert
-open database.CertificateInfo renaming take_cert_chain → certInfoTakeCertChain
-open database.BlobInfo renaming new_with_superseded → blobInfoNewWithSuperseded
+/-!
+# Spec theorems for `CertificateInfo` and `BlobInfo`
 
-/-- conditional: `default` never fails and returns the value without certificate and without
+`CertificateInfo` holds an optional certificate and an optional certificate chain, and
+`BlobInfo` holds a blob with its metadata and the superseded blob. The statements cover the
+derived `default` of `CertificateInfo`, its `take_cert` and `take_cert_chain`, and the
+constructor `BlobInfo::new_with_superseded`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::CertificateInfo}::default`**
+
+conditional: `default` never fails and returns the value without certificate and without
 certificate chain. Hypothesis: `OptionDefaultSpec` for the certificate. -/
-theorem certificate_info_default (h : OptionDefaultSpec (alloc.vec.Vec Std.U8)) :
-    certInfoDefault = ok { cert := none, cert_chain := none } := by
+@[step]
+theorem default_spec (h : OptionDefaultSpec (alloc.vec.Vec Std.U8)) :
+    default ⦃ (result : database.CertificateInfo) =>
+      result = { cert := none, cert_chain := none } ⦄ := by
   sorry
 
-/-- exact: `take_cert` never fails. It returns the certificate and leaves `None` in its place.
+end keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
+
+namespace keystore2.database.CertificateInfo
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::CertificateInfo}::take_cert`**
+
+exact: `take_cert` never fails. It returns the certificate and leaves `None` in its place.
 The certificate chain does not change. -/
-theorem certificate_info_take_cert (c : database.CertificateInfo) :
-    certInfoTakeCert c = ok (c.cert, { c with cert := none }) := by
+@[step]
+theorem take_cert_spec (self : database.CertificateInfo) :
+    take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
+      result = (self.cert, { self with cert := none }) ⦄ := by
   sorry
 
-/-- exact: `take_cert_chain` never fails. It returns the certificate chain and leaves `None` in
+/-- **Spec theorem for `keystore2::database::{keystore2::database::CertificateInfo}::take_cert_chain`**
+
+exact: `take_cert_chain` never fails. It returns the certificate chain and leaves `None` in
 its place. The certificate does not change. -/
-theorem certificate_info_take_cert_chain (c : database.CertificateInfo) :
-    certInfoTakeCertChain c = ok (c.cert_chain, { c with cert_chain := none }) := by
+@[step]
+theorem take_cert_chain_spec (self : database.CertificateInfo) :
+    take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
+      result = (self.cert_chain, { self with cert_chain := none }) ⦄ := by
   sorry
 
-/-- exact: `BlobInfo::new_with_superseded` never fails and stores its three arguments as the
+end keystore2.database.CertificateInfo
+
+namespace keystore2.database.BlobInfo
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::BlobInfo<'a>}::new_with_superseded`**
+
+exact: `BlobInfo::new_with_superseded` never fails and stores its three arguments as the
 blob, its metadata and the superseded blob. -/
-theorem blob_info_new_with_superseded (blob : Slice Std.U8) (md : database.BlobMetaData)
-    (sup : Option (Slice Std.U8 × database.BlobMetaData)) :
-    blobInfoNewWithSuperseded blob md sup =
-      ok { blob := blob, metadata := md, superseded_blob := sup } := by
+@[step]
+theorem new_with_superseded_spec (blob : Slice Std.U8) (metadata : database.BlobMetaData)
+    (superseded_blob : Option (Slice Std.U8 × database.BlobMetaData)) :
+    new_with_superseded blob metadata superseded_blob ⦃ (result : database.BlobInfo) =>
+      result = { blob := blob, metadata := metadata, superseded_blob := superseded_blob } ⦄ := by
   sorry
+
+end keystore2.database.BlobInfo

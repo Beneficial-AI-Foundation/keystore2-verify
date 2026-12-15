@@ -74,7 +74,7 @@ Domain: every keystore2 error (no variant of `error::Error` has a source, error.
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev KsStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
@@ -85,7 +85,7 @@ Domain: every `authorization::Error` (no variant has a source, authorization.rs)
 context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev AuthzStringCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
 
 open core.result.Result.Insts.AnyhowContext in
@@ -127,7 +127,7 @@ constructor for `RecvError`.
 Domain: every `RecvError` (a unit struct with no source) and every `&str` context;
 call sites: all translated uses (not restricted). -/
 abbrev RecvStrCtxAssumption (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := TsResult)
       (StdBlanket RecvErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
@@ -554,5 +554,31 @@ abbrev AnyStrCtxKeepsWalkSpec (walks : anyhow.Error → Prop) (T : Type) : Prop 
   CtxKeepsWalkAssumption walks walks
     (context (T := T) anyhow.Error.Insts.AnyhowContextExtStdError
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
+
+/-- For a found token: the `context` call returns and `get_timestamp_token` returns. -/
+def AuthTokenTimestampContract (root : anyhow.Error → ErrRoot) (challenge : utils.Challenge) :
+    Prop :=
+  KsStringCtxAssumption root TimeStamp ∧ ∃ r, enforcements.get_timestamp_token challenge = ok r
+
+/-- For no token: the contexts and the constant of the `NO_AUTH_TOKEN_FOUND` error return. -/
+def NoAuthTokenErrorContract (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) : Prop :=
+  AuthzStringCtxAssumption root (AuthToken × TimeStamp) ∧
+    AuthzDetailCtxAssumption detail (AuthToken × TimeStamp) ∧ NoAuthTokenFoundSpec
+
+/-- `result` pairs the token of `e` with the timestamp token, or has the root of its error. -/
+def AuthTokenWithTimestamp (root : anyhow.Error → ErrRoot) (challenge : utils.Challenge)
+    (e : database.AuthTokenEntry)
+    (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) : Prop :=
+  (∀ tst, enforcements.get_timestamp_token challenge = ok (.Ok tst) →
+    result = .Ok (e.auth_token, tst)) ∧
+  (∀ te, enforcements.get_timestamp_token challenge = ok (.Err te) →
+    ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks te)
+
+/-- `result` is the error `NO_AUTH_TOKEN_FOUND` (`authorization` code 1, class `other`). -/
+def NoMatchingAuthToken (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) : Prop :=
+  ∃ e, result = .Err e ∧ root e = ErrRoot.other ∧ detail e = .authz (authorization.Error.Rc 1#i32)
 
 end Keystore2Verify.Enforcements

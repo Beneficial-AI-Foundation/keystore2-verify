@@ -1,27 +1,39 @@
 import Keystore2Verify.Specs.Defs.Operation
 
-namespace Keystore2Verify.Operation
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open operation.Operation renaming check_input_length → checkInputLength
+/-!
+# Spec theorem for `Operation::check_input_length`
 
-/-- exact: an input of at most `MAX_RECEIVE_DATA` = 32768 bytes (including the empty input) is
-accepted: `check_input_length` returns `Ok ()`. -/
-theorem check_input_length_ok (data : Slice Std.U8) (h : data.length ≤ 32768) :
-    checkInputLength data = ok (.Ok ()) := by
-  sorry
+`check_input_length` accepts an input of at most `MAX_RECEIVE_DATA` = 32768 bytes and rejects a
+longer one with the keystore2 error `Rc(TOO_MUCH_DATA)`.
 
-/-- conditional: an input of more than 32768 bytes (32769 is the smallest) is rejected with an
-error whose root cause is the keystore2 error `Rc(TOO_MUCH_DATA)`, the code 21, with no context.
-Hypotheses: the assumption about the `ResponseCode` constants (`KsResponseCodesSpec`); the
-assumptions about `anyhow::kind::Trait::new` (`AnyhowKindTraitNewSpec`) and
-`anyhow::__private::must_use` (`AnyhowMustUseSpec`).
+Source: "keystore2/src/operation.rs"
+-/
+
+namespace keystore2.operation.Operation
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Operation
+
+/-- **Spec theorem for `keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
+
+conditional: an input of at most `MAX_RECEIVE_DATA` = 32768 bytes (including the empty input) is
+accepted: `check_input_length` returns `Ok ()`. An input of more than 32768 bytes (32769 is the
+smallest) is rejected with an error whose root cause is the keystore2 error `Rc(TOO_MUCH_DATA)`, the
+code 21, with no context.
+Hypotheses, only on the path where the input is longer than 32768 bytes: the assumption about the
+`ResponseCode` constants (`KsResponseCodesSpec`), and the assumptions about
+`anyhow::kind::Trait::new` (`AnyhowKindTraitNewSpec`) and `anyhow::__private::must_use`
+(`AnyhowMustUseSpec`). The path that accepts the input calls none of them.
 Intent: comment and body operation.rs:354-362 (an input longer than `MAX_RECEIVE_DATA` is rejected
 with `TOO_MUCH_DATA`) and ResponseCode.aidl (`TOO_MUCH_DATA = 21`). -/
-theorem check_input_length_too_long (root : anyhow.Error → ErrRoot)
-    (hnew : AnyhowKindTraitNewSpec root) (hmust : AnyhowMustUseSpec)
-    (hrc : ExternalsMore.KsResponseCodesSpec)
-    (data : Slice Std.U8) (h : 32768 < data.length) :
-    ∃ e, checkInputLength data = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) := by
+@[step]
+theorem check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice Std.U8)
+    (hnew : 32768 < data.length → AnyhowKindTraitNewSpec root)
+    (hmust : 32768 < data.length → AnyhowMustUseSpec)
+    (hrc : 32768 < data.length → ExternalsMore.KsResponseCodesSpec) :
+    check_input_length data ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok _ => data.length ≤ 32768
+      | .Err e => 32768 < data.length ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) ⦄ := by
   sorry
+
+end keystore2.operation.Operation

@@ -1,13 +1,26 @@
 import Keystore2Verify.Specs.Defs.Externals
 
-namespace Keystore2Verify.AsyncTask
-open Aeneas Aeneas.Std Result keystore2
-open async_task.State.Insts.CoreCmpPartialEqState renaming eq → stateEq
+/-!
+# Spec theorem for `State::eq`
 
-/-- exact: the derived `PartialEq` of `State` never fails. Two states are equal exactly when they
-are the same variant: `true` for `(Exiting, Exiting)` and `(Running, Running)`, `false` for the
-two mixed pairs. -/
-theorem state_eq :
-    stateEq .Exiting .Exiting = ok true ∧ stateEq .Running .Running = ok true ∧
-    stateEq .Exiting .Running = ok false ∧ stateEq .Running .Exiting = ok false := by
+The derived `PartialEq` of `State` never fails: two states are equal exactly when they are the same
+variant.
+
+Source: "keystore2/src/async_task.rs"
+-/
+
+namespace keystore2.async_task.State.Insts.CoreCmpPartialEqState
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::async_task::{impl core::cmp::PartialEq<keystore2::async_task::State> for keystore2::async_task::State}::eq`**
+
+exact: the derived `PartialEq` of `State` never fails. Two states are equal exactly when they
+are the same variant: `eq` returns `true` for `(Exiting, Exiting)` and `(Running, Running)`, and
+`false` for the two mixed pairs. -/
+@[step]
+theorem eq_spec (self other : async_task.State) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
+
+end keystore2.async_task.State.Insts.CoreCmpPartialEqState

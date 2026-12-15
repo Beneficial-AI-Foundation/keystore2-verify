@@ -1,5 +1,87 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 
+/-!
+# Spec theorem for `keystore2::database::KeystoreDB::get_storage_stat`
+
+`get_storage_stat` gives the statistics of one storage type: the size of the whole database, the
+size of one table or index, or the size of the in-memory auth token set. Every other storage type
+is an error.
+
+`get_storage_stat` arms a watch point with `wd::watch_millis_with` (500 ms, with the storage type
+as context) and keeps it (`_wp`) until it returns; the translation discards it at once. The watch
+helpers are opaque and may panic or return `None` (idealisation I8), and dropping a watch point
+disarms it, which locks the state of the watchdog and panics when that lock is poisoned
+(keystore2/watchdog/src/lib.rs:42-45, 325-331; idealisation I1). So every statement takes the
+outcome `w` of the call as a hypothesis, and a statement about a returning path also takes the
+premise that the drop of `w` returns (`WatchDropReturns`). The disarm is not represented.
+
+The spec theorem covers `AUTH_TOKEN` and the unsupported storage types; `DATABASE` and the storage
+types of a table or an index delegate to `get_total_size` and `get_table_size`
+(`get_storage_stat_database`, `get_storage_stat_table`).
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
+open android_security_metrics.aidl.android.security.metrics
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::get_storage_stat`**
+
+boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
+token entries that the read of the per-boot token set gives (one read, idealisation I3) and the
+size `sz` of an entry; the token set is ambient state that the model does not represent.
+dropped effect: the watch point is disarmed when it drops at the end of the call; the model
+does not represent the disarm (idealisation I1).
+conditional: the storage type is neither `DATABASE` nor a table or an index. For
+`Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size `sz` of an entry is
+at most `i32::MAX`, the database is returned unchanged and the result is `Ok` of statistics with
+this storage type, `unused_size` zero, and `size` equal to `n * sz`. For a storage type that is not
+`AUTH_TOKEN` either (0, 14, 16 and every other number), the result is an `Err` whose root cause is
+a plain message, and the database is returned unchanged.
+Hypotheses: `watch_millis_with` returns `w`, and so does the drop of `w` when the call returns
+(`WatchDropReturns`). Only for `AUTH_TOKEN`: `deref` of the shared per-boot state returns `pd`;
+`auth_tokens_len pd` returns `n` (the read lock is not poisoned); `size_of::<AuthTokenEntry>()`
+returns `sz`; the product is at most `i32::MAX` (a larger product is
+`get_storage_stat_auth_token_large`). Only for another storage type: `format` does not panic
+(`AllocFmtFormatSpec`), and the assumption about `anyhow::Error::msg`.
+message text not specified (idealisation I6)
+Intent: database.rs:1290-1299 (the size of the in-memory token set, no unused size), the caller
+`pull_storage_stats` (metrics_store.rs:627) and the test `test_verify_auth_table_size_reporting`
+(database/tests.rs:2481-2493: the reported size grows when a token is added).
+Intent: database.rs:1307 (any other storage type is an error, "Unsupported storage type"). -/
+@[step]
+theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (storage_type : Storage.Storage)
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 storage_type = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hdb : storage_type.val ≠ storageDatabase) (htab : storageTableName storage_type.val = none)
+    (hauth : storage_type.val = storageAuthToken → ∃ (pd : database.perboot.PerbootDB)
+      (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+      authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+      ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
+    (hother : storage_type.val ≠ storageAuthToken →
+      AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
+    get_storage_stat self storage_type ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      db1 = self ∧
+      match res with
+      | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
+          (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+          authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+          stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
+          stats.size.val = ((n.val * sz.val : Nat) : Int)
+      | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other ⦄ := by
+  sorry
+
+end keystore2.database.KeystoreDB
+
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
@@ -7,14 +89,6 @@ open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
 open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
 
 open android_security_metrics.aidl.android.security.metrics
-
-/-! `get_storage_stat` arms a watch point with `wd::watch_millis_with` (500 ms, with the storage
-type as context) and keeps it (`_wp`) until it returns; the translation discards it at once. The
-watch helpers are opaque and may panic or return `None` (idealisation I8), and dropping a watch
-point disarms it, which locks the state of the watchdog and panics when that lock is poisoned
-(keystore2/watchdog/src/lib.rs:42-45, 325-331; idealisation I1). So every statement takes the
-outcome `w` of the call as a hypothesis, and a statement about a returning path also takes the
-premise that the drop of `w` returns (`WatchDropReturns`). The disarm is not represented. -/
 
 /-- dropped effect: the watch point is disarmed when it drops at the end of the call; the model
 does not represent the disarm (idealisation I1).
@@ -47,38 +121,6 @@ theorem get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storag
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st =
       database.KeystoreDB.get_table_size self st (toStr "persistent") t := by
-  sorry
-
-/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
-token entries that the read of the per-boot token set gives (one read, idealisation I3) and the
-size `sz` of an entry; the token set is ambient state that the model does not represent.
-dropped effect: the watch point is disarmed when it drops at the end of the call; the model
-does not represent the disarm (idealisation I1).
-conditional: for `Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size
-`sz` of an entry is at most `i32::MAX`, the database is returned unchanged and the result is `Ok`
-of statistics with this storage type, `unused_size` zero, and `size` equal to `n * sz`.
-Hypotheses: `watch_millis_with` returns `w`, and so does the drop of `w` when the call returns
-(`WatchDropReturns`); `deref` of the shared per-boot state returns `pd`; `auth_tokens_len pd`
-returns `n` (the read lock is not poisoned); `size_of::<AuthTokenEntry>()` returns `sz`; the
-product is at most `i32::MAX`.
-Intent: database.rs:1290-1299 (the size of the in-memory token set, no unused size), the caller
-`pull_storage_stats` (metrics_store.rs:627) and the test `test_verify_auth_table_size_reporting`
-(database/tests.rs:2481-2493: the reported size grows when a token is added). -/
-theorem get_storage_stat_auth_token (self : database.KeystoreDB) (st : Storage.Storage)
-    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot =
-      ok pd)
-    (hlen : authTokensLen pd = ok n)
-    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hfit : ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max) :
-    ∃ stats : StorageStats.StorageStats,
-      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, self) ∧
-      stats.storage_type = st ∧ stats.unused_size = 0#i32 ∧
-      stats.size.val = ((n.val * sz.val : Nat) : Int) := by
   sorry
 
 /-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
@@ -128,24 +170,4 @@ theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Sto
       (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val := by
   sorry
 
-/-- dropped effect: the watch point is disarmed when it drops at the end of the call; the model
-does not represent the disarm (idealisation I1).
-conditional: for a storage type that is neither `DATABASE`, nor `AUTH_TOKEN`, nor a table or
-an index (0, 14, 16 and every other number), the result is an `Err` whose root cause is a plain
-message, and the database is returned unchanged. Hypotheses: `watch_millis_with` returns `w`, and
-so does the drop of `w` when the call returns (`WatchDropReturns`); `format` does not panic
-(`AllocFmtFormatSpec`), and the assumption about `anyhow::Error::msg`.
-message text not specified (idealisation I6)
-Intent: database.rs:1307 (any other storage type is an error, "Unsupported storage
-type"). -/
-theorem get_storage_stat_unsupported (root : anyhow.Error → ErrRoot)
-    (self : database.KeystoreDB) (st : Storage.Storage) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hdb : st.val ≠ storageDatabase) (hauth : st.val ≠ storageAuthToken)
-    (htab : storageTableName st.val = none)
-    (hfmt : AllocFmtFormatSpec) (hmsg : AnyhowErrorMsgSpec root) :
-    ∃ e, database.KeystoreDB.get_storage_stat self st = ok (.Err e, self) ∧
-      root e = ErrRoot.other := by
-  sorry
+end Keystore2Verify.DatabaseKeystoreDb

@@ -1,359 +1,184 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.BlobMetaEntry renaming db_tag → blobMetaEntryDbTag
-open database.BlobMetaEntry renaming new_from_sql → blobMetaEntryNewFromSql
-open database.utils.SqlField renaming get → sqlFieldGet
-open database.EncryptedBy.Insts renaming RusqliteTypesFrom_sqlFromSql → encryptedByFromSql
-open I32.Insts renaming RusqliteTypesFrom_sqlFromSql → i32FromSql
-open database.Uuid.Insts renaming RusqliteTypesFrom_sqlFromSql → uuidFromSql
-open alloc.vec.VecU8.Insts renaming RusqliteTypesFrom_sqlFromSql → vecU8FromSql
-open database.BlobMetaEntry.Insts
-open CoreCmpPartialEqBlobMetaEntry renaming eq → blobMetaEntryEq
-open CoreCmpOrd renaming cmp → blobMetaEntryCmpFn
-open CoreCmpPartialOrdBlobMetaEntry renaming partial_cmp → blobMetaEntryPartialCmp
+/-!
+# Spec theorems for `BlobMetaEntry`
 
-/-- exact: `db_tag` never fails. It returns the number of the variant, in the order of the
+`BlobMetaEntry` is one entry of the blob metadata of a key: an `EncryptedBy` tag, a salt, an
+IV, an AEAD tag, a KeyMint uuid, a public key or a maximum boot level. The statements cover
+`db_tag`, the construction from an SQL column `new_from_sql`, and the derived `eq`, `cmp` and
+`partial_cmp`. The spec theorem of `new_from_sql` leaves out the runs that panic, which its
+callers do not reach.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.BlobMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Database Keystore2Verify.Externals
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::BlobMetaEntry}::db_tag`**
+
+exact: `db_tag` never fails. It returns the number of the variant, in the order of the
 declaration: `EncryptedBy` 0, `Salt` 1, `Iv` 2, `AeadTag` 3, `KmUuid` 4, `PublicKey` 5,
 `MaxBootLevel` 6. The payload is ignored. -/
-theorem blob_meta_entry_db_tag :
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.EncryptedBy x) = ok 0#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.Salt x) = ok 1#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.Iv x) = ok 2#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.AeadTag x) = ok 3#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.KmUuid x) = ok 4#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.PublicKey x) = ok 5#i64) ∧
-    (∀ x, blobMetaEntryDbTag (database.BlobMetaEntry.MaxBootLevel x) = ok 6#i64) := by
+@[step]
+theorem db_tag_spec (self : database.BlobMetaEntry) :
+    db_tag self ⦃ (result : Std.I64) =>
+      result.val = blobMetaEntryRank self ⦄ := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 0 (`EncryptedBy`) reads the column of `data`. A
-`NULL` column gives `Ok (EncryptedBy(Password))` and an integer column `i` gives
-`Ok (EncryptedBy(KeyId(i)))`. An index that is not a column of the row gives an error whose root
-cause is the `rusqlite` error of the read, of class `other`, and so does a column of any other kind
-whose name, seen through `colName`, is valid UTF-8; for a column of another kind whose name is not
-valid UTF-8, `Row::get` panics and `new_from_sql` fails with that panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`EncryptedByFromSqlContract`.
+/-- **Spec theorem for `keystore2::database::{keystore2::database::BlobMetaEntry}::new_from_sql`**
+
+conditional: `new_from_sql` builds the entry whose number is `db_tag` from the column of `data`.
+For the number 0 (`EncryptedBy`) a `NULL` column gives `Ok (EncryptedBy(Password))` and an
+integer column `i` gives `Ok (EncryptedBy(KeyId(i)))`. For the numbers 1 (`Salt`), 2 (`Iv`), 3
+(`AeadTag`) and 5 (`PublicKey`) a blob column gives `Ok` of the entry with `v` holding the bytes
+of the blob. For the number 4 (`KmUuid`) a blob column of 16 bytes gives `Ok (KmUuid(u))` with
+`u` holding those bytes. For the number 6 (`MaxBootLevel`) an integer column `i` in the range of
+`i32` gives `Ok (MaxBootLevel(i))`. Otherwise it returns an error, and the statement gives the
+class `other` of its root cause, not the error itself. In the Rust source that root cause is, for
+a number of a variant, the `rusqlite` error of the read (`InvalidColumnIndex` for an index that
+is not a column of the row, `InvalidColumnType` for a column of another kind,
+`IntegralValueOutOfRange` for a blob of another length (`KmUuid`) or an integer out of the range
+of `i32` (`MaxBootLevel`)), and, for a number that is not the number of a variant (below 0 or
+above 6), the message of `anyhow!`: that branch does not read the column. The pre-condition
+`hname` leaves out the runs where `Row::get` panics, before `with_context`: a column of another
+kind whose name, seen through `colName`, is not valid UTF-8. The private decoder is called only on
+column 1 of `SELECT tag, data` (ASCII column name `data`, database.rs:244, 256), so the panic of
+`SqlField::get` on a column name that is not valid UTF-8 is unreachable on its callers (see the
+generic `sql_field_get_invalid_type_panics` in `DatabaseUtils/SqlField.lean`).
+Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread` holds, for
+the number of a variant, the component of `RowGetSpec` at the type of the read (the errors that
+`Row::get` builds at this type have no source, so their cause chain can be walked: `walksSql`) and,
+when the index is a column of the row, the assumption about the `column_result` of that type
+(`EncryptedByFromSqlContract`, `VecU8FromSqlSpec`, `UuidFromSqlContract` or
+`I32FromSqlSpec`);
+`hctx` holds, when the read returns `Ok v`, that `with_context` returns `Ok v`
+(`MetadataContextKeepsOk`; the closure is not called), and, when the read fails (the conditions of
+the `Err` case below), `RusqliteWithContextAssumption` at its call of `with_context` with the same
+`walksSql`; `hfmt` holds `CoreFmtArgumentsFromStrNonconstSpec` and `AllocFmtFormatSpec` for the
+closure that builds the context message when the read fails (`BlobMetaColumnRejected`), and,
+for any other number, `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and `AnyhowMustUseSpec`.
 message text not specified (idealisation I6).
 Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
 the field); the tests `test_set_blob` (database/tests.rs:468) and
 `test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. Doc comment database.rs:367-371 (`Password` is stored as `NULL`). -/
-theorem blob_meta_entry_new_from_sql_encrypted_by
+unchanged. Doc comment database.rs:367-371 (`Password` is stored as `NULL`) and database.rs:231-233
+(the boot level is an `i32`). -/
+@[step]
+theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
     (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
     (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.EncryptedBy) walksSql rootSql root
-      .encryptedBy)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
     (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : EncryptedByFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (sqlColumn cell vref data = some .null →
-      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy .Password))) ∧
-    (∀ i, sqlColumn cell vref data = some (.integer i) →
-      blobMetaEntryNewFromSql 0#i64 data = ok (.Ok (.EncryptedBy (.KeyId i)))) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ (c = .null ∨ ∃ i, c = .integer i)) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 0#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 0#i64 data = fail .panic)) := by
+    (hread : BlobMetaRowReadContract cell vref fsk colName walksSql rootSql db_tag data)
+    (hctx : BlobMetaContextContract cell vref walksSql rootSql root db_tag data)
+    (hfmt : BlobMetaFormatContract cell vref root db_tag data)
+    (hname : ∀ c, sqlColumn cell vref data = some c →
+      ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
+      (db_tag = 0#i64 → c = .null ∨ ∃ i, c = .integer i) ∧
+      (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 4#i64 ∨
+        db_tag = 5#i64 → ∃ bs, c = .blob bs) ∧
+      (db_tag = 6#i64 → ∃ i, c = .integer i)) :
+    new_from_sql db_tag data
+      ⦃ (result : core.result.Result database.BlobMetaEntry anyhow.Error) =>
+      match result with
+      | .Ok entry =>
+          0 ≤ db_tag.val ∧ db_tag.val ≤ 6 ∧
+          (db_tag = 0#i64 →
+            (sqlColumn cell vref data = some .null ∧ entry = .EncryptedBy .Password) ∨
+            ∃ i, sqlColumn cell vref data = some (.integer i) ∧
+              entry = .EncryptedBy (.KeyId i)) ∧
+          (db_tag = 1#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .Salt v ∧ v.val = bs) ∧
+          (db_tag = 2#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .Iv v ∧ v.val = bs) ∧
+          (db_tag = 3#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .AeadTag v ∧ v.val = bs) ∧
+          (db_tag = 4#i64 → ∃ bs u, sqlColumn cell vref data = some (.blob bs) ∧
+            bs.length = 16 ∧ entry = .KmUuid u ∧ u.val = bs) ∧
+          (db_tag = 5#i64 → ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
+            entry = .PublicKey v ∧ v.val = bs) ∧
+          (db_tag = 6#i64 → ∃ (i : Std.I64) (x : Std.I32),
+            sqlColumn cell vref data = some (.integer i) ∧ Std.I32.min ≤ i.val ∧
+            i.val ≤ Std.I32.max ∧ entry = .MaxBootLevel x ∧ x.val = i.val)
+      | .Err e =>
+          root e = ErrRoot.other ∧
+          (db_tag = 0#i64 → sqlColumn cell vref data ≠ some .null ∧
+            ∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∧
+          (db_tag = 1#i64 ∨ db_tag = 2#i64 ∨ db_tag = 3#i64 ∨ db_tag = 5#i64 →
+            ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∧
+          (db_tag = 4#i64 → ∀ bs, sqlColumn cell vref data = some (.blob bs) →
+            bs.length ≠ 16) ∧
+          (db_tag = 6#i64 → ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
+            i.val < Std.I32.min ∨ Std.I32.max < i.val) ⦄ := by
   sorry
 
-/-- conditional: `new_from_sql` for the number 1 (`Salt`) reads the column of `data`. A blob column
-gives `Ok (Salt(v))` with `v` holding the bytes of the blob. An index that is not a column of the
-row gives an error whose root cause is the `rusqlite` error of the read, of class `other`, and so
-does a column of any other kind whose name, seen through `colName`, is valid UTF-8; for a column of
-another kind whose name is not valid UTF-8, `Row::get` panics and `new_from_sql` fails with that
-panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`VecU8FromSqlSpec`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field); the tests `test_set_blob` (database/tests.rs:468) and
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. -/
-theorem blob_meta_entry_new_from_sql_salt
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .salt)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 1#i64 data = ok (.Ok (.Salt v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 1#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 1#i64 data = fail .panic)) := by
-  sorry
+end keystore2.database.BlobMetaEntry
 
-/-- conditional: `new_from_sql` for the number 2 (`Iv`) reads the column of `data`. A blob column
-gives `Ok (Iv(v))` with `v` holding the bytes of the blob. An index that is not a column of the row
-gives an error whose root cause is the `rusqlite` error of the read, of class `other`, and so does a
-column of any other kind whose name, seen through `colName`, is valid UTF-8; for a column of another
-kind whose name is not valid UTF-8, `Row::get` panics and `new_from_sql` fails with that panic,
-before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`VecU8FromSqlSpec`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field); the tests `test_set_blob` (database/tests.rs:468) and
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. -/
-theorem blob_meta_entry_new_from_sql_iv
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .iv)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 2#i64 data = ok (.Ok (.Iv v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 2#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 2#i64 data = fail .panic)) := by
-  sorry
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry
+open Aeneas Aeneas.Std Result
 
-/-- conditional: `new_from_sql` for the number 3 (`AeadTag`) reads the column of `data`. A blob
-column gives `Ok (AeadTag(v))` with `v` holding the bytes of the blob. An index that is not a column
-of the row gives an error whose root cause is the `rusqlite` error of the read, of class `other`,
-and so does a column of any other kind whose name, seen through `colName`, is valid UTF-8; for a
-column of another kind whose name is not valid UTF-8, `Row::get` panics and `new_from_sql` fails
-with that panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`VecU8FromSqlSpec`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field); the tests `test_set_blob` (database/tests.rs:468) and
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. -/
-theorem blob_meta_entry_new_from_sql_aead_tag
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .aeadTag)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 3#i64 data = ok (.Ok (.AeadTag v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 3#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 3#i64 data = fail .panic)) := by
-  sorry
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaEntry> for keystore2::database::BlobMetaEntry}::eq`**
 
-/-- conditional: `new_from_sql` for the number 4 (`KmUuid`) reads the column of `data`. A blob
-column of 16 bytes gives `Ok (KmUuid(u))` with `u` holding those bytes. An index that is not a
-column of the row, or a blob of another length, gives an error whose root cause is the `rusqlite`
-error of the read, of class `other`, and so does a column that is not a blob whose name, seen
-through `colName`, is valid UTF-8; for a column that is not a blob and whose name is not valid
-UTF-8, `Row::get` panics and `new_from_sql` fails with that panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`UuidFromSqlContract`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field); the tests `test_set_blob` (database/tests.rs:468) and
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. -/
-theorem blob_meta_entry_new_from_sql_km_uuid
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := database.Uuid) walksSql rootSql root
-      .kmUuid)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : UuidFromSqlContract vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length = 16 →
-      ∃ u, blobMetaEntryNewFromSql 4#i64 data = ok (.Ok (.KmUuid u)) ∧ u.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16 →
-      ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 4#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 4#i64 data = fail .panic)) := by
-  sorry
-
-/-- conditional: `new_from_sql` for the number 5 (`PublicKey`) reads the column of `data`. A blob
-column gives `Ok (PublicKey(v))` with `v` holding the bytes of the blob. An index that is not a
-column of the row gives an error whose root cause is the `rusqlite` error of the read, of class
-`other`, and so does a column of any other kind whose name, seen through `colName`, is valid UTF-8;
-for a column of another kind whose name is not valid UTF-8, `Row::get` panics and `new_from_sql`
-fails with that panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`VecU8FromSqlSpec`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field); the tests `test_set_blob` (database/tests.rs:468) and
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508) load blob metadata back
-unchanged. -/
-theorem blob_meta_entry_new_from_sql_public_key
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
-      .publicKey)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.VecU8FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ bs, sqlColumn cell vref data = some (.blob bs) →
-      ∃ v, blobMetaEntryNewFromSql 5#i64 data = ok (.Ok (.PublicKey v)) ∧ v.val = bs) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ bs, c = .blob bs) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 5#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 5#i64 data = fail .panic)) := by
-  sorry
-
-/-- conditional: `new_from_sql` for the number 6 (`MaxBootLevel`) reads the column of `data`. An
-integer column `i` in the range of `i32` gives `Ok (MaxBootLevel(i))`. An index that is not a column
-of the row, or an integer out of that range, gives an error whose root cause is the `rusqlite` error
-of the read, of class `other`, and so does a column that is not an integer whose name, seen through
-`colName`, is valid UTF-8; for a column that is not an integer and whose name is not valid UTF-8,
-`Row::get` panics and `new_from_sql` fails with that panic, before `with_context`.
-Hypotheses: `RowGetSpec` (the errors that `Row::get` builds at this type have no source, so their
-cause chain can be walked: `walksSql`), `RusqliteWithContextAssumption` at this call of
-`with_context` with the same `walksSql`, `AllocFmtFormatSpec` and
-`CoreFmtArgumentsFromStrNonconstSpec` (the closure that builds the context message calls both) and
-`I32FromSqlSpec`.
-message text not specified (idealisation I6).
-Intent: doc comment database/utils.rs:109-110 (`new_from_sql` builds the entry of the given tag from
-the field) and database.rs:231-233 (the boot level is an `i32`). -/
-theorem blob_meta_entry_new_from_sql_max_boot_level
-    (rootSql : rusqlite.error.Error → ErrRoot) (root : anyhow.Error → ErrRoot)
-    (walksSql : rusqlite.error.Error → Prop)
-    (hctx : RusqliteWithContextAssumption (T := Std.I32) walksSql rootSql root
-      .maxBootLevel)
-    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (cell : ExternalsMore.RowCells)
-    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
-    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
-    (colName : ExternalsMore.ColNames)
-    (hget : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
-    (hcol : ExternalsMore.I32FromSqlSpec vref fsk)
-    (data : database.utils.SqlField) :
-    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-      Std.I32.min ≤ i.val → i.val ≤ Std.I32.max →
-      ∃ x, blobMetaEntryNewFromSql 6#i64 data = ok (.Ok (.MaxBootLevel x)) ∧ x.val = i.val) ∧
-    (sqlColumn cell vref data = none →
-      ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
-      i.val < Std.I32.min ∨ Std.I32.max < i.val →
-      ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-    (∀ c, sqlColumn cell vref data = some c → (¬ ∃ i, c = .integer i) →
-      (ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        ∃ e, blobMetaEntryNewFromSql 6#i64 data = ok (.Err e) ∧ root e = ErrRoot.other) ∧
-      (¬ ExternalsMore.Utf8Ok (colName data.2 data.1) →
-        blobMetaEntryNewFromSql 6#i64 data = fail .panic)) := by
-  sorry
-
-/-- conditional: `new_from_sql` for a number that is not the number of a variant (below 0 or above
-6) returns an error. In the Rust source this branch does not read the column. The error comes
-from `anyhow!` and has a root cause that is none of the classified types: its class is `other`.
-Hypotheses: `AllocFmtFormatSpec`, `AnyhowAdhocNewSpec` and `AnyhowMustUseSpec`.
-message text not specified (idealisation I6). -/
-theorem blob_meta_entry_new_from_sql_unknown_tag
-    (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hnew : AnyhowAdhocNewSpec root)
-    (hmu : AnyhowMustUseSpec)
-    (tag : Std.I64) (data : database.utils.SqlField) (h : tag.val < 0 ∨ 6 < tag.val) :
-    ∃ e, blobMetaEntryNewFromSql tag data = ok (.Err e) ∧ root e = ErrRoot.other := by
-  sorry
-
-/-- exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
+exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
 with equal payloads. -/
-theorem blob_meta_entry_eq (a b : database.BlobMetaEntry) :
-    ∃ r, blobMetaEntryEq a b = ok r ∧ (r = true ↔ a = b) := by
+@[step]
+theorem eq_spec (self other : database.BlobMetaEntry) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-/-- conditional: when the two entries are different variants (hypothesis: the positions of the
-variants differ), `cmp` never fails and compares the position of the variants. No assumption
-about an external function is needed. -/
-theorem blob_meta_entry_cmp_variants (a b : database.BlobMetaEntry)
-    (h : blobMetaEntryRank a ≠ blobMetaEntryRank b) :
-    blobMetaEntryCmpFn a b = ok (compare (blobMetaEntryRank a) (blobMetaEntryRank b)) := by
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry
+
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobMetaEntry}::cmp`**
+
+conditional: `cmp` never fails. It returns the order of the variants, and for equal variants the
+order of the payloads (numbers as signed numbers, byte sequences lexicographically). When the two
+entries are different variants (the positions of the variants differ) it compares only the
+positions, and two `EncryptedBy` (position 0) or two `MaxBootLevel` (position 6) entries are
+compared as variants and signed numbers, so no assumption about an external function is needed.
+Hypotheses, each only for two entries of the same variant whose payload uses it: `VecU8CmpSpec`
+for `Salt`, `Iv`, `AeadTag` and `PublicKey` (positions 1, 2, 3 and 5), and `ArrayU8Cmp16Spec`
+for `KmUuid` (position 4, a 16-byte array). -/
+@[step]
+theorem cmp_spec (self other : database.BlobMetaEntry)
+    (h : blobMetaEntryRank self = blobMetaEntryRank other →
+      blobMetaEntryRank self ∈ [1, 2, 3, 5] → VecU8CmpSpec)
+    (harr : blobMetaEntryRank self = blobMetaEntryRank other → blobMetaEntryRank self = 4 →
+      ArrayU8Cmp16Spec) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = blobMetaEntryCmp self other ⦄ := by
   sorry
 
-/-- conditional: `cmp` returns the order of the variants, and for equal variants the order of the
-payloads (numbers as signed numbers, byte sequences lexicographically). Hypotheses:
-`VecU8CmpSpec` and `ArrayU8Cmp16Spec` (the `KmUuid` payload is a 16-byte array). -/
-theorem blob_meta_entry_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
-    (a b : database.BlobMetaEntry) :
-    blobMetaEntryCmpFn a b = ok (blobMetaEntryCmp a b) := by
-  sorry
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
 
-/-- conditional: `partial_cmp` never fails and returns `Some` of the derived order of the two
-entries: the variants first, then the payloads. Hypotheses: `VecU8CmpSpec` and `ArrayU8Cmp16Spec`.
+namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialOrdBlobMetaEntry
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobMetaEntry> for keystore2::database::BlobMetaEntry}::partial_cmp`**
+
+conditional: `partial_cmp` never fails and returns `Some` of the derived order of the two
+entries: the variants first, then the payloads. Hypotheses, as for `cmp`, each only for two
+entries of the same variant whose payload uses it: `VecU8CmpSpec` (positions 1, 2, 3 and 5) and
+`ArrayU8Cmp16Spec` (position 4).
 Intent: database.rs:215 (`#[derive(... Ord, PartialOrd)]` on `BlobMetaEntry`: the derived
 `partial_cmp` is `Some(cmp)`). -/
-theorem blob_meta_entry_partial_cmp (h : VecU8CmpSpec) (harr : ArrayU8Cmp16Spec)
-    (a b : database.BlobMetaEntry) :
-    blobMetaEntryPartialCmp a b = ok (some (blobMetaEntryCmp a b)) := by
+@[step]
+theorem partial_cmp_spec (self other : database.BlobMetaEntry)
+    (h : blobMetaEntryRank self = blobMetaEntryRank other →
+      blobMetaEntryRank self ∈ [1, 2, 3, 5] → VecU8CmpSpec)
+    (harr : blobMetaEntryRank self = blobMetaEntryRank other → blobMetaEntryRank self = 4 →
+      ArrayU8Cmp16Spec) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (blobMetaEntryCmp self other) ⦄ := by
   sorry
+
+end keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialOrdBlobMetaEntry

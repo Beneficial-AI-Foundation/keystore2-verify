@@ -1,44 +1,58 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open std.sync.poison
-open database.KeyIdGuard renaming id → keyIdGuardId
-open database.KeyIdLockDb renaming try_get → keyIdLockDbTryGet
+/-!
+# Spec theorems for `KeyIdGuard` and `KeyIdLockDb`
 
-/-- exact: `id` never fails and returns the locked key id. -/
-theorem key_id_guard_id (g : database.KeyIdGuard) : keyIdGuardId g = ok g := by
+`KeyIdLockDb::try_get` locks a key id in a shared set and returns a `KeyIdGuard` for it,
+or `None` when the id is already locked. The statements cover `KeyIdGuard::id` and the two
+outcomes of `try_get`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeyIdGuard
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyIdGuard}::id`**
+
+exact: `id` never fails and returns the locked key id. -/
+@[step]
+theorem id_spec (self : database.KeyIdGuard) :
+    id self ⦃ (result : Std.I64) =>
+      result = self ⦄ := by
   sorry
 
-/-- dropped write: `try_get` inserts `key_id` into the set of locked ids through the mutex guard;
+end keystore2.database.KeyIdGuard
+
+namespace keystore2.database.KeyIdLockDb
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyIdLockDb}::try_get`**
+
+dropped write: `try_get` inserts `key_id` into the set of locked ids through the mutex guard;
 the translation discards the new set (idealisation I2), so no statement says that the id is now
 locked, that a second `try_get` for it returns `None`, or that dropping the guard releases it.
-conditional: if locking the mutex gives a guard `g` and `key_id` is not in the set behind `g`,
-`try_get` returns `Some(KeyIdGuard(key_id))`. One read of the set (idealisation I3). Hypotheses:
-`KeySetDerefMutSpec held` (the guard gives the set `held g`), `KeySetInsertSpec elems`, `lock`
-returns `ok (Ok g)`, and the set has fewer than `usize::MAX` ids (a set never holds more; the
-insertion assumption is stated below that size).
+conditional: if locking the mutex gives a guard `g`, `try_get` returns `Some(KeyIdGuard(key_id))`
+when `key_id` is not in the set behind `g`, and `None` when it is. One read of the set
+(idealisation I3). Hypotheses: `KeySetDerefMutSpec held` (the guard gives the set `held g`),
+`KeySetInsertSpec elems`, `lock` returns `ok (Ok g)`, and, when `key_id` is not in the set, the
+set has fewer than `usize::MAX` ids (a set never holds more; the insertion assumption is stated
+below that size). The pre-condition on `lock` leaves out a poisoned mutex: `lock().unwrap()` panics only if the
+private `Mutex<HashSet<i64>>` is poisoned, which is unreachable under I5, because every operation
+under the lock is a `HashSet<i64>` operation or `Condvar::wait`, and `KeyIdGuard` drops the guard
+before returning.
 Intent: doc comment database.rs:608-611 (if the id is not taken, `try_get` returns a guard for
-it). -/
-theorem key_id_lock_db_try_get_acquired (self : database.KeyIdLockDb) (key_id : Std.I64)
+it; if it is already taken, `try_get` returns `None` immediately). -/
+@[step]
+theorem try_get_spec (self : database.KeyIdLockDb) (key_id : Std.I64)
     (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
     (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
     (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (hfree : key_id ∉ elems (held g)) (hsize : (elems (held g)).length < Std.Usize.max) :
-    keyIdLockDbTryGet self key_id = ok (some key_id) := by
+    (hsize : key_id ∉ elems (held g) → (elems (held g)).length < Std.Usize.max) :
+    try_get self key_id ⦃ (result : Option database.KeyIdGuard) =>
+      (key_id ∉ elems (held g) → result = some key_id) ∧
+      (key_id ∈ elems (held g) → result = none) ⦄ := by
   sorry
 
-/-- dropped write: see `key_id_lock_db_try_get_acquired`.
-conditional: if locking the mutex gives a guard `g` and `key_id` is in the set behind `g`, `try_get`
-returns `None`. One read of the set (idealisation I3). Hypotheses: as for
-`key_id_lock_db_try_get_acquired`.
-Intent: doc comment database.rs:608-609 (if the id is already taken, `try_get` returns `None`
-immediately). -/
-theorem key_id_lock_db_try_get_taken (self : database.KeyIdLockDb) (key_id : Std.I64)
-    (held : KeySetGuard → KeySet) (elems : KeySet → List Std.I64)
-    (hdm : KeySetDerefMutSpec held) (hins : KeySetInsertSpec elems)
-    (g : KeySetGuard) (hlock : keySetLock self.locked_keys = ok (.Ok g))
-    (htaken : key_id ∈ elems (held g)) :
-    keyIdLockDbTryGet self key_id = ok none := by
-  sorry
+end keystore2.database.KeyIdLockDb

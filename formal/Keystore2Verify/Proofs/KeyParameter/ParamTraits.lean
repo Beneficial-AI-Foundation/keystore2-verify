@@ -1,111 +1,108 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 
-namespace Keystore2Verify.KeyParameter
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open key_parameter (KeyParameterValue)
-open key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
+/-!
+# Spec theorems for the derived traits of `KeyParameter`
+
+The derived `PartialEq`, `Clone`, `Ord` and `PartialOrd` of `KeyParameter` compare and copy the
+value first and then the security level. Each statement is about the outcome of the call on the
+values, and the assumption about the traits of `SecurityLevel` is taken only on the paths that
+reach a call on the security levels.
+
+Source: "keystore2/src/key_parameter.rs"
+-/
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
   renaming eq → valueEq
-open key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clone → valueClone
-open key_parameter.KeyParameterValue.Insts.CoreCmpOrd renaming cmp → valueCmp
-open key_parameter.KeyParameterValue renaming get_tag → valueGetTag
-open key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter renaming eq → paramEq
-open key_parameter.KeyParameter.Insts.CoreCloneClone renaming clone → paramClone
-open key_parameter.KeyParameter.Insts.CoreCmpOrd renaming cmp → paramCmp
-open key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter 
-  renaming partial_cmp → paramPartialCmp
-open key_parameter.KeyParameter renaming get_tag → paramGetTag
-open key_parameter.KeyParameter.impl renaming security_level → paramSecurityLevel
-open keystore2.alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue renaming «from» → kmParamFrom
-open Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm renaming eq → algorithmEq
-open Algorithm.Algorithm.Insts.CoreCloneClone renaming clone → algorithmClone
-open Algorithm.Algorithm.Insts.CoreCmpOrd renaming cmp → algorithmCmp
-open BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode renaming eq → blockModeEq
-open BlockMode.BlockMode.Insts.CoreCloneClone renaming clone → blockModeClone
-open BlockMode.BlockMode.Insts.CoreCmpOrd renaming cmp → blockModeCmp
-open Digest.Digest.Insts.CoreCmpPartialEqDigest renaming eq → digestEq
-open Digest.Digest.Insts.CoreCloneClone renaming clone → digestClone
-open Digest.Digest.Insts.CoreCmpOrd renaming cmp → digestCmp
-open EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve renaming eq → ecCurveEq
-open EcCurve.EcCurve.Insts.CoreCloneClone renaming clone → ecCurveClone
-open EcCurve.EcCurve.Insts.CoreCmpOrd renaming cmp → ecCurveCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCloneClone
-  renaming clone → hardwareAuthenticatorTypeClone
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd
-  renaming cmp → hardwareAuthenticatorTypeCmp
-open KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin renaming eq → keyOriginEq
-open KeyOrigin.KeyOrigin.Insts.CoreCloneClone renaming clone → keyOriginClone
-open KeyOrigin.KeyOrigin.Insts.CoreCmpOrd renaming cmp → keyOriginCmp
-open KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose renaming eq → keyPurposeEq
-open KeyPurpose.KeyPurpose.Insts.CoreCloneClone renaming clone → keyPurposeClone
-open KeyPurpose.KeyPurpose.Insts.CoreCmpOrd renaming cmp → keyPurposeCmp
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant renaming eq → mlDsaVariantEq
-open MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone renaming clone → mlDsaVariantClone
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd renaming cmp → mlDsaVariantCmp
-open PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode renaming eq → paddingModeEq
-open PaddingMode.PaddingMode.Insts.CoreCloneClone renaming clone → paddingModeClone
-open PaddingMode.PaddingMode.Insts.CoreCmpOrd renaming cmp → paddingModeCmp
-open SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel renaming eq → securityLevelEq
-open SecurityLevel.SecurityLevel.Insts.CoreCloneClone renaming clone → securityLevelClone
-open SecurityLevel.SecurityLevel.Insts.CoreCmpOrd renaming cmp → securityLevelCmp
+open Keystore2Verify.KeyParameter
 
-/-- conditional: if the values of two parameters are not equal, the parameters are not equal. In the
-Rust source this path returns before the security levels are compared. Hypothesis: the outcome
-of the equality of the values. -/
-theorem key_parameter_eq_value_ne (a b : key_parameter.KeyParameter)
-    (h : valueEq a.value b.value = ok false) :
-    paramEq a b = ok false := by
-  sorry
+/-- **Spec theorem for
+`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::eq`**
 
-/-- conditional: when the two values are equal, two key parameters are equal exactly when their
-security levels are equal. Hypotheses: the outcome of the equality of the values; the
-assumption about the traits of `SecurityLevel`.
+`eq` returns `true` exactly when the values of the two parameters are equal and their security
+levels are equal. If the values are not equal, the result is `false` and, in the Rust source, the
+security levels are not compared. When the two values are equal, two key parameters are equal
+exactly when their security levels are equal. Hypotheses: the equality of the values returns; the
+assumption about the traits of `SecurityLevel`, taken only when the values are equal, because only
+that path compares the security levels.
 Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
-theorem key_parameter_eq_value_eq (a b : key_parameter.KeyParameter)
-    (hv : valueEq a.value b.value = ok true) (hs : SecurityLevelTraitsSpec) :
-    ∃ r, paramEq a b = ok r ∧ (r = true ↔ a.security_level = b.security_level) := by
+@[step]
+theorem eq_spec (self other : key_parameter.KeyParameter)
+    (hValue : valueEq self.value other.value ⦃ fun _ => True ⦄)
+    (hLevel : valueEq self.value other.value = ok true → SecurityLevelTraitsSpec) :
+    eq self other ⦃ (result : Bool) =>
+      ∃ b, valueEq self.value other.value = ok b ∧
+        (result = true ↔ b = true ∧ self.security_level = other.security_level) ⦄ := by
   sorry
 
-/-- conditional: if the clone of the value returns `v`, the clone of the key parameter is the
-parameter with the value `v` and the same security level. Hypotheses: the outcome of the clone
-of the value; the assumption about the traits of `SecurityLevel`.
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clone → valueClone
+open Keystore2Verify.KeyParameter
+
+/-- **Spec theorem for
+`keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameter}::clone`**
+
+If the clone of the value returns `v`, the clone of the key parameter is the parameter with the
+value `v` and the same security level. Hypotheses: the clone of the value returns; the assumption
+about the traits of `SecurityLevel`.
 Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
-theorem key_parameter_clone_ok (a : key_parameter.KeyParameter)
-    (v : KeyParameterValue) (hv : valueClone a.value = ok v) (hs : SecurityLevelTraitsSpec) :
-    paramClone a = ok { value := v, security_level := a.security_level } := by
+@[step]
+theorem clone_spec (self : key_parameter.KeyParameter)
+    (hValue : valueClone self.value ⦃ fun _ => True ⦄)
+    (hLevel : SecurityLevelTraitsSpec) :
+    clone self ⦃ (result : key_parameter.KeyParameter) =>
+      ∃ v, valueClone self.value = ok v ∧
+        result = { value := v, security_level := self.security_level } ⦄ := by
   sorry
 
-/-- conditional: if the values of two parameters are ordered `lt`, so are the parameters. In the
-Rust source this path returns before the security levels are compared. Hypothesis: the outcome
-of the comparison of the values. -/
-theorem key_parameter_cmp_value_lt (a b : key_parameter.KeyParameter)
-    (h : valueCmp a.value b.value = ok Ordering.lt) :
-    paramCmp a b = ok Ordering.lt := by
-  sorry
+end keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
 
-/-- conditional: if the values of two parameters are ordered `gt`, so are the parameters.
-Hypothesis: the outcome of the comparison of the values. -/
-theorem key_parameter_cmp_value_gt (a b : key_parameter.KeyParameter)
-    (h : valueCmp a.value b.value = ok Ordering.gt) :
-    paramCmp a b = ok Ordering.gt := by
-  sorry
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpOrd renaming cmp → valueCmp
+open Keystore2Verify.KeyParameter
 
-/-- conditional: when the two values compare equal, two key parameters are ordered by the signed
-order of their security levels. Hypotheses: the outcome of the comparison of the values; the
-assumption about the traits of `SecurityLevel`.
+/-- **Spec theorem for
+`keystore2::key_parameter::{impl core::cmp::Ord for keystore2::key_parameter::KeyParameter}::cmp`**
+
+`cmp` returns the lexicographic order of the values and the signed order of the security levels.
+If the values of two parameters are ordered `lt` or `gt`, so are the parameters and, in the Rust
+source, the security levels are not compared. When the two values compare equal, two key
+parameters are ordered by the signed order of their security levels. Hypotheses: the comparison
+of the values returns; the assumption about the traits of `SecurityLevel`, taken only when the
+values compare equal, because only that path compares the security levels.
 Intent: the derived traits of `KeyParameter` (key_parameter.rs:1059), field by field in order. -/
-theorem key_parameter_cmp_value_eq (a b : key_parameter.KeyParameter)
-    (hv : valueCmp a.value b.value = ok Ordering.eq) (hs : SecurityLevelTraitsSpec) :
-    paramCmp a b =
-      ok (compare (a.security_level : Std.I32).val (b.security_level : Std.I32).val) := by
+@[step]
+theorem cmp_spec (self other : key_parameter.KeyParameter)
+    (hValue : valueCmp self.value other.value ⦃ fun _ => True ⦄)
+    (hLevel : valueCmp self.value other.value = ok Ordering.eq → SecurityLevelTraitsSpec) :
+    cmp self other ⦃ (result : Ordering) =>
+      ∃ o, valueCmp self.value other.value = ok o ∧
+        result = o.then (compare (self.security_level : Std.I32).val
+          (other.security_level : Std.I32).val) ⦄ := by
   sorry
 
-/-- conditional: `partial_cmp` of two parameters is always `Some`, and it holds the result of `cmp`.
-Hypothesis: the outcome of `cmp`. -/
-theorem key_parameter_partial_cmp_ok (a b : key_parameter.KeyParameter) (o : Ordering)
-    (h : paramCmp a b = ok o) :
-    paramPartialCmp a b = ok (some o) := by
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
+
+namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for
+`keystore2::key_parameter::{impl core::cmp::PartialOrd<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::partial_cmp`**
+
+`partial_cmp` of two parameters is always `Some`, and it holds the result of `cmp`. Hypothesis:
+the call of `cmp` returns. If `cmp` fails, so does `partial_cmp`.
+Intent: the derived `PartialOrd` of `KeyParameter` (key_parameter.rs:1059), which agrees with the
+derived `Ord`. -/
+@[step]
+theorem partial_cmp_spec (self other : key_parameter.KeyParameter)
+    (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
   sorry
 
-end Keystore2Verify.KeyParameter
+end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter

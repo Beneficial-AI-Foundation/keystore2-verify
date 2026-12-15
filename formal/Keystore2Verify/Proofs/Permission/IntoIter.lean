@@ -92,18 +92,6 @@ private theorem body_end (it : permission.perm.IntoIter) (h : it.pos.val = 32) :
   have : it.pos = 32#u8 := UScalar.val_eq_imp _ _ (by simpa using h)
   simp [this]
 
-/-- A step at a position above 32 fails, because the shift is out of range. -/
-private theorem body_fail (it : permission.perm.IntoIter) (h : 32 < it.pos.val) :
-    ∃ x, nextBody it = fail x := by
-  unfold nextBody CoreIterTraitsIteratorIteratorKeyPerm.next_loop.body
-  have : ¬ it.pos = 32#u8 := fun e => by simp [e] at h
-  have hs : (1#i32 <<< it.pos) = fail .integerOverflow := by
-    have : ¬ it.pos.val < IScalarTy.I32.numBits := by simp; omega
-    show IScalar.shiftLeft (1#i32) it.pos.val = _
-    unfold IScalar.shiftLeft
-    simp only [this, ↓reduceIte]
-  simp [this, hs]
-
 /-- A step that continues leaves the loop at the new state. -/
 private theorem nextLoop_cont (it it' : permission.perm.IntoIter)
     (h : nextBody it = ok (.cont it')) :
@@ -118,15 +106,6 @@ private theorem nextLoop_cont (it it' : permission.perm.IntoIter)
 private theorem nextLoop_done (it : permission.perm.IntoIter) r
     (h : nextBody it = ok (.done r)) :
     CoreIterTraitsIteratorIteratorKeyPerm.next_loop it = ok r := by
-  unfold CoreIterTraitsIteratorIteratorKeyPerm.next_loop
-  rw [loop]
-  simp only [nextBody] at h
-  simp [h]
-
-/-- A step that fails makes the loop fail. -/
-private theorem nextLoop_fail (it : permission.perm.IntoIter) x
-    (h : nextBody it = fail x) :
-    CoreIterTraitsIteratorIteratorKeyPerm.next_loop it = fail x := by
   unfold CoreIterTraitsIteratorIteratorKeyPerm.next_loop
   rw [loop]
   simp only [nextBody] at h
@@ -207,14 +186,5 @@ theorem into_iter_next_none (it : permission.perm.IntoIter) (hpos : it.pos.val �
   obtain ⟨pos', h2, h3⟩ := next_loop_none _ it rfl hpos hnone
   refine ⟨⟨it.vec, pos'⟩, ?_, rfl, h3⟩
   simp [iterNext, CoreIterTraitsIteratorIteratorKeyPerm.next, h2]
-
-/-- exact: a position above 32 makes `next` panic, because the shift `1 << pos` is out of range.
-Rust code cannot build such an iterator: the field `pos` is private and only `next` changes it,
-so this is a fact about the Lean model only. -/
-theorem into_iter_next_pos_too_large (it : permission.perm.IntoIter) (hpos : 32 < it.pos.val) :
-    ∃ x, iterNext it = fail x := by
-  obtain ⟨x, hx⟩ := body_fail it hpos
-  exact ⟨x, by simp [iterNext, CoreIterTraitsIteratorIteratorKeyPerm.next,
-    nextLoop_fail it x hx]⟩
 
 end Keystore2Verify.Permission

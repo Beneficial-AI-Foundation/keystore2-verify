@@ -1,34 +1,41 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 
-namespace Keystore2Verify.RemoteProvisioning
-open Aeneas Aeneas.Std Result keystore2
-open remote_provisioning.RemProvState renaming is_rkp_enabled → isRkpEnabled
-open rustutils.android.system_properties
+/-!
+# Spec theorem for `keystore2::remote_provisioning::RemProvState::is_rkp_enabled`
 
-/-- boundary(rustutils::android::system_properties::read): the statement pins the property name
-`remote_provisioning.hostname` and the outcome of the read (one read, idealisation I3); the
+`is_rkp_enabled` says whether RKP is enabled on the system: it reads the system property
+`remote_provisioning.hostname`, and it returns `true` exactly when the property is set to a
+non-empty string.
+
+Source: "keystore2/src/remote_provisioning.rs"
+-/
+
+namespace keystore2.remote_provisioning.RemProvState
+open Aeneas Aeneas.Std Result
+open keystore2.rustutils.android.system_properties
+open Keystore2Verify.RemoteProvisioning (StringIsEmptySpec)
+
+/-- **Spec theorem for `keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_rkp_enabled`**
+
+boundary(rustutils::android::system_properties::read): the statement pins the property name
+`remote_provisioning.hostname` and the outcome `r` of the read (one read, idealisation I3); the
 property store is ambient state.
 conditional: if the property `remote_provisioning.hostname` is set to the string `value`,
-`is_rkp_enabled` returns `true` exactly when `value` is not empty. Hypotheses: the outcome of
-`read` (the system property) and the assumption about `String::is_empty` (`StringIsEmptySpec`).
+`is_rkp_enabled` returns `true` exactly when `value` is not empty. If the property is not set, or
+cannot be read, `is_rkp_enabled` returns `false`. Hypotheses: the read returns, and the assumption
+about `String::is_empty` (`StringIsEmptySpec`) when the read gives a value.
 Intent: the body remote_provisioning.rs:66-72 (`Ok(Some(value)) => !value.is_empty()`) and its
 caller remote_provisioning.rs:99-111: RKP is enabled when the hostname property is set to a
 non-empty string. -/
-theorem is_rkp_enabled_some (hie : StringIsEmptySpec) (self : remote_provisioning.RemProvState)
-    (value : String)
-    (hread : read (toStr "remote_provisioning.hostname") =
-      ok (core.result.Result.Ok (some value) : core.result.Result _ PropertyWatcherError)) :
-    isRkpEnabled self = ok (decide (value ≠ "")) := by
+@[step]
+theorem is_rkp_enabled_spec (self : RemProvState)
+    (h_read : read (toStr "remote_provisioning.hostname") ⦃ fun _ => True ⦄)
+    (hie : ∀ value, read (toStr "remote_provisioning.hostname") = ok (.Ok (some value)) →
+      StringIsEmptySpec) :
+    is_rkp_enabled self ⦃ (result : Bool) =>
+      ∃ r, read (toStr "remote_provisioning.hostname") = ok r ∧
+      (∀ value, r = .Ok (some value) → result = decide (value ≠ "")) ∧
+      (r = .Ok none ∨ (∃ e, r = .Err e) → result = false) ⦄ := by
   sorry
 
-/-- boundary(rustutils::android::system_properties::read): the statement pins the property name
-`remote_provisioning.hostname` and the outcome of the read (one read, idealisation I3); the
-property store is ambient state.
-conditional: if the property `remote_provisioning.hostname` is not set, or cannot be read,
-`is_rkp_enabled` returns `false`. Hypothesis: the outcome of `read`. -/
-theorem is_rkp_enabled_none (self : remote_provisioning.RemProvState)
-    (r : core.result.Result (Option String) PropertyWatcherError)
-    (hread : read (toStr "remote_provisioning.hostname") = ok r)
-    (hnone : r = .Ok none ∨ ∃ e, r = .Err e) :
-    isRkpEnabled self = ok false := by
-  sorry
+end keystore2.remote_provisioning.RemProvState

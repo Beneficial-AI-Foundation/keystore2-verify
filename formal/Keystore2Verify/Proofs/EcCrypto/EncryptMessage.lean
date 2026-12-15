@@ -16,10 +16,10 @@ private theorem enc_bind_ok {α β : Type} {c : Result α} {f : α → Result β
   | vis i k => simp at h
   | div => simp at h
 
-/-- A `context` call that satisfies the law and returns `Ok v` was given `Ok v`. -/
+/-- A `context` call that satisfies the assumption and returns `Ok v` was given `Ok v`. -/
 private theorem enc_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er → ErrRoot}
     {ctx : core.result.Result T E → C → Result (core.result.Result T Er)}
-    (hl : ResultContextLaw rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
+    (hl : ResultContextAssumption rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
     (h : ctx r c = ok (.Ok v)) : r = .Ok v := by
   cases r with
   | Ok v' => rw [hl.1] at h; simp at h; rw [h]
@@ -42,16 +42,16 @@ private theorem enc_walked_ctx_ok_of {T : Type} {walks : anyhow.Error → Prop}
 return `Ok`, in this order, then `encrypt_message` returns `Ok (spk, salt, iv, ciphertext, tag)`:
 the sender public key, the salt, the IV, the ciphertext and the tag. The key derivation uses the
 salt, the recipient key as the other key, `spk` as the sender key, the recipient key again as the
-recipient key, and the version `Current`. Hypotheses: the shared laws for `from_str_nonconst`,
-`format` and `context` (at the five calls of lines 82, 83, 84, 93 and 95), and the outcomes of the
-calls. -/
+recipient key, and the version `Current`. Hypotheses: the shared assumptions for
+`from_str_nonconst`, `format` and `context` (at the five calls of lines 82, 83, 84, 93 and 95), and
+the outcomes of the calls. -/
 theorem encrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hc93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (hc95 : CryptoCtxLaw root
+    (hc95 : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
@@ -85,16 +85,16 @@ theorem encrypt_message_ok (walks : anyhow.Error → Prop) (root : anyhow.Error 
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, hc95.1]
 
-/-- conditional: under the hypotheses of `encrypt_message_ok` and the length laws
+/-- conditional: under the hypotheses of `encrypt_message_ok` and the length assumptions
 `KeystoreCryptoGenerateSaltSpec` and `AesGcmEncryptSpec`, the result of `encrypt_message` has a salt
 of 16 bytes, an IV of 12 bytes, a tag of 16 bytes and a ciphertext as long as `message`. -/
 theorem encrypt_message_ok_lengths (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hc93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (hc95 : CryptoCtxLaw root
+    (hc95 : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (hsalt : KeystoreCryptoGenerateSaltSpec) (haes : AesGcmEncryptSpec)
@@ -124,7 +124,7 @@ theorem encrypt_message_ok_lengths (walks : anyhow.Error → Prop) (root : anyho
 1 and 133 bytes, `salt` has 16 bytes, `iv` has 12 bytes, `tag` has 16 bytes and `ct` is as long as
 `message`. The hypothesis is the returned value; the outcomes of the calls inside are not assumed.
 Hypotheses: the `context` assumptions `AnyWalkedCtxSpec` and `AnyCtxPreservesErrSpec` at line 83 and
-`CryptoCtxLaw` at line 95, the vector-valued `CryptoCtxLaw`, which covers both the salt `context`
+`CryptoCtxSpec` at line 95, the vector-valued `CryptoCtxSpec`, which covers both the salt `context`
 (line 84) and the `context` inside `public_key` (these assumptions let an `Ok` after `context` come only
 from an `Ok` before it), the length assumptions `EcPointPointToOctSpec`, `KeystoreCryptoGenerateSaltSpec`
 and `AesGcmEncryptSpec`, and the returned value. -/
@@ -132,8 +132,8 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
     (herr83 : ExternalsMore.AnyCtxPreservesErrSpec (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
-    (hc95 : CryptoCtxLaw root
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
+    (hc95 : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (hoct : EcPointPointToOctSpec) (hsalt : KeystoreCryptoGenerateSaltSpec)
     (haes : AesGcmEncryptSpec)
@@ -225,10 +225,10 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
   exact ⟨public_key_ok_length_of_result root hc84 hoct _ _ hpk, hsalt _ hs4, hiv, htag, hct⟩
 
 /-- conditional: if `generate` returns `Err e`, then `encrypt_message` returns an error with the
-same root cause as `e`. Hypotheses: the shared laws for `from_str_nonconst` and `format`, the
-`context` law at line 82, and the outcome of `generate`. In the Rust source the `?` of line 82
-returns at this point, before `public_key` is called, so the statement takes no law for the later
-calls. -/
+same root cause as `e`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the
+`context` assumption at line 82, and the outcome of `generate`. In the Rust source the `?` of line
+82 returns at this point, before `public_key` is called, so the statement takes no assumption for
+the later calls. -/
 theorem encrypt_message_err_generate (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
@@ -248,10 +248,10 @@ theorem encrypt_message_err_generate (walks : anyhow.Error → Prop) (root : any
     FromSame.from, h1]
 
 /-- conditional: if `generate` returns `Ok` and `public_key` returns `Err e`, then `encrypt_message`
-returns an error with the same root cause as `e`. Hypotheses: the shared laws for
-`from_str_nonconst` and `format`, the `context` laws at lines 82 and 83, and the outcomes of the two
-calls. In the Rust source the `?` of line 83 returns at this point, before `generate_salt` is
-called. -/
+returns an error with the same root cause as `e`. Hypotheses: the shared assumptions for
+`from_str_nonconst` and `format`, the `context` assumptions at lines 82 and 83, and the outcomes of
+the two calls. In the Rust source the `?` of line 83 returns at this point, before `generate_salt`
+is called. -/
 theorem encrypt_message_err_public_key (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
@@ -278,15 +278,15 @@ theorem encrypt_message_err_public_key (walks : anyhow.Error → Prop)
 
 /-- conditional: if `generate` and `public_key` return `Ok` and `generate_salt` returns `Err e`,
 then `encrypt_message` returns an error whose root cause is the crypto error `e`. Hypotheses: the
-shared laws for `from_str_nonconst` and `format`, the `context` laws at lines 82, 83 and 84, and the
-outcomes of the three calls. In the Rust source the `?` of line 84 returns at this point, before
-`agree_key` is called. -/
+shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions at lines 82, 83
+and 84, and the outcomes of the three calls. In the Rust source the `?` of line 84 returns at this
+point, before `agree_key` is called. -/
 theorem encrypt_message_err_generate_salt (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
     (spk : alloc.vec.Vec Std.U8)
@@ -314,14 +314,14 @@ theorem encrypt_message_err_generate_salt (walks : anyhow.Error → Prop)
 `encrypt_message` returns an error with the same root cause as `e`. The statement assumes only that
 `agree_key` returned `Err e`. In the Rust source `agree_key` returns an error when
 `recipient_public_key` does not decode, and the `?` of line 93 returns at this point, before
-`aes_gcm_encrypt` is called. Hypotheses: the shared laws for `from_str_nonconst` and
-`format`, the `context` laws at lines 82, 83, 84 and 93, and the outcomes of the calls. -/
+`aes_gcm_encrypt` is called. Hypotheses: the shared assumptions for `from_str_nonconst` and
+`format`, the `context` assumptions at lines 82, 83, 84 and 93, and the outcomes of the calls. -/
 theorem encrypt_message_err_agree_key (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hc93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
@@ -354,16 +354,16 @@ theorem encrypt_message_err_agree_key (walks : anyhow.Error → Prop)
 
 /-- conditional: if the first four steps return `Ok` and `aes_gcm_encrypt` returns `Err e`, then
 `encrypt_message` returns an error whose root cause is the crypto error `e`. Hypotheses: the shared
-laws for `from_str_nonconst` and `format`, the `context` laws at the five calls of lines 82, 83, 84,
-93 and 95, and the outcomes of the calls. -/
+assumptions for `from_str_nonconst` and `format`, the `context` assumptions at the five calls of
+lines 82, 83, 84, 93 and 95, and the outcomes of the calls. -/
 theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
-    (hc84 : CryptoCtxLaw root (alloc.vec.Vec Std.U8))
+    (hc84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
     (hc93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
-    (hc95 : CryptoCtxLaw root
+    (hc95 : CryptoCtxSpec root
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
     (recipient message : Slice Std.U8)
     (k : ec_crypto.ECDHPrivateKey)
@@ -399,14 +399,5 @@ theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     core.hint.must_use, CoreOpsTry.branch,
     CoreOpsTry_traitFromResidualResult.from_residual,
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, h1]
-
-/-- conditional: if `generate` fails, then `encrypt_message` returns the same `fail x`. Hypothesis:
-the outcome of this call. No law is needed. -/
-theorem encrypt_message_fail_generate (recipient message : Slice Std.U8)
-    (x : Error)
-    (hg : ec_crypto.ECDHPrivateKey.generate = fail x) :
-    ec_crypto.ECDHPrivateKey.encrypt_message recipient message = fail x := by
-  unfold ec_crypto.ECDHPrivateKey.encrypt_message
-  simp [hg]
 
 end Keystore2Verify.EcCrypto

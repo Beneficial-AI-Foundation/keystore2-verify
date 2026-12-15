@@ -43,14 +43,14 @@ the model.
 
 In the generated loop, the message of `check_permission failed` is built (`alloc.fmt.format`)
 before `context` is applied, in every iteration, also when the check returns `Ok`. So the
-statements that run the loop at least once take the `format` law (`AllocFmtFormatSpec`).
+statements that run the loop at least once take the `format` assumption (`AllocFmtFormatSpec`).
 Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at once. -/
 
 /-- conditional: the domain is `APP` and the caller uid differs from the namespace. The result is
-an error whose root cause is `selinux::Error::PermissionDenied`. Hypothesis: the `context` law for
-a SELinux error with a `&str` message (`SelinuxStrCtxLaw`). -/
+an error whose root cause is `selinux::Error::PermissionDenied`. Hypothesis: the `context`
+assumption for a SELinux error with a `&str` message (`SelinuxStrCtxSpec`). -/
 theorem check_grant_permission_foreign_app (root : anyhow.Error → ErrRoot)
-    (hctx : SelinuxStrCtxLaw root)
+    (hctx : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainApp) (hne : caller_uid ≠ key.nspace) :
@@ -63,11 +63,11 @@ theorem check_grant_permission_foreign_app (root : anyhow.Error → ErrRoot)
   exact (hf2 _ _).trans rfl
 
 /-- conditional: the domain is `APP`, the caller uid equals the namespace, and `getcon` returns an
-error `e`. The result is an error with the same root cause as `e`. Hypotheses: the `context` law
-for an `anyhow::Error` result with a `&str` message and a context value (`AnyhowStrCtxLaw`), and
-the outcome of `getcon`. -/
+error `e`. The result is an error with the same root cause as `e`. Hypotheses: the `context`
+assumption for an `anyhow::Error` result with a `&str` message and a context value
+(`AnyhowStrCtxSpec`), and the outcome of `getcon`. -/
 theorem check_grant_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
@@ -83,9 +83,9 @@ theorem check_grant_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the domain is `SELINUX` and the lookup of the namespace returns an error `e`. The
 result is an error with the same root cause as `e`. The uid is not compared. Hypotheses: the same
-`context` law as `check_grant_permission_app_getcon_err`, and the outcome of the lookup. -/
+`context` assumption as `check_grant_permission_app_getcon_err`, and the outcome of the lookup. -/
 theorem check_grant_permission_selinux_lookup_err (root : anyhow.Error → ErrRoot)
-    (hctx : AnyhowStrCtxLaw root keystore2_selinux.Context)
+    (hctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hdom : key.domain = domainSelinux)
@@ -99,22 +99,9 @@ theorem check_grant_permission_selinux_lookup_err (root : anyhow.Error → ErrRo
     fromResidual]
   exact hf2 _ _
 
-/-- conditional: the domain is `APP`, the caller uid equals the namespace, and `getcon` fails with
-`x`. The result is `fail x`. Hypothesis: the outcome of `getcon`. No law is
-needed. -/
-theorem check_grant_permission_app_getcon_fail
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc)
-    (hdom : key.domain = domainApp) (heq : caller_uid = key.nspace)
-    (x : Error) (hget : keystore2_selinux.getcon = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  have hd' : key.domain = 0#iscalar := hdom
-  unfold permission.check_grant_permission
-  simp [hd', heq, hget]
-
 /-- conditional: the domain is `SELINUX` and the lookup of the namespace fails with `x`.
 The result is `fail x`; this equation does not identify the cause of the opaque failure. Hypothesis: the
-outcome of the lookup. No law is needed. -/
+outcome of the lookup. No shared assumption is needed. -/
 theorem check_grant_permission_selinux_lookup_fail
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
@@ -129,10 +116,10 @@ theorem check_grant_permission_selinux_lookup_fail
 other number). The result is an error whose root cause is the keystore2 error with the response
 code `SYSTEM_ERROR`. In the Rust source this path returns before the uid is compared and before
 `check_permission` is called. Hypotheses: the `format`
-law (`AllocFmtFormatSpec`), and the `context` law for a keystore2 error with a `String` message
-(`KsStringCtxLaw`). -/
+assumption (`AllocFmtFormatSpec`), and the `context` assumption for a keystore2 error with a
+`String` message (`KsStringCtxSpec`). -/
 theorem check_grant_permission_other_domain (root : anyhow.Error → ErrRoot)
-    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxLaw root)
+    (hfmt : AllocFmtFormatSpec) (hctx : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (happ : key.domain ≠ domainApp) (hsel : key.domain ≠ domainSelinux) :
@@ -155,12 +142,12 @@ theorem check_grant_permission_other_domain (root : anyhow.Error → ErrRoot)
     simp [hf1]
 
 /-- conditional: the target is `c` and the check of `Grant` returns an error `e`. The result is an
-error with the same root cause as `e`, whatever `access_vec` is. Hypotheses: the `context` laws
-for a context value and for `()` with a `&str` message (`AnyhowStrCtxLaw`), and the outcomes that
-`htarget` names and the outcome of `check_permission` for `Grant`. -/
+error with the same root cause as `e`, whatever `access_vec` is. Hypotheses: the `context`
+assumptions for a context value and for `()` with a `&str` message (`AnyhowStrCtxSpec`), and the
+outcomes that `htarget` names and the outcome of `check_permission` for `Grant`. -/
 theorem check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -175,36 +162,16 @@ theorem check_grant_permission_grant_check_err (root : anyhow.Error → ErrRoot)
   rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
   exact grant_tail_check_err root hctxU caller_ctx access_vec ctx c hc e hcheck
 
-/-- conditional: the target is `c` and the check of `Grant` fails with `x`. The
-result is `fail x`, whatever `access_vec` is. Hypotheses: the `context` law for a context value
-(`AnyhowStrCtxLaw`), and the outcomes that `htarget` names, of the view of `ctx` and of
-`check_permission` for `Grant`. -/
-theorem check_grant_permission_grant_check_fail (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (caller_uid : utils.AppUid) (caller_ctx : CStr)
-    (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
-    (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
-    (htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
-        keystore2_selinux.getcon = ok (.Ok ctx)) ∨
-      (key.domain = domainSelinux ∧
-        permission.lookup_keystore2_key_context key.nspace = ok (.Ok ctx)))
-    (x : Error)
-    (hcheck : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
-      permission.KeyPerm.Grant = fail x) :
-    permission.check_grant_permission caller_uid caller_ctx access_vec key = fail x := by
-  rw [grant_eq_tail root hctxC caller_uid caller_ctx access_vec key ctx htarget]
-  exact grant_tail_check_fail caller_ctx access_vec ctx c hc x hcheck
-
 /-- conditional: the target is `c`, the check of `Grant` returns `Ok`, and `access_vec` has bit 3
 set (the value of `Grant`). The result is an error whose root cause is
 `selinux::Error::PermissionDenied`. In the Rust source this path returns before the loop over the
 permissions. Hypotheses: the `context`
-of `check_grant_permission_grant_check_err`, the `context` law for a SELinux error
-(`SelinuxStrCtxLaw`), and the outcomes `htarget` names and of `check_permission` for
+of `check_grant_permission_grant_check_err`, the `context` assumption for a SELinux error
+(`SelinuxStrCtxSpec`), and the outcomes `htarget` names and of `check_permission` for
 `Grant`. -/
 theorem check_grant_permission_grant_in_set (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit) (hsel : SelinuxStrCtxLaw root)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit) (hsel : SelinuxStrCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -222,12 +189,12 @@ theorem check_grant_permission_grant_in_set (root : anyhow.Error → ErrRoot)
 
 /-- conditional: the target is `c`, the check of `Grant` returns `Ok`, `access_vec` has no bit set
 (the empty set), and bit 3 is therefore not set. The result is `Ok`. The loop over the permissions
-has no iteration, so the statement has no `format` hypothesis. Hypotheses: the `context` laws of
-`check_grant_permission_grant_check_err`, and the outcomes `htarget` names and of the view of
+has no iteration, so the statement has no `format` hypothesis. Hypotheses: the `context` assumptions
+of `check_grant_permission_grant_check_err`, and the outcomes `htarget` names and of the view of
 `ctx` and of `check_permission` for `Grant`. -/
 theorem check_grant_permission_ok_empty (root : anyhow.Error → ErrRoot)
-    (hctxC : AnyhowStrCtxLaw root keystore2_selinux.Context)
-    (hctxU : AnyhowStrCtxLaw root Unit)
+    (hctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (hctxU : AnyhowStrCtxSpec root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -248,14 +215,14 @@ theorem check_grant_permission_ok_empty (root : anyhow.Error → ErrRoot)
 /-- conditional: the target is `c`, the check of `Grant` returns `Ok`, bit 3 of `access_vec` is not
 set, and for every set bit `i` the check of the permission `KeyPerm::from(1 << i)` returns `Ok`.
 The result is `Ok`. The set may be empty: the result is the same, and
-`check_grant_permission_ok_empty` gives that case without the `format` law. Two set bits that are
-no `KeyPerm` give two checks of `KeyPerm::None`: the statement covers the runs in which both give
-the same answer (`Ok`). A run in which the policy answer changes between the two calls is outside
-the model. Hypotheses: the `context` calls with a `&str` message at a context value and at `()`
-keep an `Ok` (`AnyStrCtxPreservesOkSpec`), the `format` assumption (`AllocFmtFormatSpec`, the loop builds a
-message in every iteration), the `context` call for `()` with a `String` message keeps an `Ok`
-(`AnyStringCtxPreservesOkSpec`), and the outcomes `htarget` names and of the view of `ctx` and of
-the calls of `check_permission`. No error reaches a `context` call on this path. -/
+`check_grant_permission_ok_empty` gives that case without the `format` assumption. Two set bits that
+are no `KeyPerm` give two checks of `KeyPerm::None`: the statement covers the runs in which both
+give the same answer (`Ok`). A run in which the policy answer changes between the two calls is
+outside the model. Hypotheses: the `context` calls with a `&str` message at a context value and at
+`()` keep an `Ok` (`AnyStrCtxPreservesOkSpec`), the `format` assumption (`AllocFmtFormatSpec`, the
+loop builds a message in every iteration), the `context` call for `()` with a `String` message keeps
+an `Ok` (`AnyStringCtxPreservesOkSpec`), and the outcomes `htarget` names and of the view of `ctx`
+and of the calls of `check_permission`. No error reaches a `context` call on this path. -/
 theorem check_grant_permission_ok
     (hfmt : AllocFmtFormatSpec)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
@@ -290,7 +257,7 @@ lowest such set bit. The result is an error with the same root
 cause as `e`. In the Rust source this path returns at the first failing check, so the bits above
 `i` do not matter to the result. Hypotheses: the `&str` `context` calls keep an `Ok`
 (`AnyStrCtxPreservesOkSpec`, as in `check_grant_permission_ok`), the `context` assumption for `()` with a
-`String` message on an error whose cause chain can be walked (`AnyhowStringCtxLaw`, used for the
+`String` message on an error whose cause chain can be walked (`AnyhowStringCtxSpec`, used for the
 error `e` with `walks e`), the `format` assumption (`AllocFmtFormatSpec`, the failing iteration builds its
 message before `context`), and the outcomes that `htarget` names and of the calls of
 `check_permission`. -/
@@ -299,7 +266,7 @@ theorem check_grant_permission_loop_err (walks : anyhow.Error → Prop)
     (hfmt : AllocFmtFormatSpec)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
     (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxS : AnyhowStringCtxSpec walks root Unit)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc) (c : CStr)
     (ctx : keystore2_selinux.Context) (hc : contextCStr ctx = ok c)
@@ -335,14 +302,14 @@ value of `Grant`), the key domain is `APP` with the caller uid equal to the name
 returning the target `ctx`, or `SELINUX` with the lookup returning `ctx`, the view of `ctx` is
 `c`, the check of `Grant` against `c` returned `Ok`, and for every set bit `i` the check of
 `KeyPerm::from(1 << i)` against `c` returned `Ok`. Every other branch of the body ends in an error
-under the laws: the foreign `APP` branch, the branch of an access vector with `Grant`, and the
-other domains build an error through `context`, and a failed `getcon`, lookup, `Grant` check or
+under the assumptions: the foreign `APP` branch, the branch of an access vector with `Grant`, and
+the other domains build an error through `context`, and a failed `getcon`, lookup, `Grant` check or
 loop check goes to `from_residual`. Hypotheses: the `context` calls on an `anyhow::Error` result
 keep an `Ok` (`AnyStrCtxPreservesOkSpec` for a context value and for `()` with a `&str` message,
 `AnyStringCtxPreservesOkSpec` for `()` with a `String` message) and never turn an `Err` into an `Ok`
 (`AnyStrCtxPreservesErrSpec`, `AnyCtxPreservesErrSpec`), the `context` assumptions for a SELinux error with
-a `&str` message (`SelinuxStrCtxLaw`) and for a keystore2 error with a `String` message
-(`KsStringCtxLaw`), and the outcome of the call. -/
+a `&str` message (`SelinuxStrCtxSpec`) and for a keystore2 error with a `String` message
+(`KsStringCtxSpec`), and the outcome of the call. -/
 theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
     (herrC : ExternalsMore.AnyStrCtxPreservesErrSpec keystore2_selinux.Context)
@@ -350,7 +317,7 @@ theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     (herrU : ExternalsMore.AnyStrCtxPreservesErrSpec Unit)
     (hctxS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
-    (hsel : SelinuxStrCtxLaw root) (hks : KsStringCtxLaw root)
+    (hsel : SelinuxStrCtxSpec root) (hks : KsStringCtxSpec root)
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
     (hok : permission.check_grant_permission caller_uid caller_ctx access_vec key =

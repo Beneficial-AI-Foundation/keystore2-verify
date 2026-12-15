@@ -1,42 +1,60 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 
+/-!
+# Spec theorem for `keystore2::database::KeystoreDB::set_deleted_blob`
+
+`set_deleted_blob` stores a blob and its metadata as a key blob of the key id `-1`, in an immediate
+transaction, and asks for garbage collection so that the blob is deleted later.
+
+`set_deleted_blob` runs an immediate transaction `TX_set_deleted_blob` whose closure stores the
+blob and its metadata as a key blob of the key id `-1` (`UNASSIGNED_KEY_ID`) with
+`set_blob_internal`, and asks for garbage collection. The spec theorem gives the outcome of the
+closure; the outcome of the method is the separate statement `set_deleted_blob_transaction`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{impl core::ops::function::Fn<(&'_2 rusqlite::transaction::Transaction<'_3>,), core::result::Result<(bool, ()), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{closure}<'_0, '_1>}::call`**
+
+boundary(KeystoreDB::set_blob_internal): the statement pins the arguments of the call (the
+transaction, the key id `UNASSIGNED_KEY_ID` (-1), the subcomponent `KEY_BLOB`, the blob and its
+metadata) and its outcome. The stored row is SQLite state that the model does not represent.
+conditional: if `set_blob_internal` returns `Ok ()`, the transaction closure returns
+`Ok (true, ())`: the garbage collector is asked to run. If it returns an error `e`, the transaction
+closure returns the same error. Hypotheses: `set_blob_internal` returns.
+message text not specified (idealisation I6)
+Intent: doc comment database.rs:1683-1686 (the blob is inserted so that the garbage collector
+deletes it later) and the code database.rs:1690-1699 (`.need_gc()`).
+Intent: the code database.rs:1690-1699 (`need_gc` keeps an error unchanged), so that
+`with_transaction` rolls the transaction back. -/
+@[step]
+theorem call_spec (tx : rusqlite.transaction.Transaction)
+    (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
+    (hset : database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
+      database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) ⦃ fun _ => True ⦄) :
+    call (blob, blob_metadata) tx ⦃ (result : core.result.Result (Bool × Unit) anyhow.Error) =>
+      match result with
+      | .Ok r =>
+          database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
+            database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) = ok (.Ok ()) ∧
+          r = (true, ())
+      | .Err e =>
+          database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
+            database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) =
+            ok (.Err e) ⦄ := by
+  sorry
+
+end keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
+
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
   CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
-
-/-! `set_deleted_blob` runs an immediate transaction `TX_set_deleted_blob` whose closure stores the
-blob and its metadata as a key blob of the key id `-1` (`UNASSIGNED_KEY_ID`) with
-`set_blob_internal`, and asks for garbage collection. -/
-
-/-- boundary(KeystoreDB::set_blob_internal): the statement pins the arguments of the call (the
-transaction, the key id `UNASSIGNED_KEY_ID` (-1), the subcomponent `KEY_BLOB`, the blob and its
-metadata) and its outcome. The stored row is SQLite state that the model does not represent.
-conditional: if `set_blob_internal` returns `Ok ()`, the transaction closure returns `Ok (true, ())`:
-the garbage collector is asked to run.
-Intent: doc comment database.rs:1683-1686 (the blob is inserted so that the garbage collector deletes
-it later) and the code database.rs:1690-1699 (`.need_gc()`). -/
-theorem set_deleted_blob_closure_ok (tx : rusqlite.transaction.Transaction)
-    (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
-    (hset : database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
-      database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) = ok (.Ok ())) :
-    deletedBlobFn.call (blob, blob_metadata) tx = ok (.Ok (true, ())) := by
-  sorry
-
-/-- boundary(KeystoreDB::set_blob_internal): the statement pins the arguments and the outcome of the
-call, as in `set_deleted_blob_closure_ok`.
-conditional: if `set_blob_internal` returns an error `e`, the transaction closure returns the same
-error.
-message text not specified (idealisation I6)
-Intent: the code database.rs:1690-1699 (`need_gc` keeps an error unchanged), so that
-`with_transaction` rolls the transaction back. -/
-theorem set_deleted_blob_closure_error (tx : rusqlite.transaction.Transaction)
-    (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData) (e : anyhow.Error)
-    (hset : database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
-      database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) = ok (.Err e)) :
-    deletedBlobFn.call (blob, blob_metadata) tx = ok (.Err e) := by
-  sorry
 
 /-- dropped effect: the rollback of the transaction when it is dropped after a closure error or a
 failed commit; the model does not represent the drop (idealisation I1).
@@ -82,3 +100,5 @@ theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     (hret : database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   sorry
+
+end Keystore2Verify.DatabaseKeystoreDb

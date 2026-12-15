@@ -1,38 +1,43 @@
 import Keystore2Verify.Specs.Defs.KmCompat
 
-namespace Keystore2Verify.KmCompat
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open keystore2.core.slice.Slice renaming starts_with → sliceStartsWith
-open keystore2.Shared0Slice.Insts.CoreCmpPartialEqVec renaming eq → sliceVecEq
-open km_compat renaming wrap_keyblob → wrapKeyblob, unwrap_keyblob → unwrapKeyblob
+/-!
+# Spec theorem for `KeyImportData::new`
 
-/-- exact: the import format `PKCS8` (the number 1) gives `Ok (Pkcs8 key_data)`; the data slice is
-stored unchanged. -/
-theorem key_import_data_new_pkcs8 (key_data : Slice Std.U8) :
-    km_compat.KeyImportData.new 1#i32 key_data = ok (.Ok (.Pkcs8 key_data)) := by
-  sorry
+`KeyImportData::new` turns an import format and a key slice into `Pkcs8` for the format 1, `Raw`
+for the format 3, and a service-specific error `UNSUPPORTED_KEY_FORMAT` for any other format.
 
-/-- exact: the import format `RAW` (the number 3) gives `Ok (Raw key_data)`; the data slice is
-stored unchanged. -/
-theorem key_import_data_new_raw (key_data : Slice Std.U8) :
-    km_compat.KeyImportData.new 3#i32 key_data = ok (.Ok (.Raw key_data)) := by
-  sorry
+Source: "keystore2/src/km_compat.rs"
+-/
 
-/-- conditional: any other import format gives `Err s`, where `s` is the binder status that
+namespace keystore2.km_compat.KeyImportData
+open Aeneas Aeneas.Std Result
+open Keystore2Verify
+
+/-- **Spec theorem for `keystore2::km_compat::{keystore2::km_compat::KeyImportData<'a>}::new`**
+
+exact: the import format `PKCS8` (the number 1) gives `Ok (Pkcs8 key_data)`, and the import format
+`RAW` (the number 3) gives `Ok (Raw key_data)`; the data slice is stored unchanged.
+conditional: any other import format gives `Err s`, where `s` is the binder status that
 `new_service_specific_error` makes from the code `UNSUPPORTED_KEY_FORMAT` (-17) and no message: its
 service-specific code, as a client reads it (`code`), is -17.
-Hypotheses: the format is neither 1 nor 3; the assumptions about the KeyMint `ErrorCode` constants
-and about `Status::new_service_specific_error` (stated for codes other than 0, which -17 is).
+Hypotheses, only for a format that is neither 1 nor 3: the assumptions about the KeyMint
+`ErrorCode` constants and about `Status::new_service_specific_error` (stated for codes other than 0,
+which -17 is). The formats 1 and 3 call neither.
 Intent: the body km_compat.rs:57-63 (an import format other than `PKCS8` and `RAW` is rejected with
 the service-specific error `UNSUPPORTED_KEY_FORMAT`). -/
-theorem key_import_data_new_err (key_format : Std.I32) (key_data : Slice Std.U8)
-    (code : binder.Status → Std.I32)
-    (h1 : key_format ≠ 1#i32) (h3 : key_format ≠ 3#i32)
-    (hec : ExternalsMore.KmErrorCodesSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code) :
-    ∃ s, km_compat.KeyImportData.new key_format key_data = ok (.Err s) ∧
-      binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32 := by
+@[step]
+theorem new_spec (code : binder.Status → Std.I32) (key_format : Std.I32)
+    (key_data : Slice Std.U8)
+    (hec : key_format ≠ 1#i32 → key_format ≠ 3#i32 → ExternalsMore.KmErrorCodesSpec)
+    (hnew : key_format ≠ 1#i32 → key_format ≠ 3#i32 →
+      ExternalsMore.StatusServiceSpecificSpec code) :
+    new key_format key_data ⦃ (result : core.result.Result KeyImportData binder.Status) =>
+      match result with
+      | .Ok v =>
+        (key_format = 1#i32 ∧ v = .Pkcs8 key_data) ∨ (key_format = 3#i32 ∧ v = .Raw key_data)
+      | .Err s =>
+        key_format ≠ 1#i32 ∧ key_format ≠ 3#i32 ∧
+        binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32 ⦄ := by
   sorry
 
-end Keystore2Verify.KmCompat
+end keystore2.km_compat.KeyImportData

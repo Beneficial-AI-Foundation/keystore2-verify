@@ -2,6 +2,10 @@ name = "keystore2-verify"
 version = "0.1.0"
 defaultTargets = ["Keystore2Verify"]
 
+# Disable auto-bound implicit variables package-wide so every binder is declared explicitly.
+[leanOptions]
+autoImplicit = false
+
 # The Lean backend of Aeneas, at the release whose `aeneas` and `charon` made the translation.
 [[require]]
 name = "aeneas"
@@ -16,7 +20,7 @@ srcDir = "formal"
 globs = ["Keystore2Verify.Extraction.+"]
 leanOptions = { weak.linter.style.nameCheck = false }
 
-# Handwritten laws and recalls (Specs) and theorem origins (Proofs) use the default linters.
+# Handwritten definitions and statements (Specs) and theorem origins (Proofs) use the default linters.
 [[lean_lib]]
 name = "Keystore2Verify"
 srcDir = "formal"

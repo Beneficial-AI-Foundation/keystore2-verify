@@ -19,9 +19,9 @@ theorem BootLevelKeyCache_finish_current (s s' : BootLevelKeyCache)
   rfl
 
 /-- conditional: `finish` returns a cache with the same current level and an empty queue. The
-hypothesis is the shared law for `VecDeque::clear`, for the view `view` of the queue. -/
+hypothesis is the shared assumption for `VecDeque::clear`, for the view `view` of the queue. -/
 theorem BootLevelKeyCache_finish_ok (view : View)
-    (hclear : ZVecQueueClearLaw view) (s : BootLevelKeyCache) :
+    (hclear : ZVecQueueClearSpec view) (s : BootLevelKeyCache) :
     ∃ s', BootLevelKeyCache.finish s = ok s' ∧ s'.current = s.current ∧ view s'.cache = [] := by
   obtain ⟨q, hq, hv⟩ := hclear s.cache
   exact ⟨{ s with cache := q }, by simp [BootLevelKeyCache.finish, hq], rfl, hv⟩

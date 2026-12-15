@@ -1,5 +1,15 @@
 import Keystore2Verify.Specs.Defs.Operation
 
+/-!
+# Spec theorems for `OperationDb::get`
+
+`get` locks the operation table and upgrades the weak reference in the slot at `index`: it returns
+`None` for an index outside the table and for an expired slot, and a strong reference to the
+operation for a live slot.
+
+Source: "keystore2/src/operation.rs"
+-/
+
 namespace Keystore2Verify.Operation
 open Aeneas Aeneas.Std Result keystore2
 open operation.OperationDb renaming get → operationDbGet
@@ -38,20 +48,6 @@ theorem operation_db_get_slot {I : Type}
     obs.outcome w (operationDbGet self index) := by
   sorry
 
-/-- conditional: if the index is not less than the length of the operation table, `get` returns
-`None`. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of `Mutex::lock`), the
-guard dereferences to the vector `v` (the outcome of `deref`), and the assumption about
-`Option::and_then` (`OptionAndThenSpec`). -/
-theorem operation_db_get_out_of_range (hand : OptionAndThenSpec)
-    (self : operation.OperationDb) (index : Std.Usize)
-    (mg : MutexGuard (alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global)))
-    (hlock : Mutex.lock self.operations = ok (.Ok mg))
-    (v : alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global))
-    (hderef : MutexGuard.Insts.CoreOpsDerefDeref.deref mg = ok v)
-    (hw : v.val.length ≤ index.val) :
-    operationDbGet self index = ok none := by
-  sorry
-
 /-- conditional: if the lock is poisoned (`Mutex::lock` returns an error `pe`), `get` panics
 (`expect`): it returns `fail`. Hypothesis: the outcome of `Mutex::lock`. -/
 theorem operation_db_get_poisoned (self : operation.OperationDb) (index : Std.Usize)
@@ -60,3 +56,31 @@ theorem operation_db_get_poisoned (self : operation.OperationDb) (index : Std.Us
     (hlock : Mutex.lock self.operations = ok (.Err pe)) :
     operationDbGet self index = fail Error.panic := by
   sorry
+
+end Keystore2Verify.Operation
+
+namespace keystore2.operation.OperationDb
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Operation
+open std.sync.poison.mutex
+
+/-- **Spec theorem for `keystore2::operation::{keystore2::operation::OperationDb}::get`**
+
+conditional: if the index is not less than the length of the operation table, `get` returns
+`None`. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of `Mutex::lock`), the
+guard dereferences to the vector `v` (the outcome of `deref`), and the assumption about
+`Option::and_then` (`OptionAndThenSpec`). An index inside the table is the statement
+`operation_db_get_slot`, and a poisoned lock is the panic equation `operation_db_get_poisoned`. -/
+@[step]
+theorem get_spec (hand : OptionAndThenSpec)
+    (self : operation.OperationDb) (index : Std.Usize)
+    (mg : MutexGuard (alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global)))
+    (hlock : Mutex.lock self.operations = ok (.Ok mg))
+    (v : alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+    (hderef : MutexGuard.Insts.CoreOpsDerefDeref.deref mg = ok v)
+    (hw : v.val.length ≤ index.val) :
+    get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
+      result = none ⦄ := by
+  sorry
+
+end keystore2.operation.OperationDb

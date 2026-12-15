@@ -1,31 +1,43 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
 
-namespace Keystore2Verify.LegacyImporter
-open Aeneas Aeneas.Std Result keystore2
-open legacy_importer.LegacyImporterState renaming check_empty → checkEmpty
+/-!
+# Spec theorem for `LegacyImporterState::check_empty`
 
-/-- conditional: if the legacy blob loader reports that the database is empty
-(`is_empty` returns `Ok true`), `check_empty` returns `STATE_EMPTY` (2). Hypotheses: the outcomes
-of `Arc::deref` on the loader and of `LegacyBlobLoader::is_empty` (a file system read). -/
-theorem check_empty_empty (self : legacy_importer.LegacyImporterState)
-    (lbl : legacy_blob.LegacyBlobLoader)
-    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader =
-      ok lbl)
-    (h : legacy_blob.LegacyBlobLoader.is_empty lbl = ok (.Ok true)) :
-    checkEmpty self = ok legacy_importer.LegacyImporter.STATE_EMPTY ∧
-      legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8 := by
+`check_empty` asks the legacy blob loader whether the legacy database is empty. It returns
+`STATE_EMPTY` if the loader says so, and `STATE_READY` if the loader says the database is not empty
+or fails. It never returns `STATE_UNINITIALIZED`.
+
+Source: "keystore2/src/legacy_importer.rs"
+-/
+
+namespace keystore2.legacy_importer.LegacyImporterState
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::legacy_importer::{keystore2::legacy_importer::LegacyImporterState}::check_empty`**
+
+boundary(Arc::deref, LegacyBlobLoader::is_empty): the statement pins the loader `lbl` that the `Arc`
+gives and the outcome `r` of `is_empty` on it; the directory of the legacy database that `is_empty`
+reads is file system state that the model does not represent (BD-121).
+conditional: `Arc::deref` on the loader returns `lbl` and `LegacyBlobLoader::is_empty lbl` returns
+`r`. If the loader reports that the database is empty (`r` is `Ok true`), `check_empty` returns
+`STATE_EMPTY` (2). If it reports that the database is not empty (`Ok false`), or fails (`Err`),
+`check_empty` returns `STATE_READY` (1). The state `STATE_UNINITIALIZED` is never returned.
+Hypotheses: the calls of `Arc::deref` on the loader and of `LegacyBlobLoader::is_empty` (a file
+system read) on the loader it returns return. -/
+@[step]
+theorem check_empty_spec (self : legacy_importer.LegacyImporterState)
+    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader
+      ⦃ fun _ => True ⦄)
+    (h : ∀ lbl, alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global
+      self.legacy_loader = ok lbl → legacy_blob.LegacyBlobLoader.is_empty lbl ⦃ fun _ => True ⦄) :
+    check_empty self ⦃ (result : Std.U8) =>
+      ∃ lbl r, alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global
+          self.legacy_loader = ok lbl ∧
+        legacy_blob.LegacyBlobLoader.is_empty lbl = ok r ∧
+        (r = .Ok true → result = legacy_importer.LegacyImporter.STATE_EMPTY ∧
+          legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8) ∧
+        (r ≠ .Ok true → result = legacy_importer.LegacyImporter.STATE_READY ∧
+          legacy_importer.LegacyImporter.STATE_READY = 1#u8) ⦄ := by
   sorry
 
-/-- conditional: if the legacy blob loader reports that the database is not empty
-(`Ok false`), or fails (`Err`), `check_empty` returns `STATE_READY` (1). The state
-`STATE_UNINITIALIZED` is never returned. Hypotheses: the outcomes of `Arc::deref` on the loader
-and of `LegacyBlobLoader::is_empty`. -/
-theorem check_empty_ready (self : legacy_importer.LegacyImporterState)
-    (lbl : legacy_blob.LegacyBlobLoader)
-    (hderef : alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.legacy_loader =
-      ok lbl)
-    (r : core.result.Result Bool anyhow.Error)
-    (h : legacy_blob.LegacyBlobLoader.is_empty lbl = ok r) (hr : r ≠ .Ok true) :
-    checkEmpty self = ok legacy_importer.LegacyImporter.STATE_READY ∧
-      legacy_importer.LegacyImporter.STATE_READY = 1#u8 := by
-  sorry
+end keystore2.legacy_importer.LegacyImporterState

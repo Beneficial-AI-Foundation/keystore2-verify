@@ -1,15 +1,25 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open error.Error.Insts.CoreConvertFromPostProcessorError
-  renaming «from» → errorFromPostProcessor
+/-!
+# Spec theorem for `keystore2::error::Error::from` (`PostProcessorError`)
 
-/-- exact: `Error::from` of a `PostProcessorError` returns the `BinderTransaction` variant that
+`From<PostProcessorError> for Error` wraps the status of the post-processor error in the
+`BinderTransaction` variant of `Error`.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error.Error.Insts.CoreConvertFromPostProcessorError
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::error::{impl core::convert::From<postprocessor_client::PostProcessorError> for keystore2::error::Error}::from`**
+
+exact: `Error::from` of a `PostProcessorError` returns the `BinderTransaction` variant that
 wraps its status. -/
-theorem Error_from_post_processor (s : postprocessor_client.PostProcessorError) :
-    errorFromPostProcessor s = ok (error.Error.BinderTransaction s) := by
+@[step]
+theorem from_spec (e : postprocessor_client.PostProcessorError) :
+    «from» e ⦃ (result : error.Error) =>
+      result = error.Error.BinderTransaction e ⦄ := by
   sorry
 
-end Keystore2Verify.Error
+end keystore2.error.Error.Insts.CoreConvertFromPostProcessorError

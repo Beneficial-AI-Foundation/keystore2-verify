@@ -40,11 +40,11 @@ theorem BootLevelKeyCache_expand_key_state
 /-- conditional: if `get_hkdf_key` returned `Err e` with the cache `s1`, then `expand_key`
 returns an `Err` with the same root cause and the cache `s1`. In the Rust source this path
 returns before `hkdf_expand` is called; the statement does not say that. Hypotheses: the
-outcome of `get_hkdf_key` (`hget`); the shared law `ResultContextLaw` for `Result::context`
-(`ContextKeyLaw`); the laws `format` and `from_str_nonconst`. -/
+outcome of `get_hkdf_key` (`hget`); the shared assumption `ResultContextAssumption` for
+`Result::context` (`ContextKeySpec`); the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (e : anyhow.Error) (hwe : walks e)
@@ -61,11 +61,11 @@ theorem BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
 /-- conditional: if `get_hkdf_key` returned `Ok None` with cache `s1`, then `expand_key` returns
 `Ok None` and cache `s1`. In the Rust source the lookup returns `Ok(None)` when the level is not
 accessible, and the `Option::map` of this path has no key to pass to `hkdf_expand`; the statement
-does not say either. Hypotheses: the outcome of `get_hkdf_key` (`hget`); `ContextKeyLaw` and
-`ContextCryptoLaw` (an `Ok` stays `Ok`); the laws `format` and `from_str_nonconst`. -/
+does not say either. Hypotheses: the outcome of `get_hkdf_key` (`hget`); `ContextKeySpec` and
+`ContextCryptoSpec` (an `Ok` stays `Ok`); the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (ROk none, s1)) :
@@ -83,11 +83,11 @@ theorem BootLevelKeyCache_expand_key_none (walks : anyhow.Error → Prop)
 /-- conditional: if `get_hkdf_key` returned `Ok (some k)` with the cache `s1`, and
 `hkdf_expand n k info` returned `Ok z`, then `expand_key` returns `Ok (some z)` and the cache
 `s1`. Hypotheses: the outcome of `get_hkdf_key` (`hget`); the view of `k` as a slice `sl`
-(`hderef`) and the outcome of `hkdf_expand` on it (`hexp`); `ContextKeyLaw` and
-`ContextCryptoLaw`; the laws `format` and `from_str_nonconst`. -/
+(`hderef`) and the outcome of `hkdf_expand` on it (`hexp`); `ContextKeySpec` and
+`ContextCryptoSpec`; the assumptions `format` and `from_str_nonconst`. -/
 theorem BootLevelKeyCache_expand_key_some (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k z : keystore2_crypto.zvec.ZVec)
@@ -111,7 +111,7 @@ the crypto error `ce`, and the cache `s1`. Hypotheses: as in `expand_key_some`, 
 `Err ce` of `hkdf_expand`. -/
 theorem BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctx : ContextKeyLaw walks root) (hcc : ContextCryptoLaw root) (hfmt : AllocFmtFormatSpec)
+    (hctx : ContextKeySpec walks root) (hcc : ContextCryptoSpec root) (hfmt : AllocFmtFormatSpec)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (s s1 : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info sl : Slice Std.U8)
     (k : keystore2_crypto.zvec.ZVec) (ce : keystore2_crypto.error.Error)
@@ -133,10 +133,10 @@ theorem BootLevelKeyCache_expand_key_err_expand (walks : anyhow.Error → Prop)
     optionTranspose, hderef, hexp, he]
 
 /-- conditional: if `expand_key` returns `Ok (some z)`, then `z` has exactly `n` bytes.
-Hypotheses: the shared law for the length of `hkdf_expand` (`KeystoreCryptoHkdfExpandSpec`);
-`ContextCryptoLaw` for the final call to `context`. -/
+Hypotheses: the shared assumption for the length of `hkdf_expand` (`KeystoreCryptoHkdfExpandSpec`);
+`ContextCryptoSpec` for the final call to `context`. -/
 theorem BootLevelKeyCache_expand_key_len (root : anyhow.Error → ErrRoot)
-    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hcc : ContextCryptoLaw root)
+    (hhkdf : KeystoreCryptoHkdfExpandSpec) (hcc : ContextCryptoSpec root)
     (s s' : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8)
     (z : keystore2_crypto.zvec.ZVec)
     (h : BootLevelKeyCache.expand_key s L n info = ok (ROk (some z), s')) :
@@ -175,7 +175,7 @@ theorem BootLevelKeyCache_expand_key_len (root : anyhow.Error → ErrRoot)
   · simp [resultFromResidual] at h
 
 /-- conditional: if `get_hkdf_key` fails (returns `fail x`), then `expand_key` fails with the same
-`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No law is needed. -/
+`x`. Hypothesis: the outcome of `get_hkdf_key` (`hget`). No shared assumption is needed. -/
 theorem BootLevelKeyCache_expand_key_fail_get_hkdf_key
     (s : BootLevelKeyCache) (L : BootLevel) (n : Std.Usize) (info : Slice Std.U8) (x : Error)
     (hget : BootLevelKeyCache.get_hkdf_key s L = fail x) :

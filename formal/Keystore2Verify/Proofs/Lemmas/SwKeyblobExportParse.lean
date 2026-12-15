@@ -44,12 +44,12 @@ theorem guard_arith : (3#usize * 4#usize : Result Std.Usize) = ok 12#usize ∧
     rw [hz, this]
 
 /-- A blob error of `new_from_serialized` for a short blob. -/
-theorem nfs_err_short (root : anyhow.Error → ErrRoot) (hlaw : BlobErrFmtLaws root)
-    (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
+theorem nfs_err_short (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSpecs root)
+    (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (h : data.val.length < minBlobLen) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
       IsBlobErr root e := by
-  obtain ⟨hnew, hctx, hfmt⟩ := hlaw
+  obtain ⟨hnew, hctx, hfmt⟩ := hspecs
   obtain ⟨n, hn, hn4⟩ := hsize
   obtain ⟨e0, he0, hr0⟩ := hnew (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
   obtain ⟨s, hs⟩ := hfmt noArgs
@@ -197,7 +197,7 @@ noncomputable def nfsAfter (data mac : Slice Std.U8)
 
 /-- For a blob of at least 21 bytes, `new_from_serialized` computes the MAC of all bytes but the
 last 8 and continues with `nfsAfter`. -/
-theorem nfs_eq (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
+theorem nfs_eq (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8) (hidden : Slice KeyParam)
     (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) :
     ∃ mac : Slice Std.U8, mac.val = data.val.drop (data.val.length - 8) ∧
@@ -237,7 +237,7 @@ theorem bind_ne_ok {A B : Type} (x : Result A) (k : A → Result B) (r : B)
   cases x <;> simp [hk]
 
 /-- A blob that is too short does not parse. -/
-theorem nfs_short_not_ok (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8)
+theorem nfs_short_not_ok (hsize : SizeOfSpec Std.U32 4) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (kb : sw_keyblob.KeyBlob) (h : data.val.length < minBlobLen) :
     sw_keyblob.KeyBlob.new_from_serialized data hidden ≠ ok (.Ok kb) := by
   obtain ⟨n, hn, hn4⟩ := hsize
@@ -255,15 +255,15 @@ theorem nfs_short_not_ok (hsize : SizeOfLaw Std.U32 4) (data : Slice Std.U8)
   simp
 
 /-- A blob of at least 21 bytes with a wrong MAC is an error of the blob class. -/
-theorem nfs_err_mac (root : anyhow.Error → ErrRoot) (hlaw : BlobErrLaws root)
-    (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec) (data : Slice Std.U8)
+theorem nfs_err_mac (root : anyhow.Error → ErrRoot) (hspecs : BlobErrSpecs root)
+    (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (h : minBlobLen ≤ data.val.length) (s : Slice Std.U8)
     (hs : s.val = data.val.take (data.val.length - 8)) (m : alloc.vec.Vec Std.U8)
     (hmac : sw_keyblob.KeyBlob.compute_hmac s hidden = ok (.Ok m))
     (hbad : data.val.drop (data.val.length - 8) ≠ m.val) :
     ∃ e, sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Err e) ∧
       IsBlobErr root e := by
-  obtain ⟨⟨hnew, hctx, hfmt⟩, hstr⟩ := hlaw
+  obtain ⟨⟨hnew, hctx, hfmt⟩, hstr⟩ := hspecs
   obtain ⟨mac, hmv, heq⟩ := nfs_eq hsize data hidden h s hs
   obtain ⟨b, hb, hbt⟩ := hne mac m
   have hbtrue : b = true := hbt.mpr (by rw [hmv]; exact hbad)
@@ -277,7 +277,7 @@ theorem nfs_err_mac (root : anyhow.Error → ErrRoot) (hlaw : BlobErrLaws root)
     core.hint.must_use, he1]
 
 /-- If `new_from_serialized` returns `Ok`, the length guard and the MAC check passed. -/
-theorem nfs_ok_mac (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem nfs_ok_mac (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (data : Slice Std.U8) (hidden : Slice KeyParam) (kb : sw_keyblob.KeyBlob)
     (h : sw_keyblob.KeyBlob.new_from_serialized data hidden = ok (.Ok kb)) :
     MacOk data hidden := by
@@ -312,7 +312,7 @@ theorem nfs_ok_mac (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
 
 /-- If the checks before the parameter lists pass, both lists parse and fewer than 8 bytes
 remain, `new_from_serialized` fails. -/
-theorem nfs_fail_rest (hsize : SizeOfLaw Std.U32 4) (hne : Shared0SliceNeSpec)
+theorem nfs_fail_rest (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
     (hfirst : CoreSliceFirstSpec) (hfrom : CoreNumU32FromNeBytesSpec) (data : Slice Std.U8)
     (hidden : Slice KeyParam) (hpast : PastKey data hidden) (d2 : Slice Std.U8)
     (hd2 : d2.val = data.val.drop (5 + u32At data.val 1))

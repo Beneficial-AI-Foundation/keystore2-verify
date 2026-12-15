@@ -1,32 +1,69 @@
 import Keystore2Verify.Specs.Defs.Utils
 
-namespace Keystore2Verify.Utils
-open Aeneas Aeneas.Std Result keystore2
-open utils.SecureUserId.Insts
-open CoreCmpPartialEqSecureUserId renaming eq → secureUserIdEq
-open CoreCloneClone renaming clone → secureUserIdClone
-open CoreCmpOrd renaming cmp → secureUserIdCmp
-open CoreCmpPartialOrdSecureUserId renaming partial_cmp → secureUserIdPartialCmp
+/-!
+# Spec theorems for the derived trait implementations of `keystore2::utils::SecureUserId`
 
-/-- exact: `SecureUserId::eq` never fails and returns `true` exactly when the two numbers
+`SecureUserId` is a newtype for a signed integer. Its derived `PartialEq`, `Clone`, `Ord` and
+`PartialOrd` implementations never fail: they compare the two numbers as signed integers, or copy
+the value.
+
+Source: "keystore2/src/utils.rs"
+-/
+
+namespace keystore2.utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::SecureUserId> for keystore2::utils::SecureUserId}::eq`**
+
+exact: `SecureUserId::eq` never fails and returns `true` exactly when the two numbers
 are equal. -/
-theorem secureUserId_eq (x y : utils.SecureUserId) :
-    secureUserIdEq x y = ok (decide (x = y)) := by
+@[step]
+theorem eq_spec (self other : utils.SecureUserId) :
+    eq self other ⦃ (result : Bool) =>
+      result = decide (self = other) ⦄ := by
   sorry
 
-/-- exact: `SecureUserId::clone` never fails and returns its argument. -/
-theorem secureUserId_clone (x : utils.SecureUserId) : secureUserIdClone x = ok x := by
+end keystore2.utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId
+
+namespace keystore2.utils.SecureUserId.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::SecureUserId}::clone`**
+
+exact: `SecureUserId::clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : utils.SecureUserId) :
+    clone self ⦃ (result : utils.SecureUserId) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `SecureUserId::cmp` never fails. It compares the two numbers as signed integers. -/
-theorem secureUserId_cmp (x y : utils.SecureUserId) :
-    secureUserIdCmp x y = ok (compare x.val y.val) := by
+end keystore2.utils.SecureUserId.Insts.CoreCloneClone
+
+namespace keystore2.utils.SecureUserId.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::Ord for keystore2::utils::SecureUserId}::cmp`**
+
+exact: `SecureUserId::cmp` never fails. It compares the two numbers as signed integers. -/
+@[step]
+theorem cmp_spec (self other : utils.SecureUserId) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare self.val other.val ⦄ := by
   sorry
 
-/-- exact: `SecureUserId::partial_cmp` never fails and returns `Some` of the signed comparison of
+end keystore2.utils.SecureUserId.Insts.CoreCmpOrd
+
+namespace keystore2.utils.SecureUserId.Insts.CoreCmpPartialOrdSecureUserId
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::SecureUserId> for keystore2::utils::SecureUserId}::partial_cmp`**
+
+exact: `SecureUserId::partial_cmp` never fails and returns `Some` of the signed comparison of
 the two numbers. -/
-theorem secureUserId_partial_cmp (x y : utils.SecureUserId) :
-    secureUserIdPartialCmp x y = ok (some (compare x.val y.val)) := by
+@[step]
+theorem partial_cmp_spec (self other : utils.SecureUserId) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare self.val other.val) ⦄ := by
   sorry
 
-end Keystore2Verify.Utils
+end keystore2.utils.SecureUserId.Insts.CoreCmpPartialOrdSecureUserId

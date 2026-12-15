@@ -25,7 +25,7 @@ message dropped; `Err` gets the message through `ext_context`).
 Record `ks2-ext-core-result-result-insts-anyhowcontext-context`.
 Domain: every keystore2 error and every `T`; call sites: all translated uses (not restricted). -/
 abbrev KsCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (Blanket CoreErrorError) StringDisplay)
 
 /-- The type of a loaded attestation key: its guard, key blob, certificate and blob metadata. -/
@@ -92,5 +92,24 @@ Domain: completed Binder reads and context construction; call sites: attestation
 def CheckKeyPermissionContract (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
     (sid : Option core.ffi.c_str.CStr) (ready : PermissionInputsReady) : Prop :=
   CheckKeyPermissionAssumption root uid sid ready utils.check_key_permission
+
+open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts renaming
+  CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck in
+/-- The `load_key_entry` call of `load_attest_key_blob_and_cert` (attestation_key_utils.rs:108). -/
+noncomputable def loadAttestationEntry (db : database.KeystoreDB)
+    (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
+    (caller_uid : utils.AppUid) :
+    Result (core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error ×
+      database.KeystoreDB) :=
+  database.KeystoreDB.load_key_entry loadCheck db key database.KeyType.Client
+    database.KeyEntryLoadBits.BOTH caller_uid ()
+
+/-- After the load gives `key_id_guard` and `key_entry`: the contexts and the guard drop return. -/
+def AttestationEntryUseContract (root : anyhow.Error → ErrRoot)
+    (dropsGuard : database.KeyIdGuard → Prop) (key_id_guard : database.KeyIdGuard)
+    (key_entry : database.KeyEntry) : Prop :=
+  KsCtxAssumption root (alloc.vec.Vec Std.U8 × database.BlobMetaData) ∧
+  (∀ kb, key_entry.key_blob_info = some kb → KsCtxAssumption root (alloc.vec.Vec Std.U8)) ∧
+  (key_entry.key_blob_info = none ∨ key_entry.cert = none → dropsGuard key_id_guard)
 
 end Keystore2Verify.AttestationKeyUtils

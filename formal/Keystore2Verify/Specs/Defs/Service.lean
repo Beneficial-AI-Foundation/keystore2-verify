@@ -309,4 +309,34 @@ def CountKeyEntriesContract (walks : anyhow.Error → Prop) (root : anyhow.Error
     (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String) : Prop :=
   CountKeyEntriesAssumption walks root legacy dbCount entries utils.count_key_entries
 
+/-- The lookup, `DB`, and `DB.with` of the closure `inst` on `capture k`, return. -/
+def ServiceLookupDispatchContract {F R : Type}
+    (inst : core.ops.function.FnOnce F (core.cell.RefCell database.KeystoreDB) R)
+    (capture : KeyDescriptor.KeyDescriptor → F) (self : service.KeystoreService)
+    (domain : Domain.Domain) (ns : Std.I64)
+    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB)) : Prop :=
+  service.KeystoreService.get_key_descriptor_for_lookup self domain ns ⦃ fun _ => True ⦄ ∧
+  (∀ k, service.KeystoreService.get_key_descriptor_for_lookup self domain ns = ok (.Ok k) →
+    globals.DB ⦃ fun _ => True ⦄) ∧
+  (∀ k lk, service.KeystoreService.get_key_descriptor_for_lookup self domain ns = ok (.Ok k) →
+    globals.DB = ok lk →
+    ExternalsMore.DbWithSpec cell ∧
+    std.thread.local.LocalKey.with inst lk (capture k) ⦃ fun _ => True ⦄)
+
+/-- `result` is the lookup error, or the outcome of `DB.with` of `inst` on `capture k`. -/
+def ServiceLookupDispatchOutcome {F T : Type}
+    (inst : core.ops.function.FnOnce F (core.cell.RefCell database.KeystoreDB)
+      (core.result.Result T anyhow.Error))
+    (capture : KeyDescriptor.KeyDescriptor → F) (self : service.KeystoreService)
+    (domain : Domain.Domain) (ns : Std.I64) (result : core.result.Result T anyhow.Error) :
+    Prop :=
+  match result with
+  | .Ok v => ∃ k lk,
+      service.KeystoreService.get_key_descriptor_for_lookup self domain ns = ok (.Ok k) ∧
+      globals.DB = ok lk ∧ std.thread.local.LocalKey.with inst lk (capture k) = ok (.Ok v)
+  | .Err e => service.KeystoreService.get_key_descriptor_for_lookup self domain ns = ok (.Err e) ∨
+      ∃ k lk, service.KeystoreService.get_key_descriptor_for_lookup self domain ns = ok (.Ok k) ∧
+        globals.DB = ok lk ∧ std.thread.local.LocalKey.with inst lk (capture k) = ok (.Err e)
+
 end Keystore2Verify.Service

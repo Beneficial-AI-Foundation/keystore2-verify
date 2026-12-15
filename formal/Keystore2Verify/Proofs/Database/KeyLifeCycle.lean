@@ -1,32 +1,70 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.KeyLifeCycle.Insts
-open CoreCloneClone renaming clone → keyLifeCycleClone
-open CoreCmpPartialEqKeyLifeCycle renaming eq → keyLifeCycleEq
-open CoreCmpOrd renaming cmp → keyLifeCycleCmp
-open CoreCmpPartialOrdKeyLifeCycle renaming partial_cmp → keyLifeCyclePartialCmp
+/-!
+# Spec theorems for `KeyLifeCycle`
 
-/-- exact: `clone` never fails and returns its argument. -/
-theorem key_life_cycle_clone (x : database.KeyLifeCycle) : keyLifeCycleClone x = ok x := by
+`KeyLifeCycle` is the state of a key in the database: existing, live or unreferenced. The
+statements cover the derived `clone`, `eq`, `cmp` and `partial_cmp`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::KeyLifeCycle}::clone`**
+
+exact: `clone` never fails and returns its argument. -/
+@[step]
+theorem clone_spec (self : database.KeyLifeCycle) :
+    clone self ⦃ (result : database.KeyLifeCycle) =>
+      result = self ⦄ := by
   sorry
 
-/-- exact: `eq` never fails. It returns `true` exactly when the two values are the same
+end keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
+
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyLifeCycle> for keystore2::database::KeyLifeCycle}::eq`**
+
+exact: `eq` never fails. It returns `true` exactly when the two values are the same
 variant. -/
-theorem key_life_cycle_eq (a b : database.KeyLifeCycle) :
-    ∃ r, keyLifeCycleEq a b = ok r ∧ (r = true ↔ a = b) := by
+@[step]
+theorem eq_spec (self other : database.KeyLifeCycle) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-/-- exact: `cmp` never fails. It compares the position of the variants: `Existing` is smaller
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
+
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyLifeCycle}::cmp`**
+
+exact: `cmp` never fails. It compares the position of the variants: `Existing` is smaller
 than `Live`, which is smaller than `Unreferenced`. -/
-theorem key_life_cycle_cmp (a b : database.KeyLifeCycle) :
-    keyLifeCycleCmp a b = ok (compare (keyLifeCycleRank a) (keyLifeCycleRank b)) := by
+@[step]
+theorem cmp_spec (self other : database.KeyLifeCycle) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = compare (keyLifeCycleRank self) (keyLifeCycleRank other) ⦄ := by
   sorry
 
-/-- exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
-theorem key_life_cycle_partial_cmp (a b : database.KeyLifeCycle) :
-    keyLifeCyclePartialCmp a b =
-      ok (some (compare (keyLifeCycleRank a) (keyLifeCycleRank b))) := by
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
+
+namespace keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyLifeCycle> for keystore2::database::KeyLifeCycle}::partial_cmp`**
+
+exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
+@[step]
+theorem partial_cmp_spec (self other : database.KeyLifeCycle) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (compare (keyLifeCycleRank self) (keyLifeCycleRank other)) ⦄ := by
   sorry
+
+end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle

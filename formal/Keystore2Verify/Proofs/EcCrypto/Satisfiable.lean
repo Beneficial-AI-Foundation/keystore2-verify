@@ -5,27 +5,28 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 
 /-!
-# The crypto laws of `ec_crypto.rs` can hold together
+# The crypto assumptions of `ec_crypto.rs` can hold together
 
-The laws about the secret vector are stated over one view `deref` of the vector as a slice. A set
-of laws that cannot hold together, or that hold only when no crypto call succeeds, would make
-every statement that assumes them empty. The statement below gives one carrier and one set of
-functions for which the shared length laws and the four laws of `Specs/Defs/EcCrypto.lean` hold
-together, and in which five of the seven functions have a call that returns `Ok` and the other two
-(`marshal` and `to_oct`) return `Ok` on every input.
+The assumptions about the secret vector are stated over one view `deref` of the vector as a slice. A
+set of assumptions that cannot hold together, or that hold only when no crypto call succeeds, would
+make every statement that assumes them empty. The statement below gives one carrier and one set of
+functions for which the shared length assumptions and the four assumptions of
+`Specs/Defs/EcCrypto.lean` hold together, and in which five of the seven functions have a call that
+returns `Ok` and the other two (`marshal` and `to_oct`) return `Ok` on every input.
 -/
 
 /-- exact: there are a carrier `Z` for the secret vector, a view `deref` of it as a slice and one
-function for each of the seven external calls, such that `TotalLaw deref`, `HkdfExpandLenLaw`,
-`HkdfExtractLenLaw`, `SaltLenLaw` and the four laws `EcKeyMarshalLenLaw`, `PointToOctLenLaw`,
-`AesGcmEncryptLenLaw` and `AesGcmDecryptLenLaw` hold together. The functions `expand`, `extract`,
-`salt`, `enc` and `dec` have a call that returns `Ok`. `marshal` and `to_oct` return `Ok` on every
-input of their inhabited abstract carrier `Unit`. This does not assume an inhabitant or a
-reachable successful call for either extracted input type. The model is `Z := Slice U8` with `deref` the identity: every
-function always returns `Ok`, with a vector of zeros of the length that its law asks for (the
+function for each of the seven external calls, such that `TotalAssumption deref`,
+`HkdfExpandLenAssumption`, `HkdfExtractLenAssumption`, `SaltLenAssumption` and the four assumptions
+`EcKeyMarshalLenAssumption`, `PointToOctLenAssumption`, `AesGcmEncryptLenAssumption` and
+`AesGcmDecryptLenAssumption` hold together. The functions `expand`, `extract`, `salt`, `enc` and
+`dec` have a call that returns `Ok`. `marshal` and `to_oct` return `Ok` on every input of their
+inhabited abstract carrier `Unit`. This does not assume an inhabitant or a reachable successful call
+for either extracted input type. The model is `Z := Slice U8` with `deref` the identity: every
+function always returns `Ok`, with a vector of zeros of the length that its assumption asks for (the
 ciphertext of the encryption is the message, and the plaintext of the decryption is the ciphertext).
 -/
-theorem ec_crypto_laws_satisfiable :
+theorem ec_crypto_assumptions_satisfiable :
     ∃ (Z : Type) (deref : Z → Result (Slice Std.U8))
       (expand : Std.Usize → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result Z keystore2_crypto.error.Error))
@@ -41,9 +42,10 @@ theorem ec_crypto_laws_satisfiable :
         keystore2_crypto.error.Error))
       (dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result Z keystore2_crypto.error.Error)),
-      TotalLaw deref ∧ HkdfExpandLenLaw deref expand ∧ HkdfExtractLenLaw deref extract ∧
-      SaltLenLaw salt ∧ EcKeyMarshalLenLaw deref marshal ∧ PointToOctLenLaw to_oct ∧
-      AesGcmEncryptLenLaw enc ∧ AesGcmDecryptLenLaw deref dec ∧
+      TotalAssumption deref ∧ HkdfExpandLenAssumption deref expand ∧
+      HkdfExtractLenAssumption deref extract ∧ SaltLenAssumption salt ∧
+      EcKeyMarshalLenAssumption deref marshal ∧ PointToOctLenAssumption to_oct ∧
+      AesGcmEncryptLenAssumption enc ∧ AesGcmDecryptLenAssumption deref dec ∧
       (∃ n prk info z, expand n prk info = ok (.Ok z)) ∧
       (∃ secret salt' z, extract secret salt' = ok (.Ok z)) ∧
       (∃ s, salt = ok (.Ok s)) ∧

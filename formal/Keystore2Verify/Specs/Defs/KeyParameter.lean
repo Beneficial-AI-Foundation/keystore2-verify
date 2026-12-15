@@ -625,4 +625,41 @@ def SecurityLevelTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption SecurityLevel.SecurityLevel.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption SecurityLevel.SecurityLevel.Insts.CoreCmpOrd.cmp
 
+/-- The trait calls of `cmp` on two values of the same enum variant return. -/
+def KeyParameterEnumCmpContract (self other : KeyParameterValue) : Prop :=
+  (∀ a b, self = .KeyPurpose a → other = .KeyPurpose b → KeyPurposeTraitsSpec) ∧
+  (∀ a b, self = .Algorithm a → other = .Algorithm b → AlgorithmTraitsSpec) ∧
+  (∀ a b, self = .BlockMode a → other = .BlockMode b → BlockModeTraitsSpec) ∧
+  (∀ a b, self = .Digest a → other = .Digest b → DigestTraitsSpec) ∧
+  (∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b → DigestTraitsSpec) ∧
+  (∀ a b, self = .PaddingMode a → other = .PaddingMode b → PaddingModeTraitsSpec) ∧
+  (∀ a b, self = .EcCurve a → other = .EcCurve b → EcCurveTraitsSpec) ∧
+  (∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b → MlDsaVariantTraitsSpec) ∧
+  (∀ a b, self = .HardwareAuthenticatorType a → other = .HardwareAuthenticatorType b →
+    ExternalsMore.HardwareAuthenticatorTypeTraitsSpec) ∧
+  (∀ a b, self = .KeyOrigin a → other = .KeyOrigin b → KeyOriginTraitsSpec)
+
+/-- On two values of the same enum variant, `cmp` compares their `i32` codes. -/
+def KeyParameterEnumCmp (self other : KeyParameterValue) (result : Ordering) : Prop :=
+  (∀ a b, self = .KeyPurpose a → other = .KeyPurpose b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .Algorithm a → other = .Algorithm b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .BlockMode a → other = .BlockMode b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .Digest a → other = .Digest b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .RsaOaepMgfDigest a → other = .RsaOaepMgfDigest b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .PaddingMode a → other = .PaddingMode b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .EcCurve a → other = .EcCurve b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .MlDsaVariant a → other = .MlDsaVariant b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .HardwareAuthenticatorType a → other = .HardwareAuthenticatorType b →
+    result = compare (a : Std.I32).val (b : Std.I32).val) ∧
+  (∀ a b, self = .KeyOrigin a → other = .KeyOrigin b →
+    result = compare (a : Std.I32).val (b : Std.I32).val)
+
 end Keystore2Verify.KeyParameter

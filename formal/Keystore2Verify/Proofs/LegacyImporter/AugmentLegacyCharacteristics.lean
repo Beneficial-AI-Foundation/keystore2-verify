@@ -1,16 +1,25 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
 
-namespace Keystore2Verify.LegacyImporter
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.RemoteProvisioning
-open legacy_importer renaming
-  augment_legacy_characteristics_file_with_key_characteristics → augmentLegacy
+/-!
+# Spec theorem for `augment_legacy_characteristics_file_with_key_characteristics`
+
+The function appends to `from_km` those parameters of `legacy` whose value (the security level is
+ignored) is not already in the result, in order. A parameter that repeats a value is skipped.
+
+Source: "keystore2/src/legacy_importer.rs"
+-/
+
+namespace keystore2.legacy_importer
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyImporter Keystore2Verify.RemoteProvisioning
 open key_parameter.KeyParameterValue.Insts
   renaming CoreCmpPartialEqKeyParameterValue → valueEqInst
-open legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
+open augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
   renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → augClosure
 
-/-- conditional: the result is `from_km` followed by those parameters of `legacy`, in order, whose
+/-- **Spec theorem for `keystore2::legacy_importer::augment_legacy_characteristics_file_with_key_characteristics`**
+
+conditional: the result is `from_km` followed by those parameters of `legacy`, in order, whose
 value is not equal (`eqv`) to the value of any element already in the vector, including a
 parameter pushed earlier in the same call (`augmentList`). Only the value is compared, not the
 security level. A parameter that repeats a value is skipped, and for an empty `legacy` the result
@@ -25,7 +34,8 @@ requires at most `max 4 (2 * (augmentList eqv from_km.val legacy.val).length)` e
 capacity-overflow panic above `isize::MAX` bytes (idealisation I5).
 Intent: the doc comment legacy_importer.rs:890-895 ("augments the former with entries from the
 latter only if no equivalent entry is present ignoring the security level of enforcement"). -/
-theorem augment_legacy_characteristics
+@[step]
+theorem augment_legacy_characteristics_file_with_key_characteristics_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
     (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
@@ -35,9 +45,10 @@ theorem augment_legacy_characteristics
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
       Std.Isize.max) :
-    ∃ v, augmentLegacy (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)
-        from_km legacy = ok v ∧
-      v.val = augmentList eqv from_km.val legacy.val := by
+    augment_legacy_characteristics_file_with_key_characteristics
+        (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
+      ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
+      result.val = augmentList eqv from_km.val legacy.val ⦄ := by
   sorry
 
-end Keystore2Verify.LegacyImporter
+end keystore2.legacy_importer

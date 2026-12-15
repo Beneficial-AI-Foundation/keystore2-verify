@@ -1,98 +1,107 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 
-namespace Keystore2Verify.KeyParameter
-open Aeneas Aeneas.Std Result keystore2
+/-!
+# Spec theorems for the methods of `KeyParameter`
+
+`KeyParameter::new`, `key_parameter_value`, `security_level`, `into_key_parameter` and
+`into_authorization` read or convert the two fields of a `KeyParameter`, a value and a security
+level. `get_tag` is the tag of the value.
+
+Source: "keystore2/src/key_parameter.rs"
+-/
+
+namespace keystore2.key_parameter.KeyParameter
+open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open key_parameter (KeyParameterValue)
-open key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
-  renaming eq → valueEq
-open key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clone → valueClone
-open key_parameter.KeyParameterValue.Insts.CoreCmpOrd renaming cmp → valueCmp
-open key_parameter.KeyParameterValue renaming get_tag → valueGetTag
-open key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter renaming eq → paramEq
-open key_parameter.KeyParameter.Insts.CoreCloneClone renaming clone → paramClone
-open key_parameter.KeyParameter.Insts.CoreCmpOrd renaming cmp → paramCmp
-open key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter 
-  renaming partial_cmp → paramPartialCmp
-open key_parameter.KeyParameter renaming get_tag → paramGetTag
-open key_parameter.KeyParameter.impl renaming security_level → paramSecurityLevel
-open keystore2.alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue renaming «from» → kmParamFrom
-open Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm renaming eq → algorithmEq
-open Algorithm.Algorithm.Insts.CoreCloneClone renaming clone → algorithmClone
-open Algorithm.Algorithm.Insts.CoreCmpOrd renaming cmp → algorithmCmp
-open BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode renaming eq → blockModeEq
-open BlockMode.BlockMode.Insts.CoreCloneClone renaming clone → blockModeClone
-open BlockMode.BlockMode.Insts.CoreCmpOrd renaming cmp → blockModeCmp
-open Digest.Digest.Insts.CoreCmpPartialEqDigest renaming eq → digestEq
-open Digest.Digest.Insts.CoreCloneClone renaming clone → digestClone
-open Digest.Digest.Insts.CoreCmpOrd renaming cmp → digestCmp
-open EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve renaming eq → ecCurveEq
-open EcCurve.EcCurve.Insts.CoreCloneClone renaming clone → ecCurveClone
-open EcCurve.EcCurve.Insts.CoreCmpOrd renaming cmp → ecCurveCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCloneClone
-  renaming clone → hardwareAuthenticatorTypeClone
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd
-  renaming cmp → hardwareAuthenticatorTypeCmp
-open KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin renaming eq → keyOriginEq
-open KeyOrigin.KeyOrigin.Insts.CoreCloneClone renaming clone → keyOriginClone
-open KeyOrigin.KeyOrigin.Insts.CoreCmpOrd renaming cmp → keyOriginCmp
-open KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose renaming eq → keyPurposeEq
-open KeyPurpose.KeyPurpose.Insts.CoreCloneClone renaming clone → keyPurposeClone
-open KeyPurpose.KeyPurpose.Insts.CoreCmpOrd renaming cmp → keyPurposeCmp
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant renaming eq → mlDsaVariantEq
-open MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone renaming clone → mlDsaVariantClone
-open MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd renaming cmp → mlDsaVariantCmp
-open PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode renaming eq → paddingModeEq
-open PaddingMode.PaddingMode.Insts.CoreCloneClone renaming clone → paddingModeClone
-open PaddingMode.PaddingMode.Insts.CoreCmpOrd renaming cmp → paddingModeCmp
-open SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel renaming eq → securityLevelEq
-open SecurityLevel.SecurityLevel.Insts.CoreCloneClone renaming clone → securityLevelClone
-open SecurityLevel.SecurityLevel.Insts.CoreCmpOrd renaming cmp → securityLevelCmp
+open keystore2.android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.KeyParameter
 
-/-- exact: `KeyParameter::new` returns the parameter with the given value and security level. -/
-theorem key_parameter_new (v : KeyParameterValue) (s : SecurityLevel.SecurityLevel) :
-    key_parameter.KeyParameter.new v s = ok { value := v, security_level := s } := by
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::new`**
+
+`KeyParameter::new` returns the parameter with the given value and security level.
+Intent: the doc comment key_parameter.rs:1068 (an instance of `KeyParameter` from the value and
+the security level) and the body key_parameter.rs:1070. -/
+@[step]
+theorem new_spec (value : key_parameter.KeyParameterValue)
+    (security_level : SecurityLevel.SecurityLevel) :
+    new value security_level ⦃ (result : key_parameter.KeyParameter) =>
+      result = { value := value, security_level := security_level } ⦄ := by
   sorry
 
-/-- exact: the tag of a parameter is the tag of its value. -/
-theorem key_parameter_get_tag (p : key_parameter.KeyParameter) :
-    paramGetTag p = valueGetTag p.value := by
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::key_parameter_value`**
+
+`key_parameter_value` returns the value of the parameter.
+Intent: the doc comment key_parameter.rs:1095 (returns the key parameter value) and the body
+key_parameter.rs:1097. -/
+@[step]
+theorem key_parameter_value_spec (self : key_parameter.KeyParameter) :
+    key_parameter_value self ⦃ (result : key_parameter.KeyParameterValue) =>
+      result = self.value ⦄ := by
   sorry
 
-/-- exact: `key_parameter_value` returns the value of the parameter. -/
-theorem key_parameter_key_parameter_value (p : key_parameter.KeyParameter) :
-    key_parameter.KeyParameter.key_parameter_value p = ok p.value := by
-  sorry
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::into_key_parameter`**
 
-/-- exact: `security_level` returns the security level of the parameter. -/
-theorem key_parameter_security_level (p : key_parameter.KeyParameter) :
-    paramSecurityLevel p = ok p.security_level := by
-  sorry
-
-/-- conditional: `into_key_parameter` converts the value of the parameter and drops the security
-level: the result is the KeyMint parameter with the tag of the value (`tagNum`) and its union arm
-(`kmArm`). Hypothesis: the contract for the conversion `From<KeyParameterValue>` for the KeyMint
+`into_key_parameter` converts the value of the parameter and drops the security level: the result
+is the KeyMint parameter with the tag of the value (`tagNum`) and its union arm (`kmArm`).
+Hypothesis: the contract for the conversion `From<KeyParameterValue>` for the KeyMint
 `KeyParameter`, which the extraction leaves opaque.
 Intent: the doc comment key_parameter.rs:1105 (the KeyMint wire type of the parameter) and the
 expansion of the conversion documented at key_parameter.rs:557-570; the tests
 `test_convert_to_wire_*` (key_parameter/wire_tests.rs:26-78). -/
-theorem key_parameter_into_key_parameter (p : key_parameter.KeyParameter)
+@[step]
+theorem into_key_parameter_spec (self : key_parameter.KeyParameter)
     (h : KmParamFromValueContract) :
-    key_parameter.KeyParameter.into_key_parameter p =
-      ok { tag := tagNum p.value, value := kmArm p.value } := by
+    into_key_parameter self ⦃ (result : KeyParameter.KeyParameter) =>
+      result = { tag := tagNum self.value, value := kmArm self.value } ⦄ := by
   sorry
 
-/-- conditional: `into_authorization` returns the authorization with the security level of the
-parameter and the converted value: the KeyMint parameter with the tag of the value (`tagNum`) and
-its union arm (`kmArm`). Hypothesis: the contract for the conversion.
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::into_authorization`**
+
+`into_authorization` returns the authorization with the security level of the parameter and the
+converted value: the KeyMint parameter with the tag of the value (`tagNum`) and its union arm
+(`kmArm`). Hypothesis: the contract for the conversion.
 Intent: the doc comment key_parameter.rs:1110-1112 (an internal parameter becomes the
 `Authorization` wire type with its security level) and key_parameter.rs:557-570. -/
-theorem key_parameter_into_authorization (p : key_parameter.KeyParameter)
+@[step]
+theorem into_authorization_spec (self : key_parameter.KeyParameter)
     (h : KmParamFromValueContract) :
-    key_parameter.KeyParameter.into_authorization p =
-      ok { securityLevel := p.security_level,
-           keyParameter := { tag := tagNum p.value, value := kmArm p.value } } := by
+    into_authorization self ⦃ (result : Authorization.Authorization) =>
+      result = { securityLevel := self.security_level,
+                 keyParameter := { tag := tagNum self.value, value := kmArm self.value } } ⦄ := by
+  sorry
+
+end keystore2.key_parameter.KeyParameter
+
+namespace keystore2.key_parameter.KeyParameter.impl
+open Aeneas Aeneas.Std Result
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::security_level`**
+
+`security_level` returns the security level of the parameter.
+Intent: the doc comment key_parameter.rs:1100 (returns the security level of this key parameter)
+and the body key_parameter.rs:1102. -/
+@[step]
+theorem security_level_spec (self : key_parameter.KeyParameter) :
+    security_level self ⦃ (result : SecurityLevel.SecurityLevel) =>
+      result = self.security_level ⦄ := by
+  sorry
+
+end keystore2.key_parameter.KeyParameter.impl
+
+namespace Keystore2Verify.KeyParameter
+open Aeneas Aeneas.Std Result keystore2
+open key_parameter.KeyParameterValue renaming get_tag → valueGetTag
+open key_parameter.KeyParameter renaming get_tag → paramGetTag
+
+/-- exact: the tag of a parameter is the tag of its value. -/
+theorem key_parameter_get_tag (p : key_parameter.KeyParameter) :
+    paramGetTag p = valueGetTag p.value := by
   sorry
 
 end Keystore2Verify.KeyParameter

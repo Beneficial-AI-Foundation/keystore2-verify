@@ -1,65 +1,68 @@
 import Keystore2Verify.Specs.Defs.Error
 
-namespace Keystore2Verify.Error
-open Aeneas Aeneas.Std Result keystore2
+/-!
+# Spec theorem for `keystore2::error::log_client_error`
+
+`log_client_error` logs an error that is returned to a client, at the level that the error log
+level policy gives (no level: no log). The function has no result, and log events are not
+specified, so the statement only says that it returns.
+
+Source: "keystore2/src/error.rs"
+-/
+
+namespace keystore2.error
+open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals
-open core.cmp.PartialOrd.le renaming trait_default → leTraitDefault
-open log.Level.Insts renaming CoreCmpPartialOrdLevelFilter → levelFilterOrd
 
-/-- termination only: the function only logs, and log events are not specified (idealisation I6).
-exact: `log_client_error` with no level returns `()`. In the Rust source this path returns
-before `AppUid::calling` is called.
-Intent: the doc comment of `log_client_error` (error.rs:65: the error is logged according to the
-error log level policy; the function has no result). -/
-theorem log_client_error_none (e : anyhow.Error) :
-    error.log_client_error none e = ok () := by
-  sorry
+/-- **Spec theorem for `keystore2::error::log_client_error`**
 
-/-- termination only: the function only logs, and log events are not specified (idealisation I6).
-conditional: `log_client_error` with a level that the filters of `log!` reject returns `()`: the
-level is above `STATIC_MAX_LEVEL`, or it is not but is above the current `max_level()`. In the Rust
-source the calling uid is read, and `log!` compares the level with the two filters and returns
-before it builds or renders the record, so the error `e` is not formatted. Hypotheses: the call
-that reads the calling uid returns `ok u`; the outcomes of the two comparisons and of the read of
-`max_level` (one read, idealisation I3).
-Intent: the doc comment of `log_client_error` (error.rs:65: the error is logged according to the
-error log level policy; the function has no result); the code error.rs:66-70. -/
-theorem log_client_error_some_filtered (l : log.Level) (e : anyhow.Error) (u : Std.U32)
-    (lf : log.LevelFilter)
-    (huid : binder.ThreadState.get_calling_uid = ok u)
-    (hfilt : leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok false ∨
-      (leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok true ∧ log.max_level = ok lf ∧
-        leTraitDefault levelFilterOrd l lf = ok false)) :
-    error.log_client_error (some l) e = ok () := by
-  sorry
-
-/-- termination only: the function only logs, and log events are not specified (idealisation I6).
-conditional: `log_client_error` with a level that passes the two filters of `log!` returns `()`,
-for an error `e` whose rendering returns (`formats e`). In the Rust source the calling uid is
-read and the record `"{e:?} for {uid:?}"` is handed to the global logger, which renders it when it
-writes it: the `Debug` text of `e` (its message, the messages of its causes, its backtrace), which
-can panic when a `Display` of a cause panics. `formats e` observes that this rendering of `e`
-returns normally; the text is not stated.
-The translation erases the arguments of the record (`core::fmt::Arguments` is `Unit`, idealisation
-I10): its result does not depend on `e`, and the rendering is not in the model. So a rendering that
-panics, which makes the Rust call panic, is not represented, and nothing is stated about it; this
-statement covers the runs in which the rendering of `e` returns. The rendering of the uid (a derived
-`Debug` of an integer) and the logger itself are covered by the assumptions about `log` in
-`Externals.lean`.
-Hypotheses: the call that reads the calling uid returns `ok u`; the outcomes `true` of the two
-comparisons and the level `lf` that `max_level` returns (one read, idealisation I3); the
-assumptions about `loc` and `log`; the observation `formats` of the rendering, at `e`.
-Domain: errors `e` whose rendering `{e:?}` returns; call sites: error.rs:69 (the `log!` of
+termination only: the function only logs, and log events are not specified (idealisation I6).
+conditional: `log_client_error` returns `()`. With no level, in the Rust source this path returns
+before `AppUid::calling` is called. With a level `l`, the calling uid is read, and `log!` compares
+`l` with the two filters: the static maximum level (`STATIC_MAX_LEVEL`), and, only when `l` passes
+it, the runtime maximum level `lf` that `log::max_level` returns (one read, idealisation I3). A
+level that a filter rejects returns before the record is built or rendered, so the error `e` is
+not formatted. A level that passes both filters hands the record `"{e:?} for {uid:?}"` to the
+global logger, which renders it when it writes it: the `Debug` text of `e` (its message, the
+messages of its causes, its backtrace), which can panic when a `Display` of a cause panics.
+Only on that path, `formats e` observes that this rendering of `e` returns normally; the text is
+not stated. The translation erases the arguments of the record (`core::fmt::Arguments` is `Unit`,
+idealisation I10): its result does not depend on `e`, and the rendering is not in the model. So a
+rendering that panics, which makes the Rust call panic, is not represented, and nothing is stated
+about it; on the path where `level = some l` and `l` passes both filters, this statement covers the
+runs in which the rendering of `e` returns. With no level, or with a level that a filter rejects,
+the call returns `()` without the formatter and the statement covers every `e`. The rendering of
+the uid (a derived `Debug` of an integer) and the logger itself are covered by the assumptions
+about `log` in `Externals.lean`.
+Hypotheses: only with a level `l`: the call that reads the calling uid returns, and the comparison
+of `l` with `STATIC_MAX_LEVEL` returns. Only when, in addition, `l` passes `STATIC_MAX_LEVEL`: the
+assumption `LogMaxLevelSpec` for the read of the runtime level, and the comparison of `l` with the
+level `lf` that this read returns returns. Only when, in addition, `l` passes `lf`: the assumptions
+about `loc` and `log`, and the observation `formats` of the rendering, at `e`.
+Domain: when `level = some l` and `l` passes both `STATIC_MAX_LEVEL` and the runtime level, errors
+`e` whose rendering `{e:?}` returns; with no level, or a level that a filter rejects, every error
+`e`, because that path does not call the formatter; call sites: error.rs:69 (the `log!` of
 `log_client_error`, reached through the macro `log_client_err!`).
 Intent: the doc comment of `log_client_error` (error.rs:65: the error is logged according to the
 error log level policy; the function has no result); the code error.rs:66-70. -/
-theorem log_client_error_some_logged (formats : anyhow.Error → Prop) (l : log.Level)
-    (e : anyhow.Error) (u : Std.U32) (lf : log.LevelFilter)
-    (huid : binder.ThreadState.get_calling_uid = ok u)
-    (hstatic : leTraitDefault levelFilterOrd l log.STATIC_MAX_LEVEL = ok true)
-    (hmax : log.max_level = ok lf) (hle : leTraitDefault levelFilterOrd l lf = ok true)
-    (hloc : LogLocSpec) (hlog : LogPrivateApiLogSpec) (hfmt : formats e) :
-    error.log_client_error (some l) e = ok () := by
+@[step]
+theorem log_client_error_spec (formats : anyhow.Error → Prop) (level : Option log.Level)
+    (e : anyhow.Error)
+    (h_uid : ∀ l, level = some l → binder.ThreadState.get_calling_uid ⦃ fun _ => True ⦄)
+    (h_log : ∀ l, level = some l →
+      core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter l
+          log.STATIC_MAX_LEVEL ⦃ fun _ => True ⦄ ∧
+      (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter l
+          log.STATIC_MAX_LEVEL = ok true →
+        LogMaxLevelSpec ∧
+        ∀ lf, log.max_level = ok lf →
+          core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter l
+              lf ⦃ fun _ => True ⦄ ∧
+          (core.cmp.PartialOrd.le.trait_default log.Level.Insts.CoreCmpPartialOrdLevelFilter l
+              lf = ok true →
+            LogLocSpec ∧ LogPrivateApiLogSpec ∧ formats e))) :
+    log_client_error level e ⦃ (result : Unit) =>
+      result = () ⦄ := by
   sorry
 
-end Keystore2Verify.Error
+end keystore2.error

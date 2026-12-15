@@ -50,7 +50,7 @@ theorem grant_body_some_ok (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt
     (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
       = ok (.Ok ()))
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw walks root Unit) :
+    (hctxS : AnyhowStringCtxSpec walks root Unit) :
     ∃ it', permission.check_grant_permission_loop0.body caller_ctx target it
       = ok (.cont it') ∧ it'.vec = it.vec ∧ it'.pos.val = i + 1 := by
   obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
@@ -67,7 +67,8 @@ theorem grant_body_some_ok (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt
 
 /-- A step of the loop at a set bit whose check returns an error `e` finishes with an error that
 has the root cause of `e`. -/
-theorem grant_body_some_err (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt.Arguments) = ok s)
+theorem grant_body_some_err {walks : anyhow.Error → Prop}
+    (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt.Arguments) = ok s)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c)
     (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)
@@ -75,7 +76,7 @@ theorem grant_body_some_err (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fm
     (e : anyhow.Error) (hwe : walks e)
     (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
       = ok (.Err e))
-    (root : anyhow.Error → ErrRoot) (hctxS : AnyhowStringCtxLaw walks root Unit) :
+    (root : anyhow.Error → ErrRoot) (hctxS : AnyhowStringCtxSpec walks root Unit) :
     ∃ e', permission.check_grant_permission_loop0.body caller_ctx target it
       = ok (.done (.Err e')) ∧ root e' = root e := by
   obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
@@ -91,22 +92,6 @@ theorem grant_body_some_err (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fm
     fromResidual]
   erw [Std.bind_ok, Std.bind_ok, hs]
   simp [he']
-
-/-- A step of the loop at a set bit whose check fails with `x` fails with `x`. -/
-theorem grant_body_some_fail
-    (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
-    (hc : contextCStr target = ok c)
-    (it : permission.perm.IntoIter) (i : Nat) (hi : NextBit it.vec it.pos.val i)
-    (kp : permission.KeyPerm) (hkp : keyPermFromI32 (bitVal i) = ok kp) (x : Error)
-    (hchk : keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp
-      = fail x) :
-    permission.check_grant_permission_loop0.body caller_ctx target it = fail x := by
-  obtain ⟨kp0, it', hk0, hn, hv, hp⟩ := into_iter_next_some it i hi
-  rw [hk0] at hkp; simp only [Result.ok.injEq] at hkp; subst hkp
-  have hc' : contextCStr target = ok c := hc
-  unfold permission.check_grant_permission_loop0.body
-  rw [hn]
-  simp [hc', hchk]
 
 /-- A step of the loop with no set bit at the position or above finishes with `Ok`. -/
 theorem grant_body_none (caller_ctx : CStr) (target : keystore2_selinux.Context)
@@ -150,7 +135,7 @@ theorem grant_loop_fail (caller_ctx : CStr) (target : keystore2_selinux.Context)
 /-- If every set bit at the position or above passes its check, the loop returns `Ok`. -/
 theorem grant_loop_ok (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxS : AnyhowStringCtxSpec walks root Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c) :
     ∀ (k : Nat) (it : permission.perm.IntoIter), 32 - it.pos.val = k → it.pos.val ≤ 32 →
@@ -183,7 +168,7 @@ loop that starts at the position of the lowest set bit `i` satisfies `Q`, then s
 from any earlier position at which no set bit below `i` is skipped. -/
 theorem grant_loop_first (hfmt : AllocFmtFormatSpec) (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxS : AnyhowStringCtxSpec walks root Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c)
     (Q : Result (core.result.Result Unit anyhow.Error) → Prop) (s : permission.KeyPermSet)
@@ -267,7 +252,7 @@ private theorem grant_body_some_err_not_ok
 
 /-- If the loop returns `Ok`, every set bit at the position or above passed its check. -/
 theorem grant_loop_inv (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (hctxS : AnyhowStringCtxLaw walks root Unit)
+    (hctxS : AnyhowStringCtxSpec walks root Unit)
     (herr : ExternalsMore.AnyCtxPreservesErrSpec Unit)
     (caller_ctx : CStr) (target : keystore2_selinux.Context) (c : CStr)
     (hc : contextCStr target = ok c) :

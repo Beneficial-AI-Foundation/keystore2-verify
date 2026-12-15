@@ -1,26 +1,56 @@
 import Keystore2Verify.Specs.Defs.Database
 
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.EncryptedBy.Insts
-open CoreCmpPartialEqEncryptedBy renaming eq → encryptedByEq
-open CoreCmpOrd renaming cmp → encryptedByCmpFn
-open CoreCmpPartialOrdEncryptedBy renaming partial_cmp → encryptedByPartialCmp
+/-!
+# Spec theorems for `EncryptedBy`
 
-/-- exact: `eq` never fails. It returns `true` exactly when both are `Password`, or both are
+`EncryptedBy` says whether a blob is encrypted by a password or by the key with a given id.
+The statements cover the derived `eq`, `cmp` and `partial_cmp`.
+
+Source: "keystore2/src/database.rs"
+-/
+
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::EncryptedBy> for keystore2::database::EncryptedBy}::eq`**
+
+exact: `eq` never fails. It returns `true` exactly when both are `Password`, or both are
 `KeyId` with the same id. -/
-theorem encrypted_by_eq (a b : database.EncryptedBy) :
-    ∃ r, encryptedByEq a b = ok r ∧ (r = true ↔ a = b) := by
+@[step]
+theorem eq_spec (self other : database.EncryptedBy) :
+    eq self other ⦃ (result : Bool) =>
+      result = true ↔ self = other ⦄ := by
   sorry
 
-/-- exact: `cmp` never fails. `Password` is smaller than every `KeyId`, and two `KeyId` are
+end keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
+
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpOrd
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::EncryptedBy}::cmp`**
+
+exact: `cmp` never fails. `Password` is smaller than every `KeyId`, and two `KeyId` are
 ordered by their ids. -/
-theorem encrypted_by_cmp (a b : database.EncryptedBy) :
-    encryptedByCmpFn a b = ok (encryptedByCmp a b) := by
+@[step]
+theorem cmp_spec (self other : database.EncryptedBy) :
+    cmp self other ⦃ (result : Ordering) =>
+      result = encryptedByCmp self other ⦄ := by
   sorry
 
-/-- exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
-theorem encrypted_by_partial_cmp (a b : database.EncryptedBy) :
-    encryptedByPartialCmp a b = ok (some (encryptedByCmp a b)) := by
+end keystore2.database.EncryptedBy.Insts.CoreCmpOrd
+
+namespace keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Database
+
+/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::EncryptedBy> for keystore2::database::EncryptedBy}::partial_cmp`**
+
+exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
+@[step]
+theorem partial_cmp_spec (self other : database.EncryptedBy) :
+    partial_cmp self other ⦃ (result : Option Ordering) =>
+      result = some (encryptedByCmp self other) ⦄ := by
   sorry
+
+end keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy

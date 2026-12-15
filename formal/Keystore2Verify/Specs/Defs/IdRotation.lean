@@ -39,7 +39,7 @@ as `ErrRoot.other`.
 Domain: every `SystemTimeError` (it has no source) and every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev SystemTimeCtxAssumption (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun _ => ErrRoot.other) root
+  ResultContextAssumption (fun _ => ErrRoot.other) root
     (context (T := T) (Blanket std.time.SystemTimeError.Insts.CoreErrorError) StringDisplay)
 
 /-- Assumption about an external function: `Option::context` with a `String` message (record
@@ -144,5 +144,83 @@ def PathBufCloneAssumption {β : Type} (view : std.path.PathBuf → β)
 Domain: every path; call sites: all translated uses (not restricted). -/
 def PathBufCloneSpec {β : Type} (view : std.path.PathBuf → β) : Prop :=
   PathBufCloneAssumption view std.path.PathBuf.Insts.CoreCloneClone.clone
+
+/-- `fs::metadata` gives `md`, and `creation_datetime.duration_since(UNIX_EPOCH)` gives `d`. -/
+def CreationDurationRead (self : id_rotation.IdRotationState)
+    (creation_datetime : std.time.SystemTime) (md : std.fs.Metadata) (d : core.time.Duration) :
+    Prop :=
+  ∃ st, statTimestamp self = ok (.Ok md) ∧ std.time.SystemTime.UNIX_EPOCH = ok st ∧
+    std.time.SystemTime.duration_since creation_datetime st = ok (.Ok d)
+
+/-- The period count, its `u32` conversion and the rotation time of id_rotation.rs:72-75 return. -/
+def RotationTimeContract (root : anyhow.Error → ErrRoot) (rootIo : core.io.error.Error → ErrRoot)
+    (nanos : std.time.SystemTime → Int) (dnanos : core.time.Duration → Nat)
+    (creation_datetime : std.time.SystemTime) : Prop :=
+  Database.UnixEpochSpec nanos ∧ Database.DurationSinceSpec nanos dnanos ∧
+  Database.DurationAsMillisSpec dnanos ∧ ExternalsMore.DurationFromSecsSpec dnanos ∧
+  U32TryFromU128Spec ∧
+  (Std.U32.max < periodsSince (nanos creation_datetime) →
+    nanos creation_datetime / 1000000 ≤ Std.U128.max ∧
+    ErrorFromAssumption root (fun _ => ErrRoot.other)
+      (anyhow.Error.Insts.CoreConvertFrom.from
+        core.num.error.TryFromIntError.Insts.CoreErrorError)) ∧
+  (periodsSince (nanos creation_datetime) ≤ Std.U32.max →
+    ExternalsMore.DurationMulU32Spec dnanos ∧ Database.SystemTimeCheckedAddSpec nanos dnanos ∧
+    OptionContextSpec root ∧ IoCtxAssumption rootIo root std.time.SystemTime)
+
+/-- `fs::metadata` fails with `e0` of kind `NotFound`: the timestamp file does not exist. -/
+def TimestampMissing (self : id_rotation.IdRotationState) (e0 : core.io.error.Error) : Prop :=
+  statTimestamp self = ok (.Err e0) ∧
+    core.io.error.Error.kind e0 = ok core.io.error.ErrorKind.NotFound
+
+/-- `fs::metadata` fails with `e0`, of a kind other than `NotFound`. -/
+def TimestampOpenError (self : id_rotation.IdRotationState) (e0 : core.io.error.Error) : Prop :=
+  statTimestamp self = ok (.Err e0) ∧
+    ∃ k, core.io.error.Error.kind e0 = ok k ∧ k ≠ core.io.error.ErrorKind.NotFound
+
+/-- `e` is `e0` with the context "Failed to open timestamp file." (id_rotation.rs:86). -/
+def TimestampOpenErrorContext (e0 : core.io.error.Error) (e : anyhow.Error) : Prop :=
+  ∃ args, ∃ msg : String,
+    core.fmt.Arguments.from_str_nonconst
+      (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file.") = ok args ∧
+    alloc.fmt.format args = ok msg ∧
+    core.result.Result.Insts.AnyhowContext.context (T := Bool)
+      (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e0) msg = ok (.Err e)
+
+/-- The file exists, and `b` says whether its `mtime` is at or after the rotation time. -/
+def RotationTimeCompared (nanos : std.time.SystemTime → Int) (self : id_rotation.IdRotationState)
+    (creation_datetime : std.time.SystemTime) (b : Bool) : Prop :=
+  ∃ md d m, CreationDurationRead self creation_datetime md d ∧
+    periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
+    std.fs.Metadata.modified md = ok (.Ok m) ∧
+    b = decide (periodStart (nanos creation_datetime) ≤ nanos m)
+
+/-- The timestamp file does not exist, and `File::create` makes it. -/
+def RotationTimestampCreated (self : id_rotation.IdRotationState) : Prop :=
+  ∃ e0 f, TimestampMissing self e0 ∧ createTimestamp self = ok (.Ok f)
+
+/-- The file exists, and `creation_datetime.duration_since(UNIX_EPOCH)` fails. -/
+def RotationBeforeEpoch (self : id_rotation.IdRotationState)
+    (creation_datetime : std.time.SystemTime) : Prop :=
+  ∃ md st se, statTimestamp self = ok (.Ok md) ∧ std.time.SystemTime.UNIX_EPOCH = ok st ∧
+    std.time.SystemTime.duration_since creation_datetime st = ok (.Err se)
+
+/-- The file exists, and the period count of `creation_datetime` does not fit in a `u32`. -/
+def RotationPeriodOverflow (nanos : std.time.SystemTime → Int)
+    (self : id_rotation.IdRotationState) (creation_datetime : std.time.SystemTime) : Prop :=
+  ∃ md d, CreationDurationRead self creation_datetime md d ∧
+    Std.U32.max < periodsSince (nanos creation_datetime)
+
+/-- The file exists, the period count fits, and `metadata.modified()` fails. -/
+def RotationModifiedTimeFailed (nanos : std.time.SystemTime → Int)
+    (self : id_rotation.IdRotationState) (creation_datetime : std.time.SystemTime) : Prop :=
+  ∃ md d ie, CreationDurationRead self creation_datetime md d ∧
+    periodsSince (nanos creation_datetime) ≤ Std.U32.max ∧
+    std.fs.Metadata.modified md = ok (.Err ie)
+
+/-- The timestamp file does not exist, and `File::create` fails. -/
+def RotationTimestampCreateFailed (self : id_rotation.IdRotationState) : Prop :=
+  ∃ e0 ce, TimestampMissing self e0 ∧ createTimestamp self = ok (.Err ce)
 
 end Keystore2Verify.IdRotation

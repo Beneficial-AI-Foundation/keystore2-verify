@@ -37,7 +37,7 @@ open alloc.string.String renaming push_str → stringPushStr
 
 /-! ## The `context` calls with a standard error type
 
-`Externals.lean` has the assumption for a call on an `anyhow::Error` (`AnyCtxLaw`). The two other
+`Externals.lean` has the assumption for a call on an `anyhow::Error` (`AnyCtxSpec`). The two other
 kinds of call in these methods start from a keystore2 error or from a `rusqlite` error. -/
 
 /-- A call `Err(keystore2_error).context(s)` with a `String` message, on a result that holds a
@@ -46,7 +46,7 @@ Domain: every keystore2 error (no variant of `error::Error` has a source, error.
 error's cause chain ends at it), every `String` context, every `T`;
 call sites: all translated uses (not restricted). -/
 abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextLaw (fun x => ErrRoot.ks x) root
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
     (context (T := T) (StdBlanket KsErrorError) StringDisplay)
 
 /-- A call `r.context(s)` with a `String` message, on a result that holds a `rusqlite::Error` and
@@ -184,7 +184,7 @@ database.rs:2046, the transaction closure of `store_new_certificate`);
 call sites: all translated uses (not restricted). -/
 abbrev DateTimeStrCtxSpec (rootDt : database.DateTimeError → ErrRoot)
     (root : anyhow.Error → ErrRoot) : Prop :=
-  ResultContextLaw rootDt root
+  ResultContextAssumption rootDt root
     (context (T := database.DateTime)
       (StdBlanket database.DateTimeError.Insts.CoreErrorError)
       (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
@@ -198,9 +198,19 @@ user bound to `?`. -/
 def deleteGrantsSql : String :=
   "DELETE FROM persistent.grant WHERE cast ( (grantee/100000) as int) = ?;"
 
+/-- The `conn.execute(sql, [user])` call of `delete_received_grants` on the connection `c`. -/
+noncomputable def executeDeleteReceivedGrants (c : rusqlite.Connection) (sv : Str)
+    (user : utils.AndroidUserId) : Result (core.result.Result Std.Usize rusqlite.error.Error) :=
+  rusqlite.Connection.execute Shared0SliceShared1P.Insts.RusqliteParamsParams c sv
+    (Array.to_slice (Array.make 1#usize [ Dyn.mk _ I32.Insts.RusqliteTypesTo_sqlToSql user ]))
+
 /-- The SQL text that `pragma` builds (database.rs:3128, translation patch
 `05`): `PRAGMA persistent.{name}`, for the name `nm`. -/
 def pragmaSql (nm : String) : String := "PRAGMA persistent." ++ nm
+
+/-- The bytes of `root/persistent.sqlite`, the path that `make_persistent_path` builds. -/
+def persistentSqlitePathBytes (root : List Std.U8) : List Std.U8 :=
+  LegacyBlob.pathPush root (toStr "persistent.sqlite").val
 
 /-! ## The connections of keystore2 -/
 
@@ -432,6 +442,37 @@ def DescriptorRowGetSpec (noRows : rusqlite.error.Error) : Prop :=
       (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
         (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql
           alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
+
+/-- `row.get::<_, i32>(0)` in the row reader of `load_key_descriptor` reads the domain `i`. -/
+def DescriptorDomainRead (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
+    (i : Std.I64) : Prop :=
+  ∃ v0, cell row 0#usize = some v0 ∧ vref v0 = .integer i ∧
+    (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)
+
+/-- `row.get::<_, i64>(1)` in the row reader of `load_key_descriptor` reads the namespace `n`. -/
+def DescriptorNamespaceRead (cell : ExternalsMore.RowCells)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row)
+    (n : Std.I64) : Prop :=
+  ∃ v1, cell row 1#usize = some v1 ∧ vref v1 = .integer n
+
+/-- The `FromSql` and column-name premises of the row reader of `load_key_descriptor`. -/
+def KeyDescriptorRowContract (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue) (row : rusqlite.row.Row) :
+    Prop :=
+  (∀ (i : Std.I64) v1, DescriptorDomainRead cell vref row i → cell row 1#usize = some v1 →
+    ExternalsMore.I64FromSqlSpec vref fsk) ∧
+  (∀ (i n : Std.I64) v2, DescriptorDomainRead cell vref row i →
+    DescriptorNamespaceRead cell vref row n → cell row 2#usize = some v2 →
+    ExternalsMore.OptionStringFromSqlSpec vref fsk) ∧
+  (∀ v, cell row 0#usize = some v → (¬ ∃ i, vref v = .integer i) →
+    ExternalsMore.Utf8Ok (colName row 0#usize)) ∧
+  (∀ (i : Std.I64) v, DescriptorDomainRead cell vref row i → cell row 1#usize = some v →
+    (¬ ∃ n, vref v = .integer n) → ExternalsMore.Utf8Ok (colName row 1#usize)) ∧
+  (∀ (i n : Std.I64) v, DescriptorDomainRead cell vref row i →
+    DescriptorNamespaceRead cell vref row n → cell row 2#usize = some v →
+    vref v ≠ .null → (¬ ∃ bs, vref v = .text bs) → ExternalsMore.Utf8Ok (colName row 2#usize))
 
 /-- Assumption about an external function, over `column_result` of `String`: a text column whose
 bytes are the UTF-8 encoding of `s` gives `Ok s`; a text column that is not valid UTF-8 gives an
@@ -781,6 +822,60 @@ Domain: successful keyentry deletions; call sites: database.rs:2329, 2517, 2699,
 def RemoveKeyRowsFlagContract (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat) : Prop :=
   ∀ tx id, RowChangeFlagAssumption (deleted tx id) (database.KeystoreDB.remove_key_rows tx id)
 
+/-! ### The steps of `store_new_certificate` -/
+
+/-- `store_new_certificate` creates the entry `g` and stores `cert` as its `CERT_CHAIN` blob. -/
+def CertificateBlobStored (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ())
+
+/-- `CertificateBlobStored`, then `KeyMetaData::new`, `now` and `add` give `m0`, `t` and `m1`. -/
+def CertificateMetadataPrepared (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard)
+    (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData) : Prop :=
+  CertificateBlobStored tx d ns kt u cert g ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1
+
+/-- `CertificateMetadataPrepared`, then `store_in_db` stores the metadata `m1` for `g`. -/
+def CertificateMetadataStored (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain)
+    (ns : Std.I64) (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8)
+    (g : database.KeyIdGuard)
+    (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData) : Prop :=
+  CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ())
+
+/-- With the entry `g`, a later step of `store_new_certificate` returns an error. -/
+def CertificateGuardDropRequired (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (cert : Slice Std.U8) (a : String) (g : database.KeyIdGuard) : Prop :=
+  (∃ x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Err x)) ∨
+  (∃ m0 x, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Err x)) ∨
+  (∃ m0 t m1 x, database.KeystoreDB.set_blob_internal tx g
+      database.SubComponentType.CERT_CHAIN (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Err x)) ∨
+  (∃ (m0 : database.KeyMetaData) (t : database.DateTime) (m1 : database.KeyMetaData)
+      (sa : Str) (x : anyhow.Error),
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()) ∧
+    database.KeyMetaData.new = ok m0 ∧ database.DateTime.now = ok (.Ok t) ∧
+    database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1 ∧
+    database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()) ∧
+    sa.val = ExternalsMore.utf8Bytes a ∧
+    database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x))
+
 /-! ## Loading a key entry -/
 
 open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts renaming
@@ -874,7 +969,8 @@ abbrev LoadEntryCommit : Type :=
 /-- The run reads the key components of the access tuple `acc` on the transaction `tx` (observation
 `post`): `tx` is the first transaction, or the new one, in which resolving the key again by its id
 (`keyIdDescriptor`) succeeded. -/
-def LoadEntryReadTx (post : LoadEntryPost access) (self : database.KeystoreDB)
+def LoadEntryReadTx {access : LoadEntryAccess} (post : LoadEntryPost access)
+    (self : database.KeystoreDB)
     (key : Keystore2Verify.Permission.KeyDesc) (kt : database.KeyType) (uid : utils.AppUid)
     (acc : database.KeyAccessInfo) (tx : rusqlite.transaction.Transaction) : Prop :=
   access self key kt uid = .Ok acc ∧
@@ -967,7 +1063,8 @@ and the root classifier `root`: a failure of rolling back or restarting, of reso
 by its id in the new transaction, of `load_key_components` on the transaction where the run reads
 it, or of its commit, is returned with its root cause; when the components are read and the commit
 succeeds, the result is the guard of the key id of `acc` and the entry read. -/
-def LoadEntryAfterCheck (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
+def LoadEntryAfterCheck {access : LoadEntryAccess} (post : LoadEntryPost access)
+    (commitTx : LoadEntryCommit)
     (root : anyhow.Error → ErrRoot) (self : database.KeystoreDB)
     (key : Keystore2Verify.Permission.KeyDesc) (kt : database.KeyType)
     (lb : database.KeyEntryLoadBits) (uid : utils.AppUid) (acc : database.KeyAccessInfo)
@@ -1327,6 +1424,31 @@ def LoadBlobComponentsContract (stock : rusqlite.Connection → Prop)
   LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
     database.KeystoreDB.load_blob_components
 
+/-- In `load_key_components`, the metadata read returns `Ok` and the blob read returns `Ok b`. -/
+def KeyBlobsLoaded (tx : rusqlite.transaction.Transaction) (load_bits : database.KeyEntryLoadBits)
+    (key_id : Std.I64) (b : BlobComponents) : Prop :=
+  ∃ m, database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
+    database.KeystoreDB.load_blob_components key_id load_bits tx = ok (.Ok b)
+
+/-- In `load_key_components`, the first two reads return `Ok` and the parameter read `Ok ps`. -/
+def KeyParametersLoaded (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64)
+    (ps : alloc.vec.Vec key_parameter.KeyParameter) : Prop :=
+  ∃ b, KeyBlobsLoaded tx load_bits key_id b ∧
+    database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps)
+
+/-- The four reads of `load_key_components` return `Ok`, and `ent` is the entry built from them. -/
+def KeyComponentsLoaded (tx : rusqlite.transaction.Transaction)
+    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64) (ent : database.KeyEntry) : Prop :=
+  ∃ m has kbi cert chain ps u,
+    database.KeyMetaData.load_from_db key_id tx = ok (.Ok m) ∧
+    database.KeystoreDB.load_blob_components key_id load_bits tx =
+      ok (.Ok (has, kbi, cert, chain)) ∧
+    database.KeystoreDB.load_key_parameters key_id tx = ok (.Ok ps) ∧
+    database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Ok u) ∧
+    ent = { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain,
+            km_uuid := u, parameters := ps, metadata := m, pure_cert := (¬ has) }
+
 /-! ## Storage sizes -/
 
 /-- The two column reads of the first row of the size query (database.rs:1220).
@@ -1508,5 +1630,240 @@ def FindAuthTokenEntryContract
   ∀ (P : Type) (inst : core.ops.function.Fn P database.AuthTokenEntry Bool),
     AuthTokenPredicate inst →
     FindAuthTokenEntryAssumption inst tokens (database.perboot.PerbootDB.find_auth_token_entry inst)
+
+/-! ### The steps of `store_new_key` -/
+
+/-- `store_new_key` stores the superseded blob of `bi` (if any) for the entry `g` as `KEY_BLOB`. -/
+def StoreNewKeySupersededStored (tx : rusqlite.transaction.Transaction)
+    (g : database.KeyIdGuard) (bi : database.BlobInfo) : Prop :=
+  ∀ sb smd, bi.superseded_blob = some (sb, smd) →
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+      (some smd) = ok (.Ok ())
+
+/-- `store_new_key` stores the certificate of `ci` (if any) for the entry `g` as `CERT`. -/
+def StoreNewKeyCertStored (tx : rusqlite.transaction.Transaction)
+    (g : database.KeyIdGuard) (ci : database.CertificateInfo) : Prop :=
+  ∀ c, ci.cert = some c →
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+      (some (alloc.vec.Vec.deref c)) none = ok (.Ok ())
+
+/-- `store_new_key` stores the chain of `ci` (if any) for the entry `g` as `CERT_CHAIN`. -/
+def StoreNewKeyChainStored (tx : rusqlite.transaction.Transaction)
+    (g : database.KeyIdGuard) (ci : database.CertificateInfo) : Prop :=
+  ∀ c, ci.cert_chain = some c →
+    database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some (alloc.vec.Vec.deref c)) none = ok (.Ok ())
+
+/-- The returning case of the closure of `store_new_key`: every helper call returns `Ok`, the
+rebind returns `Ok b`, and the contract for `rebind_alias` holds with the observation `updated`. -/
+def StoreNewKeyClosureOkGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  StoreNewKeyCertStored tx g ci ∧ StoreNewKeyChainStored tx g ci ∧
+  database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()) ∧
+  database.KeyMetaData.store_in_db md g tx = ok (.Ok ()) ∧
+  ExternalsMore.StringDerefSpec ∧ sa.val = ExternalsMore.utf8Bytes a ∧
+  RebindAliasFlagContract updated ∧
+  database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec Unit ∧ ExternalsMore.AnyStrCtxPreservesOkSpec Bool
+
+/-- Creating the key entry returns `Err e`, and `e` has a cause chain that can be walked. -/
+def StoreNewKeyClosureCreateErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e) ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyIdGuard ∧ walks e
+
+/-- The entry `g` is created, its drop returns (`dropsGuard g`), and storing the superseded blob
+`sb` with `smd` returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureSupersededErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (g : database.KeyIdGuard)
+    (sb : Slice Std.U8) (smd : database.BlobMetaData) (e : anyhow.Error)
+    (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  bi.superseded_blob = some (sb, smd) ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
+    (some smd) = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, the superseded blob (if any) is stored, and storing
+the key blob returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureKeyBlobErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (g : database.KeyIdGuard)
+    (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, the blobs are stored, and storing the certificate
+`c` returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureCertErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (g : database.KeyIdGuard) (c : alloc.vec.Vec Std.U8)
+    (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  ci.cert = some c ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
+    (some (alloc.vec.Vec.deref c)) none = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, the blobs and the certificate (if any) are stored,
+and storing the chain `c` returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureChainErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (g : database.KeyIdGuard) (c : alloc.vec.Vec Std.U8)
+    (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  StoreNewKeyCertStored tx g ci ∧ ci.cert_chain = some c ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+    (some (alloc.vec.Vec.deref c)) none = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, the blobs, the certificate and the chain (if any)
+are stored, and storing the parameters returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureParamsErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (g : database.KeyIdGuard)
+    (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  StoreNewKeyCertStored tx g ci ∧ StoreNewKeyChainStored tx g ci ∧
+  database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, the blobs and the parameters are stored, and
+storing the metadata `md` returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureMetadataErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (g : database.KeyIdGuard) (e : anyhow.Error)
+    (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  StoreNewKeyCertStored tx g ci ∧ StoreNewKeyChainStored tx g ci ∧
+  database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()) ∧
+  database.KeyMetaData.store_in_db md g tx = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Unit ∧ walks e
+
+/-- The entry `g` is created, its drop returns, every write is done, and binding the alias (the
+bytes `sa` of `a`) returns `Err e`, a walkable error. -/
+def StoreNewKeyClosureRebindErrGuard (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (g : database.KeyIdGuard) (sa : Str) (e : anyhow.Error)
+    (dropsGuard : database.KeyIdGuard → Prop) : Prop :=
+  database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) ∧ dropsGuard g ∧
+  StoreNewKeySupersededStored tx g bi ∧
+  database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+    (some bi.blob) (some bi.metadata) = ok (.Ok ()) ∧
+  StoreNewKeyCertStored tx g ci ∧ StoreNewKeyChainStored tx g ci ∧
+  database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()) ∧
+  database.KeyMetaData.store_in_db md g tx = ok (.Ok ()) ∧
+  ExternalsMore.StringDerefSpec ∧ sa.val = ExternalsMore.utf8Bytes a ∧
+  database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e) ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard ∧
+  ExternalsMore.AnyStrCtxPreservesOkSpec Unit ∧
+  ExternalsMore.AnyWalkedStrCtxSpec walks root Bool ∧ walks e
+
+/-- The domain of the closure of `store_new_key`: one of its nine returning cases holds. -/
+def StoreNewKeyClosureDomain (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) : Prop :=
+  (∃ g sa b updated, StoreNewKeyClosureOkGuard tx d ns kt u bi ci params md a g sa b updated) ∨
+  (∃ root walks e, StoreNewKeyClosureCreateErrGuard tx d ns kt u root walks e) ∨
+  (∃ root walks g sb smd e dropsGuard,
+    StoreNewKeyClosureSupersededErrGuard tx d ns kt u bi root walks g sb smd e dropsGuard) ∨
+  (∃ root walks g e dropsGuard,
+    StoreNewKeyClosureKeyBlobErrGuard tx d ns kt u bi root walks g e dropsGuard) ∨
+  (∃ root walks g c e dropsGuard,
+    StoreNewKeyClosureCertErrGuard tx d ns kt u bi ci root walks g c e dropsGuard) ∨
+  (∃ root walks g c e dropsGuard,
+    StoreNewKeyClosureChainErrGuard tx d ns kt u bi ci root walks g c e dropsGuard) ∨
+  (∃ root walks g e dropsGuard,
+    StoreNewKeyClosureParamsErrGuard tx d ns kt u bi ci params root walks g e dropsGuard) ∨
+  (∃ root walks g e dropsGuard,
+    StoreNewKeyClosureMetadataErrGuard tx d ns kt u bi ci params md root walks g e dropsGuard) ∨
+  (∃ root walks g sa e dropsGuard,
+    StoreNewKeyClosureRebindErrGuard tx d ns kt u bi ci params md a root walks g sa e dropsGuard)
+
+/-- The result of the closure of `store_new_key`, for each of its nine returning cases whose guard
+holds: `Ok (b || superseded, g)` with the rebind hint `b` given by `updated`, or an error with the
+root cause of the error `e` of the failing helper call. -/
+def StoreNewKeyClosurePost (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String)
+    (result : core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) : Prop :=
+  (∀ g sa b updated, StoreNewKeyClosureOkGuard tx d ns kt u bi ci params md a g sa b updated →
+    result = .Ok (b || bi.superseded_blob.isSome, g) ∧
+    b = decide (0 < updated tx g sa d ns kt)) ∧
+  (∀ root walks e, StoreNewKeyClosureCreateErrGuard tx d ns kt u root walks e →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g sb smd e dropsGuard,
+    StoreNewKeyClosureSupersededErrGuard tx d ns kt u bi root walks g sb smd e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g e dropsGuard,
+    StoreNewKeyClosureKeyBlobErrGuard tx d ns kt u bi root walks g e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g c e dropsGuard,
+    StoreNewKeyClosureCertErrGuard tx d ns kt u bi ci root walks g c e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g c e dropsGuard,
+    StoreNewKeyClosureChainErrGuard tx d ns kt u bi ci root walks g c e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g e dropsGuard,
+    StoreNewKeyClosureParamsErrGuard tx d ns kt u bi ci params root walks g e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g e dropsGuard,
+    StoreNewKeyClosureMetadataErrGuard tx d ns kt u bi ci params md root walks g e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e) ∧
+  (∀ root walks g sa e dropsGuard,
+    StoreNewKeyClosureRebindErrGuard tx d ns kt u bi ci params md a root walks g sa e dropsGuard →
+    ∃ e', result = .Err e' ∧ root e' = root e)
 
 end Keystore2Verify.DatabaseKeystoreDb

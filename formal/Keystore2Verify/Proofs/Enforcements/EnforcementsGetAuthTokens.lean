@@ -1,5 +1,16 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 
+/-!
+# Spec theorems for `Enforcements::get_auth_tokens`
+
+`get_auth_tokens` returns an auth token and a timestamp token for a challenge or for a
+maximum age. It makes at most two searches of the per-boot token set, one by challenge and
+one by age. The spec theorem takes the outcome of each search as a hypothesis. The statements
+about a failure of a search or of the secure clock stay equations.
+
+Source: "keystore2/src/enforcements.rs"
+-/
+
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
@@ -27,154 +38,6 @@ comes from the secure clock through `get_timestamp_token`, a keystore2 function 
 keeps opaque and that calls a Binder service: the statements that use its outcome are boundaries of
 that call. The parameter `self` is not used. -/
 
-/-- boundary(get_timestamp_token): if the search by challenge finds the entry `e`, and the timestamp
-token for `challenge` is `tst`, `get_auth_tokens` returns `Ok (e.auth_token, tst)`. The maximum age
-is not used. Hypotheses: the outcomes of the constant `HardwareAuthenticatorType::ANY` (it returns
-`any`), of the search by challenge (`some e`) and of `get_timestamp_token` (`Ok tst`); the shared
-assumptions about `from_str_nonconst` and `format`; and the `context` assumption at the call that
-adds the message, which keeps an `Ok`.
-Intent: the doc comment enforcements.rs:780-785. -/
-theorem enforcements_get_auth_tokens_by_challenge (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root TimeStamp)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (e : database.AuthTokenEntry) (tst : TimeStamp)
-    (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok (some e))
-    (hts : enforcements.get_timestamp_token challenge = ok (.Ok tst)) :
-    enforcements.Enforcements.get_auth_tokens self challenge sid max_age
-      = ok (.Ok (e.auth_token, tst)) := by
-  sorry
-
-/-- boundary(get_timestamp_token): if the search by challenge finds an entry, and
-`get_timestamp_token` returns the error `te` (the secure clock answered with an error),
-`get_auth_tokens` returns an error whose root cause is `te`. Hypotheses: those of
-`enforcements_get_auth_tokens_by_challenge`, with the outcome of `get_timestamp_token` being
-`Err te`.
-Intent: the context message at enforcements.rs:835 ("Error in getting timestamp token"). -/
-theorem enforcements_get_auth_tokens_by_challenge_clock_err (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root TimeStamp)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (e : database.AuthTokenEntry) (te : error.Error)
-    (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok (some e))
-    (hts : enforcements.get_timestamp_token challenge = ok (.Err te)) :
-    ∃ e', enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e') ∧
-      root e' = ErrRoot.ks te := by
-  sorry
-
-/-- conditional: if the search by challenge finds nothing and the maximum age is 0,
-`get_auth_tokens` returns an error whose root cause is the `authorization::Error::Rc` of
-`NO_AUTH_TOKEN_FOUND`. `ErrRoot` has no constructor for that type, so the class is `other`. In the
-Rust source this path returns before the clock is read and before the second search. Hypotheses:
-the outcomes of the constant `ANY` (it returns `any`), of the search by challenge (`none`) and of
-the constant `NO_AUTH_TOKEN_FOUND`; the shared assumptions about `from_str_nonconst` and `format`;
-and the `context` assumption at the call that adds the message to an authorization error.
-The root cause is also stated through the finer observation `detail`: it is
-`authorization::Error::Rc(NO_AUTH_TOKEN_FOUND)`, with `NO_AUTH_TOKEN_FOUND = 1`
-(`NoAuthTokenFoundSpec`), the code that the Binder conversion of `authorization.rs` returns.
-Intent: IKeystoreAuthorization.aidl:169-180 (`getAuthTokensForCredStore` returns
-`ResponseCode::NO_AUTH_TOKEN_FOUND` when no matching token is found) and the conversion at
-authorization.rs:87-96. That the search by challenge gives `none` exactly when no token of the
-per-boot set matches is `find_auth_token_closure_search`. -/
-theorem enforcements_get_auth_tokens_age_zero (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
-    (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none) :
-    ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid 0#i64 = ok (.Err e) ∧
-      root e = ErrRoot.other ∧
-      detail e = .authz (authorization.Error.Rc 1#i32) := by
-  sorry
-
-/-- conditional: if the search by challenge finds nothing, the maximum age is not 0, and the search
-by age finds nothing, `get_auth_tokens` returns an error whose root cause is the
-`authorization::Error::Rc` of `NO_AUTH_TOKEN_FOUND` (class `other`, as in
-`enforcements_get_auth_tokens_age_zero`). In the Rust source the timestamp token is not requested.
-Hypotheses: those of `enforcements_get_auth_tokens_age_zero` for the first search, `max_age` is not
-0, `BootTime::now()` returns `now`, and the search by age is `none`.
-The root cause is also stated through the finer observation `detail`: it is
-`authorization::Error::Rc(NO_AUTH_TOKEN_FOUND)`, with `NO_AUTH_TOKEN_FOUND = 1`
-(`NoAuthTokenFoundSpec`), the code that the Binder conversion of `authorization.rs` returns.
-Intent: IKeystoreAuthorization.aidl:169-180 (`getAuthTokensForCredStore` returns
-`ResponseCode::NO_AUTH_TOKEN_FOUND` when no matching token is found) and the conversion at
-authorization.rs:87-96. Each search is one read of the token set; what its `none` means is
-`find_auth_token_closure_search`. -/
-theorem enforcements_get_auth_tokens_not_found (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : AuthzStringCtxAssumption root (AuthToken × TimeStamp))
-    (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (hdet : AuthzDetailCtxAssumption detail (AuthToken × TimeStamp)) (hnat : NoAuthTokenFoundSpec)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (now : database.BootTime)
-    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hnow : database.BootTime.now = ok now)
-    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
-      = ok none) :
-    ∃ e, enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e) ∧
-      root e = ErrRoot.other ∧
-      detail e = .authz (authorization.Error.Rc 1#i32) := by
-  sorry
-
-/-- boundary(get_timestamp_token): if the search by challenge finds nothing, the maximum age is not
-0, and the search by age finds the entry `e`, `get_auth_tokens` returns `Ok (e.auth_token, tst)`,
-where `tst` is the timestamp token for `challenge`. Hypotheses: those of
-`enforcements_get_auth_tokens_not_found`, without the `NO_AUTH_TOKEN_FOUND` constant outcome, except
-that the last search is `some e`; and the outcome of `get_timestamp_token` (`Ok tst`); the `context`
-assumption of the timestamp message replaces the one of the authorization error.
-Intent: the doc comment enforcements.rs:787-788. -/
-theorem enforcements_get_auth_tokens_by_age (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root TimeStamp)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (now : database.BootTime) (e : database.AuthTokenEntry) (tst : TimeStamp)
-    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hnow : database.BootTime.now = ok now)
-    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
-      = ok (some e))
-    (hts : enforcements.get_timestamp_token challenge = ok (.Ok tst)) :
-    enforcements.Enforcements.get_auth_tokens self challenge sid max_age
-      = ok (.Ok (e.auth_token, tst)) := by
-  sorry
-
-/-- boundary(get_timestamp_token): if the search by challenge finds nothing, the maximum age is not
-0, the search by age finds an entry, and `get_timestamp_token` returns the error `te`,
-`get_auth_tokens` returns an error whose root cause is `te`. Hypotheses: those of
-`enforcements_get_auth_tokens_by_age`, with the outcome of `get_timestamp_token` being `Err te`.
-Intent: the context message at enforcements.rs:835 ("Error in getting timestamp token"). -/
-theorem enforcements_get_auth_tokens_by_age_clock_err (root : anyhow.Error → ErrRoot)
-    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
-    (hctx : KsStringCtxAssumption root TimeStamp)
-    (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
-    (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
-    (now : database.BootTime) (e : database.AuthTokenEntry) (te : error.Error)
-    (hmax : max_age ≠ 0#i64) (hany : authTypeAny = ok any)
-    (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
-      = ok none)
-    (hnow : database.BootTime.now = ok now)
-    (hfind1 : enforcements.Enforcements.find_auth_token byAge (now, max_age, sidVec sid, any)
-      = ok (some e))
-    (hts : enforcements.get_timestamp_token challenge = ok (.Err te)) :
-    ∃ e', enforcements.Enforcements.get_auth_tokens self challenge sid max_age = ok (.Err e') ∧
-      root e' = ErrRoot.ks te := by
-  sorry
-
 /-- boundary(get_timestamp_token): if the search by challenge finds an entry and
 `get_timestamp_token` panics because no secure clock service can be obtained (its `expect`,
 enforcements.rs:235-238), `get_auth_tokens` panics; no timestamp token and no error is returned.
@@ -195,9 +58,10 @@ theorem enforcements_get_auth_tokens_by_challenge_clock_panics
 
 /-- boundary(get_timestamp_token): if the search by challenge finds nothing, the maximum age is not
 0, the search by age finds an entry, and `get_timestamp_token` panics because no secure clock
-service can be obtained (enforcements.rs:235-238), `get_auth_tokens` panics. Hypotheses: those of
-`enforcements_get_auth_tokens_by_age` for the two searches and the clock read, with the outcome of
-`get_timestamp_token` being a panic.
+service can be obtained (enforcements.rs:235-238), `get_auth_tokens` panics. Hypotheses: the
+outcomes of the constant `ANY`, of the two searches (`none` by challenge, `some e` by age) and of
+the clock read, as in `keystore2.enforcements.Enforcements.get_auth_tokens_spec`, with the outcome
+of `get_timestamp_token` being a panic.
 Intent: the `expect` message at enforcements.rs:234-240 ("Secure Clock service must be present if
 TimeStampTokens are required"): a missing secure clock is a fail-fast invariant of the device. -/
 theorem enforcements_get_auth_tokens_by_age_clock_panics
@@ -228,3 +92,88 @@ theorem enforcements_get_auth_tokens_search_fails
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
   sorry
+
+end Keystore2Verify.Enforcements
+
+namespace keystore2.enforcements.Enforcements
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Enforcements
+open get_auth_tokens
+open closure.Insts renaming CoreOpsFunctionFnTupleShared3AuthTokenEntryBool → byChallenge
+open closure_1.Insts renaming CoreOpsFunctionFnTupleShared4AuthTokenEntryBool → byAge
+open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+open HardwareAuthenticatorType.HardwareAuthenticatorType renaming ANY → authTypeAny
+
+/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_auth_tokens`**
+
+boundary(get_timestamp_token): when a search finds an entry, the timestamp token comes from the
+secure clock through `get_timestamp_token`, and the statement pins its outcome.
+conditional: by the outcome `o` of the search by challenge and, when it finds nothing, by the
+maximum age and the outcome `o'` of the search by age.
+- The search by challenge finds the entry `e`: if the timestamp token for `challenge` is `tst`,
+  `get_auth_tokens` returns `Ok (e.auth_token, tst)`; if `get_timestamp_token` returns the error
+  `te` (the secure clock answered with an error), it returns an error whose root cause is `te`.
+  The maximum age is not used.
+- The search by challenge finds nothing and the maximum age is 0: `get_auth_tokens` returns an
+  error whose root cause is the `authorization::Error::Rc` of `NO_AUTH_TOKEN_FOUND`. `ErrRoot` has
+  no constructor for that type, so the class is `other`; the finer observation `detail` gives
+  `authorization::Error::Rc(NO_AUTH_TOKEN_FOUND)`, with `NO_AUTH_TOKEN_FOUND = 1`
+  (`NoAuthTokenFoundSpec`), the code that the Binder conversion of `authorization.rs` returns. In
+  the Rust source this path returns before the clock is read and before the second search.
+- The search by challenge finds nothing, the maximum age is not 0, `BootTime::now()` returns
+  `now` and the search by age gives `o'`: if `o'` is `none`, the same `NO_AUTH_TOKEN_FOUND` error
+  (the timestamp token is not requested); if it is the entry `e`, the result for `e` as above.
+Each search is one read of the per-boot token set (idealisation I3), and no statement relates the
+two reads. What an outcome means is stated by `find_auth_token_with`,
+`find_auth_token_closure_search` and the predicate statements
+`get_auth_tokens_by_challenge_predicate` and `get_auth_tokens_by_age_predicate`: `none` when no
+token of the set matches, `some e` for the most recently received matching token. The parameter
+`self` is not used.
+Hypotheses: the outcomes of the constant `HardwareAuthenticatorType::ANY` (it returns `any`) and
+of the search by challenge (`o`); the shared assumptions about `from_str_nonconst` and `format`;
+only when a search finds an entry: the `context` assumption at the call that adds the timestamp
+message to a keystore2 error, and that `get_timestamp_token challenge` returns; only when no token
+is found (`NO_AUTH_TOKEN_FOUND`): the `context` assumption at the call that adds the message to an
+authorization error, the same call seen through `detail` (`AuthzDetailCtxAssumption`) and the
+constant `NO_AUTH_TOKEN_FOUND`; only when the search by challenge finds nothing and the maximum
+age is not 0: that `BootTime::now()` returns `now` and that the search by age returns. The
+failures of a search and of `get_timestamp_token` are the equations
+`enforcements_get_auth_tokens_search_fails`,
+`enforcements_get_auth_tokens_by_challenge_clock_panics` and
+`enforcements_get_auth_tokens_by_age_clock_panics`.
+Intent: the doc comment enforcements.rs:780-788 (the most recent matching token with the
+challenge; otherwise the most recent matching token younger than `auth_token_max_age_millis`);
+the context message at enforcements.rs:835 ("Error in getting timestamp token");
+IKeystoreAuthorization.aidl:169-180 (`getAuthTokensForCredStore` returns
+`ResponseCode::NO_AUTH_TOKEN_FOUND` when no matching token is found) and the conversion at
+authorization.rs:87-96. -/
+@[step]
+theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail)
+    (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
+    (self : Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
+    (auth_token_max_age_millis : Std.I64)
+    (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
+    (o : Option database.AuthTokenEntry)
+    (hany : authTypeAny = ok any)
+    (hfind : find_auth_token byChallenge (challenge, sidVec sid, any) = ok o)
+    (hfound : ∀ e, o = some e → AuthTokenTimestampContract root challenge)
+    (hnone : o = none →
+      (auth_token_max_age_millis = 0#i64 → NoAuthTokenErrorContract root detail) ∧
+      (auth_token_max_age_millis ≠ 0#i64 →
+        ∃ now o', database.BootTime.now = ok now ∧
+          find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' ∧
+          (o' = none → NoAuthTokenErrorContract root detail) ∧
+          (∀ e, o' = some e → AuthTokenTimestampContract root challenge))) :
+    get_auth_tokens self challenge sid auth_token_max_age_millis
+      ⦃ (result : core.result.Result (AuthToken × TimeStamp) anyhow.Error) =>
+      (∀ e, o = some e → AuthTokenWithTimestamp root challenge e result) ∧
+      (o = none → auth_token_max_age_millis = 0#i64 → NoMatchingAuthToken root detail result) ∧
+      (∀ now o', o = none → auth_token_max_age_millis ≠ 0#i64 →
+        database.BootTime.now = ok now →
+        find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' →
+        (o' = none → NoMatchingAuthToken root detail result) ∧
+        (∀ e, o' = some e → AuthTokenWithTimestamp root challenge e result)) ⦄ := by
+  sorry
+
+end keystore2.enforcements.Enforcements
