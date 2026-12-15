@@ -317,58 +317,28 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
 
 end keystore2.database.KeystoreDB
 
+namespace keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+
+recall call_spec (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String)
+    (hdom : StoreNewKeyClosureDomain tx d ns kt u bi ci params md a) :
+    call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
+        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
+      StoreNewKeyClosurePost tx d ns kt u bi ci params md a result ⦄
+
+end keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
+
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
-
-recall store_new_key_closure_ok
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str) (b : Bool)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hcert : ∀ c, ci.cert = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hchain : ∀ c, ci.cert_chain = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
-    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
-    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
-    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
-      Std.I64 → database.KeyType → Nat) (hflag : RebindAliasFlagContract updated)
-    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Ok b))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (h3 : ExternalsMore.AnyStrCtxPreservesOkSpec Bool) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      result = .Ok (b || bi.superseded_blob.isSome, g) ∧
-      b = decide (0 < updated tx g sa d ns kt) ⦄
-
-recall store_new_key_closure_create_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyIdGuard)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
 
 recall store_new_key_closure_create_fails
     (tx : rusqlite.transaction.Transaction)
@@ -378,190 +348,6 @@ recall store_new_key_closure_create_fails
     (md : database.KeyMetaData) (a : String) (err : Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err
-
-recall store_new_key_closure_superseded_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
-    (sb : Slice Std.U8) (smd : database.BlobMetaData) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsb : bi.superseded_blob = some (sb, smd))
-    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-      (some smd) = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_key_blob_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_cert_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
-    (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hc : ci.cert = some c)
-    (hcert : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-      (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_chain_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard)
-    (c : alloc.vec.Vec Std.U8) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hcert : ∀ c, ci.cert = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hc : ci.cert_chain = some c)
-    (hchain : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-      (some (alloc.vec.Vec.deref c)) none = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_params_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hcert : ∀ c, ci.cert = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hchain : ∀ c, ci.cert_chain = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_metadata_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hcert : ∀ c, ci.cert = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hchain : ∀ c, ci.cert_chain = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
-    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
-
-recall store_new_key_closure_rebind_error (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str)
-    (e : anyhow.Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (hsup : ∀ sb smd, bi.superseded_blob = some (sb, smd) →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
-        (some smd) = ok (.Ok ()))
-    (hkey : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
-      (some bi.blob) (some bi.metadata) = ok (.Ok ()))
-    (hcert : ∀ c, ci.cert = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hchain : ∀ c, ci.cert_chain = some c →
-      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-        (some (alloc.vec.Vec.deref c)) none = ok (.Ok ()))
-    (hparams : database.KeystoreDB.insert_keyparameter_internal tx g params = ok (.Ok ()))
-    (hmeta : database.KeyMetaData.store_in_db md g tx = ok (.Ok ()))
-    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes a)
-    (hrebind : database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err e))
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
-    (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root Bool)
-    (hwe : walks e) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
-        core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ root e' = root e ⦄
 
 recall store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
