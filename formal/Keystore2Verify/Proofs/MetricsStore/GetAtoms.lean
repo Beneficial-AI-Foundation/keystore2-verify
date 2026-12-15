@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::metrics_store::MetricsStore::get_atoms`
@@ -28,6 +29,182 @@ open android_security_metrics.aidl.android.security.metrics
 open std.sync.poison std.sync.poison.mutex
 open MutexGuard.Insts.CoreOpsDerefDeref renaming deref → guardDeref
 open rustutils.android.system_properties renaming read → readProperty
+
+private lemma iterToList_atom_map
+    (seqOf : AtomIter → List (AtomPayload × Std.I32))
+    (hnext : MapNextSpec seqOf)
+    (hcl : AtomPayloadCloneSpec)
+    (xs : List (AtomPayload × Std.I32)) :
+    ∀ (it : AtomIter) (acc : List Atom),
+      seqOf it = xs →
+      alloc.vec.FromIteratorVec.iterToList
+        (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+          (std.collections.hash.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV
+            AtomPayload Std.I32)
+          metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom)
+        ⟨it, ()⟩ acc =
+      ok (acc.reverse ++ xs.map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))) := by
+  induction xs with
+  | nil =>
+    intro it acc hseq
+    obtain ⟨it', hnext_eq, _⟩ := (hnext it).1 hseq
+    rw [alloc.vec.FromIteratorVec.iterToList]
+    rw [show (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+        (std.collections.hash.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV
+          AtomPayload Std.I32)
+        metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom).next
+        ⟨it, ()⟩ = ok (none, ⟨it', ()⟩) from hnext_eq]
+    simp
+  | cons p rest ih =>
+    intro it acc hseq
+    rcases p with ⟨payload, count⟩
+    have hcm :
+        metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom.call_mut
+          () (payload, count) = ok ({ payload := payload, count := count }, ()) := by
+      change (do
+        let kap ← android_security_metrics.aidl.android.security.metrics.KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreCloneClone.clone payload
+        ok (({ payload := kap, count } : Atom), ())) = _
+      simp [hcl payload]
+    obtain ⟨it', hnext_eq, hseq'⟩ :=
+      (hnext it).2.1 (payload, count) rest { payload := payload, count := count } hseq hcm
+    rw [alloc.vec.FromIteratorVec.iterToList]
+    rw [show (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+        (std.collections.hash.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV
+          AtomPayload Std.I32)
+        metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom).next
+        ⟨it, ()⟩ = ok (some { payload := payload, count := count }, ⟨it', ()⟩) from hnext_eq]
+    simp only [bind_ok]
+    change alloc.vec.FromIteratorVec.iterToList _
+      ({ iter := it', f := () } : core.iter.adapters.map.Map AtomIter Unit)
+      ({ payload := payload, count := count } :: acc) = _
+    rw [ih it' ({ payload := payload, count := count } :: acc) hseq']
+    simp [List.reverse_cons, List.append_assoc]
+
+private lemma call_once_helper
+    (entries : AtomMap → List (AtomPayload × Std.I32))
+    (seqOf : AtomIter → List (AtomPayload × Std.I32))
+    (hit : HashMapIterSpec entries seqOf) (hmap : IteratorMapSpec) (hnext : MapNextSpec seqOf)
+    (atom_count_map : AtomMap)
+    (hcl : ∀ it, std.collections.hash.map.HashMap.iter atom_count_map = ok it →
+      seqOf it ≠ [] → AtomPayloadCloneSpec)
+    (hlen : (entries atom_count_map).length ≤ Std.Usize.max) :
+    metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError.call_once
+      () atom_count_map
+      ⦃ (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) =>
+      ∃ v, result = .Ok v ∧
+        v.val = (entries atom_count_map).map
+          (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)) ⦄ := by
+  obtain ⟨it, hit_eq, hseq⟩ := hit atom_count_map
+  have hmap_eq := hmap it
+  have hlist :
+      alloc.vec.FromIteratorVec.iterToList
+        (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+          (std.collections.hash.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV
+            AtomPayload Std.I32)
+          metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom)
+        ⟨it, ()⟩ [] =
+      ok ((entries atom_count_map).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))) := by
+    cases hxs : entries atom_count_map with
+    | nil =>
+      have hseq0 : seqOf it = [] := by rw [hseq, hxs]
+      obtain ⟨it', hnext_eq, _⟩ := (hnext it).1 hseq0
+      rw [alloc.vec.FromIteratorVec.iterToList]
+      rw [show (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+          (std.collections.hash.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV
+            AtomPayload Std.I32)
+          metrics_store.MetricsStore.get_atoms.closure.closure.Insts.CoreOpsFunctionFnMutTuplePairShared0KeystoreAtomPayloadShared1I32KeystoreAtom).next
+          ⟨it, ()⟩ = ok (none, ⟨it', ()⟩) from hnext_eq]
+      simp
+    | cons p rest =>
+      have hne : seqOf it ≠ [] := by rw [hseq, hxs]; simp
+      have hcl' : AtomPayloadCloneSpec := hcl it hit_eq hne
+      simpa using iterToList_atom_map seqOf hnext hcl' (p :: rest) it [] (by rw [hseq, hxs])
+  have hlen' :
+      ((entries atom_count_map).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))).length ≤
+        Std.Usize.max := by
+    simpa using hlen
+  unfold metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError.call_once
+  unfold core.iter.traits.iterator.Iterator.collect.default
+  unfold core.iter.traits.collect.FromIteratorVec alloc.vec.FromIteratorVec.from_iter
+  simp only [hit_eq, bind_ok, hmap_eq,
+    core.iter.traits.collect.IntoIterator.Blanket.into_iter,
+    hlist, hlen', ↓reduceDIte]
+  refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨_, rfl, by simp⟩
+
+private lemma get_atoms_stored_arm
+    (entries : AtomMap → List (AtomPayload × Std.I32))
+    (seqOf : AtomIter → List (AtomPayload × Std.I32))
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32)
+    (h_stored : StoredAtomsContract entries seqOf self atom_id) :
+    (do
+      let r ← std.sync.poison.mutex.Mutex.lock self.metrics_store
+      let metrics_store_guard ←
+        core.result.Result.unwrap (std.sync.poison.PoisonError.Insts.CoreFmtDebug
+          (std.sync.poison.mutex.MutexGuard (std.collections.hash.map.HashMap
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID
+          (std.collections.hash.map.HashMap
+          android_security_metrics.aidl.android.security.metrics.KeystoreAtomPayload.KeystoreAtomPayload
+          Std.I32 std.hash.random.RandomState alloc.alloc.Global)
+          std.hash.random.RandomState alloc.alloc.Global))) r
+      let hm ←
+        std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDeref.deref
+          metrics_store_guard
+      let o ←
+        std.collections.hash.map.HashMap.get
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreCmpEq
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreHashHash
+          std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher
+          (core.borrow.Borrow.Blanket
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID)
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreHashHash
+          android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreCmpEq
+          hm atom_id
+      core.option.Option.map_or
+        metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError
+        o (core.result.Result.Ok (alloc.vec.Vec.new
+        android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom))
+        ())
+      ⦃ (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) =>
+      StoredAtomsOutcome entries self atom_id result ⦄ := by
+  obtain ⟨⟨g, hlock⟩, hderef_all, hmapor, hinner_all⟩ := h_stored
+  obtain ⟨hm, hderef, hget_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hderef_all g hlock)
+  obtain ⟨o, hget, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hget_spec
+  simp only [hlock, bind_ok, core.result.Result.unwrap, hderef, hget]
+  cases o with
+  | none =>
+    have hmo := hmapor.1 ExternalsMore.DropSafe.captureless
+      (core.result.Result.Ok (alloc.vec.Vec.new Atom)) ()
+    simp only [hmo]
+    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨?_, ?_⟩
+    · intro g' hm' hlock' hderef' _
+      exact ⟨alloc.vec.Vec.new Atom, rfl, rfl⟩
+    · intro g' hm' inner hlock' hderef' hget'
+      have hg : g = g' := by rw [hlock] at hlock'; simpa using hlock'
+      subst hg
+      have hhm : hm = hm' := by rw [hderef] at hderef'; simpa using hderef'
+      subst hhm
+      rw [hget] at hget'; simp at hget'
+  | some inner =>
+    have hmo := hmapor.2 ExternalsMore.DropSafe.keystoreAtoms inner (alloc.vec.Vec.new Atom) ()
+    simp only [hmo]
+    obtain ⟨hit, hmap, hnext, hcl, hlen⟩ := hinner_all g hm inner hlock hderef hget
+    obtain ⟨res, hco, v, hres, hv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (call_once_helper entries seqOf hit hmap hnext inner hcl hlen)
+    refine Keystore2Verify.SpecStyle.spec_of_ok hco ⟨?_, ?_⟩
+    · intro g' hm' hlock' hderef' hget'
+      have hg : g = g' := by rw [hlock] at hlock'; simpa using hlock'
+      subst hg
+      have hhm : hm = hm' := by rw [hderef] at hderef'; simpa using hderef'
+      subst hhm
+      rw [hget] at hget'; simp at hget'
+    · intro g' hm' inner' hlock' hderef' hget'
+      have hg : g = g' := by rw [hlock] at hlock'; simpa using hlock'
+      subst hg
+      have hhm : hm = hm' := by rw [hderef] at hderef'; simpa using hderef'
+      subst hhm
+      have hi : inner = inner' := by rw [hget] at hget'; simpa using hget'
+      subst hi
+      exact ⟨v, hres, hv⟩
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::get_atoms`**
 
@@ -139,7 +316,157 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
       (atom_id.val ∈ storedAtomIds → StoredAtomsOutcome entries self atom_id result) ∧
       (atom_id.val ∉ computedAtomIds ++ storedAtomIds →
         ∃ e, result = .Err e ∧ root e = ErrRoot.other) ⦄ := by
-  sorry
+  unfold get_atoms
+  split
+  · -- 10103 (STORAGE_STATS)
+    obtain ⟨hw_spec, hpull_fn⟩ := h_storage rfl
+    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    obtain ⟨hcontract, hpull_spec⟩ := hpull_fn w hw
+    obtain ⟨r, hpull, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hpull_spec
+    obtain ⟨v, hr, hv⟩ := hcontract r hpull
+    simp only [hw, bind_ok]
+    refine Keystore2Verify.SpecStyle.spec_of_ok hpull ?_
+    refine ⟨fun _ => ⟨hpull, v, hr, hv⟩, fun h => (by cases h), fun h => (by cases h),
+      fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+  · -- 10248 (KEYS_PER_UID)
+    obtain ⟨hw_spec, hpull_fn⟩ := h_keys rfl
+    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    obtain ⟨_, hpull_spec⟩ := hpull_fn w hw
+    obtain ⟨r, hpull, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hpull_spec
+    simp only [hw, bind_ok]
+    refine Keystore2Verify.SpecStyle.spec_of_ok hpull ?_
+    refine ⟨fun h => (by cases h), fun _ => ⟨hpull, fun q stock sqlOwn intact keyEntries hpc => ?_⟩,
+      fun h => (by cases h), fun h => (by exfalso; revert h; decide),
+      fun h => (by exfalso; apply h; decide)⟩
+    obtain ⟨v, hr, _, _, _, hfa⟩ := hpc.2 r hpull
+    exact ⟨v, hr, hfa⟩
+  · -- 10125 (CRASH_STATS)
+    obtain ⟨hw_spec, hread_fn⟩ := h_crash rfl
+    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    obtain ⟨hcontract, hprop_spec⟩ := hread_fn w hw
+    obtain ⟨x, hx, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hprop_spec
+    obtain ⟨r, hr_eq, hr_prop⟩ := hcontract x hx
+    simp only [hw, bind_ok, hr_eq]
+    cases x with
+    | Err e_read =>
+      obtain ⟨e, hr, hroot⟩ := hr_prop
+      subst hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e) (by simp)
+        ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+          fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+      · intro t c hx'; rw [hx] at hx'; simp at hx'
+      · intro hx'; rw [hx] at hx'; simp at hx'
+      · intro _ _; exact ⟨e, rfl, hroot⟩
+      · intro t hx' _; rw [hx] at hx'; simp at hx'
+    | Ok p =>
+      cases p with
+      | none =>
+        obtain ⟨o, hr, ho⟩ := hr_prop.1 none rfl
+        have ho_none : o = none := by cases o <;> simp at ho ⊢
+        subst hr; subst ho_none
+        obtain ⟨hfmt, hmust, hfe_spec⟩ := h_crash_unset rfl hx
+        obtain ⟨err, hfe, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hfe_spec
+        have hroot := hfmt err hfe
+        have hmu := hmust err
+        have hfs : core.fmt.Arguments.from_str (toStr "Crash count property is not set") =
+            ok (() : core.fmt.Arguments) := rfl
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        rw [hfs]; erw [Std.bind_ok]; rw [hfe]; erw [Std.bind_ok]; rw [hmu]; erw [Std.bind_ok]
+        refine Keystore2Verify.SpecStyle.spec_of_ok rfl
+          ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+            fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+        · intro t c hx'; rw [hx] at hx'; simp at hx'
+        · intro _; exact ⟨err, rfl, hroot⟩
+        · intro _ hx'; rw [hx] at hx'; simp at hx'
+        · intro t hx' _; rw [hx] at hx'; simp at hx'
+      | some t =>
+        cases hp : parseI32 t with
+        | none =>
+          obtain ⟨e, hr, hroot⟩ := hr_prop.2 (by simp [crashCountOf, hp])
+          subst hr
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+          refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e) (by simp)
+            ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+              fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+          · intro t' c hx' hp'
+            have ht : t = t' := by rw [hx] at hx'; simpa using hx'
+            subst ht
+            rw [hp] at hp'; simp at hp'
+          · intro hx'; rw [hx] at hx'; simp at hx'
+          · intro _ hx'; rw [hx] at hx'; simp at hx'
+          · intro _ _ _; exact ⟨e, rfl, hroot⟩
+        | some c =>
+          obtain ⟨o, hr, ho⟩ := hr_prop.1 (some c) (by simp [crashCountOf, hp])
+          cases o with
+          | none => simp at ho
+          | some n =>
+            have hnc : n.val = c := by simpa using ho
+            subst hr
+            obtain ⟨ka, hka, hka_count⟩ := h_crash_count t c rfl hx hp
+            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, hka, lift]
+            refine Keystore2Verify.SpecStyle.spec_of_ok rfl
+              ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+                fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+            · intro t' c' hx' hp'
+              have ht : t = t' := by rw [hx] at hx'; simpa using hx'
+              subst ht
+              have hc : c = c' := by rw [hp] at hp'; simpa using hp'
+              subst hc
+              refine ⟨_, n, rfl, hnc, ?_⟩
+              simp [alloc.slice.Slice.into_vec, Std.Array.to_slice, hka_count]; rfl
+            · intro hx'; rw [hx] at hx'; simp at hx'
+            · intro _ hx'; rw [hx] at hx'; simp at hx'
+            · intro t' hx' hp'
+              have ht : t = t' := by rw [hx] at hx'; simpa using hx'
+              subst ht
+              rw [hp] at hp'; simp at hp'
+  all_goals
+    try (
+      obtain ⟨res, hres, hout⟩ :=
+        Keystore2Verify.SpecStyle.spec_iff_ok.mp (get_atoms_stored_arm entries seqOf self _ (h_stored (by decide)))
+      refine Keystore2Verify.SpecStyle.spec_of_ok hres
+        ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h),
+          fun _ => hout, fun h => (by exfalso; apply h; decide)⟩)
+  -- Unrecognized atom_id
+  rename_i hn1 hn2 hn3 hn4 hn5 hn6 hn7 hn8 hn9 hn10 hn11 hn12 hn13 hn14
+  have hnotmem : atom_id.val ∉ computedAtomIds ++ storedAtomIds := by
+    simp only [computedAtomIds, storedAtomIds, List.mem_append, List.mem_cons, List.not_mem_nil,
+      or_false, not_or]
+    refine ⟨⟨fun h => hn1 (IScalar.val_eq_imp atom_id 10103#i32 h),
+        fun h => hn2 (IScalar.val_eq_imp atom_id 10248#i32 h),
+        fun h => hn3 (IScalar.val_eq_imp atom_id 10125#i32 h)⟩,
+      fun h => hn4 (IScalar.val_eq_imp atom_id 10118#i32 h),
+      fun h => hn5 (IScalar.val_eq_imp atom_id 10119#i32 h),
+      fun h => hn6 (IScalar.val_eq_imp atom_id 10120#i32 h),
+      fun h => hn7 (IScalar.val_eq_imp atom_id 10121#i32 h),
+      fun h => hn8 (IScalar.val_eq_imp atom_id 10122#i32 h),
+      fun h => hn9 (IScalar.val_eq_imp atom_id 10123#i32 h),
+      fun h => hn12 (IScalar.val_eq_imp atom_id 10124#i32 h),
+      fun h => hn10 (IScalar.val_eq_imp atom_id 10267#i32 h),
+      fun h => hn11 (IScalar.val_eq_imp atom_id 10268#i32 h),
+      fun h => hn13 (IScalar.val_eq_imp atom_id 10270#i32 h),
+      fun h => hn14 (IScalar.val_eq_imp atom_id 10271#i32 h)⟩
+  obtain ⟨hfmt, hmsg⟩ := h_unrecognized hnotmem
+  have hnd : core.fmt.rt.Argument.new_debug
+      android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreFmtDebug
+      atom_id = ok (() : core.fmt.rt.Argument) := rfl
+  have han : ∀ (s : Std.Array Std.U8 48#usize) (a : Std.Array core.fmt.rt.Argument 1#usize),
+      core.fmt.Arguments.new s a = ok (() : core.fmt.Arguments) := fun _ _ => rfl
+  obtain ⟨s, hs⟩ := hfmt ()
+  have hmu : core.hint.must_use s = ok s := rfl
+  obtain ⟨e, he, hroot⟩ := hmsg s
+  rw [hnd]; erw [Std.bind_ok]; rw [han]; erw [Std.bind_ok]
+  rw [hs]; erw [Std.bind_ok]; rw [hmu]; erw [Std.bind_ok]; rw [he]; erw [Std.bind_ok]
+  refine Keystore2Verify.SpecStyle.spec_of_ok rfl
+    ⟨fun h => (by exfalso; exact hn1 h), fun h => (by exfalso; exact hn2 h),
+      fun h => (by exfalso; exact hn3 h),
+      fun h => (by exfalso; exact hnotmem (List.mem_append_right _ h)),
+      fun _ => ⟨e, rfl, hroot⟩⟩
 
 end keystore2.metrics_store.MetricsStore
 
@@ -173,7 +500,8 @@ theorem call_once_spec
       ∃ v, result = .Ok v ∧
         v.val = (entries atom_count_map).map
           (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)) ⦄ := by
-  sorry
+  exact keystore2.metrics_store.MetricsStore.call_once_helper
+    entries seqOf hit hmap hnext atom_count_map hcl hlen
 
 end keystore2.metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError
 
@@ -194,7 +522,11 @@ theorem MetricsStore_get_atoms_storage_stats_fail
     (x : Error)
     (hpull : metrics_store.pull_storage_stats = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
+  subst h
+  obtain ⟨w, hw⟩ := hw
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do let _ ← watchdog_helper.watchdog.watch _; metrics_store.pull_storage_stats) = fail x
+  simp [hw, hpull]
 
 /-- conditional: for the atom number 10103, if `wd::watch` fails with `x` (a panic, for example on
 a poisoned lock of the watchdog state), `get_atoms` fails with the same `x`: the pull does not run.
@@ -207,7 +539,10 @@ theorem MetricsStore_get_atoms_storage_stats_watch_fail
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_storage_stats") = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
+  subst h
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do let _ ← watchdog_helper.watchdog.watch _; metrics_store.pull_storage_stats) = fail x
+  simp [hw]
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::get_atoms`**
 
@@ -258,7 +593,17 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
         (∀ e, q.outcome = .Err e → v.val = []) ∧
         (∀ queried, q.outcome = .Ok queried → q.supported stock sqlOwn intact →
           ObservedUidRows (keyEntries q.db.conn) q.selected queried.val) ⦄ := by
-  sorry
+  have _ := hwdrop
+  subst h
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do
+    let _ ← watchdog_helper.watchdog.watch
+      (toStr "MetricsStore::get_atoms calling pull_keys_per_uid")
+    metrics_store.pull_keys_per_uid) ⦃ _ ⦄
+  rw [hw]; erw [Std.bind_ok]
+  obtain ⟨hcell, hpull_spec⟩ := hpc
+  obtain ⟨v, hr, h5, herr, hobs, hfa⟩ := hpull_spec r hpull
+  exact Keystore2Verify.SpecStyle.spec_of_ok hpull ⟨v, hr, hcell, hfa, h5, herr, hobs⟩
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`
 fails with the same `x`. Hypotheses: `watch` returns, and `pull_keys_per_uid` fails. -/
@@ -270,7 +615,11 @@ theorem MetricsStore_get_atoms_keys_per_uid_fail
     (x : Error)
     (hpull : metrics_store.pull_keys_per_uid = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
+  subst h
+  obtain ⟨w, hw⟩ := hw
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do let _ ← watchdog_helper.watchdog.watch _; metrics_store.pull_keys_per_uid) = fail x
+  simp [hw, hpull]
 
 /-- conditional: for the atom number 10248, if `wd::watch` fails with `x` (a panic, for example on
 a poisoned lock of the watchdog state), `get_atoms` fails with the same `x`: the pull does not run.
@@ -283,7 +632,10 @@ theorem MetricsStore_get_atoms_keys_per_uid_watch_fail
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid") = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
+  subst h
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do let _ ← watchdog_helper.watchdog.watch _; metrics_store.pull_keys_per_uid) = fail x
+  simp [hw]
 
 /-- conditional: for the atom number 10125, if `wd::watch` fails with `x` (a panic, for example on
 a poisoned lock of the watchdog state), `get_atoms` fails with the same `x`: the read of the crash count does not run.
@@ -296,7 +648,10 @@ theorem MetricsStore_get_atoms_crash_stats_watch_fail
     (hw : watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling read_keystore_crash_count") = fail x) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail x := by
-  sorry
+  subst h
+  unfold metrics_store.MetricsStore.get_atoms
+  change (do let _ ← watchdog_helper.watchdog.watch _; _) = fail x
+  simp [hw]
 
 /-- conditional: for one of the eleven stored atom numbers (`storedAtomIds`), if `Mutex::lock`
 returns a poison error, `get_atoms` fails with a panic (the `unwrap` of the lock result).
@@ -307,6 +662,27 @@ theorem MetricsStore_get_atoms_poisoned
     (p : PoisonError (MutexGuard AtomStore))
     (hlock : Mutex.lock self.metrics_store = ok (RErr p)) :
     metrics_store.MetricsStore.get_atoms self atom_id = fail Error.panic := by
-  sorry
+  unfold metrics_store.MetricsStore.get_atoms
+  split
+  · exfalso; revert h; decide
+  · exfalso; revert h; decide
+  · exfalso; revert h; decide
+  all_goals
+    try (simp [hlock, core.result.Result.unwrap])
+  rename_i hn1 hn2 hn3 hn4 hn5 hn6 hn7 hn8 hn9 hn10 hn11 hn12 hn13 hn14
+  exfalso
+  simp only [storedAtomIds, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with h1 | h1 | h1 | h1 | h1 | h1 | h1 | h1 | h1 | h1 | h1
+  · exact hn4 (IScalar.val_eq_imp atom_id 10118#i32 h1)
+  · exact hn5 (IScalar.val_eq_imp atom_id 10119#i32 h1)
+  · exact hn6 (IScalar.val_eq_imp atom_id 10120#i32 h1)
+  · exact hn7 (IScalar.val_eq_imp atom_id 10121#i32 h1)
+  · exact hn8 (IScalar.val_eq_imp atom_id 10122#i32 h1)
+  · exact hn9 (IScalar.val_eq_imp atom_id 10123#i32 h1)
+  · exact hn12 (IScalar.val_eq_imp atom_id 10124#i32 h1)
+  · exact hn10 (IScalar.val_eq_imp atom_id 10267#i32 h1)
+  · exact hn11 (IScalar.val_eq_imp atom_id 10268#i32 h1)
+  · exact hn13 (IScalar.val_eq_imp atom_id 10270#i32 h1)
+  · exact hn14 (IScalar.val_eq_imp atom_id 10271#i32 h1)
 
 end Keystore2Verify.MetricsStore

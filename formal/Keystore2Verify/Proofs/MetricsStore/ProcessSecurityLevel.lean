@@ -25,6 +25,17 @@ theorem process_security_level_cases (sec_level : Std.I32) :
       else if sec_level.val = 2 then SECURITY_LEVEL_STRONGBOX
       else if sec_level.val = 100 then SECURITY_LEVEL_KEYSTORE
       else SECURITY_LEVEL_UNSPECIFIED := by
-  sorry
+  unfold metrics_store.process_security_level
+  split
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rename_i h0 h1 h2 h100
+    have h0' : sec_level.val ≠ 0 := fun h => h0 (IScalar.val_eq_imp _ _ h)
+    have h1' : sec_level.val ≠ 1 := fun h => h1 (IScalar.val_eq_imp _ _ h)
+    have h2' : sec_level.val ≠ 2 := fun h => h2 (IScalar.val_eq_imp _ _ h)
+    have h100' : sec_level.val ≠ 100 := fun h => h100 (IScalar.val_eq_imp _ _ h)
+    simp [h0', h1', h2', h100']
 
 end Keystore2Verify.MetricsStore
