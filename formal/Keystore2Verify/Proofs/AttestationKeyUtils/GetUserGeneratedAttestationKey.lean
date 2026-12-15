@@ -86,7 +86,47 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
               ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) ∧
             subject cert.val = none ∧
             root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed) ⦄ := by
-  sorry
+  let _ := hdrop
+  obtain ⟨⟨r, db1⟩, hload_eq, hkeep⟩ := spec_iff_ok.mp hload
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  cases r with
+  | Err x =>
+    choose fe hfe hroot using hkeep
+    apply spec_of_ok
+    · unfold get_user_generated_attestation_key
+      simp [hload_eq, hfstr, hffmt, core.hint.must_use, hfe,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      rfl
+    · exact Or.inl ⟨x, hload_eq, ⟨_, hfe _⟩, hroot _⟩
+  | Ok val =>
+    obtain ⟨key_id_guard, blob, cert, blob_metadata⟩ := val
+    have hctx_ok : ∀ s, stringCtx (.Ok (key_id_guard, blob, cert, blob_metadata)) s =
+        ok (.Ok (key_id_guard, blob, cert, blob_metadata)) := hkeep
+    obtain ⟨hcrypto, hsubj⟩ := hparse key_id_guard blob cert blob_metadata db1 hload_eq
+    cases hcert : subject cert.val with
+    | some subj =>
+      obtain ⟨v, hv, hvv⟩ := (hsubj (alloc.vec.Vec.deref cert)).1 subj (by simpa [alloc.vec.Vec.deref] using hcert)
+      have hcr_ok := hcrypto.1 v
+      apply spec_of_ok
+      · unfold get_user_generated_attestation_key
+        simp [hload_eq, hfstr, hffmt, core.hint.must_use, hctx_ok,
+          core.result.Result.Insts.CoreOpsTry.branch, hv, hcr_ok]
+        rfl
+      · exact ⟨key_id_guard, blob, cert, blob_metadata, v, hload_eq, by rw [hcert, hvv], rfl⟩
+    | none =>
+      have hfail := (hsubj (alloc.vec.Vec.deref cert)).2 (by simpa [alloc.vec.Vec.deref] using hcert)
+      choose fe hfe hroot using hcrypto.2 keystore2_crypto.error.Error.ExtractSubjectFailed
+      apply spec_of_ok
+      · unfold get_user_generated_attestation_key
+        simp [hload_eq, hfstr, hffmt, core.hint.must_use, hctx_ok,
+          core.result.Result.Insts.CoreOpsTry.branch, hfail, hfe,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from]
+        rfl
+      · exact Or.inr ⟨key_id_guard, blob, cert, blob_metadata, hload_eq, hcert, hroot _⟩
 
 end keystore2.attestation_key_utils
 
@@ -105,6 +145,7 @@ theorem get_user_generated_attestation_key_load_fail
     (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
     (er : Error) (hload : loadAttest key caller_uid db = fail er) :
     attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er := by
-  sorry
+  unfold attestation_key_utils.get_user_generated_attestation_key
+  simp [hload]
 
 end Keystore2Verify.AttestationKeyUtils
