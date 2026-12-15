@@ -17,7 +17,7 @@ theorem log_key_deleted_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.log_key_deleted key calling_app success =
       audit_log.log_key_event audit_log.TAG_KEY_DESTROYED key calling_app success ∧
     audit_log.TAG_KEY_DESTROYED = 210026#u32 := by
-  sorry
+  exact ⟨rfl, by unfold audit_log.TAG_KEY_DESTROYED; rfl⟩
 
 /-- boundary(audit_log::log_key_event): the statement pins the tag (210026), the key descriptor, the
 calling uid and the success flag passed to `log_key_event`; the rest of the audit queue and worker
@@ -44,4 +44,17 @@ theorem log_key_deleted_event (obs : AuditEnqueueObs) (occ : Nat)
     (audit_log.log_key_deleted key calling_app success = ok () →
       FreshAuditEnqueue obs occ 210026#u32 key calling_app success o) ∧
     (∀ e, audit_log.log_key_deleted key calling_app success = fail e → e = Error.panic) := by
-  sorry
+  obtain ⟨heq, htag_val⟩ := log_key_deleted_eq_log_key_event key calling_app success
+  rw [heq, htag_val]
+  obtain ⟨h1, ⟨inv0, hinv0, hout0⟩, h3⟩ := hc
+  obtain ⟨inv, hinv, htag, hkey, happ, hsucc⟩ := hocc
+  rw [hinv] at hinv0
+  obtain rfl := Option.some.inj hinv0
+  constructor
+  · intro hok
+    have hout : inv.outcome = ok () := by
+      rw [hout0, htag, hkey, happ, hsucc, hok]
+    have hfresh := (h1 occ inv hinv (by rwa [hkey])).1 c o (by rwa [happ]) (by rwa [hkey]) hout
+    rwa [htag, hkey, happ, hsucc] at hfresh
+  · intro e hfail
+    exact h3 210026#u32 key calling_app success hdom e hfail
