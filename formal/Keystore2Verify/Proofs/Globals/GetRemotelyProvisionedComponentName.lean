@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::globals::get_remotely_provisioned_component_name`
@@ -93,6 +94,117 @@ theorem get_remotely_provisioned_component_name_spec (root : anyhow.Error → Er
           (∃ (n : String) (s1 : Str) (st : binder.StatusCode),
             rpcInstanceName security_level = some n ∧ s1.val = ExternalsMore.utf8Bytes n ∧
             binder.is_declared s1 = ok (.Err st) ∧ root e = ErrRoot.other) ⦄ := by
-  sorry
+  have hdesc_bytes : ExternalsMore.utf8Bytes rpcDescriptor =
+      (toStr "android.hardware.security.keymint.IRemotelyProvisionedComponent").val := by
+    simp only [ExternalsMore.utf8Bytes, toStr, rpcDescriptor]
+    decide +kernel
+  unfold get_remotely_provisioned_component_name
+  simp only [android_hardware_security_rkp.aidl.android.hardware.security.keymint.IRemotelyProvisionedComponent.IRemotelyProvisionedComponent.get_descriptor.default,
+    bind_ok]
+  split
+  · have hrpc : rpcInstanceName 1#i32 = some (rpcDescriptor ++ "/default") := by
+      simp [rpcInstanceName]
+    obtain ⟨hto, hpush, hderef⟩ := h_name (rpcDescriptor ++ "/default") hrpc
+    have hsuf_bytes : ExternalsMore.utf8Bytes "/default" = (toStr "/default").val := by
+      simp only [ExternalsMore.utf8Bytes, toStr]
+      decide +kernel
+    have hto_eq := hto (toStr "android.hardware.security.keymint.IRemotelyProvisionedComponent")
+      rpcDescriptor hdesc_bytes
+    have hpush_eq := hpush rpcDescriptor "/default" (toStr "/default") hsuf_bytes
+    have hlen : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/default")).length ≤ Std.Usize.max := by
+      have : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/default")).length = 71 := by decide
+      scalar_tac
+    obtain ⟨s, hs, hs_val⟩ := hderef (rpcDescriptor ++ "/default") hlen
+    obtain ⟨r, hr, -⟩ :=
+      Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_decl (rpcDescriptor ++ "/default") hrpc s hs_val)
+    cases r with
+    | Ok val =>
+      obtain ⟨hec_spec, hfmt, hctx⟩ :=
+        h_found (rpcDescriptor ++ "/default") hrpc s val hs_val hr
+      obtain ⟨ec, hec, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hec_spec
+      obtain ⟨s1, hs1⟩ := hfmt ()
+      cases val with
+      | true =>
+        have hok := hctx.1 (rpcDescriptor ++ "/default") s1
+        simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+          hec, core.option.Option.ok_or, core.fmt.rt.Argument.new_debug,
+          core.fmt.Arguments.new, core.hint.must_use]
+        erw [bind_ok, bind_ok]
+        simp [hs1, hok]
+        exact ⟨hrpc, s, hs_val, hr⟩
+      | false =>
+        obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec) s1
+        simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+          hec, core.option.Option.ok_or, core.fmt.rt.Argument.new_debug,
+          core.fmt.Arguments.new, core.hint.must_use]
+        erw [bind_ok, bind_ok]
+        simp [hs1, he]
+        exact Or.inl ⟨Or.inr ⟨rpcDescriptor ++ "/default", hrpc, s, hs_val, hr⟩, hroot⟩
+    | Err st =>
+      have hst := h_status (rpcDescriptor ++ "/default") hrpc s st hs_val hr
+      obtain ⟨e, he, hroot⟩ := hst st
+      dsimp [anyhow.Error.Insts.CoreConvertFrom] at he
+      simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, he]
+      exact Or.inr ⟨rpcDescriptor ++ "/default", hrpc, s, hs_val, ⟨st, hr⟩, hroot⟩
+  · have hrpc : rpcInstanceName 2#i32 = some (rpcDescriptor ++ "/strongbox") := by
+      simp [rpcInstanceName]
+    obtain ⟨hto, hpush, hderef⟩ := h_name (rpcDescriptor ++ "/strongbox") hrpc
+    have hsuf_bytes : ExternalsMore.utf8Bytes "/strongbox" = (toStr "/strongbox").val := by
+      simp only [ExternalsMore.utf8Bytes, toStr]
+      decide +kernel
+    have hto_eq := hto (toStr "android.hardware.security.keymint.IRemotelyProvisionedComponent")
+      rpcDescriptor hdesc_bytes
+    have hpush_eq := hpush rpcDescriptor "/strongbox" (toStr "/strongbox") hsuf_bytes
+    have hlen : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/strongbox")).length ≤ Std.Usize.max := by
+      have : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/strongbox")).length = 73 := by decide
+      scalar_tac
+    obtain ⟨s, hs, hs_val⟩ := hderef (rpcDescriptor ++ "/strongbox") hlen
+    obtain ⟨r, hr, -⟩ :=
+      Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_decl (rpcDescriptor ++ "/strongbox") hrpc s hs_val)
+    cases r with
+    | Ok val =>
+      obtain ⟨hec_spec, hfmt, hctx⟩ :=
+        h_found (rpcDescriptor ++ "/strongbox") hrpc s val hs_val hr
+      obtain ⟨ec, hec, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hec_spec
+      obtain ⟨s1, hs1⟩ := hfmt ()
+      cases val with
+      | true =>
+        have hok := hctx.1 (rpcDescriptor ++ "/strongbox") s1
+        simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+          hec, core.option.Option.ok_or, core.fmt.rt.Argument.new_debug,
+          core.fmt.Arguments.new, core.hint.must_use]
+        erw [bind_ok, bind_ok]
+        simp [hs1, hok]
+        exact ⟨hrpc, s, hs_val, hr⟩
+      | false =>
+        obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec) s1
+        simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+          hec, core.option.Option.ok_or, core.fmt.rt.Argument.new_debug,
+          core.fmt.Arguments.new, core.hint.must_use]
+        erw [bind_ok, bind_ok]
+        simp [hs1, he]
+        exact Or.inl ⟨Or.inr ⟨rpcDescriptor ++ "/strongbox", hrpc, s, hs_val, hr⟩, hroot⟩
+    | Err st =>
+      have hst := h_status (rpcDescriptor ++ "/strongbox") hrpc s st hs_val hr
+      obtain ⟨e, he, hroot⟩ := hst st
+      dsimp [anyhow.Error.Insts.CoreConvertFrom] at he
+      simp [hto_eq, hpush_eq, hs, hr, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, he]
+      exact Or.inr ⟨rpcDescriptor ++ "/strongbox", hrpc, s, hs_val, ⟨st, hr⟩, hroot⟩
+  · next h1 h2 =>
+    have h1' : security_level ≠ 1#i32 := h1
+    have h2' : security_level ≠ 2#i32 := h2
+    have hrpc : rpcInstanceName security_level = none := by
+      simp [rpcInstanceName, h1', h2']
+    obtain ⟨hec_spec, hfmt, hctx⟩ := h_other hrpc
+    obtain ⟨ec, hec, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hec_spec
+    obtain ⟨s, hs⟩ := hfmt ()
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec) s
+    simp [hec, core.option.Option.ok_or, core.fmt.rt.Argument.new_debug,
+      core.fmt.Arguments.new, core.hint.must_use]
+    erw [bind_ok, bind_ok]
+    simp [hs, he]
+    exact Or.inl ⟨Or.inl hrpc, hroot⟩
 
 end keystore2.globals

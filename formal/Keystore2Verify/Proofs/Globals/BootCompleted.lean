@@ -40,6 +40,10 @@ theorem boot_completed_spec (obs : BootFlagObs) (s : BootFlagState)
     (hload : AtomicBoolAlign1U8.load a Ordering.Acquire = ok b) :
     boot_completed ⦃ (result : Bool) =>
       result = b ∧ b = obs.loadVal s Ordering.Acquire ∧ b = s.value ⦄ := by
-  sorry
+  have hb1 : b = obs.loadVal s Ordering.Acquire := hflag.2.2.2 a b hstatic hload
+  have hb2 : b = s.value := hb1.trans (hflag.2.2.1 s)
+  unfold boot_completed
+  simp only [hstatic, bind_ok, hload, WP.spec_ok, true_and]
+  exact ⟨hb1, hb2⟩
 
 end keystore2.globals

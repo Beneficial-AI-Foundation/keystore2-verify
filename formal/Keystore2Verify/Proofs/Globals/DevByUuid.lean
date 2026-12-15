@@ -45,6 +45,30 @@ theorem dev_by_uuid_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
       (∀ dev hw, (uuid, (dev, hw)) ∈ ents self.devices_by_uuid →
         ∃ dev', result = some (dev', hw, uuid) ∧ issued dev' ∧ ident dev' = ident dev) ∧
       ((∀ v, (uuid, v) ∉ ents self.devices_by_uuid) → result = none) ⦄ := by
-  sorry
+  obtain ⟨o, ho, hmem⟩ := hget self.devices_by_uuid uuid
+  cases o with
+  | none =>
+    unfold dev_by_uuid
+    simp only [ho, bind_ok, core.option.Option.map, WP.spec_ok]
+    refine ⟨?_, fun _ => trivial⟩
+    intro dev hw hin
+    exact absurd ((hmem (dev, hw)).mpr hin) (by simp)
+  | some p =>
+    rcases p with ⟨dev, hw⟩
+    have hin : (uuid, (dev, hw)) ∈ ents self.devices_by_uuid := (hmem (dev, hw)).mp rfl
+    obtain ⟨hstrong, hhw, hiss, hweak⟩ := h_clone dev hw hin
+    obtain ⟨dev', hdev', hiss', hident'⟩ := hstrong dev hiss hweak
+    have hhw' := hhw hw
+    unfold dev_by_uuid
+    simp [ho, core.option.Option.map,
+      dev_by_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0PairStrongKeyMintHardwareInfoTupleStrongKeyMintHardwareInfoUuid.call_once,
+      hdev', hhw']
+    refine ⟨?_, ?_⟩
+    · intro dev1 hw1 hin1
+      have heq := (hmem (dev1, hw1)).mpr hin1
+      injection heq with hp
+      cases hp
+      exact ⟨rfl, hiss', hident'⟩
+    · exact ⟨dev, hw, hin⟩
 
 end keystore2.globals.DevicesMap

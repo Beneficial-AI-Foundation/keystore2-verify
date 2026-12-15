@@ -31,6 +31,10 @@ theorem default_spec {T : Type _} (inst : binder.FromIBinder T)
     (hseed : ExternalsMore.HasherSeeded) :
     default inst ⦃ (result : DevicesMap T) =>
       entsD result.devices_by_uuid = [] ∧ entsS result.uuid_by_sec_level = [] ⦄ := by
-  sorry
+  obtain ⟨hm, hhm, hemptyD⟩ := hD.2 hseed
+  obtain ⟨hm1, hhm1, hemptyS⟩ := hS.2 hseed
+  unfold default
+  simp only [hhm, hhm1, bind_ok, WP.spec_ok]
+  exact ⟨hemptyD, hemptyS⟩
 
 end keystore2.globals.DevicesMap.Insts.CoreDefaultDefault

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::globals::watch_for_boot_completed`
@@ -65,6 +66,37 @@ theorem watch_for_boot_completed_spec (root : anyhow.Error → ErrRoot)
           ((∃ x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Err x)) ∨
             ∃ w w' x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w) ∧
               PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Err x, w')) ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h_new
+  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/globals.rs:486: PropertyWatcher::new failed")
+  obtain ⟨s, hs⟩ := hfmt a
+  cases r with
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx1.2 x s
+    unfold watch_for_boot_completed
+    simp [hr, ha, hs, core.hint.must_use, he,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+    exact hroot
+  | Ok w =>
+    have hok1 := hctx1.1 w s
+    obtain ⟨hwait_spec, hctx2⟩ := h_wait w hr
+    obtain ⟨⟨r2, w'⟩, hr2, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hwait_spec
+    obtain ⟨a1, ha1⟩ := hstr (toStr "keystore2/src/globals.rs:487: Failed to wait for sys.boot_completed")
+    obtain ⟨s2, hs2⟩ := hfmt a1
+    cases r2 with
+    | Ok u =>
+      have hok2 := hctx2.1 u s2
+      unfold watch_for_boot_completed
+      simp [hr, ha, hs, core.hint.must_use, hok1,
+        core.result.Result.Insts.CoreOpsTry.branch, hr2, ha1, hs2, hok2]
+    | Err x =>
+      obtain ⟨e, he, hroot⟩ := hctx2.2 x s2
+      unfold watch_for_boot_completed
+      simp [hr, ha, hs, core.hint.must_use, hok1,
+        core.result.Result.Insts.CoreOpsTry.branch, hr2, ha1, hs2, he,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      exact hroot
 
 end keystore2.globals
