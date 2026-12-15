@@ -97,7 +97,32 @@ theorem get_rkpd_attestation_key_spec (root : anyhow.Error → ErrRoot)
             s.val = ExternalsMore.utf8Bytes rpc_name ∧
             rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
               ok (.Err e)) ⦄ := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  obtain ⟨r, hr_eq, hr_ctx⟩ := spec_iff_ok.mp h_name
+  have hmu : ∀ x : String, core.hint.must_use x = ok x := fun _ => rfl
+  cases r with
+  | Ok nm =>
+    have hctx := hr_ctx (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name.")))
+    obtain ⟨w, hw_eq, -⟩ := spec_iff_ok.mp (h_watch nm hr_eq)
+    obtain ⟨hd, hlen⟩ := h_deref nm hr_eq
+    obtain ⟨t, ht, htv⟩ := hd nm hlen
+    obtain ⟨res, hres, -⟩ := spec_iff_ok.mp (h_rkpd nm t hr_eq htv)
+    refine spec_of_ok (v := res) ?_ ?_
+    · unfold get_rkpd_attestation_key
+      simp [hr_eq, hfstr, hffmt, hmu, hctx, hw_eq, ht, hres,
+        core.result.Result.Insts.CoreOpsTry.branch, lift]
+    · cases res with
+      | Ok v => exact ⟨nm, t, hr_eq, htv, hres⟩
+      | Err e => exact Or.inr ⟨nm, t, hr_eq, htv, hres⟩
+  | Err x =>
+    obtain ⟨e, hce, hroot⟩ := hr_ctx (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name."))) 
+    refine spec_of_ok (v := .Err e) ?_ ?_
+    · unfold get_rkpd_attestation_key
+      simp [hr_eq, hfstr, hffmt, hmu, hce, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+    · exact Or.inl ⟨x, hr_eq, ⟨_, hce⟩, hroot⟩
 
 end keystore2.remote_provisioning
 
@@ -133,7 +158,20 @@ theorem get_rkpd_attestation_key_downstream_fail (root : anyhow.Error → ErrRoo
     (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
       fail x) :
     getRkpdKey security_level caller_uid = fail x := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  have hmu : ∀ x : String, core.hint.must_use x = ok x := fun _ => rfl
+  have hctx := Keystore2Verify.SpecStyle.StringCtxKeeps.of_walked_ok (v := nm) (root := root) hany
+    (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name.")))
+  obtain ⟨t, ht, htv⟩ := hderef nm hlen
+  have _hd := hwdrop
+  have hts : t = s := by
+    show (t : Slice U8) = (s : Slice U8)
+    apply Slice.ext
+    exact htv.trans hs.symm
+  unfold getRkpdKey
+  simp [hname, hfstr, hffmt, hmu, hctx, hw, ht, hts, hrkpd,
+    core.result.Result.Insts.CoreOpsTry.branch, lift]
 
 /-- boundary(watchdog::watch_millis): the observed watch call fails.
 conditional: a failure while arming the watch propagates before the RKPD call.
@@ -149,4 +187,11 @@ theorem get_rkpd_attestation_key_watch_fail (root : anyhow.Error → ErrRoot)
     (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
       1000#u64 = fail x) :
     getRkpdKey security_level caller_uid = fail x := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  have hmu : ∀ x : String, core.hint.must_use x = ok x := fun _ => rfl
+  have hctx := Keystore2Verify.SpecStyle.StringCtxKeeps.of_walked_ok (v := nm) (root := root) hany
+    (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name.")))
+  unfold getRkpdKey
+  simp [hname, hfstr, hffmt, hmu, hctx, hw,
+    core.result.Result.Insts.CoreOpsTry.branch]
