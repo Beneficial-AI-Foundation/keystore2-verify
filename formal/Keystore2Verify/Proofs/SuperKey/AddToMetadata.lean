@@ -36,6 +36,49 @@ theorem add_to_metadata_spec (ents : MetaEntries) (hins : MetaInsertSpec ents)
         [(0#i64, database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id))]) ∧
       (∀ level, self = .BootLevel level → MetaEntriesAre ents metadata result
         [(6#i64, database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level))]) ⦄ := by
-  sorry
+  unfold add_to_metadata
+  cases self with
+  | DatabaseId id =>
+    obtain ⟨old, hm', hins_eq, hupd, -⟩ :=
+      hins.2 metadata.data 0#i64 (database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id))
+    have htag : database.BlobMetaEntry.db_tag
+        (database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id)) = ok 0#i64 := by
+      unfold database.BlobMetaEntry.db_tag database.BlobMetaData.EncryptedBy; rfl
+    simp [database.BlobMetaData.add, htag, hins_eq]
+    refine ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm', fun e => ?_⟩
+    unfold Keystore2Verify.Globals.MapUpdate at hupd
+    have := hupd.1 e
+    simpa [List.mem_singleton] using this
+  | BootLevel level =>
+    obtain ⟨old, hm', hins_eq, hupd, -⟩ :=
+      hins.2 metadata.data 6#i64 (database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level))
+    have hadd : ∀ (a b : Std.I64), a.val + 1 = b.val → a + 1#i64 = ok b := by
+      intro a b hab
+      have hspec := IScalar.add_spec (x := a) (y := 1#i64) (by scalar_tac) (by scalar_tac)
+      cases h : a + 1#i64 with
+      | ret z =>
+        rw [h, WP.spec_ok] at hspec
+        congr 1
+        exact IScalar.val_eq_imp z b (by scalar_tac)
+      | vis _ _ => simp [h] at hspec
+      | div => simp [h] at hspec
+    have htag : database.BlobMetaEntry.db_tag
+        (database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level)) = ok 6#i64 := by
+      unfold database.BlobMetaEntry.db_tag database.BlobMetaData.MaxBootLevel
+      unfold database.BlobMetaData.PublicKey database.BlobMetaData.KmUuid
+      unfold database.BlobMetaData.AeadTag database.BlobMetaData.Iv database.BlobMetaData.Salt
+      unfold database.BlobMetaData.EncryptedBy
+      have h1 : 0#i64 + 1#i64 = ok 1#i64 := hadd 0#i64 1#i64 (by decide)
+      have h2 : 1#i64 + 1#i64 = ok 2#i64 := hadd 1#i64 2#i64 (by decide)
+      have h3 : 2#i64 + 1#i64 = ok 3#i64 := hadd 2#i64 3#i64 (by decide)
+      have h4 : 3#i64 + 1#i64 = ok 4#i64 := hadd 3#i64 4#i64 (by decide)
+      have h5 : 4#i64 + 1#i64 = ok 5#i64 := hadd 4#i64 5#i64 (by decide)
+      have h6 : 5#i64 + 1#i64 = ok 6#i64 := hadd 5#i64 6#i64 (by decide)
+      simp [h1, h2, h3, h4, h5, h6]
+    simp [lift, database.BlobMetaData.add, htag, hins_eq]
+    refine ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm', fun e => ?_⟩
+    unfold Keystore2Verify.Globals.MapUpdate at hupd
+    have := hupd.1 e
+    simpa [List.mem_singleton] using this
 
 end keystore2.super_key.SuperKeyIdentifier

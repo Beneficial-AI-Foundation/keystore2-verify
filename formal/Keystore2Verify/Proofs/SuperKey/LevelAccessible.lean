@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.BootLevelKeys.LevelAccessible
 
 /-!
 # Spec theorems for `SuperKeyManager::level_accessible`
@@ -48,6 +49,48 @@ theorem level_accessible_spec
       (∀ m g c, self.data.boot_level_key_cache = some m → Mutex.lock m = ok (.Ok g) →
         CoreOpsDerefDeref.deref g = ok c →
         (result = true ↔ c.current.val ≤ boot_level.val ∧ view c.cache ≠ [])) ⦄ := by
-  sorry
+  unfold OptionAsRefSpec OptionAsRefAssumption at hasref
+  cases hopt : self.data.boot_level_key_cache with
+  | none =>
+    have heq : level_accessible self boot_level = ok false := by
+      unfold level_accessible
+      simp [hopt, hasref, core.option.Option.is_some_and]
+    rw [heq, WP.spec_ok]
+    exact ⟨fun _ => rfl, fun _ _ _ hm => nomatch hm⟩
+  | some m =>
+    obtain ⟨g, c, hlock, hderef, hempty⟩ := hcache m hopt
+    by_cases hle : c.current.val ≤ boot_level.val
+    · obtain ⟨b, hb_eq, hb_iff⟩ :=
+        Keystore2Verify.BootLevelKeys.BootLevelKeyCache_level_accessible_iff view (hempty hle) c boot_level
+      have heq : level_accessible self boot_level = ok b := by
+        unfold level_accessible
+        simp [hopt, hasref, core.option.Option.is_some_and,
+          level_accessible.closure.Insts.CoreOpsFunctionFnOnceTupleShared0MutexBootLevelKeyCacheBool.call_once,
+          hlock, core.result.Result.unwrap, hderef, hb_eq]
+      rw [heq, WP.spec_ok]
+      refine ⟨(fun h => nomatch h), fun m' g' c' hm' hlock' hderef' => ?_⟩
+      obtain rfl := Option.some.inj hm'
+      rw [hlock] at hlock'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hlock')
+      rw [hderef] at hderef'
+      obtain rfl := Result.ok_injective hderef'
+      exact hb_iff
+    · have hlt : boot_level.val < c.current.val := by omega
+      have hb_eq := Keystore2Verify.BootLevelKeys.BootLevelKeyCache_level_accessible_lt c boot_level hlt
+      have heq : level_accessible self boot_level = ok false := by
+        unfold level_accessible
+        simp [hopt, hasref, core.option.Option.is_some_and,
+          level_accessible.closure.Insts.CoreOpsFunctionFnOnceTupleShared0MutexBootLevelKeyCacheBool.call_once,
+          hlock, core.result.Result.unwrap, hderef, hb_eq]
+      rw [heq, WP.spec_ok]
+      refine ⟨(fun h => nomatch h), fun m' g' c' hm' hlock' hderef' => ?_⟩
+      obtain rfl := Option.some.inj hm'
+      rw [hlock] at hlock'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hlock')
+      rw [hderef] at hderef'
+      obtain rfl := Result.ok_injective hderef'
+      simp only [Bool.false_eq_true, false_iff, not_and]
+      intro hle' _
+      exact hle hle'
 
 end keystore2.super_key.SuperKeyManager

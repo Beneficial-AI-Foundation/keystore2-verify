@@ -31,6 +31,14 @@ theorem default_spec (entsU : UserKeyEntries)
     «default» ⦃ (result : SkmState) =>
       entsU result.user_keys = [] ∧ entsK result.key_index = [] ∧
       result.boot_level_key_cache = none ⦄ := by
-  sorry
+  unfold OptionDefaultSpec OptionDefaultAssumption at hm
+  dsimp [UserKeysEmptySpec, HashMapDefaultEmptySpec, ExternalsMore.HashMapDefaultSpec,
+    ExternalsMore.EmptyCollectionAssumption] at hu
+  dsimp [KeyIndexEmptySpec, HashMapDefaultEmptySpec, ExternalsMore.HashMapDefaultSpec,
+    ExternalsMore.EmptyCollectionAssumption] at hk
+  obtain ⟨u, hu_eq, hu_emp⟩ := hu.2 hseed
+  obtain ⟨k, hk_eq, hk_emp⟩ := hk.2 hseed
+  unfold «default»
+  simp [hu_eq, hk_eq, hm, hu_emp, hk_emp]
 
 end keystore2.super_key.SkmState.Insts.CoreDefaultDefault

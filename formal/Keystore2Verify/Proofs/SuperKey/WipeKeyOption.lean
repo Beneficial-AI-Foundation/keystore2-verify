@@ -22,6 +22,6 @@ variants. -/
 theorem eq_spec (self other : WipeKeyOption) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  cases self <;> cases other <;> simp [eq, read_discriminant]
 
 end keystore2.super_key.WipeKeyOption.Insts.CoreCmpPartialEqWipeKeyOption

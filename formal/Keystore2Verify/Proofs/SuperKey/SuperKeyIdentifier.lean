@@ -22,6 +22,6 @@ of its id or level. -/
 theorem clone_spec (self : SuperKeyIdentifier) :
     clone self ⦃ (result : SuperKeyIdentifier) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.super_key.SuperKeyIdentifier.Insts.CoreCloneClone

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `SuperKeyManager::populate_cache_from_super_key_blob`
@@ -94,6 +95,35 @@ theorem populate_cache_from_super_key_blob_spec (root : anyhow.Error → ErrRoot
           self1 = self ∧ ∃ x,
             extract_super_key_from_key_entry algorithm entry pw none = ok (.Err x) ∧
             root e = root x ⦄ := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  obtain ⟨rext, hext_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hext
+  obtain ⟨hext_ok, hext_err, -⟩ := hxc algorithm entry pw none rext hext_eq
+  cases rext with
+  | Err x =>
+    obtain ⟨hwalks, -, -⟩ := hext_err x rfl
+    choose fe hfe hroot using fun c => hc1.2 x c hwalks
+    apply Keystore2Verify.SpecStyle.spec_of_ok
+    · unfold populate_cache_from_super_key_blob
+      simp [hext_eq, hfstr, hffmt, core.hint.must_use, hfe,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      rfl
+    · exact ⟨rfl, x, hext_eq, hroot _⟩
+  | Ok k =>
+    obtain ⟨hpb, hview⟩ := hext_ok k rfl
+    obtain ⟨hc2, harc, hinst_c, hstrong, hweak, hdrops⟩ := hinstall k hext_eq
+    have hc1_ok := hc1.1 (Or.inl rfl) k
+    have harc_eq := harc k hstrong
+    have hid : (view k).id = .DatabaseId entry.id := by rw [hview]
+    obtain ⟨self1, hinst_eq, hcache, hki, huk⟩ := (hinst_c self user k).1 entry.id hid hweak hdrops
+    have hc2_ok := hc2.1 (Or.inl rfl) ()
+    apply Keystore2Verify.SpecStyle.spec_of_ok
+    · unfold populate_cache_from_super_key_blob
+      simp [hext_eq, hfstr, hffmt, core.hint.must_use, hc1_ok,
+        core.result.Result.Insts.CoreOpsTry.branch, harc_eq, hinst_eq, hc2_ok]
+      rfl
+    · exact ⟨hext_eq, hview, hpb, hcache, hki, huk⟩
 
 end keystore2.super_key.SuperKeyManager
