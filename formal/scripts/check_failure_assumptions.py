@@ -27,10 +27,11 @@ branch inside a disjunction, a negation or an equivalence is not followed: the
 contract allows that failure, but no single hypothesis selects it.  An
 antecedent that the hypotheses only imply (an arithmetic bound, for example)
 is not matched, except by an implied-guard rule (`IMPLIED_GUARDS`): a rule
-names a contract, the callee of one of its failure branches, and patterns for
-the hypotheses that imply the guards of that branch.  A statement that applies
-the contract and whose hypotheses match every pattern assumes that the callee
-fails.  So `--check` covers the contract branches that literal hypotheses
+gives a pattern for an application of a contract, the callee of one of its
+failure branches, and patterns for the hypotheses that imply the guards of that
+branch.  A statement with a hypothesis that matches the contract pattern, and
+hypotheses that match every other pattern under the same values of the shared
+pattern variables, assumes that the callee fails.  So `--check` covers the contract branches that literal hypotheses
 select and the branches that a rule names; other implied guards are not seen.
 
 Each assumption is grouped by the function assumed to fail (the callee).
@@ -59,7 +60,9 @@ callee alone.
 
 `REVIEWED_UNREACHABLE` pins the `unreachable` keys whose failure statements were
 removed as vacuous.  No statement assumes them, so only this pin keeps their
-entries from being deleted or reclassified.
+entries from being deleted or reclassified.  `REVIEWED_REACHABLE` pins the
+`reachable` keys that an implied-guard rule selects, so that their entries are
+not deleted or reclassified `unreachable` or `untraced`.
 
 Modes:
 
@@ -67,8 +70,9 @@ Modes:
   statements that conclude a failure without assuming one (`--json` for JSON).
 * `--check` (default): exit 1 if a callee has no entry in the classification
   file, if an entry is malformed, if a statement assumes that an
-  `unreachable` callee fails, or if a key of `REVIEWED_UNREACHABLE` is missing
-  or not classified `unreachable`.  Assumptions selected through contracts are
+  `unreachable` callee fails, if a key of `REVIEWED_UNREACHABLE` is missing
+  or not classified `unreachable`, or if a key of `REVIEWED_REACHABLE` is
+  missing or not classified `reachable`.  Assumptions selected through contracts are
   those that literal hypotheses or an implied-guard rule select (see above).
 
 Run from anywhere: `python3 formal/scripts/check_failure_assumptions.py`.
@@ -116,23 +120,34 @@ REVIEWED_UNREACHABLE = frozenset({
     "sw_keyblob.get_tag_value",
     "sw_keyblob.hidden_params",
 })
-# Implied-guard rules: (contract, callee of the selected failure branch, hypothesis patterns).
-# When one hypothesis applies the contract and the others match every pattern (`?x` is a pattern
-# variable, shared between patterns), the statement assumes that the callee fails.  The callee
-# must head a failure branch of the contract.  shortcut: patterns are syntactic, so a bound
-# spelled differently (`10^19 ≤ v.val`) is not matched; add a pattern when a statement needs it.
+# The reviewed `reachable` keys that an implied-guard rule selects.  Each was traced to a failing
+# path; this pin keeps a deleted entry, or one reclassified unreachable or untraced, from passing.
+REVIEWED_REACHABLE = frozenset({
+    "core.num.U64.pow",
+    "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with",
+})
+# Implied-guard rules: (contract pattern, callee of the selected failure branch, hypothesis
+# patterns).  When one hypothesis matches the contract pattern and the others match every
+# hypothesis pattern (`?x` is a pattern variable, shared between all the patterns of a rule), the
+# statement assumes that the callee fails.  The callee must head a failure branch of the contract.
+# shortcut: patterns are syntactic, so a bound spelled differently (`10^19 ≤ v.val`) is not
+# matched; add a pattern when a statement needs it.
 IMPLIED_GUARDS = (
     # round_logarithmic calls 10u64.pow(val.ilog10() + 1) for val above the threshold
     # (metrics_store.rs:777-781); for 10^19 ≤ val, U64Ilog10Spec gives the exponent 20, and
     # 2^64 ≤ 10^20 selects the overflow branch of U64PowSpec.
     ("Keystore2Verify.MetricsStore.U64PowSpec", "core.num.U64.pow",
      ("Keystore2Verify.MetricsStore.U64Ilog10Spec", "?t.val < ?v.val", "10 ^ 19 ≤ ?v.val")),
-    # The entry path is the path of the read (PathSpecs), and CallbackArgs holds only for the
-    # encrypted values, so a failing closure call selects the closure-failure branch of
-    # DecryptOutcome inside the contract (legacy_blob.rs:790-803).
-    ("Keystore2Verify.LegacyBlob.ReadGenericBlobDecryptWithContract",
+    # The contract constrains a closure only under EntryDecryptClosure for the same root, detail
+    # and walks.  The entry path is the path of the read (PathSpecs for the contract's path view)
+    # in the contract's file, and CallbackArgs holds only for the encrypted values, so a failing
+    # call of that closure selects the closure-failure branch of DecryptOutcome inside the
+    # contract (legacy_blob.rs:790-803).
+    ("Keystore2Verify.LegacyBlob.ReadGenericBlobDecryptWithContract"
+     " ?h64 ?pv ?file ?root ?detail ?walks ?drops ?zconv ?called",
      "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with",
-     ("Keystore2Verify.LegacyBlob.PathSpecs ?pv ?vw", "?file ?path = some (.bytes ?bs)",
+     ("Keystore2Verify.LegacyBlob.EntryDecryptClosure ?root ?detail ?walks ?f",
+      "Keystore2Verify.LegacyBlob.PathSpecs ?pv ?vw", "?file ?path = some (.bytes ?bs)",
       "Keystore2Verify.LegacyBlob.BlobHeaderOk ?bs", "Keystore2Verify.LegacyBlob.BlobValueOf ?bs ?val",
       "Keystore2Verify.LegacyBlob.CallbackArgs ?val ?a", "?f.call_once ?d ?a = fail ?e")),
 )
@@ -725,9 +740,11 @@ def activated(facts, contracts):
             b = select(guards, nodes, {})
             if b is not None:
                 yield subst(atom, b), fact, node[1][0]
-        for contract, target, patterns in IMPLIED_GUARDS:
-            pats = [logic(terms(p.replace("?", PVAR))) for p in patterns]
-            if contract != node[1][0] or select(pats, nodes, {}) is None:
+        for contract_pattern, target, patterns in IMPLIED_GUARDS:
+            cpat, *pats = [logic(terms(p.replace("?", PVAR))) for p in (contract_pattern, *patterns)]
+            contract = cpat[1][0]
+            b = unify(cpat[1], node[1], {})
+            if b is None or select(pats, nodes, b) is None:
                 continue
             atoms = [a for _, a in instantiate(node[1], [], contracts, frozenset())
                      if display(head_of(a[:fail_index(a)])[0]) == target]
@@ -915,13 +932,18 @@ def check(assumptions, classes, schema_errors):
         if classes.get(key, {}).get("class") != "unreachable":
             errors.append(f"reviewed callee {key} must stay classified unreachable "
                           f"(found {classes.get(key, {}).get('class', 'no entry')})")
+    for key in sorted(REVIEWED_REACHABLE):
+        if classes.get(key, {}).get("class") != "reachable":
+            errors.append(f"reviewed callee {key} must stay classified reachable "
+                          f"(found {classes.get(key, {}).get('class', 'no entry')})")
     for e in errors:
         print("error: " + e, file=sys.stderr)
     if errors:
         print(f"{len(errors)} error(s)", file=sys.stderr)
         return 1
     print(f"ok: {len(assumptions)} callees, every one classified, none unreachable; "
-          f"{len(REVIEWED_UNREACHABLE)} reviewed unreachable keys unchanged; contract failure branches "
+          f"{len(REVIEWED_UNREACHABLE)} reviewed unreachable and {len(REVIEWED_REACHABLE)} reviewed "
+          "reachable keys unchanged; contract failure branches "
           "checked where literal hypotheses or an implied-guard rule select them")
     return 0
 
@@ -1087,6 +1109,46 @@ def self_test():
         for cls in ("reachable", "untraced"):
             status, err = run_check(real, {**classes, key: {**classes[key], "class": cls}})
             assert status == 1 and key in err, (key, cls)
+
+    # The reviewed reachable keys are pinned too: deleting one, or classing it unreachable or
+    # untraced, fails the check.
+    assert REVIEWED_REACHABLE == {"core.num.U64.pow", "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with"}
+    assert all(classes[k]["class"] == "reachable" for k in REVIEWED_REACHABLE)
+    for key in sorted(REVIEWED_REACHABLE):
+        status, err = run_check(real, {k: v for k, v in classes.items() if k != key})
+        assert status == 1 and key in err, key
+        for cls in ("unreachable", "untraced"):
+            status, err = run_check(real, {**classes, key: {**classes[key], "class": cls}})
+            assert status == 1 and key in err, (key, cls)
+
+    # The decryption rule needs EntryDecryptClosure for the closure that fails, and the contract's
+    # path view, file, root, detail and walks must be those of the other hypotheses.  The copies
+    # are made from the real statement, under its namespace and opens.
+    text = (STATEMENTS / "LegacyBlob.lean").read_text(encoding="utf-8")
+    start = text.index("recall read_legacy_keystore_entry_decrypt_fails ")
+    header, real_stmt = text[text.rindex("namespace ", 0, start):start], text[start:text.index("\n\n", start)]
+    hinst = "(hinst : EntryDecryptClosure root detail walks inst)"
+    hrd = "ReadGenericBlobDecryptWithContract h64 pview file root detail walks drops zconv called"
+    variants = {"decrypt_full": real_stmt,
+                "decrypt_no_closure": real_stmt.replace(hinst, ""),
+                "decrypt_other_inst": real_stmt.replace(
+                    hinst, "(inst2 : DecryptFn utils.AppUid) (hinst : EntryDecryptClosure root detail walks inst2)")}
+    for arg in ("pview", "file", "root", "detail", "walks"):
+        variants[f"decrypt_other_{arg}"] = real_stmt.replace(
+            hrd, re.sub(rf"\b{arg}\b", arg + "2", hrd)).replace(hinst, f"(x{arg}2 {arg}2 : X) {hinst}")
+    for name, v in variants.items():
+        assert name == "decrypt_full" or v != real_stmt, name
+        variants[name] = v.replace("read_legacy_keystore_entry_decrypt_fails", name, 1)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "SelfTest.lean"
+        path.write_text(header + "\n\n".join(variants.values()) + "\n\nend Keystore2Verify.LegacyBlob\n",
+                        encoding="utf-8")
+        dec, dec_self = scan([path])
+    reader = "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with"
+    assert {a["statement"] for a in dec.get(reader, [])} == {"decrypt_full"}, dec.get(reader)
+    # Every copy is still reported: its `hcall` premise assumes that the closure call fails.
+    assert set(dec) == {reader, "Keystore2Verify.LegacyBlob.DecryptFn.call_once"} and not dec_self, set(dec)
+    assert {a["statement"] for a in dec["Keystore2Verify.LegacyBlob.DecryptFn.call_once"]} == set(variants)
 
     # Synthetic statements: a branch that the premises do not select is not an assumption, and
     # check_permission is classified by its ClassPermission instance.
