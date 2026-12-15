@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Service
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
@@ -74,7 +75,44 @@ theorem get_supplementary_attestation_info_spec (root : anyhow.Error → ErrRoot
             RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok none ∧
             ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc ∧
             root e = ErrRoot.ks (error.Error.Rc rc)) ⦄ := by
-  sorry
+  unfold get_supplementary_attestation_info
+  by_cases htag : tag = (-1879047468)#i32
+  · subst htag
+    obtain ⟨rl, hrl, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_info rfl)
+    obtain ⟨r, hr, g, hg⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_read rl rfl hrl)
+    subst hg
+    obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_deref rl g rfl hrl hr)
+    obtain ⟨hclone, hrc_spec, hstr⟩ := h_rest rl g o rfl hrl hr ho
+    obtain ⟨rc, hrc, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hrc_spec
+    obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/service.rs:329: Module info not received.")
+    obtain ⟨s, hs⟩ := hfmt a
+    split
+    · cases o with
+      | some v =>
+        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok v) ?_ ⟨rfl, rl, g, hrl, hr, ho⟩
+        simp only [hrl, bind_ok, hr, core.result.Result.unwrap, ho, hclone (some v), hrc,
+          core.option.Option.ok_or, ha, hs, core.hint.must_use, hks.1 v s]
+      | none =>
+        obtain ⟨e, he, hroot⟩ := hks.2 (error.Error.Rc rc) s
+        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
+          (Or.inr ⟨rfl, rl, g, rc, hrl, hr, ho, hrc, hroot⟩)
+        simp only [hrl, bind_ok, hr, core.result.Result.unwrap, ho, hclone none, hrc,
+          core.option.Option.ok_or, ha, hs, core.hint.must_use, he]
+    · exfalso; rename_i hne; exact hne rfl
+  · have hnew_dbg : core.fmt.rt.Argument.new_debug
+        Tag.Tag.Insts.CoreFmtDebug tag = ok () := rfl
+    have hnew_args : ∀ (s : Std.Array Std.U8 89#usize)
+        (a : Std.Array core.fmt.rt.Argument 1#usize),
+        core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+    obtain ⟨s, hs⟩ := hfmt ()
+    obtain ⟨e, he, hroot⟩ := hks.2 invalidArgumentError s
+    split
+    · exact absurd rfl htag
+    · refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inl ⟨htag, hroot⟩)
+      simp only [hnew_dbg, hnew_args]
+      erw [Std.bind_ok]; erw [Std.bind_ok]
+      simp only [hs, bind_ok, core.hint.must_use]
+      exact he
 
 end keystore2.service.KeystoreService
 
@@ -95,4 +133,7 @@ theorem get_supplementary_attestation_info_poisoned (self : service.KeystoreServ
     (pe : std.sync.poison.PoisonError (RwLockReadGuard (Option (alloc.vec.Vec Std.U8))))
     (hread : RwLock.read rl = ok (.Err pe)) :
     getSupp self (-1879047468)#i32 = fail Error.panic := by
-  sorry
+  unfold getSupp
+  split
+  · simp [hrl, hread, core.result.Result.unwrap]
+  · exfalso; rename_i hne; exact hne rfl
