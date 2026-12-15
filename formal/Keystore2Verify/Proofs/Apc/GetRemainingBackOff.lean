@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::RateInfo}`
@@ -56,7 +57,93 @@ theorem get_remaining_back_off_spec (dnanos : core.time.Duration → Nat) (self 
         (dnanos elapsed ≤ back_off * 1000000000 →
           ∃ d, result = some d ∧ dnanos d + dnanos elapsed = back_off * 1000000000) ∧
         (back_off * 1000000000 < dnanos elapsed → result = none)) ⦄ := by
-  sorry
+  unfold get_remaining_back_off
+  by_cases c2 : self.counter.val ≤ 2
+  · have h1 : (0#u32 ≤ self.counter) := by scalar_tac
+    have h2 : self.counter ≤ 2#u32 := by scalar_tac
+    simp only [h1, h2, ite_true]
+    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨fun _ => rfl, fun h => by omega⟩
+  · have h3 : 3 ≤ self.counter.val := by omega
+    have h0 : (0#u32 ≤ self.counter) := by scalar_tac
+    have h2 : ¬ self.counter ≤ 2#u32 := by scalar_tac
+    have h3' : (3#u32 ≤ self.counter) := by scalar_tac
+    obtain ⟨el, hel, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 (he h3)
+    have hod : apc.RateInfo.ONE_DAY = core.time.Duration.from_secs 86400#u64 := by
+      unfold apc.RateInfo.ONE_DAY
+      have e1 : (60#u64 * 60#u64 : Result Std.U64) = ok 3600#u64 := by rfl
+      have e2 : (3600#u64 * 24#u64 : Result Std.U64) = ok 86400#u64 := by rfl
+      simp only [e1, e2, bind_ok]
+    have fin : ∀ (B : Nat) (bo : core.time.Duration), dnanos bo = B * 1000000000 →
+        (if self.counter.val ≤ 5 then 30
+          else if self.counter.val ≤ 16 then 60 * 2 ^ (self.counter.val - 6) else 86400) = B →
+        (do let elapsed ← std.time.Instant.elapsed self.timestamp
+            core.time.Duration.checked_sub bo elapsed) ⦃ (result : Option core.time.Duration) =>
+          (self.counter.val ≤ 2 → result = none) ∧
+          (3 ≤ self.counter.val → ∃ elapsed,
+            std.time.Instant.elapsed self.timestamp = ok elapsed ∧
+            let back_off :=
+              if self.counter.val ≤ 5 then 30
+              else if self.counter.val ≤ 16 then 60 * 2 ^ (self.counter.val - 6)
+              else 86400
+            (dnanos elapsed ≤ back_off * 1000000000 →
+              ∃ d, result = some d ∧ dnanos d + dnanos elapsed = back_off * 1000000000) ∧
+            (back_off * 1000000000 < dnanos elapsed → result = none)) ⦄ := by
+      intro B bo hb hB
+      rw [hel]
+      simp only [bind_ok]
+      have hsub := hcs h3 bo el
+      by_cases hle : dnanos el ≤ B * 1000000000
+      · obtain ⟨d, hd, hdn⟩ := hsub.1 (by omega)
+        refine Keystore2Verify.SpecStyle.spec_of_ok hd
+          ⟨fun h => by omega, fun _ => ⟨el, rfl, ?_⟩⟩
+        simp only [hB]
+        exact ⟨fun _ => ⟨d, rfl, by omega⟩, fun h => by omega⟩
+      · rw [Nat.not_le] at hle
+        refine Keystore2Verify.SpecStyle.spec_of_ok (hsub.2 (by omega))
+          ⟨fun h => rfl, fun _ => ⟨el, rfl, ?_⟩⟩
+        simp only [hB]
+        exact ⟨fun h => by omega, fun _ => by simp⟩
+    have hfs3 := hfs h3
+    have hdn : ∀ s : Std.U64, ∃ d, core.time.Duration.from_secs s = ok d ∧
+        dnanos d = s.val * 1000000000 := hfs3
+    obtain ⟨dod, hdod, hdodn⟩ := hdn 86400#u64
+    by_cases c5 : self.counter.val ≤ 5
+    · have h5 : self.counter ≤ 5#u32 := by scalar_tac
+      obtain ⟨d30, hd30, hd30n⟩ := hdn 30#u64
+      simp only [h0, h2, h3', h5, ite_true, ite_false, hd30, bind_ok]
+      exact fin 30 d30 (by simpa using hd30n) (by simp [c5])
+    · have h5 : ¬ self.counter ≤ 5#u32 := by scalar_tac
+      have h6 : (6#u32 ≤ self.counter) := by scalar_tac
+      by_cases c16 : self.counter.val ≤ 16
+      · have h16 : self.counter ≤ 16#u32 := by scalar_tac
+        obtain ⟨d60, hd60, hd60n⟩ := hdn 60#u64
+        obtain ⟨i, hi, hiv, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1
+          (Aeneas.Std.UScalar.sub_spec (x := self.counter) (y := 6#u32) (by scalar_tac))
+        obtain ⟨i1, hi1, hi1v, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1
+          (Aeneas.Std.U32.ShiftLeft_spec 1#u32 i (by scalar_tac))
+        have hi1n : i1.val = 2 ^ (self.counter.val - 6) := by
+          rw [hi1v, hiv, Nat.shiftLeft_eq]
+          simp only [Aeneas.Std.U32.size, Aeneas.Std.U32.numBits]
+          have : 2 ^ (self.counter.val - 6) < 2 ^ 32 := Nat.pow_lt_pow_right (by omega) (by omega)
+          simp
+          omega
+        have hlt : 2 ^ (self.counter.val - 6) ≤ 2 ^ 10 :=
+          Nat.pow_le_pow_right (by omega) (by omega)
+        obtain ⟨hm, -⟩ := hcm (by omega) (by omega) d60 i1
+        have h60v : (60#u64).val = 60 := rfl
+        obtain ⟨dm, hdm, hdmn⟩ := hm (by
+          refine le_trans ?_ (show 60 * 1000000000 * 2 ^ 10 ≤ ExternalsMore.durationNanosMax by
+            norm_num [ExternalsMore.durationNanosMax])
+          rw [hd60n, hi1n, h60v]
+          exact Nat.mul_le_mul_left _ hlt)
+        simp only [h0, h2, h3', h5, h6, h16, ite_true, ite_false, hd60, hi, bind_ok, hi1,
+          hdm, hod, hdod, Aeneas.Std.core.option.Option.unwrap_or]
+        refine fin (60 * 2 ^ (self.counter.val - 6)) dm ?_ (by simp [c5, c16])
+        rw [hdmn, hd60n, hi1n, h60v]
+        ring
+      · have h16 : ¬ self.counter ≤ 16#u32 := by scalar_tac
+        simp only [h0, h2, h3', h5, h6, h16, ite_true, ite_false, hod, hdod, bind_ok]
+        exact fin 86400 dod (by simpa using hdodn) (by simp [c5, c16])
 
 end keystore2.apc.RateInfo
 
@@ -79,6 +166,9 @@ open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault →
 overflow, and the value is `Duration::from_secs 86400`. -/
 theorem rate_info_one_day_eq :
     apc.RateInfo.ONE_DAY = durationFromSecs 86400#u64 := by
-  sorry
+  unfold apc.RateInfo.ONE_DAY
+  have e1 : (60#u64 * 60#u64 : Result Std.U64) = ok 3600#u64 := by rfl
+  have e2 : (3600#u64 * 24#u64 : Result Std.U64) = ok 86400#u64 := by rfl
+  simp only [e1, e2, bind_ok]
 
 end Keystore2Verify.Apc

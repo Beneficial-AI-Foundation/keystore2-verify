@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::apc::{keystore2::apc::ApcManager}::is_supported`
@@ -26,6 +27,10 @@ theorem is_supported_spec (o : Option keystore2_apc_compat.ApcHal)
     (h : keystore2_apc_compat.ApcHal.try_get_service = ok o) :
     is_supported ⦃ (result : core.result.Result Bool anyhow.Error) =>
       ∃ b, result = .Ok b ∧ (b = true ↔ o ≠ none) ⦄ := by
-  sorry
+  unfold is_supported
+  rw [h]
+  simp only [bind_ok]
+  refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨_, rfl, ?_⟩
+  cases o <;> simp [core.option.Option.is_some]
 
 end keystore2.apc.ApcManager
