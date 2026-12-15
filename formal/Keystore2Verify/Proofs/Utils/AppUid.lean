@@ -21,7 +21,7 @@ are equal. -/
 theorem eq_spec (self other : utils.AppUid) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
-  sorry
+  simp [eq]
 
 end keystore2.utils.AppUid.Insts.CoreCmpPartialEqAppUid
 
@@ -35,7 +35,7 @@ exact: `AppUid::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.AppUid) :
     clone self ⦃ (result : utils.AppUid) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.utils.AppUid.Insts.CoreCloneClone
 
@@ -49,7 +49,7 @@ exact: `AppUid::cmp` never fails. It compares the two numbers as signed integers
 theorem cmp_spec (self other : utils.AppUid) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  simp [cmp, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
 
 end keystore2.utils.AppUid.Insts.CoreCmpOrd
 
@@ -64,7 +64,8 @@ the two numbers. -/
 theorem partial_cmp_spec (self other : utils.AppUid) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  simp [partial_cmp, utils.AppUid.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI64.cmp,
+    compare, compareOfLessAndEq]
 
 end keystore2.utils.AppUid.Insts.CoreCmpPartialOrdAppUid
 
@@ -86,7 +87,19 @@ fvs-harness/util/rustutils/src/lib.rs:84-91, as Android's `cutils/multiuser.h`);
 theorem owning_user_spec (self : utils.AppUid) (hmu : MultiuserGetUserIdSpec) :
     owning_user self ⦃ (result : utils.AndroidUserId) =>
       result.val = self.val % 2 ^ 32 / 100000 ⦄ := by
-  sorry
+  unfold owning_user
+  simp only [lift, bind_ok]
+  obtain ⟨uid, hUid, hVal⟩ := hmu (IScalar.hcast .U32 self)
+  rw [hUid, bind_ok]
+  have hbound : uid.val ≤ IScalar.max .I32 := by
+    have hu : (IScalar.hcast .U32 self).val < 2 ^ 32 := by scalar_tac
+    scalar_tac
+  have hcast := UScalar.hcast_inBounds_spec .I32 uid hbound
+  simp only [lift, WP.spec_ok] at hcast ⊢
+  change (UScalar.hcast .I32 uid).val = _
+  rw [hcast, hVal, IScalar.hcast_val_eq]
+  change (((self.val % 4294967296).toNat / 100000 : Nat) : Int) = _
+  omega
 
 /-- **Spec theorem for `keystore2::utils::{keystore2::utils::AppUid}::calling`**
 
@@ -101,6 +114,8 @@ utils.rs:89 (`ThreadState::get_calling_uid() as i64`, a widening of the `u32`). 
 theorem calling_spec (u : Std.U32) (hcall : binder.ThreadState.get_calling_uid = ok u) :
     calling ⦃ (result : utils.AppUid) =>
       result.val = u.val ⦄ := by
-  sorry
+  unfold calling
+  simp only [hcall, lift, bind_ok]
+  simpa only [lift] using UScalar.hcast_inBounds_spec .I64 u (by scalar_tac)
 
 end keystore2.utils.AppUid

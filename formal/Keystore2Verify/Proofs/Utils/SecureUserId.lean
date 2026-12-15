@@ -21,7 +21,7 @@ are equal. -/
 theorem eq_spec (self other : utils.SecureUserId) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
-  sorry
+  simp [eq]
 
 end keystore2.utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId
 
@@ -35,7 +35,7 @@ exact: `SecureUserId::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.SecureUserId) :
     clone self ⦃ (result : utils.SecureUserId) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.utils.SecureUserId.Insts.CoreCloneClone
 
@@ -49,7 +49,7 @@ exact: `SecureUserId::cmp` never fails. It compares the two numbers as signed in
 theorem cmp_spec (self other : utils.SecureUserId) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  simp [cmp, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
 
 end keystore2.utils.SecureUserId.Insts.CoreCmpOrd
 
@@ -64,6 +64,7 @@ the two numbers. -/
 theorem partial_cmp_spec (self other : utils.SecureUserId) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  simp [partial_cmp, utils.SecureUserId.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI64.cmp,
+    compare, compareOfLessAndEq]
 
 end keystore2.utils.SecureUserId.Insts.CoreCmpPartialOrdSecureUserId

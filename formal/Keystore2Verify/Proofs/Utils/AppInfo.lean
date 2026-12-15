@@ -23,7 +23,8 @@ set to `false`. Hypothesis: the assumption about an external function `OptionDef
 theorem default_spec (hdef : OptionDefaultI32Spec) :
     utils.AppInfo.Insts.CoreDefaultDefault.default ⦃ (result : utils.AppInfo) =>
       result = { target_sdk := none, is_system_app := false } ⦄ := by
-  sorry
+  change core.option.Option.Insts.CoreDefaultDefault.default Std.I32 = ok none at hdef
+  simp [utils.AppInfo.Insts.CoreDefaultDefault.default, hdef, core.default.DefaultBool.default]
 
 end keystore2.utils.AppInfo.Insts.CoreDefaultDefault
 
@@ -37,7 +38,7 @@ exact: `AppInfo::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.AppInfo) :
     clone self ⦃ (result : utils.AppInfo) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.utils.AppInfo.Insts.CoreCloneClone
 
@@ -58,6 +59,15 @@ theorem eq_spec (self other : utils.AppInfo)
     (heq : self.is_system_app = other.is_system_app → OptionEqI32Spec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  unfold eq
+  split
+  · rename_i h
+    rw [heq h self.target_sdk other.target_sdk]
+    cases self
+    cases other
+    simp_all
+  · rename_i h
+    simp only [WP.spec_ok, Bool.false_eq_true, false_iff]
+    exact fun he => h (congrArg utils.AppInfo.is_system_app he)
 
 end keystore2.utils.AppInfo.Insts.CoreCmpPartialEqAppInfo

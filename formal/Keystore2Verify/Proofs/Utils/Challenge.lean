@@ -21,7 +21,7 @@ are equal. -/
 theorem eq_spec (self other : utils.Challenge) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
-  sorry
+  simp [eq]
 
 end keystore2.utils.Challenge.Insts.CoreCmpPartialEqChallenge
 
@@ -35,7 +35,7 @@ exact: `Challenge::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.Challenge) :
     clone self ⦃ (result : utils.Challenge) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.utils.Challenge.Insts.CoreCloneClone
 
@@ -49,7 +49,7 @@ exact: `Challenge::cmp` never fails. It compares the two numbers as signed integ
 theorem cmp_spec (self other : utils.Challenge) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  simp [cmp, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
 
 end keystore2.utils.Challenge.Insts.CoreCmpOrd
 
@@ -64,6 +64,7 @@ the two numbers. -/
 theorem partial_cmp_spec (self other : utils.Challenge) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  simp [partial_cmp, utils.Challenge.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI64.cmp,
+    compare, compareOfLessAndEq]
 
 end keystore2.utils.Challenge.Insts.CoreCmpPartialOrdChallenge
