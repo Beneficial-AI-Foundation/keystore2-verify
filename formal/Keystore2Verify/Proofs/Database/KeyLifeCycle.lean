@@ -19,7 +19,7 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.KeyLifeCycle) :
     clone self ⦃ (result : database.KeyLifeCycle) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
 
@@ -34,7 +34,7 @@ variant. -/
 theorem eq_spec (self other : database.KeyLifeCycle) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  cases self <;> cases other <;> simp [eq, database.KeyLifeCycle.read_discriminant]
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
 
@@ -50,7 +50,9 @@ than `Live`, which is smaller than `Unreferenced`. -/
 theorem cmp_spec (self other : database.KeyLifeCycle) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare (keyLifeCycleRank self) (keyLifeCycleRank other) ⦄ := by
-  sorry
+  cases self <;> cases other <;>
+    simp [cmp, database.KeyLifeCycle.read_discriminant, keyLifeCycleRank,
+      core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
 
@@ -65,6 +67,8 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.KeyLifeCycle) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare (keyLifeCycleRank self) (keyLifeCycleRank other)) ⦄ := by
-  sorry
+  cases self <;> cases other <;>
+    simp [partial_cmp, CoreCmpOrd.cmp, database.KeyLifeCycle.read_discriminant, keyLifeCycleRank,
+      core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle

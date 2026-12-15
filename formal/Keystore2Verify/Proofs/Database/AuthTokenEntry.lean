@@ -24,7 +24,8 @@ conditional: `clone` never fails and returns an equal entry. Hypothesis:
 theorem clone_spec (self : database.AuthTokenEntry) (h : HardwareAuthTokenCloneSpec) :
     clone self ⦃ (result : database.AuthTokenEntry) =>
       result = self ⦄ := by
-  sorry
+  unfold clone database.BootTime.Insts.CoreCloneClone.clone
+  simp [h self.auth_token]
 
 end keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
 
@@ -42,7 +43,27 @@ theorem call_once_spec (c : database.AuthTokenEntry.satisfies.closure)
     call_once c sui ⦃ (result : Bool) =>
       result = decide ((sui = c.1.auth_token.userId ∨ sui = c.1.auth_token.authenticatorId) ∧
         (c.2 &&& c.1.auth_token.authenticatorType) ≠ 0#i32) ⦄ := by
-  sorry
+  have hmut :
+      database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnMutTupleShared0SecureUserIdBool.call_mut
+        c sui =
+      ok (decide ((sui = c.1.auth_token.userId ∨ sui = c.1.auth_token.authenticatorId) ∧
+        (c.2 &&& c.1.auth_token.authenticatorType) ≠ 0#i32), c) := by
+    rcases c with ⟨ate, i⟩
+    unfold
+      database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnMutTupleShared0SecureUserIdBool.call_mut
+    by_cases h1 : sui = ate.auth_token.userId
+    · by_cases h0 : (i &&& ate.auth_token.authenticatorType) = 0#i32
+      · simp [h1, lift, h0]
+      · have hb : (i &&& ate.auth_token.authenticatorType != 0#i32) = true := bne_iff_ne.mpr h0
+        simp [h1, lift, h0, hb]
+    · by_cases h2 : sui = ate.auth_token.authenticatorId
+      · by_cases h0 : (i &&& ate.auth_token.authenticatorType) = 0#i32
+        · simp [h2, lift, h0]
+        · have hb : (i &&& ate.auth_token.authenticatorType != 0#i32) = true := bne_iff_ne.mpr h0
+          simp [h2, lift, h0, hb]
+      · simp [h1, h2]
+  unfold call_once
+  simp [hmut]
 
 end keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
 
@@ -67,7 +88,32 @@ theorem satisfies_spec (self : database.AuthTokenEntry) (user_sids : Slice utils
       result = true ↔ ∃ sid ∈ user_sids.val,
         (sid = self.auth_token.userId ∨ sid = self.auth_token.authenticatorId) ∧
         (auth_type &&& self.auth_token.authenticatorType) ≠ 0#i32 ⦄ := by
-  sorry
+  unfold satisfies
+  simp only [core.slice.Slice.iter, bind_ok]
+  let p : utils.SecureUserId → Bool := fun sid =>
+    decide ((sid = self.auth_token.userId ∨ sid = self.auth_token.authenticatorId) ∧
+      (auth_type &&& self.auth_token.authenticatorType) ≠ 0#i32)
+  have hp : ∀ x ∈ List.drop 0 user_sids.val,
+      satisfiesFnMut.call_mut (self, auth_type) x = ok (p x, (self, auth_type)) := by
+    intro x _
+    simp only [satisfies.closure.Insts.CoreOpsFunctionFnMutTupleShared0SecureUserIdBool.call_mut, p]
+    by_cases h1 : x = self.auth_token.userId
+    · by_cases h0 : (auth_type &&& self.auth_token.authenticatorType) = 0#i32
+      · simp [h1, lift, h0]; rfl
+      · have hb : (auth_type &&& self.auth_token.authenticatorType != 0#i32) = true :=
+          bne_iff_ne.mpr h0
+        simp [h1, lift, h0, hb]; rfl
+    · by_cases h2 : x = self.auth_token.authenticatorId
+      · by_cases h0 : (auth_type &&& self.auth_token.authenticatorType) = 0#i32
+        · simp [h2, lift, h0]; rfl
+        · have hb : (auth_type &&& self.auth_token.authenticatorType != 0#i32) = true :=
+            bne_iff_ne.mpr h0
+          simp [h2, lift, h0, hb]; rfl
+      · simp [h1, h2]; rfl
+  obtain ⟨it', hit', -⟩ :=
+    h Keystore2Verify.ExternalsMore.DropSafe.satisfiesClosure
+      ⟨user_sids, 0⟩ (self, auth_type) p hp
+  simp [hit', p]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::take_auth_token`**
 
@@ -76,7 +122,8 @@ exact: `take_auth_token` never fails and returns the token. -/
 theorem take_auth_token_spec (self : database.AuthTokenEntry) :
     take_auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
       result = self.auth_token ⦄ := by
-  sorry
+  unfold take_auth_token
+  simp
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::challenge`**
 
@@ -85,7 +132,8 @@ exact: `challenge` never fails and returns the challenge of the token. -/
 theorem challenge_spec (self : database.AuthTokenEntry) :
     challenge self ⦃ (result : utils.Challenge) =>
       result = self.auth_token.challenge ⦄ := by
-  sorry
+  unfold challenge
+  simp
 
 end keystore2.database.AuthTokenEntry
 
@@ -100,7 +148,8 @@ exact: `auth_token` never fails and returns the token. -/
 theorem auth_token_spec (self : database.AuthTokenEntry) :
     auth_token self ⦃ (result : HardwareAuthToken.HardwareAuthToken) =>
       result = self.auth_token ⦄ := by
-  sorry
+  unfold auth_token
+  simp
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::time_received`**
 
@@ -109,6 +158,7 @@ exact: `time_received` never fails and returns the time at which the token was r
 theorem time_received_spec (self : database.AuthTokenEntry) :
     time_received self ⦃ (result : database.BootTime) =>
       result = self.time_received ⦄ := by
-  sorry
+  unfold time_received
+  simp
 
 end keystore2.database.AuthTokenEntry.impl

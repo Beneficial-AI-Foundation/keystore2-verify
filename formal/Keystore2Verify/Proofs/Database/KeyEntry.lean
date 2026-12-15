@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Database.Uuid
 
 /-!
 # Spec theorems for `KeyEntry`
@@ -38,7 +39,16 @@ theorem default_spec (view : MetaView database.KeyMetaEntry)
       result.cert_chain = none ∧ result.km_uuid.val = List.replicate 16 (0#u8) ∧
       result.parameters.val = [] ∧ (∀ k, view result.metadata.data k = none) ∧
       result.pure_cert = false ⦄ := by
-  sorry
+  unfold OptionDefaultSpec OptionDefaultAssumption Globals.OptionDefaultAssumption at hblob hcert
+  obtain ⟨v, hv, hv_empty⟩ := hparams
+  obtain ⟨hm, hhm, hm_empty⟩ := hmap.2 hseed
+  unfold default
+  simp [hblob, hcert, database.Uuid.Insts.CoreDefaultDefault.default,
+    core.default.DefaultArray.default, Array.repeat, hv,
+    database.KeyMetaData.Insts.CoreDefaultDefault.default, hhm,
+    core.default.DefaultBool.default, core.default.DefaultI64.default,
+    hv_empty, hm_empty]
+  exact ⟨rfl, rfl⟩
 
 end keystore2.database.KeyEntry.Insts.CoreDefaultDefault
 
@@ -52,7 +62,7 @@ exact: `id` never fails and returns the `id` field. -/
 theorem id_spec (self : database.KeyEntry) :
     id self ⦃ (result : Std.I64) =>
       result = self.id ⦄ := by
-  sorry
+  simp [id]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::key_blob_info`**
 
@@ -61,7 +71,7 @@ exact: `key_blob_info` never fails and returns the `key_blob_info` field. -/
 theorem key_blob_info_spec (self : database.KeyEntry) :
     key_blob_info self ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData)) =>
       result = self.key_blob_info ⦄ := by
-  sorry
+  simp [key_blob_info]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::cert`**
 
@@ -70,7 +80,7 @@ exact: `cert` never fails and returns the `cert` field. -/
 theorem cert_spec (self : database.KeyEntry) :
     cert self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
       result = self.cert ⦄ := by
-  sorry
+  simp [cert]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::km_uuid`**
 
@@ -79,7 +89,7 @@ exact: `km_uuid` never fails and returns the `km_uuid` field. -/
 theorem km_uuid_spec (self : database.KeyEntry) :
     km_uuid self ⦃ (result : database.Uuid) =>
       result = self.km_uuid ⦄ := by
-  sorry
+  simp [km_uuid]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::metadata`**
 
@@ -88,7 +98,7 @@ exact: `metadata` never fails and returns the `metadata` field. -/
 theorem metadata_spec (self : database.KeyEntry) :
     metadata self ⦃ (result : database.KeyMetaData) =>
       result = self.metadata ⦄ := by
-  sorry
+  simp [metadata]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::pure_cert`**
 
@@ -97,7 +107,7 @@ exact: `pure_cert` never fails and returns the `pure_cert` field. -/
 theorem pure_cert_spec (self : database.KeyEntry) :
     pure_cert self ⦃ (result : Bool) =>
       result = self.pure_cert ⦄ := by
-  sorry
+  simp [pure_cert]
 
 end keystore2.database.KeyEntry.impl
 
@@ -113,7 +123,7 @@ theorem take_key_blob_info_spec (self : database.KeyEntry) :
     take_key_blob_info self
       ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData) × database.KeyEntry) =>
       result = (self.key_blob_info, { self with key_blob_info := none }) ⦄ := by
-  sorry
+  simp [take_key_blob_info, core.option.Option.take]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::take_cert`**
 
@@ -123,7 +133,7 @@ Nothing else changes. -/
 theorem take_cert_spec (self : database.KeyEntry) :
     take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
       result = (self.cert, { self with cert := none }) ⦄ := by
-  sorry
+  simp [take_cert, core.option.Option.take]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::take_cert_chain`**
 
@@ -133,7 +143,7 @@ its place. Nothing else changes. -/
 theorem take_cert_chain_spec (self : database.KeyEntry) :
     take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
       result = (self.cert_chain, { self with cert_chain := none }) ⦄ := by
-  sorry
+  simp [take_cert_chain, core.option.Option.take]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::into_key_parameters`**
 
@@ -142,7 +152,7 @@ exact: `into_key_parameters` never fails and returns the `parameters` field. -/
 theorem into_key_parameters_spec (self : database.KeyEntry) :
     into_key_parameters self ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
       result = self.parameters ⦄ := by
-  sorry
+  simp [into_key_parameters]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::is_attested`**
 
@@ -152,7 +162,7 @@ chain. -/
 theorem is_attested_spec (self : database.KeyEntry) :
     is_attested self ⦃ (result : Bool) =>
       result = self.cert_chain.isSome ⦄ := by
-  sorry
+  cases h : self.cert_chain <;> simp [is_attested, core.option.Option.is_some, h]
 
 end keystore2.database.KeyEntry
 
@@ -171,7 +181,12 @@ theorem key_entry_default_seed_panics
     (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)
     (hseed : std.hash.random.RandomState.Insts.CoreDefaultDefault.default = fail .panic) :
     keyEntryDefault = fail .panic := by
-  sorry
+  unfold OptionDefaultSpec OptionDefaultAssumption Globals.OptionDefaultAssumption at hblob hcert
+  obtain ⟨v, hv, _⟩ := hparams
+  unfold keyEntryDefault
+  simp [hblob, hcert, database.Uuid.Insts.CoreDefaultDefault.default,
+    core.default.DefaultArray.default, hv,
+    database.KeyMetaData.Insts.CoreDefaultDefault.default, hmap hseed]
 
 end Keystore2Verify.Database
 
@@ -179,6 +194,45 @@ namespace keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
+
+private lemma list_allM_u8_eq : ∀ (l1 l2 : List Std.U8), l1.length = l2.length →
+    List.allM (fun (x : Std.U8 × Std.U8) => core.cmp.PartialEqU8.eq x.1 x.2) (List.zip l1 l2) =
+      ok (decide (l1 = l2))
+  | [], [], _ => by simp [pure]
+  | a :: xs, b :: ys, hlen => by
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
+    simp only [List.zip_cons_cons, List.allM]
+    by_cases hab : a = b
+    · subst hab
+      simp [list_allM_u8_eq xs ys hlen]
+    · simp [hab, pure]
+  | [], _ :: _, hlen => by simp at hlen
+  | _ :: _, [], hlen => by simp at hlen
+
+private lemma vecU8_eq_decide (a b : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 a b = ok (decide (a = b)) := by
+  unfold alloc.vec.partial_eq.PartialEqVec.eq
+  by_cases hlen : a.length = b.length
+  · simp only [hlen, ↓reduceIte]
+    have hval : a.val.length = b.val.length := by simpa [alloc.vec.Vec.length] using hlen
+    rw [list_allM_u8_eq a.val b.val hval]
+    congr 1
+    simp [alloc.vec.Vec.eq_iff]
+  · simp only [hlen, ↓reduceIte]
+    have hne : a ≠ b := fun h => hlen (by rw [h])
+    simp [hne]
+
+private lemma optVecU8_eq_decide
+    (hopt : OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
+    (a b : Option (alloc.vec.Vec Std.U8)) :
+    core.option.Option.Insts.CoreCmpPartialEqOption.eq
+      (core.cmp.PartialEqVec core.cmp.PartialEqU8) a b = ok (decide (a = b)) := by
+  cases a <;> cases b
+  · exact hopt.1
+  · exact hopt.2.1 _
+  · exact hopt.2.2.1 _
+  · rw [hopt.2.2.2]
+    simp [vecU8_eq_decide]
 
 /-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyEntry> for keystore2::database::KeyEntry}::eq`**
 
@@ -222,6 +276,41 @@ theorem eq_spec (self other : database.KeyEntry) (b_blob b_params b_meta : Bool)
         b_blob && decide (self.cert = other.cert) &&
         decide (self.cert_chain = other.cert_chain) && decide (self.km_uuid = other.km_uuid) &&
         b_params && b_meta) ⦄ := by
-  sorry
+  unfold eq
+  by_cases hid : self.id = other.id
+  · by_cases hpc : self.pure_cert = other.pure_cert
+    · have hbi' := hbi hid hpc
+      simp only [hid, hpc, ↓reduceIte, hbi', bind_ok]
+      cases b_blob with
+      | false => simp
+      | true =>
+        have hopt := hoptC hid hpc rfl
+        rw [optVecU8_eq_decide hopt self.cert other.cert]
+        simp only [bind_ok]
+        by_cases hc : self.cert = other.cert
+        · simp only [hc, decide_true, ↓reduceIte]
+          rw [optVecU8_eq_decide hopt self.cert_chain other.cert_chain]
+          simp only [bind_ok]
+          by_cases hcc : self.cert_chain = other.cert_chain
+          · simp only [hcc, decide_true, ↓reduceIte]
+            step with database.Uuid.Insts.CoreCmpPartialEqUuid.eq_spec as ⟨b3, hb3⟩
+            by_cases hu : self.km_uuid = other.km_uuid
+            · have hb3t : b3 = true := hb3.mpr hu
+              have hkp' := hkp hid hpc rfl hc hcc hu
+              simp only [hb3t, ↓reduceIte, hkp', bind_ok]
+              cases b_params with
+              | false => simp
+              | true =>
+                have hkm' := hkm hid hpc rfl hc hcc hu rfl
+                simp [hu, hkm']
+            · have hb3f : b3 = false := by
+                cases b3 with
+                | false => rfl
+                | true => exact absurd (hb3.mp rfl) hu
+              simp [hb3f, hu]
+          · simp [hcc]
+        · simp [hc]
+    · simp [hid, hpc]
+  · simp [hid]
 
 end keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry

@@ -20,7 +20,7 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.Uuid) :
     clone self ⦃ (result : database.Uuid) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.database.Uuid.Insts.CoreCloneClone
 
@@ -34,7 +34,8 @@ exact: `default` never fails and returns the 16 zero bytes. -/
 theorem default_spec :
     default ⦃ (result : database.Uuid) =>
       result.val = List.replicate 16 (0#u8) ⦄ := by
-  sorry
+  simp [default, core.default.DefaultArray.default, Array.repeat]
+  rfl
 
 end keystore2.database.Uuid.Insts.CoreDefaultDefault
 
@@ -48,7 +49,12 @@ exact: `eq` never fails. It returns `true` exactly when the 16 bytes are equal. 
 theorem eq_spec (self other : database.Uuid) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  have h := core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8
+    self.to_slice other.to_slice (by intro x y; simp)
+  unfold eq core.array.equality.PartialEqArray.eq
+  unfold core.slice.cmp.PartialEqSlice.eq at h
+  simp only [Array.to_slice, Slice.length, Slice.from_val, Array.length] at h ⊢
+  exact WP.spec_mono h (by intro b hb; simpa [Slice.eq_iff, Array.eq_iff] using hb)
 
 end keystore2.database.Uuid.Insts.CoreCmpPartialEqUuid
 
@@ -64,7 +70,8 @@ conditional: `cmp` returns the lexicographic order of the 16 bytes. Hypothesis:
 theorem cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
     cmp self other ⦃ (result : Ordering) =>
       result = lexCmp self.val other.val ⦄ := by
-  sorry
+  obtain ⟨o, ho, rfl⟩ := h self other
+  simp [cmp, ho]
 
 end keystore2.database.Uuid.Insts.CoreCmpOrd
 
@@ -80,7 +87,8 @@ Hypothesis: `ArrayU8Cmp16Spec`. -/
 theorem partial_cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (lexCmp self.val other.val) ⦄ := by
-  sorry
+  obtain ⟨o, ho, rfl⟩ := h self other
+  simp [partial_cmp, CoreCmpOrd.cmp, ho]
 
 end keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
 
@@ -94,7 +102,7 @@ exact: `deref` never fails and returns the 16 bytes. -/
 theorem deref_spec (self : database.Uuid) :
     deref self ⦃ (result : Std.Array Std.U8 16#usize) =>
       result = self ⦄ := by
-  sorry
+  simp [deref]
 
 end keystore2.database.Uuid.Insts.CoreOpsDerefDerefArrayU816
 
@@ -102,6 +110,34 @@ namespace keystore2.database.Uuid.Insts.CoreConvertFromSecurityLevel
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+private lemma ofDigits_toLEBytes : ∀ (k : Nat) (b : BitVec (8 * k)),
+    Nat.ofDigits 256 (b.toLEBytes.map BitVec.toNat) = b.toNat
+  | 0, b => by
+    have hb : b.toNat = 0 := by have := b.isLt; omega
+    simp [BitVec.toLEBytes, hb]
+  | k + 1, b => by
+    have hpos : 8 * (k + 1) > 0 := by omega
+    have hsub : 8 * (k + 1) - 8 = 8 * k := by omega
+    unfold BitVec.toLEBytes
+    simp only [hpos, ↓reduceIte, List.map_cons, Nat.ofDigits]
+    have hcast :
+        Nat.ofDigits 256
+            (((b >>> 8).setWidth (8 * (k + 1) - 8)).toLEBytes.map BitVec.toNat) =
+          ((b >>> 8).setWidth (8 * k)).toNat := by
+      generalize 8 * (k + 1) - 8 = m at hsub ⊢
+      subst hsub
+      exact ofDigits_toLEBytes k ((b >>> 8).setWidth (8 * k))
+    rw [hcast]
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    have hlt : b.toNat < 2 ^ (8 * (k + 1)) := b.isLt
+    have hdiv : b.toNat / 2 ^ 8 < 2 ^ (8 * k) := by
+      have : 2 ^ (8 * (k + 1)) = 2 ^ 8 * 2 ^ (8 * k) := by
+        rw [Nat.mul_add, Nat.mul_one, Nat.pow_add, Nat.mul_comm]
+      omega
+    rw [Nat.mod_eq_of_lt hdiv]
+    simp only [Nat.cast_id]
+    omega
 
 /-- **Spec theorem for `keystore2::database::{impl core::convert::From<android_hardware_security_keymint::aidl::android::hardware::security::keymint::SecurityLevel::SecurityLevel> for keystore2::database::Uuid}::from`**
 
@@ -113,6 +149,17 @@ theorem from_spec (sec_level : SecurityLevel.SecurityLevel) :
     «from» sec_level ⦃ (result : database.Uuid) =>
       result.val.length = 16 ∧
       (beNat result.val : Int) = sec_level.val % 2 ^ 128 ⦄ := by
-  sorry
+  unfold «from»
+  simp only [lift, bind_ok, WP.spec_ok, core.num.U128.to_be_bytes, Array.from_val,
+    List.length_map]
+  refine ⟨by rw [BitVec.toBEBytes_length], ?_⟩
+  simp only [beNat, Keystore2Verify.Externals.leNat, BitVec.toBEBytes,
+    List.map_reverse, List.reverse_reverse, List.map_map, Function.comp_def, UScalar.val]
+  have hdig := ofDigits_toLEBytes 16 (U128.bv (IScalar.hcast .U128 sec_level))
+  erw [hdig]
+  simp only [U128.bv, IScalar.hcast, IScalar.val, BitVec.signExtend,
+    UScalarTy.U128_numBits_eq, BitVec.ofInt, BitVec.toNat]
+  change ((sec_level.bv.toInt % (2 ^ 128 : Int)).toNat : Int) = _
+  exact Int.toNat_of_nonneg (Int.emod_nonneg _ (by decide))
 
 end keystore2.database.Uuid.Insts.CoreConvertFromSecurityLevel
