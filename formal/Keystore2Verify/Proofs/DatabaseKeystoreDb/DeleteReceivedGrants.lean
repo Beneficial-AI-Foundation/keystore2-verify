@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::delete_received_grants`
@@ -59,6 +60,53 @@ theorem delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
           (b = true ↔ n.val ≠ 0)
       | .Err e => ∃ x, executeDeleteReceivedGrants (conn tx) sv user = ok (.Err x) ∧
           root e = rootSql x ⦄ := by
-  sorry
+  let pre := "DELETE FROM persistent.grant WHERE cast ( (grantee/"
+  let suffix := ") as int) = ?;"
+  let middle := "100000"
+  have hprefix := hto (toStr "DELETE FROM persistent.grant WHERE cast ( (grantee/") pre
+    (by simp only [ExternalsMore.utf8Bytes, toStr, pre]; decide +kernel)
+  have hoff' : utils.AID_USER_OFFSET = ok 100000#u32 := by rw [utils.AID_USER_OFFSET]; exact hoff
+  have hn := hstr.2.2.2 (100000#u32)
+  change alloc.string.ToString.Blanket.to_string U32.Insts.CoreFmtDisplay 100000#u32 = ok middle at hn
+  have hmLen : (ExternalsMore.utf8Bytes middle).length ≤ Std.Usize.max := by
+    have h : (ExternalsMore.utf8Bytes middle).length = 6 := by decide
+    rw [h]
+    scalar_tac
+  obtain ⟨ns, hns, hnb⟩ := hsd middle hmLen
+  have hp := hpush pre middle ns hnb.symm
+  have hsuf := hpush (pre ++ middle) suffix (toStr ") as int) = ?;")
+    (by simp only [ExternalsMore.utf8Bytes, toStr, suffix]; decide +kernel)
+  have hsql : pre ++ middle ++ suffix = deleteGrantsSql := by decide
+  have hlen : (ExternalsMore.utf8Bytes deleteGrantsSql).length ≤ Std.Usize.max := by
+    rw [← hsv]; exact sv.property
+  obtain ⟨s, hs, hbs⟩ := hsd deleteGrantsSql hlen
+  have heq : s = sv := Slice.ext s sv (hbs.trans hsv.symm)
+  subst s
+  obtain ⟨msg, hmsg⟩ := hfmt ()
+  obtain ⟨r, hr, hw⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hexec
+  have hd := hderef tx
+  unfold executeDeleteReceivedGrants at hr
+  cases r with
+  | Ok n =>
+    have hc := hctx.1 (Or.inl rfl) n msg
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok (n != 0#usize)) ?_ ⟨n, hr, ?_⟩
+    · simp [delete_received_grants, hd, hprefix, hoff', hn, hns, hp, hsuf, hsql, hs,
+        hr, core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new,
+        core.hint.must_use]
+      erw [bind_ok, bind_ok, hmsg, bind_ok, hc, bind_ok]
+      simp [core.result.Result.Insts.CoreOpsTry.branch]
+    · simp only [bne_iff_ne]
+      exact ⟨fun h hz => h (UScalar.val_eq_imp n _ (by simpa using hz)),
+        fun h hz => h (by simp [hz])⟩
+  | Err x =>
+    obtain ⟨e, he, hre⟩ := hctx.2 x msg (hw x rfl)
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨x, hr, hre⟩
+    simp [delete_received_grants, hd, hprefix, hoff', hn, hns, hp, hsuf, hsql, hs,
+        hr, core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new,
+        core.hint.must_use]
+    erw [bind_ok, bind_ok, hmsg, bind_ok, he, bind_ok]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
 
 end keystore2.database.KeystoreDB

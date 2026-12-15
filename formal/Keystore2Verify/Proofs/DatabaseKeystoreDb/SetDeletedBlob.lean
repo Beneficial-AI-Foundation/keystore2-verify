@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::set_deleted_blob`
@@ -46,7 +47,16 @@ theorem call_spec (tx : rusqlite.transaction.Transaction)
           database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
             database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) =
             ok (.Err e) ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hset
+  cases r with
+  | Ok u =>
+    cases u
+    simp [call, hr, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.need_gc,
+      core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
+      database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
+  | Err e =>
+    simp [call, hr, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.need_gc,
+      core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map]
 
 end keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
 
@@ -99,6 +109,41 @@ theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     (r1 : core.result.Result Unit anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.set_deleted_blob self blob blob_metadata = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  have hc := hwt.1 self (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) hconn
+  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:1700")
+  obtain ⟨message, hm⟩ := hfmt fmt
+  unfold database.KeystoreDB.set_deleted_blob at hret
+  simp only [hwatch, bind_ok] at hret
+  cases ht : database.KeystoreDB.with_transaction deletedBlobFn self (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) with
+  | vis i k => simp [ht] at hret
+  | div => simp [ht] at hret
+  | ret pair =>
+    obtain ⟨r, db⟩ := pair
+    change _ = ok (r, db) at ht
+    have hh := hc.1 r0 hfirst r db ht
+    have hd := hc.2.1 r db ht
+    cases r with
+    | Ok value =>
+      have hx := hctx.1 (Or.inl rfl) value message
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+    | Err e =>
+      obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+      obtain ⟨y, hy, hr⟩ := hh.2 x h
+      cases hy
+      exact ⟨e', rfl, he.trans hr⟩
 
 end Keystore2Verify.DatabaseKeystoreDb

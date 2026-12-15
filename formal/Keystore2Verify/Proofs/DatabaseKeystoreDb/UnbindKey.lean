@@ -40,7 +40,16 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
       g = decide (0 < deleted tx acc.key_id) := by
-  sorry
+  have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
+  have hp := h2.1 (Or.inr rfl) () (toStr "While checking permission.")
+  have hh := h3.1 (Or.inr rfl) (g, ()) (toStr "Trying to remove key DB rows")
+  refine ⟨?_, hflag tx acc.key_id g hrm⟩
+  unfold unbindFn
+  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, ha, hperm, hp, hrm, hh, core.result.Result.map,
+    database.KeystoreDB.unbind_key.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBoolPairBoolTuple.call_once, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeystoreDB::load_access_tuple): the resolved tuple supplies the callback arguments.
 conditional: if the callback fails after tuple resolution, the unbind closure propagates
@@ -57,7 +66,12 @@ theorem unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (wa
     (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x := by
-  sorry
+  have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
+  unfold unbindFn
+  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, ha, hperm, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeystoreDB::load_access_tuple): the statement pins the arguments and the outcome of the
 call. conditional: if the access tuple resolves to `acc` and the permission callback returns an error
@@ -79,7 +93,14 @@ theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : any
     (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
-  sorry
+  have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
+  obtain ⟨e', he, hh⟩ := h2.2 e (toStr "While checking permission.") hw
+  refine ⟨e', ?_, hh⟩
+  unfold unbindFn
+  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, ha, hperm, he, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeystoreDB::load_access_tuple): the statement pins the arguments and the outcome of the
 call. conditional: if the access tuple of the descriptor cannot be resolved (error `e`, for example
@@ -98,7 +119,13 @@ theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks
     (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
-  sorry
+  obtain ⟨e', he, hh⟩ := h1.2 e (toStr "Trying to get access tuple.") hw
+  refine ⟨e', ?_, hh⟩
+  unfold unbindFn
+  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, he, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeystoreDB::load_access_tuple, remove_key_rows): the statement pins the arguments and
 the outcome of the two helper calls.
@@ -124,7 +151,15 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
-  sorry
+  have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
+  have hp := h2.1 (Or.inr rfl) () (toStr "While checking permission.")
+  obtain ⟨e', he, hh⟩ := h3.2 e (toStr "Trying to remove key DB rows") hw
+  refine ⟨e', ?_, hh⟩
+  unfold unbindFn
+  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, ha, hperm, hp, hrm, he, core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- dropped effect: the rollback of the transaction when it is dropped after a closure error or a
 failed commit; the model does not represent the drop (idealisation I1).
@@ -174,4 +209,39 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
     (hret : database.KeystoreDB.unbind_key inst self key key_type caller_uid check_permission =
       ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  have hc := hwt.2.2.2.2 inst self (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) hconn
+  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2521")
+  obtain ⟨message, hm⟩ := hfmt fmt
+  unfold database.KeystoreDB.unbind_key at hret
+  simp only [hwatch, bind_ok] at hret
+  cases ht : database.KeystoreDB.with_transaction (unbindFn inst) self (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) with
+  | vis i k => simp [ht] at hret
+  | div => simp [ht] at hret
+  | ret pair =>
+    obtain ⟨r, db⟩ := pair
+    change _ = ok (r, db) at ht
+    have hh := hc.1 r0 hfirst r db ht
+    have hd := hc.2.1 r db ht
+    cases r with
+    | Ok value =>
+      have hx := hctx.1 (Or.inl rfl) value message
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+    | Err e =>
+      obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+      obtain ⟨y, hy, hr⟩ := hh.2 x h
+      cases hy
+      exact ⟨e', rfl, he.trans hr⟩

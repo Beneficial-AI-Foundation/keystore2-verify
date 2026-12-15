@@ -74,7 +74,63 @@ theorem load_key_components_spec (root : anyhow.Error → ErrRoot)
           (∃ ps x, KeyParametersLoaded tx load_bits key_id ps ∧
             database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err x) ∧
             WithStrContext database.Uuid x e ∧ root e = root x) ⦄ := by
-  sorry
+  obtain ⟨r, hr, hc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hm
+  let c := toStr "In load_key_components."
+  let cp := toStr "In load_key_components: Trying to load key parameters."
+  let cu := toStr "In load_key_components: Trying to get KM uuid."
+  cases r with
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hc c
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inl ⟨x, hr, ⟨c, he⟩, hroot⟩)
+    simp [load_key_components, hr, he, c, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+  | Ok m =>
+    have hmc := hc c
+    obtain ⟨r, hbr, hbc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hb m hr)
+    cases r with
+    | Err x =>
+      obtain ⟨e, he, hroot⟩ := hbc c
+      refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
+        (Or.inr (Or.inl ⟨m, x, hr, hbr, ⟨c, he⟩, hroot⟩))
+      simp [load_key_components, hr, hmc, hbr, he, c, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+    | Ok b =>
+      have hbl : KeyBlobsLoaded tx load_bits key_id b := ⟨m, hr, hbr⟩
+      have hbo := hbc c
+      obtain ⟨r, hpr, hpc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hp b hbl)
+      obtain ⟨has, kbi, cert, chain⟩ := b
+      cases r with
+      | Err x =>
+        obtain ⟨e, he, hroot⟩ := hpc cp
+        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
+          (Or.inr (Or.inr (Or.inl ⟨_, x, hbl, hpr, ⟨cp, he⟩, hroot⟩)))
+        simp [load_key_components, hr, hmc, hbr, hbo, hpr, he, c, cp, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+      | Ok ps =>
+        have hpl : KeyParametersLoaded tx load_bits key_id ps := ⟨_, hbl, hpr⟩
+        have hpo := hpc cp
+        obtain ⟨r, hur, huc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hu ps hpl)
+        cases r with
+        | Err x =>
+          obtain ⟨e, he, hroot⟩ := huc cu
+          refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
+            (Or.inr (Or.inr (Or.inr ⟨ps, x, hpl, hur, ⟨cu, he⟩, hroot⟩)))
+          simp [load_key_components, hr, hmc, hbr, hbo, hpr, hpo, hur, he, c, cp, cu, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+        | Ok u =>
+          have huo := huc cu
+          let entry : database.KeyEntry :=
+            { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain
+              km_uuid := u, parameters := ps, metadata := m, pure_cert := !has }
+          refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok entry) ?_
+            ⟨m, has, kbi, cert, chain, ps, u, hr, hbr, hpr, hur, rfl⟩
+          simp [load_key_components, hr, hmc, hbr, hbo, hpr, hpo, hur, huo, c, cp, cu, entry, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
 `persistent.keymetadata` succeeds and its blob read returns. The blob contract relates the
@@ -123,7 +179,16 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
       ∃ e, result = .Err e ∧
         (scanOk tx key_id → decodes tx key_id → LoadedBlobsPresent (rows tx key_id) km pub →
           root e = ErrRoot.ks Keystore2Verify.Permission.sysError) ⦄ := by
-  sorry
+  have hc := hlbc.1 key_id load_bits tx km pub r htx hown hint hkm hpub hb
+  obtain ⟨x, hx, hr⟩ := hc.2.2.2.1 hunk
+  let c := toStr "In load_key_components."
+  have hm' := h1 m c
+  obtain ⟨e, he, hre⟩ := h2.2 x c (hwalk x hx)
+  have hb' := hb.trans (congrArg ok hx)
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨e, rfl, fun hs hd hp => hre.trans (hr hs hd hp)⟩
+  simp [load_key_components, hm, hm', hb', he, c, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
 `persistent.keymetadata` succeeds and its blob read returns. The error depends on the data
@@ -171,7 +236,16 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     load_key_components tx load_bits key_id ⦃ (result :
         core.result.Result database.KeyEntry anyhow.Error) =>
       ∃ e, result = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other) ⦄ := by
-  sorry
+  have hc := hlbc.1 key_id load_bits tx km pub r htx hown hint hkm hpub hb
+  obtain ⟨x, hx, hr⟩ := hc.2.2.2.2.1 hdec hids hknown hmiss
+  let c := toStr "In load_key_components."
+  have hm' := h1 m c
+  obtain ⟨e, he, hre⟩ := h2.2 x c (hwalk x hx)
+  have hb' := hb.trans (congrArg ok hx)
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨e, rfl, fun hs => hre.trans (hr hs)⟩
+  simp [load_key_components, hm, hm', hb', he, c, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 end keystore2.database.KeystoreDB
 
@@ -191,6 +265,6 @@ theorem load_key_components_metadata_fails (tx : rusqlite.transaction.Transactio
     (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64) (err : Error)
     (hm : database.KeyMetaData.load_from_db key_id tx = fail err) :
     database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
-  sorry
+  simp [database.KeystoreDB.load_key_components, hm]
 
 end Keystore2Verify.DatabaseKeystoreDb

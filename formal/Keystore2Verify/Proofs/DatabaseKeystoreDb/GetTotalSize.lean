@@ -25,7 +25,8 @@ theorem get_total_size_query (self : database.KeystoreDB)
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
         (Array.to_slice (Std.Array.empty Str)) := by
-  sorry
+  change Storage.Storage.DATABASE = ok (15#i32 : Storage.Storage) at hdb
+  simp only [database.KeystoreDB.get_total_size, lift, hdb, bind_ok, String.reduceAppend]
 
 /-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
 of `get_total_size` is `Ok` of the stats for the storage type `DATABASE` (15) with `size` `a` and
@@ -56,7 +57,9 @@ theorem get_total_size_stats (self self1 : database.KeystoreDB)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     r = .Ok { storage_type := 15#i32, size := a, unused_size := b } ∧
       DbFrame self self1 := by
-  sorry
+  rw [get_total_size_query self hdb] at hres
+  have h := hc _ _ _ _ _ _ hres
+  exact ⟨h.2.1 a b hfirst, h.1⟩
 
 /-- conditional: a final error in the first attempt is returned with its root class.
 For a failure of either ordered column read, finality is determined by the walk and code of
@@ -82,4 +85,7 @@ theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Sto
         (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure) (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1 := by
-  sorry
+  simp only [database.KeystoreDB.get_total_size, lift, hdb, bind_ok] at hres
+  simp only [String.reduceAppend] at hfirst
+  have h := hc _ _ _ _ _ _ hres
+  exact ⟨h.2.2 failure hfirst hfinal, h.1⟩

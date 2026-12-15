@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::make_persistent_path`
@@ -12,6 +13,36 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+
+private theorem persistentUtf8Bytes_inj {s t : String}
+    (h : ExternalsMore.utf8Bytes s = ExternalsMore.utf8Bytes t) : s = t := by
+  unfold ExternalsMore.utf8Bytes at h
+  have hf : Function.Injective (fun b : UInt8 => (⟨b.toBitVec⟩ : Std.U8)) := by
+    intro a b hab
+    exact UInt8.toBitVec_inj.mp (congrArg (fun x : Std.U8 => x.bv) hab)
+  have he := (List.map_injective_iff.mpr hf) h
+  apply String.toByteArray_inj.mp
+  cases hs : s.toByteArray
+  cases ht : t.toByteArray
+  rw [hs, ht] at he
+  simp only at he
+  rw [Array.toList_inj.mp he]
+
+private theorem persistentUtf8Lossy_length (bs : List Std.U8) :
+    (LegacyBlob.utf8LossyBytes bs).length ≤ 3 * bs.length := by
+  cases bs with
+  | nil => simp [LegacyBlob.utf8LossyBytes]
+  | cons b rest =>
+    rw [LegacyBlob.utf8LossyBytes, List.length_append]
+    let n := (LegacyBlob.utf8LossyUnit b.val (rest.getD 0 0#u8).val
+      (rest.getD 1 0#u8).val (rest.getD 2 0#u8).val).2 - 1
+    have hr := persistentUtf8Lossy_length (rest.drop n)
+    dsimp only [n] at hr
+    have hsplit := congrArg List.length (List.take_append_drop n rest)
+    simp only [List.length_append, n] at hsplit
+    split <;> simp only [List.length_cons, List.length_nil] at * <;> omega
+termination_by bs.length
+decreasing_by simp only [List.length_drop, List.length_cons]; omega
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::make_persistent_path`**
 
@@ -62,6 +93,49 @@ theorem make_persistent_path_spec (db_root : std.path.Path)
               (ExternalsMore.utf8Bytes u).length ≤
                 3 * (persistentSqlitePathBytes (pview db_root)).length)
       | .Err _ => False ⦄ := by
-  sorry
+  obtain ⟨buffer, hb, hvb⟩ := hpb db_root
+  obtain ⟨joined, hj, hvj⟩ := hjoin buffer database.KeystoreDB.PERSISTENT_DB_FILENAME
+  obtain ⟨path, hd, hvd⟩ := hder joined
+  have hbytes : pview path = persistentSqlitePathBytes (pview db_root) := by
+    rw [hvd, hvj, hvb]
+    simp only [persistentSqlitePathBytes, database.KeystoreDB.PERSISTENT_DB_FILENAME]
+  have hprefix := hto (toStr "file:") "file:" (by simp only [ExternalsMore.utf8Bytes, toStr]; decide +kernel)
+  change std.path.PathBuf.push (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
+    buffer database.KeystoreDB.PERSISTENT_DB_FILENAME = ok joined at hj
+  change std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref joined = ok path at hd
+  have hsize : Std.Isize.max ≤ Std.Usize.max := by
+    rcases System.Platform.numBits_eq with h | h <;>
+      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+  have hl := hlossy path
+  by_cases hv : LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root))
+  · obtain ⟨u, hu⟩ := hv
+    change ExternalsMore.utf8Bytes u = _ at hu
+    have hbound := hlen u hu
+    have hfit : (pview path).length ≤ Std.Usize.max := by
+      rw [hbytes, ← hu]
+      omega
+    obtain ⟨s, hs, hvs⟩ := hl.1 (by rw [hbytes]; exact ⟨u, hu⟩) hfit
+    have hps := hpush "file:" u s (hu.trans (hvs.trans hbytes).symm)
+    have hcs := hcow.1 s
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok ("file:" ++ u)) ?_ ?_
+    · simp only [make_persistent_path, hb, hj, hprefix, hd, hs, hcs, hps, bind_ok]
+    · exact ⟨fun v hv => congrArg ("file:" ++ ·) (persistentUtf8Bytes_inj (hu.trans hv.symm)),
+        fun hn => False.elim (hn ⟨u, hu⟩)⟩
+  · have hbound := hcap hv
+    obtain ⟨u, hu, hbu⟩ := hl.2 (by simpa only [hbytes] using hv) (by rwa [hbytes])
+    change ExternalsMore.utf8Bytes u = _ at hbu
+    rw [hbytes] at hbu
+    have hlu : (ExternalsMore.utf8Bytes u).length ≤
+        3 * (persistentSqlitePathBytes (pview db_root)).length := by
+      rw [hbu]
+      exact persistentUtf8Lossy_length _
+    have hfit : (LegacyBlob.utf8Bytes u).length ≤ Std.Usize.max := by
+      change (ExternalsMore.utf8Bytes u).length ≤ Std.Usize.max
+      omega
+    obtain ⟨s, hs, hvs⟩ := hcow.2 u hfit
+    have hps := hpush "file:" u s hvs.symm
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok ("file:" ++ u)) ?_ ?_
+    · simp only [make_persistent_path, hb, hj, hprefix, hd, hu, hs, hps, bind_ok]
+    · exact ⟨fun v h => False.elim (hv ⟨v, h⟩), fun _ => ⟨u, rfl, hbu, hlu⟩⟩
 
 end keystore2.database.KeystoreDB

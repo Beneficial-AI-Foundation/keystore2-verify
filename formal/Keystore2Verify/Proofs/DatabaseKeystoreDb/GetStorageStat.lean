@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::get_storage_stat`
@@ -78,7 +79,36 @@ theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
           stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
           stats.size.val = ((n.val * sz.val : Nat) : Int)
       | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other ⦄ := by
-  sorry
+  have _ := hwdrop
+  unfold get_storage_stat
+  simp only [hw, bind_ok]
+  split
+  all_goals try (exact False.elim (hdb (by decide)))
+  all_goals try (change some _ = none at htab; cases htab)
+  · have hs : (11#i32 : Storage.Storage).val = storageAuthToken := by decide
+    obtain ⟨pd, n, sz, hd, hn, hz, hbound⟩ := hauth hs
+    have hm : n.val * sz.val ≤ UScalar.max .Usize := by scalar_tac
+    obtain ⟨size, hmul, hsize⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (UScalar.mul_spec (x := n) (y := sz) hm)
+    have hcast : (UScalar.hcast .I32 size).val = (size.val : Int) := by
+      have hb : (size.val : Int) ≤ IScalar.max .I32 := by
+        simpa [hsize] using hbound
+      have hh := UScalar.hcast_inBounds_spec .I32 size hb
+      simpa only [lift, WP.spec_ok] using hh
+    refine Keystore2Verify.SpecStyle.spec_of_ok
+      (v := (.Ok { storage_type := 11#i32, size := UScalar.hcast .I32 size, unused_size := 0#i32 }, self))
+      ?_ ⟨rfl, hs, pd, n, sz, hd, hn, hz, rfl, rfl, ?_⟩
+    · simp [hd, hn, hz, hmul, lift]
+      decide
+    · rw [hcast, hsize]
+  · rename_i hne15 hne1 hne2 hne3 hne4 hne5 hne6 hne7 hne8 hne9 hne10 hne11 hne12 hne13
+    have hna : storage_type.val ≠ storageAuthToken := fun h => hne11 (IScalar.val_eq_imp storage_type _ h)
+    obtain ⟨hf, hm⟩ := hother hna
+    obtain ⟨msg, hmsg⟩ := hf ()
+    obtain ⟨e, he, hr⟩ := hm msg
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, hna, hr⟩
+    simp [core.fmt.rt.Argument.new_display, core.fmt.Arguments.new, core.hint.must_use]
+    erw [bind_ok, bind_ok, hmsg, bind_ok, he, bind_ok]
 
 end keystore2.database.KeystoreDB
 
@@ -103,7 +133,11 @@ theorem get_storage_stat_database (self : database.KeystoreDB) (st : Storage.Sto
       (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st = database.KeystoreDB.get_total_size self := by
-  sorry
+  have _ := hwdrop
+  have he : st = (15#i32 : Storage.Storage) := IScalar.val_eq_imp st _ (by simpa [storageDatabase] using h)
+  subst st
+  simp only [database.KeystoreDB.get_storage_stat, hw, bind_ok]
+  rfl
 
 /-- dropped effect: the watch point is disarmed when it drops at the end of the call; the model
 does not represent the disarm (idealisation I1).
@@ -121,7 +155,30 @@ theorem get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storag
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st =
       database.KeystoreDB.get_table_size self st (toStr "persistent") t := by
-  sorry
+  have _ := hwdrop
+  unfold database.KeystoreDB.get_storage_stat
+  simp only [hw, bind_ok]
+  split
+  all_goals try
+    (first | change none = some t at h; cases h
+           | change some _ = some t at h; obtain rfl := Option.some.inj h; rfl)
+  rename_i h15 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13
+  have neqVal (n : Int) (s : Std.I32) (hn : s.val = n) (hne : st ≠ s) : st.val ≠ n :=
+    fun he => hne (IScalar.val_eq_imp st s (he.trans hn.symm))
+  have hn1 := neqVal 1 _ (by decide) h1
+  have hn2 := neqVal 2 _ (by decide) h2
+  have hn3 := neqVal 3 _ (by decide) h3
+  have hn4 := neqVal 4 _ (by decide) h4
+  have hn5 := neqVal 5 _ (by decide) h5
+  have hn6 := neqVal 6 _ (by decide) h6
+  have hn7 := neqVal 7 _ (by decide) h7
+  have hn8 := neqVal 8 _ (by decide) h8
+  have hn9 := neqVal 9 _ (by decide) h9
+  have hn10 := neqVal 10 _ (by decide) h10
+  have hn12 := neqVal 12 _ (by decide) h12
+  have hn13 := neqVal 13 _ (by decide) h13
+  unfold storageTableName at h
+  split at h <;> simp_all
 
 /-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
 token entries that the read of the per-boot token set gives (one read, idealisation I3) and the

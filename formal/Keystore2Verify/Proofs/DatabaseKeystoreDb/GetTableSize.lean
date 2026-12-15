@@ -21,7 +21,7 @@ theorem get_table_size_query (self : database.KeystoreDB) (storage_type : Storag
       database.KeystoreDB.do_table_size_query self storage_type (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
         (Array.to_slice (Array.make 2#usize [ schema, table ])) := by
-  sorry
+  simp only [database.KeystoreDB.get_table_size, lift, bind_ok]
 
 /-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
 of `get_table_size` is `Ok` of the stats for the requested storage type with `size` `a` (`pgsize`)
@@ -47,7 +47,9 @@ theorem get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : 
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     r = .Ok { storage_type := storage_type, size := a, unused_size := b } ∧
       DbFrame self self1 := by
-  sorry
+  rw [get_table_size_query] at hres
+  have h := hc _ _ _ _ _ _ hres
+  exact ⟨h.2.1 a b hfirst, h.1⟩
 
 /-- conditional: a final error in the first attempt is returned with its root class.
 For a failure of either ordered column read, finality is determined by the walk and code of
@@ -71,4 +73,6 @@ theorem get_table_size_error (self self1 : database.KeystoreDB) (storage_type : 
     (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1 := by
-  sorry
+  rw [get_table_size_query] at hres
+  have h := hc _ _ _ _ _ _ hres
+  exact ⟨h.2.2 failure hfirst hfinal, h.1⟩
