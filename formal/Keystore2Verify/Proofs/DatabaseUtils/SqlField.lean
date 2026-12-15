@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `SqlField`
@@ -41,7 +42,8 @@ theorem sql_field_get_invalid_type_panics {T : Type} (cell : ExternalsMore.RowCe
     (hkind : fsk fe = .invalidType)
     (hname : ¬ ExternalsMore.Utf8Ok (colName row index)) :
     SqlField.get inst (index, row) = fail .panic := by
-  sorry
+  unfold SqlField.get
+  exact ((hget row index).2 v hcell).2.2.1 fe hconv hkind hname
 
 /-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
@@ -61,7 +63,8 @@ theorem sql_field_get_conversion_fails {T : Type} (cell : ExternalsMore.RowCells
     (hcell : cell row index = some v)
     (hconv : inst.column_result v = fail f) :
     SqlField.get inst (index, row) = fail f := by
-  sorry
+  unfold SqlField.get
+  exact ((hget row index).2 v hcell).2.2.2.2.2 f hconv
 
 end Keystore2Verify.DatabaseUtils
 
@@ -81,7 +84,7 @@ row). -/
 theorem new_spec (index : Std.Usize) (row : Row) :
     new index row ⦃ (result : SqlField) =>
       result = (index, row) ⦄ := by
-  sorry
+  exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
 
 /-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
@@ -124,6 +127,26 @@ theorem get_spec {T : Type} (cell : ExternalsMore.RowCells)
           (cell row index = none ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∨
           ∃ v fe, cell row index = some v ∧ inst.column_result v = ok (.Err fe) ∧
             (fsk fe ≠ .other → walksSql e ∧ rootSql e = ErrRoot.other) ⦄ := by
-  sorry
+  unfold get
+  cases hc : cell row index with
+  | none =>
+    obtain ⟨e, he, hw, hr⟩ := (hget row index).1 hc
+    exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inl ⟨rfl, hw, hr⟩)
+  | some v =>
+    obtain ⟨r, hr, hok⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hconv v hc)
+    cases r with
+    | Ok x =>
+      exact Keystore2Verify.SpecStyle.spec_of_ok (((hget row index).2 v hc).1 x hr) ⟨v, rfl, hr⟩
+    | Err fe =>
+      cases hkind : fsk fe with
+      | invalidType =>
+        obtain ⟨e, he, hw, hr'⟩ := ((hget row index).2 v hc).2.1 fe hr hkind (hok hkind)
+        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun _ => ⟨hw, hr'⟩⟩)
+      | outOfRange n =>
+        obtain ⟨e, he, hw, hr'⟩ := ((hget row index).2 v hc).2.2.2.1 fe n hr hkind
+        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun _ => ⟨hw, hr'⟩⟩)
+      | other =>
+        obtain ⟨e, he⟩ := ((hget row index).2 v hc).2.2.2.2.1 fe hr hkind
+        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun hne => absurd hkind hne⟩)
 
 end keystore2.database.utils.SqlField

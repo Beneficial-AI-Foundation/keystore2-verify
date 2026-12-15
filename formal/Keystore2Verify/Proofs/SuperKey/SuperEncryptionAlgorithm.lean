@@ -21,7 +21,7 @@ variant. -/
 theorem clone_spec (self : SuperEncryptionAlgorithm) :
     clone self ⦃ (result : SuperEncryptionAlgorithm) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCloneClone
 
@@ -38,6 +38,6 @@ the variants. -/
 theorem eq_spec (self other : SuperEncryptionAlgorithm) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  cases self <;> cases other <;> simp [eq, read_discriminant]
 
 end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCmpPartialEqSuperEncryptionAlgorithm

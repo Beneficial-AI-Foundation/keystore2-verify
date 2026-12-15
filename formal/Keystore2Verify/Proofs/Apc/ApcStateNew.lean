@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::ApcState}::new`
@@ -33,7 +34,12 @@ theorem new_spec
         result = { session := none, rate_limiting := hm,
                    confirmation_token_sender := confirmation_token_sender } ∧
         ents hm = [] ⦄ := by
-  sorry
+  obtain ⟨-, hd⟩ := hdef
+  obtain ⟨hm, hmk, hem⟩ := hd hseed
+  unfold new
+  rw [hmk]
+  simp only [bind_ok]
+  exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨hm, rfl, hem⟩
 
 end keystore2.apc.ApcState
 
@@ -59,6 +65,7 @@ theorem apc_state_new_fail
     (h : hashMapDefault utils.AppUid apc.RateInfo
       randomStateDefault = fail x) :
     apc.ApcState.new sender = fail x := by
-  sorry
+  unfold apc.ApcState.new
+  simp [h]
 
 end Keystore2Verify.Apc

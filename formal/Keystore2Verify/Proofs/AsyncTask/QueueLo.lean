@@ -19,7 +19,7 @@ other effect and returns what `queue` returns. -/
 theorem queue_lo_eq_queue {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (self : async_task.AsyncTask) (f : F) :
     queue_lo inst self f = queue inst self f false := by
-  sorry
+  rfl
 
 /-- boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
 job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
@@ -47,7 +47,10 @@ theorem queue_lo_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.S
         (disposition = .boxedUnwindDropReturned ∨ disposition = .movedToQueue) ∧
           ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
             (alwaysTrueCond inst).call_once () st = ok true) := by
-  sorry
+  obtain ⟨he, hbranch⟩ := hc.2 e hdrop h
+  refine ⟨?_, he, hbranch⟩
+  unfold queue_lo queue
+  simp [h]
 
 end Keystore2Verify.AsyncTask
 
@@ -81,6 +84,9 @@ theorem queue_lo_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.S
       b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true ⦄ := by
-  sorry
+  obtain ⟨hdisp, st, hlock, hcalls, hcall, hb⟩ := hc.1 b h
+  unfold queue_lo queue
+  simp only [h, bind_ok, WP.spec_ok]
+  exact ⟨hb, hdisp, st, hlock, hcalls, hcall⟩
 
 end keystore2.async_task.AsyncTask

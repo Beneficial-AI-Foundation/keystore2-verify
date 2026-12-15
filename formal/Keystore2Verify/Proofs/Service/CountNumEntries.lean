@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Service
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`
@@ -67,7 +68,11 @@ theorem call_once_spec
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
       ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ := by
-  sorry
+  obtain ⟨e', he', hwe', hre'⟩ := hcount.2 kd domain nspace r kd' e hcall herr hwe
+  subst he'
+  unfold call_once
+  simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
+  exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨e', rfl, hwe', hre'⟩
 
 end keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 
@@ -133,7 +138,44 @@ theorem count_num_entries_spec (self : service.KeystoreService) (domain : Domain
         countClosure.call_once (k.domain, k.nspace) c = ok result) ∧
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcalls.1
+  cases r with
+  | Ok k =>
+    obtain ⟨lk, hlk, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hcalls.2.1 k hr)
+    obtain ⟨hwith, hw_spec⟩ := hcalls.2.2 k lk hr hlk
+    obtain ⟨res, hres, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := res) ?_ ⟨?_, ?_, ?_⟩
+    · unfold count_num_entries
+      simp only [hr, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hlk, hres]
+    · cases res with
+      | Ok v => exact ⟨k, lk, hr, hlk, hres⟩
+      | Err e => exact Or.inr ⟨k, lk, hr, hlk, hres⟩
+    · intro k' lk' c hresolves hlk' hc
+      have hk' := (hlook self domain «namespace»).1 k' hresolves
+      rw [hr] at hk'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hk')
+      rw [hlk] at hlk'
+      obtain rfl := Result.ok_injective hlk'
+      exact ((hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).2 c hc).symm.trans hres
+    · intro rc hrej
+      obtain ⟨e, he, _⟩ := (hlook self domain «namespace»).2 rc hrej
+      rw [hr] at he
+      exact nomatch Result.ok_injective he
+  | Err e =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨Or.inl hr, ?_, ?_⟩
+    · unfold count_num_entries
+      simp [hr, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+    · intro k lk c hresolves _ _
+      have hk := (hlook self domain «namespace»).1 k hresolves
+      rw [hr] at hk
+      exact nomatch Result.ok_injective hk
+    · intro rc hrej
+      obtain ⟨e', he', hroot⟩ := (hlook self domain «namespace»).2 rc hrej
+      rw [hr] at he'
+      obtain rfl := core.result.Result.Err.inj (Result.ok_injective he')
+      exact ⟨e, rfl, hroot⟩
 
 end keystore2.service.KeystoreService
 
@@ -157,7 +199,8 @@ theorem count_num_entries_lookup_fails (self : service.KeystoreService) (domain 
     (ns : Std.I64) (er : Error)
     (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
     count_num_entries self domain ns = fail er := by
-  sorry
+  unfold count_num_entries
+  simp [hlook]
 
 /-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
 panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
@@ -181,7 +224,10 @@ theorem count_num_entries_tls_panics (self : service.KeystoreService) (domain : 
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     count_num_entries self domain ns = fail Error.panic := by
-  sorry
+  have hk := (hlook self domain ns).1 k hres
+  have hw := (hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).1 hcell
+  unfold count_num_entries
+  simp [hk, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw]
 
 /-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
 closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed,
@@ -208,7 +254,10 @@ theorem count_num_entries_closure_fails (self : service.KeystoreService) (domain
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : countClosure.call_once (k.domain, k.nspace) c = fail er) :
     count_num_entries self domain ns = fail er := by
-  sorry
+  have hk := (hlook self domain ns).1 k hres
+  have hw := (hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).2 c hcell
+  unfold count_num_entries
+  simp [hk, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw, hcl]
 
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
@@ -245,7 +294,16 @@ theorem count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length := by
-  sorry
+  unfold count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once at hcl
+  simp [hb, hd] at hcl
+  cases hcall : utils.count_key_entries kd d ns with
+  | ret p =>
+    rcases p with ⟨r, kd'⟩
+    simp [hcall] at hcl
+    subst hcl
+    exact hcount.1 kd d ns n kd' hcall hmax
+  | vis _ _ => simp [hcall] at hcl
+  | div => simp [hcall] at hcl
 
 /-- dropped write: the closure of `count_num_entries` panics when the database cell `c` is already
 borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, service.rs:319); this happens only if
@@ -256,7 +314,8 @@ theorem count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I6
     (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
     countClosure.call_once (d, ns) c = fail Error.panic := by
-  sorry
+  unfold count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once
+  simp [hb]
 
 /-- dropped write: if `count_key_entries` fails with `er` on the database `kd` behind the borrow of
 `c` (a panic, for example when the lock of the initializer of the legacy importer is poisoned,
@@ -275,4 +334,5 @@ theorem count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I
     (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
     (hcall : utils.count_key_entries kd d ns = fail er) :
     countClosure.call_once (d, ns) c = fail er := by
-  sorry
+  unfold count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once
+  simp [hb, hd, hcall]

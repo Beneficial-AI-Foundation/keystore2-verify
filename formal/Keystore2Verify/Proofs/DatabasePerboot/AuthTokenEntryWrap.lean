@@ -25,7 +25,9 @@ wrapped entry. -/
 theorem clone_spec (self : AuthTokenEntryWrap) (hC : HardwareAuthTokenCloneSpec) :
     clone self ⦃ (result : AuthTokenEntryWrap) =>
       result = self ⦄ := by
-  sorry
+  unfold clone database.AuthTokenEntry.Insts.CoreCloneClone.clone
+    database.BootTime.Insts.CoreCloneClone.clone
+  simp [hC self.auth_token]
 
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCloneClone
 
@@ -51,7 +53,15 @@ theorem eq_spec (self other : AuthTokenEntryWrap)
       HardwareAuthenticatorTypeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ idOf self.auth_token = idOf other.auth_token) ⦄ := by
-  sorry
+  unfold eq AuthTokenId.from_auth_token AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId.eq
+    utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
+  by_cases h1 : self.auth_token.userId = other.auth_token.userId
+  · by_cases h2 : self.auth_token.authenticatorId = other.auth_token.authenticatorId
+    · obtain ⟨r, hr, hiff⟩ :=
+        hEq h1 h2 self.auth_token.authenticatorType other.auth_token.authenticatorType
+      simp [h1, h2, hr, hiff, idOf]
+    · simp [h1, h2, idOf]
+  · simp [h1, idOf]
 
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
 
@@ -75,7 +85,8 @@ theorem auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
     (self : AuthTokenEntryWrap) (state : H) :
     wrapHash inst self state
       = idHash inst (idOf self.auth_token) state := by
-  sorry
+  unfold wrapHash AuthTokenId.from_auth_token idOf
+  simp only [bind_ok]
 
 /-- exact: if the `user_id`s and the `auth_id`s are equal, `eq` returns what the equality of the
 two authenticator types returns (`ok` or `fail`). -/
@@ -84,6 +95,8 @@ theorem auth_token_entry_wrap_eq_same_ids (a b : AuthTokenEntryWrap)
     (h2 : a.auth_token.authenticatorId = b.auth_token.authenticatorId) :
     wrapEq a b
       = hatyEq a.auth_token.authenticatorType b.auth_token.authenticatorType := by
-  sorry
+  unfold wrapEq AuthTokenId.from_auth_token AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId.eq
+    utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
+  simp [h1, h2]
 
 end Keystore2Verify.DatabasePerboot

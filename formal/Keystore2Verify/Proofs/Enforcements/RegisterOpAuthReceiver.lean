@@ -45,6 +45,8 @@ theorem register_op_auth_receiver_spec (obs : AddReceiverObs)
       AddReceiverTransition (obs.before self.op_auth_map.map_and_cleanup_counter)
         (obs.after self.op_auth_map challenge recv) challenge recv
         (obs.obsolete self.op_auth_map challenge recv) ⦄ := by
-  sorry
+  obtain ⟨hres, htr⟩ := (hadd self.op_auth_map challenge recv).2.2 g hlock hcnt hreq hdrop
+  unfold register_op_auth_receiver
+  simp [hres, htr]
 
 end keystore2.enforcements.Enforcements

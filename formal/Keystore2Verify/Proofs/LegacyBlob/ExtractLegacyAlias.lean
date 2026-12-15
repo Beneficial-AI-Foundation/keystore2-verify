@@ -35,6 +35,12 @@ theorem extract_legacy_alias_spec (hik : IsKeystoreAliasContract) (encoded_alias
       (hasKnownPrefix encoded_alias.val = true → result = none) ∧
       (hasKnownPrefix encoded_alias.val = false →
         (∀ a, r = .Ok a → result = some a) ∧ (∀ e, r = .Err e → result = none)) ⦄ := by
-  sorry
+  unfold extract_legacy_alias
+  rw [hik encoded_alias]
+  cases hp : hasKnownPrefix encoded_alias.val
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    rw [hdec hp]
+    cases r <;> simp [Aeneas.Std.WP.spec_ok]
+  · simp [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.LegacyBlobLoader

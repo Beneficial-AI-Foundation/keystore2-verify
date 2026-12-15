@@ -13,6 +13,12 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 
+private lemma utf8Bytes_append (a b : String) :
+    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
+      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
+  unfold Keystore2Verify.ExternalsMore.utf8Bytes
+  simp [String.toByteArray_append]
+
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_user_path_name`**
 
 conditional: `make_user_path_name` never fails. It returns the path of the loader with the
@@ -33,6 +39,31 @@ theorem make_user_path_name_spec (pview : std.path.Path → List Std.U8)
     (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
     make_user_path_name self user ⦃ (result : std.path.PathBuf) =>
       view result = userDirBytes (view self.path) user ⦄ := by
-  sorry
+  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
+  obtain ⟨q, hq, hvq⟩ := hclone self.path
+  have hd := hto (toStr "user_") "user_" (by decide +kernel)
+  have hdec := hts.2.1 user
+  have hsz : Std.Isize.max ≤ Std.Usize.max := by
+    rcases System.Platform.numBits_eq with h | h <;>
+      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
+      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
+    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
+        (userDirBytes (view self.path) user).length := by
+      unfold userDirBytes pathPush
+      split_ifs <;> simp
+      omega
+    have h2 := utf8Bytes_append "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
+    have h3 := congrArg List.length h2
+    simp only [List.length_append] at h3
+    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
+    omega
+  obtain ⟨t, ht, htv⟩ := hsderef _ hl
+  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
+  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
+  unfold make_user_path_name
+  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
+  rw [Aeneas.Std.WP.spec_ok, hvr, hvq]
+  rfl
 
 end keystore2.legacy_blob.LegacyBlobLoader

@@ -14,6 +14,66 @@ namespace keystore2.globals.DevicesMap
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Globals
 
+private lemma devices_iterToList {T : Type _} {β : Type} (inst : binder.FromIBinder T)
+    (elems : Vals database.Uuid (Device T) → List (Device T))
+    (hnext : DevicesValuesNextSpec elems)
+    (hmapnext : DevicesMapNextSpec inst)
+    (issued : binder.Strong T → Prop) (ident : binder.Strong T → β)
+    (weak : binder.Strong T → Nat)
+    (l : List (Device T)) (v : Vals database.Uuid (Device T))
+    (acc : List (binder.Strong T × SecLevel))
+    (hl : elems v = l)
+    (hdev : l ≠ [] → StrongCloneSpec inst issued ident weak)
+    (hp : ∀ d ∈ l, issued d.1)
+    (hweak : ∀ d ∈ l, weak d.1 ≤ 0xfffff) :
+    ∃ out,
+      alloc.vec.FromIteratorVec.iterToList
+        (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
+          (std.collections.hash.map.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV
+            database.Uuid (Device T))
+          (devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
+            inst))
+        ⟨v, ()⟩ acc = ok (acc.reverse ++ out) ∧
+      out.length = l.length ∧
+      (∀ x ∈ out, issued x.1) ∧
+      out.map (fun x => (ident x.1, x.2)) =
+        l.map (fun d => (ident d.1, d.2.securityLevel)) := by
+  induction l generalizing v acc with
+  | nil =>
+    obtain ⟨v', hv', _⟩ := (hnext v).1 hl
+    refine ⟨[], ?_, rfl, by simp, rfl⟩
+    rw [alloc.vec.FromIteratorVec.iterToList]
+    simp [core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator,
+      hmapnext v (),
+      std.collections.hash.map.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV,
+      hv']
+  | cons d xs ih =>
+    rcases d with ⟨dev, hw⟩
+    obtain ⟨v', hv', hrest⟩ := (hnext v).2 (dev, hw) xs hl
+    have hstrong := hdev (by simp)
+    obtain ⟨dev', hclone, hiss', hident'⟩ :=
+      hstrong dev (hp (dev, hw) (by simp)) (hweak (dev, hw) (by simp))
+    obtain ⟨out', hout', hlen', hiss_out', hmap_out'⟩ :=
+      ih v' ((dev', hw.securityLevel) :: acc) hrest
+        (fun _ => hstrong)
+        (fun d hd => hp d (List.mem_cons_of_mem _ hd))
+        (fun d hd => hweak d (List.mem_cons_of_mem _ hd))
+    refine ⟨(dev', hw.securityLevel) :: out', ?_, ?_, ?_, ?_⟩
+    · rw [alloc.vec.FromIteratorVec.iterToList]
+      simp [core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator,
+        hmapnext v (),
+        std.collections.hash.map.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV,
+        hv',
+        devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel,
+        devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel.call_mut,
+        hclone, hout']
+    · simp [hlen']
+    · intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx'
+      · exact hiss'
+      · exact hiss_out' x hx'
+    · simp [hident', hmap_out']
+
 /-- **Spec theorem for `keystore2::globals::{keystore2::globals::DevicesMap<T>}::devices`**
 
 conditional: `devices` returns a `Vec` that holds, in some order, one pair `(dev,
@@ -52,7 +112,39 @@ theorem devices_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
       (∀ x ∈ result.val, issued x.1) ∧
       (result.val.map fun x => (ident x.1, x.2)).Perm
         ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel)) ⦄ := by
-  sorry
+  obtain ⟨v, hv, hperm⟩ := hvals self.devices_by_uuid
+  have hdev_v : elems v ≠ [] → StrongCloneSpec inst issued ident weak := by
+    intro hne
+    apply hdev
+    intro hempty
+    simp [hempty] at hperm
+    exact hne hperm
+  have hp_v : ∀ d ∈ elems v, issued d.1 := by
+    intro d hd
+    have hd' : d ∈ (ents self.devices_by_uuid).map Prod.snd := hperm.subset hd
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd'
+    exact hp e he
+  have hweak_v : ∀ d ∈ elems v, weak d.1 ≤ 0xfffff := by
+    intro d hd
+    have hd' : d ∈ (ents self.devices_by_uuid).map Prod.snd := hperm.subset hd
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd'
+    exact hweak e he
+  obtain ⟨out, hout, hlen_out, hiss_out, hmap_out⟩ :=
+    devices_iterToList inst elems hnext hmapnext issued ident weak (elems v) v [] rfl
+      hdev_v hp_v hweak_v
+  have hlen_bound : out.length ≤ Std.Usize.max := by
+    rw [hlen_out, hperm.length_eq, List.length_map]
+    exact hlen
+  unfold devices
+  simp [hv, hmap v (),
+    core.iter.traits.iterator.Iterator.collect.default,
+    alloc.vec.FromIteratorVec.from_iter,
+    core.iter.traits.collect.IntoIterator.Blanket.into_iter,
+    hout, hlen_bound]
+  refine ⟨fun a b hab => hiss_out (a, b) hab, ?_⟩
+  rw [hmap_out]
+  simpa [List.map_map, Function.comp_def] using
+    hperm.map (fun d : Device T => (ident d.1, d.2.securityLevel))
 
 end keystore2.globals.DevicesMap
 
@@ -81,6 +173,9 @@ theorem call_mut_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
         (binder.Strong T × SecLevel) × DevicesMap.devices.closure T) =>
       ∃ dev', result = ((dev', hw_info.securityLevel), ()) ∧
         issued dev' ∧ ident dev' = ident dev ⦄ := by
-  sorry
+  obtain ⟨dev', hclone, hiss', hident'⟩ := hdev dev hp hweak
+  unfold call_mut
+  simp [hclone]
+  exact ⟨hiss', hident'⟩
 
 end keystore2.globals.DevicesMap.devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel

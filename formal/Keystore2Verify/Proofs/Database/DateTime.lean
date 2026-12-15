@@ -22,7 +22,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.DateTime) :
     clone self ⦃ (result : database.DateTime) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  simp
 
 end keystore2.database.DateTime.Insts.CoreCloneClone
 
@@ -36,7 +37,9 @@ exact: `default` never fails and returns the time 0 (the Unix epoch). -/
 theorem default_spec :
     default ⦃ (result : database.DateTime) =>
       result = 0#i64 ⦄ := by
-  sorry
+  unfold default
+  simp [core.default.DefaultI64.default]
+  rfl
 
 end keystore2.database.DateTime.Insts.CoreDefaultDefault
 
@@ -51,7 +54,8 @@ equal. -/
 theorem eq_spec (self other : database.DateTime) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  unfold eq
+  simp
 
 end keystore2.database.DateTime.Insts.CoreCmpPartialEqDateTime
 
@@ -65,7 +69,8 @@ exact: `cmp` never fails. It compares the two millisecond counts as signed numbe
 theorem cmp_spec (self other : database.DateTime) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  unfold cmp
+  simp only [WP.spec_ok, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
 
 end keystore2.database.DateTime.Insts.CoreCmpOrd
 
@@ -79,7 +84,8 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.DateTime) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  unfold partial_cmp CoreCmpOrd.cmp
+  simp only [bind_ok, WP.spec_ok, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
 
 end keystore2.database.DateTime.Insts.CoreCmpPartialOrdDateTime
 
@@ -95,7 +101,8 @@ exact: `from_millis_epoch` never fails and stores the number as it is. -/
 theorem from_millis_epoch_spec (millis : Std.I64) :
     from_millis_epoch millis ⦃ (result : database.DateTime) =>
       result = millis ⦄ := by
-  sorry
+  unfold from_millis_epoch
+  simp
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::DateTime}::to_millis_epoch`**
 
@@ -104,7 +111,8 @@ exact: `to_millis_epoch` never fails and returns the stored number. -/
 theorem to_millis_epoch_spec (self : database.DateTime) :
     to_millis_epoch self ⦃ (result : Std.I64) =>
       result = self ⦄ := by
-  sorry
+  unfold to_millis_epoch
+  simp
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::DateTime}::now`**
 
@@ -141,7 +149,34 @@ theorem now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → N
             SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
           (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
             ∃ e', e = .TypeConversion e') ⦄ := by
-  sorry
+  obtain ⟨ep, hep_eq, hep_nanos⟩ := hep
+  unfold now
+  simp only [hnow, bind_ok, hep_eq]
+  by_cases ht : 0 ≤ nanos t
+  · obtain ⟨d, hd, hdn⟩ := (hds t ep).1 (by omega)
+    have hdiv : (dnanos d / 1000000 : Int) = nanos t / 1000000 := by omega
+    by_cases hfit : nanos t / 1000000 ≤ Std.I64.max
+    · have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
+        have : (Std.I64.max : Int) ≤ (Std.U128.max : Int) := by scalar_tac
+        omega
+      obtain ⟨m, hm, hmv⟩ := hms ht d hu128
+      obtain ⟨v, hv, hvv⟩ := (hc ht m).1 (by omega)
+      simp only [hd, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hm, hv, WP.spec_ok]
+      exact ⟨ht, hfit, by omega⟩
+    · have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
+        have := hmsfit ht (by omega)
+        omega
+      obtain ⟨m, hm, hmv⟩ := hms ht d hu128
+      obtain ⟨e', he'⟩ := (hc ht m).2 (by omega)
+      simp [hd, core.result.Result.Insts.CoreOpsTry.branch, hm, he',
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        database.DateTimeError.Insts.CoreConvertFromTryFromIntError.from]
+      omega
+  · obtain ⟨e', he'⟩ := (hds t ep).2 (by omega)
+    simp only [he', bind_ok, bind_tc_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      database.DateTimeError.Insts.CoreConvertFromSystemTimeError.from, WP.spec_ok]
+    exact Or.inl ⟨by omega, ep, e', rfl, he', rfl⟩
 
 end keystore2.database.DateTime
 
@@ -180,7 +215,34 @@ theorem try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
             SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
           (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
             ∃ e', e = .TypeConversion e') ⦄ := by
-  sorry
+  obtain ⟨ep, hep_eq, hep_nanos⟩ := hep
+  unfold try_from
+  simp only [hep_eq, bind_ok]
+  by_cases ht : 0 ≤ nanos t
+  · obtain ⟨d, hd, hdn⟩ := (hds t ep).1 (by omega)
+    have hdiv : (dnanos d / 1000000 : Int) = nanos t / 1000000 := by omega
+    by_cases hfit : nanos t / 1000000 ≤ Std.I64.max
+    · have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
+        have : (Std.I64.max : Int) ≤ (Std.U128.max : Int) := by scalar_tac
+        omega
+      obtain ⟨m, hm, hmv⟩ := hms ht d hu128
+      obtain ⟨v, hv, hvv⟩ := (hc ht m).1 (by omega)
+      simp only [hd, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hm, hv, WP.spec_ok]
+      exact ⟨ht, hfit, by omega⟩
+    · have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
+        have := hmsfit ht (by omega)
+        omega
+      obtain ⟨m, hm, hmv⟩ := hms ht d hu128
+      obtain ⟨e', he'⟩ := (hc ht m).2 (by omega)
+      simp [hd, core.result.Result.Insts.CoreOpsTry.branch, hm, he',
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        database.DateTimeError.Insts.CoreConvertFromTryFromIntError.from]
+      omega
+  · obtain ⟨e', he'⟩ := (hds t ep).2 (by omega)
+    simp only [he', bind_ok, bind_tc_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      database.DateTimeError.Insts.CoreConvertFromSystemTimeError.from, WP.spec_ok]
+    exact Or.inl ⟨by omega, ep, e', rfl, he', rfl⟩
 
 end keystore2.database.DateTime.Insts.CoreConvertTryFromSystemTimeDateTimeError
 
@@ -242,7 +304,62 @@ theorem try_into_spec (self : database.DateTime) (nanos : SystemTime → Int)
           (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
             SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
           (0 ≤ nanos t ∧ self.val < 0 ∧ ∃ e', e = .TypeConversion e') ⦄ := by
-  sorry
+  obtain ⟨ep, hep_eq, hep_nanos⟩ := hep
+  unfold try_into
+  simp only [hnow, bind_ok, hep_eq]
+  by_cases ht : 0 ≤ nanos t
+  · obtain ⟨val, hval, hvaln⟩ := (hds t ep).1 (by omega)
+    simp only [hval, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    by_cases hs : 0 ≤ self.val
+    · obtain ⟨u, hu_eq, huv⟩ := (hu ht self).1 hs
+      obtain ⟨te, hte, hten⟩ := hfm ht hs u
+      have hpc_eq := hpc ht hs val te
+      have hself_max : self.val ≤ Std.I64.max := by scalar_tac
+      have hrange : unixNanosMin ≤ self.val * 1000000 ∧ self.val * 1000000 ≤ unixNanosMax := by
+        unfold unixNanosMin unixNanosMax
+        have : Std.I64.max = 2 ^ 63 - 1 := by scalar_tac
+        omega
+      by_cases hlt : self.val * 1000000 < nanos t
+      · have hgt : core.cmp.PartialOrd.gt.trait_default
+            core.time.Duration.Insts.CoreCmpPartialOrdDuration val te = ok true := by
+          simp only [core.cmp.PartialOrd.gt.trait_default, core.cmp.PartialOrd.gt.default,
+            core.cmp.PartialOrd.gt_body, hpc_eq, bind_tc_ok]
+          have : compare (dnanos val) (dnanos te) = .gt := by
+            simp only [compare, compareOfLessAndEq]
+            split_ifs <;> first | rfl | omega
+          simp [this]
+        obtain ⟨diff, hdiff, hdiffn⟩ := (hcs ht hs val te).1 (by omega)
+        obtain ⟨t', ht', ht'n⟩ := (hsub ht hs hlt t diff).1 (by omega)
+        have hcall : fnOnceSub.call_once t diff = ok (some t') := ht'
+        have hand_eq := (hand ht hs hlt).2 diff t
+        simp only [hu_eq, bind_ok, hte, hgt,
+          ↓reduceIte, hdiff, hand_eq, hcall, core.option.Option.ok_or, WP.spec_ok]
+        exact ⟨ht, hs, by omega⟩
+      · have hgt : core.cmp.PartialOrd.gt.trait_default
+            core.time.Duration.Insts.CoreCmpPartialOrdDuration val te = ok false := by
+          simp only [core.cmp.PartialOrd.gt.trait_default, core.cmp.PartialOrd.gt.default,
+            core.cmp.PartialOrd.gt_body, hpc_eq, bind_tc_ok]
+          have : compare (dnanos val) (dnanos te) ≠ .gt := by
+            simp only [compare, compareOfLessAndEq]
+            split_ifs <;> first | decide | omega
+          cases hc : compare (dnanos val) (dnanos te) <;> simp_all
+        obtain ⟨diff, hdiff, hdiffn⟩ := (hcs ht hs te val).1 (by omega)
+        obtain ⟨t', ht', ht'n⟩ := (hadd ht hs (by omega) t diff).1 (by omega)
+        have hcall : fnOnceAdd.call_once t diff = ok (some t') := ht'
+        have hand_eq := (hand1 ht hs (by omega)).2 diff t
+        simp only [hu_eq, bind_ok, hte, hgt,
+          Bool.false_eq_true, ↓reduceIte, hdiff, hand_eq, hcall, core.option.Option.ok_or, WP.spec_ok]
+        exact ⟨ht, hs, by omega⟩
+    · obtain ⟨e', he'⟩ := (hu ht self).2 (by omega)
+      simp [he',
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        database.DateTimeError.Insts.CoreConvertFromTryFromIntError.from]
+      omega
+  · obtain ⟨e', he'⟩ := (hds t ep).2 (by omega)
+    simp only [he', bind_ok, bind_tc_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      database.DateTimeError.Insts.CoreConvertFromSystemTimeError.from, WP.spec_ok]
+    exact Or.inl ⟨by omega, ep, e', rfl, he', rfl⟩
 
 end keystore2.database.DateTime.Insts.CoreConvertTryIntoSystemTimeDateTimeError
 
@@ -274,7 +391,17 @@ theorem call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
       (nanos c - dnanos tupled_args < unixNanosMin ∨
           unixNanosMax < nanos c - dnanos tupled_args →
         result = none) ⦄ := by
-  sorry
+  unfold call_once
+  by_cases h : unixNanosMin ≤ nanos c - dnanos tupled_args ∧
+      nanos c - dnanos tupled_args ≤ unixNanosMax
+  · obtain ⟨t', ht', ht'n⟩ := (hsub c tupled_args).1 h
+    simp only [ht', WP.spec_ok]
+    exact ⟨fun _ => ⟨t', rfl, ht'n⟩, by omega⟩
+  · have hout : nanos c - dnanos tupled_args < unixNanosMin ∨
+        unixNanosMax < nanos c - dnanos tupled_args := by omega
+    have hnone := (hsub c tupled_args).2 hout
+    simp only [hnone, WP.spec_ok]
+    exact ⟨fun h' => absurd h' h, fun _ => trivial⟩
 
 end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
 
@@ -306,6 +433,16 @@ theorem call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
       (nanos c + dnanos tupled_args < unixNanosMin ∨
           unixNanosMax < nanos c + dnanos tupled_args →
         result = none) ⦄ := by
-  sorry
+  unfold call_once
+  by_cases h : unixNanosMin ≤ nanos c + dnanos tupled_args ∧
+      nanos c + dnanos tupled_args ≤ unixNanosMax
+  · obtain ⟨t', ht', ht'n⟩ := (hadd c tupled_args).1 h
+    simp only [ht', WP.spec_ok]
+    exact ⟨fun _ => ⟨t', rfl, ht'n⟩, by omega⟩
+  · have hout : nanos c + dnanos tupled_args < unixNanosMin ∨
+        unixNanosMax < nanos c + dnanos tupled_args := by omega
+    have hnone := (hadd c tupled_args).2 hout
+    simp only [hnone, WP.spec_ok]
+    exact ⟨fun h' => absurd h' h, fun _ => trivial⟩
 
 end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime

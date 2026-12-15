@@ -43,7 +43,9 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
     call () (k, av) ⦃ (result : core.result.Result Unit anyhow.Error) =>
       ∃ e, result = .Err e ∧ root e = ErrRoot.ks Permission.sysError ⦄ := by
-  sorry
+  unfold call
+  obtain ⟨e, he, hroot⟩ := hperm .Use k av hr
+  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, hroot⟩
 
 end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 
@@ -130,7 +132,101 @@ theorem load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
             loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
             key_entry.key_blob_info = some kb ∧ key_entry.cert = none ∧
             root e = ErrRoot.ks invalidArgumentError) ⦄ := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  by_cases hd : key.domain = 3#i32
+  · obtain ⟨hks, hkm⟩ := hblob hd
+    have hec : android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.INVALID_ARGUMENT =
+        ok (-38)#i32 := hkm.1
+    choose fe hfe hroot using hks.2 (error.Error.Km (-38)#i32)
+    apply spec_of_ok
+    · unfold load_attest_key_blob_and_cert
+      dsimp only
+      rw [hd]
+      simp [hec, hfstr, hffmt, core.hint.must_use, hfe]
+      rfl
+    · exact Or.inl ⟨hd, rfl, hroot _⟩
+  · obtain ⟨⟨r, db1⟩, hload_eq, hkeep⟩ := spec_iff_ok.mp (hload hd)
+    cases r with
+    | Err x =>
+      choose fe hfe hroot using hkeep
+      apply spec_of_ok
+      · unfold load_attest_key_blob_and_cert
+        dsimp only
+        split
+        · contradiction
+        · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
+              database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Err x, db1) from hload_eq,
+            hfstr, hffmt, core.hint.must_use, hfe,
+            core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+          rfl
+      · exact Or.inr (Or.inl ⟨hd, x, hload_eq, ⟨_, hfe _⟩, hroot _⟩)
+    | Ok val =>
+      obtain ⟨key_id_guard, key_entry⟩ := val
+      have hctx_ok : ∀ s, stringCtx (.Ok (key_id_guard, key_entry)) s =
+          ok (.Ok (key_id_guard, key_entry)) := hkeep
+      obtain ⟨hks_blob, hks_cert, _⟩ := hentry key_id_guard key_entry db1 hd hload_eq
+      cases hkb : key_entry.key_blob_info with
+      | none =>
+        choose fe hfe hroot using hks_blob.2
+          (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT)
+        apply spec_of_ok
+        · unfold load_attest_key_blob_and_cert
+          dsimp only
+          split
+          · contradiction
+          · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
+                database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
+              hfstr, hffmt, core.hint.must_use, hctx_ok,
+              core.result.Result.Insts.CoreOpsTry.branch,
+              database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
+              core.option.Option.ok_or, hfe,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+              core.convert.FromSame.from]
+            rfl
+        · exact Or.inr (Or.inr (Or.inl ⟨hd, key_id_guard, key_entry, hload_eq, hkb, hroot _⟩))
+      | some kb =>
+        obtain ⟨blob, blob_metadata⟩ := kb
+        have hks_blob_ok := hks_blob.1 (blob, blob_metadata)
+        cases hcert : key_entry.cert with
+        | none =>
+          choose fe hfe hroot using (hks_cert (blob, blob_metadata) hkb).2
+            (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT)
+          apply spec_of_ok
+          · unfold load_attest_key_blob_and_cert
+            dsimp only
+            split
+            · contradiction
+            · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
+                  database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
+                hfstr, hffmt, core.hint.must_use, hctx_ok,
+                core.result.Result.Insts.CoreOpsTry.branch,
+                database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
+                core.option.Option.ok_or, hks_blob_ok,
+                database.KeyEntry.take_cert, hcert, hfe,
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+                core.convert.FromSame.from]
+              rfl
+          · exact Or.inr (Or.inr (Or.inr ⟨hd, key_id_guard, key_entry, (blob, blob_metadata),
+              hload_eq, hkb, hcert, hroot _⟩))
+        | some cert =>
+          have hks_cert_ok := (hks_cert (blob, blob_metadata) hkb).1 cert
+          apply spec_of_ok
+          · unfold load_attest_key_blob_and_cert
+            dsimp only
+            split
+            · contradiction
+            · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
+                  database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
+                hfstr, hffmt, core.hint.must_use, hctx_ok,
+                core.result.Result.Insts.CoreOpsTry.branch,
+                database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
+                core.option.Option.ok_or, hks_blob_ok,
+                database.KeyEntry.take_cert, hcert, hks_cert_ok]
+              rfl
+          · exact ⟨hd, key_entry, hload_eq, hkb, hcert⟩
 
 end keystore2.attestation_key_utils
 
@@ -155,7 +251,11 @@ theorem load_attest_key_blob_and_cert_load_fail
     (hload : loadKeyEntry loadCheck db key database.KeyType.Client
       database.KeyEntryLoadBits.BOTH caller_uid () = fail er) :
     attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db = fail er := by
-  sorry
+  unfold attestation_key_utils.load_attest_key_blob_and_cert
+  dsimp only
+  split
+  · contradiction
+  · simp [hload]
 
 /-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
 of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`; the Binder
@@ -174,7 +274,8 @@ theorem load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → 
     (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
     loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av := by
-  sorry
+  unfold attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
+  exact hperm .Use k av hr
 
 /-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
 of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`.
@@ -192,6 +293,6 @@ theorem load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrR
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
     (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
     loadCheck.call () (k, av) = fail x := by
-  sorry
+  rw [load_attest_key_blob_and_cert_closure_decision root uid ctx ready hperm k av hr, hx]
 
 end Keystore2Verify.AttestationKeyUtils

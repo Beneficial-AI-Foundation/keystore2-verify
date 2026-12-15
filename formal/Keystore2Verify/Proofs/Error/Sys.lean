@@ -18,6 +18,7 @@ exact: `Error::sys()` returns `Error::Rc` with the code 4, `ResponseCode::SYSTEM
 theorem sys_spec :
     sys ⦃ (result : error.Error) =>
       result = error.Error.Rc 4#i32 ⦄ := by
-  sorry
+  unfold sys
+  simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
 
 end keystore2.error.Error

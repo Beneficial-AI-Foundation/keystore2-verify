@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::error::log_client_error`
@@ -63,6 +64,34 @@ theorem log_client_error_spec (formats : anyhow.Error → Prop) (level : Option 
             LogLocSpec ∧ LogPrivateApiLogSpec ∧ formats e))) :
     log_client_error level e ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold log_client_error
+  cases level with
+  | none => simp
+  | some l =>
+    obtain ⟨u, hu, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_uid l rfl)
+    obtain ⟨hcmp1, h1⟩ := h_log l rfl
+    obtain ⟨b, hb, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcmp1
+    unfold utils.AppUid.calling
+    simp only [hu, bind_ok, lift, hb]
+    cases b with
+    | false => simp
+    | true =>
+      obtain ⟨⟨lf, hlf⟩, h2⟩ := h1 hb
+      obtain ⟨hcmp2, h3⟩ := h2 lf hlf
+      obtain ⟨b1, hb1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcmp2
+      simp only [hlf, bind_ok, hb1]
+      cases b1 with
+      | false => simp
+      | true =>
+        obtain ⟨⟨loc, hloc⟩, hlog, _⟩ := h3 hb1
+        have hnd : ∀ {T : Type} (i : core.fmt.Debug T) (x : T),
+            core.fmt.rt.Argument.new_debug i x = ok (id () : core.fmt.rt.Argument) :=
+          fun _ _ => rfl
+        have han : ∀ {N M : Usize} (x : Array U8 N) (y : Array core.fmt.rt.Argument M),
+            core.fmt.Arguments.new x y = ok (id () : core.fmt.Arguments) :=
+          fun _ _ => rfl
+        simp only [↓reduceIte, hnd, han, bind_ok, hloc]
+        rw [hlog]
+        simp
 
 end keystore2.error

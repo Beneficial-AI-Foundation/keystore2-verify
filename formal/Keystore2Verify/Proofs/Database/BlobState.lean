@@ -19,7 +19,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.BlobState) :
     clone self ⦃ (result : database.BlobState) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  simp
 
 end keystore2.database.BlobState.Insts.CoreCloneClone
 
@@ -33,7 +34,8 @@ exact: `default` never fails and returns `Current` (the variant marked `#[defaul
 theorem default_spec :
     default ⦃ (result : database.BlobState) =>
       result = database.BlobState.Current ⦄ := by
-  sorry
+  unfold default
+  simp
 
 end keystore2.database.BlobState.Insts.CoreDefaultDefault
 
@@ -48,7 +50,8 @@ variant. -/
 theorem eq_spec (self other : database.BlobState) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  unfold eq
+  cases self <;> cases other <;> simp [read_discriminant]
 
 end keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
 
@@ -64,7 +67,10 @@ than `Superseded`, which is smaller than `Orphaned`. -/
 theorem cmp_spec (self other : database.BlobState) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare (blobStateRank self) (blobStateRank other) ⦄ := by
-  sorry
+  unfold cmp
+  cases self <;> cases other <;>
+    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, blobStateRank, compare,
+      compareOfLessAndEq]
 
 end keystore2.database.BlobState.Insts.CoreCmpOrd
 
@@ -79,6 +85,9 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.BlobState) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare (blobStateRank self) (blobStateRank other)) ⦄ := by
-  sorry
+  unfold partial_cmp CoreCmpOrd.cmp
+  cases self <;> cases other <;>
+    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, blobStateRank, compare,
+      compareOfLessAndEq]
 
 end keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState

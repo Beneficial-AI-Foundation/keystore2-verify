@@ -25,7 +25,13 @@ theorem do_gc_spec {T : Type} (self : core.result.Result T anyhow.Error) (need_g
       match result with
       | .Ok p => self = .Ok p.2 ∧ p.1 = need_gc
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
-  sorry
+  unfold do_gc
+  cases self with
+  | Ok v =>
+    simp [core.result.Result.map,
+      database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
+  | Err e =>
+    simp [core.result.Result.map]
 
 /-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::no_gc`**
 
@@ -38,7 +44,8 @@ theorem no_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
       match result with
       | .Ok p => self = .Ok p.2 ∧ p.1 = false
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
-  sorry
+  unfold no_gc
+  exact do_gc_spec self false root
 
 /-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::need_gc`**
 
@@ -51,6 +58,7 @@ theorem need_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
       match result with
       | .Ok p => self = .Ok p.2 ∧ p.1 = true
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
-  sorry
+  unfold need_gc
+  exact do_gc_spec self true root
 
 end keystore2.core.result.ResultTError.Insts.Keystore2DatabaseDoGc

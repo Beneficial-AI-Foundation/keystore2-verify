@@ -127,6 +127,9 @@ theorem is_given_time_passed_spec (nanos : SystemTime → Int)
       else nanos st / 1000000 ≤ given_time.val) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
       result = false ⦄ := by
-  sorry
+  have _ := hlate
+  obtain ⟨ep, hep_ok, hep0⟩ := hep
+  obtain ⟨e, hds_err⟩ := (hds st ep).2 (by omega)
+  simp [is_given_time_passed, hnow, hep_ok, hds_err]
 
 end keystore2.enforcements.Enforcements

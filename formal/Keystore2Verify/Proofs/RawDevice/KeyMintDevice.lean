@@ -52,7 +52,11 @@ theorem internal_descriptor_spec (h : ExternalsMore.DomainAppAidKeystoreSpec) (�
     internal_descriptor «alias» ⦃ (result : KeyDescriptor.KeyDescriptor) =>
       result =
         { domain := 0#i32, nspace := 1017#i64, «alias» := some «alias», blob := none } ⦄ := by
-  sorry
+  obtain ⟨happ, haid⟩ := h
+  unfold ExternalsMore.AidlConstAssumption at happ haid
+  unfold internal_descriptor utils.AID_KEYSTORE
+  simp [happ, haid, lift]
+  rfl
 
 /-- **Spec theorem for `keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc`**
 
@@ -96,7 +100,21 @@ theorem lookup_from_desc_spec (root : anyhow.Error → ErrRoot)
             (UScalar.hcast .I64 k) () = ok (.Err x, db1) ∧
           WithStringContext (database.KeyIdGuard × database.KeyEntry) x e ∧
           root e = root x ⦄ := by
-  sorry
+  obtain ⟨r, db1, hload_eq, hkeeps⟩ := spec_pair_iff.mp hload
+  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/raw_device.rs:157: load_key_entry failed.")
+  obtain ⟨s, hs⟩ := hfmt a
+  cases r with
+  | Ok v =>
+    have hctx := hkeeps s
+    unfold stringCtx at hctx
+    unfold lookup_from_desc utils.AID_KEYSTORE
+    simp [hk, lift, hload_eq, ha, hs, core.hint.must_use, hctx]
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hkeeps s
+    unfold stringCtx at he
+    unfold lookup_from_desc utils.AID_KEYSTORE
+    simp [hk, lift, hload_eq, ha, hs, core.hint.must_use, he]
+    exact ⟨⟨s, he⟩, hroot⟩
 
 end keystore2.raw_device.KeyMintDevice
 
@@ -122,6 +140,7 @@ theorem lookup_from_desc_fails (db : database.KeystoreDB)
     (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
       (UScalar.hcast .I64 k) () = fail er) :
     lookupFromDesc db key_desc key_type = fail er := by
-  sorry
+  unfold lookupFromDesc utils.AID_KEYSTORE
+  simp [hk, lift, hload]
 
 end Keystore2Verify.RawDevice

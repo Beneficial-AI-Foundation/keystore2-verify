@@ -32,6 +32,9 @@ theorem op_auth_spec
     op_auth ⦃ (result : alloc.sync.Arc AuthRequest) =>
       (target result).state = AuthRequestState.OpAuth ∧
       slot (target result).hat = none ⦄ := by
-  sorry
+  obtain ⟨m, hm, hslot_m⟩ := hslot.2 none
+  obtain ⟨a, ha, htarget_a⟩ := harc.2 { state := AuthRequestState.OpAuth, hat := m }
+  unfold op_auth
+  simp [hm, ha, htarget_a, hslot_m]
 
 end keystore2.enforcements.AuthRequest

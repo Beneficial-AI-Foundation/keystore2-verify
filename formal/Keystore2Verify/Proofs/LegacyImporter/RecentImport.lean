@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `RecentImport`
@@ -27,7 +28,11 @@ theorem eq_spec (self other : legacy_importer.RecentImport)
     (hs : self.uid = other.uid → StringEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self.uid = other.uid ∧ self.alias = other.alias) ⦄ := by
-  sorry
+  unfold eq
+  by_cases hu : self.uid = other.uid
+  · have he := hs hu self.alias other.alias
+    simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, hu, he]
+  · simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, hu]
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialEqRecentImport
 
@@ -48,7 +53,16 @@ theorem cmp_spec (self other : legacy_importer.RecentImport)
     (hs : self.uid.val = other.uid.val → StringCmpSpec) :
     cmp self other ⦃ (result : Ordering) =>
       result = recentImportOrd self other ⦄ := by
-  sorry
+  unfold cmp recentImportOrd
+  simp [utils.AppUid.Insts.CoreCmpOrd.cmp]
+  generalize hc : compare self.uid.val other.uid.val = c
+  cases c with
+  | lt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+  | gt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+  | eq =>
+    have hu : self.uid.val = other.uid.val := compare_eq_iff_eq.1 hc
+    exact Keystore2Verify.SpecStyle.spec_of_ok (v := compare self.alias other.alias)
+      (hs hu self.alias other.alias) rfl
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
 
@@ -66,7 +80,10 @@ theorem partial_cmp_spec (self other : legacy_importer.RecentImport)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 h
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := some o) ?_ ⟨o, ho, rfl⟩
+  unfold partial_cmp
+  simp [ho]
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialOrdRecentImport
 
@@ -82,7 +99,9 @@ Hypothesis: the assumption about `String::clone` (`StringCloneSpec`). -/
 theorem clone_spec (self : legacy_importer.RecentImport) (hs : StringCloneSpec) :
     clone self ⦃ (result : legacy_importer.RecentImport) =>
       result = self ⦄ := by
-  sorry
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := self) ?_ rfl
+  unfold clone
+  simp [hs self.alias, utils.AppUid.Insts.CoreCloneClone.clone]
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
 
@@ -95,12 +114,14 @@ aliases. -/
 theorem recent_import_eq_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
     CoreCmpPartialEqRecentImport.eq x y =
       alloc.string.String.Insts.CoreCmpPartialEqString.eq x.alias y.alias := by
-  sorry
+  unfold CoreCmpPartialEqRecentImport.eq
+  simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, h]
 
 /-- exact: if the two uids are equal, `cmp` returns what `String::cmp` returns for the two
 aliases. -/
 theorem recent_import_cmp_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
     CoreCmpOrd.cmp x y = alloc.string.String.Insts.CoreCmpOrd.cmp x.alias y.alias := by
-  sorry
+  unfold CoreCmpOrd.cmp
+  simp [utils.AppUid.Insts.CoreCmpOrd.cmp, h]
 
 end Keystore2Verify.LegacyImporter

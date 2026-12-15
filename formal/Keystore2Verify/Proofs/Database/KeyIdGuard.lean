@@ -20,7 +20,7 @@ exact: `id` never fails and returns the locked key id. -/
 theorem id_spec (self : database.KeyIdGuard) :
     id self ⦃ (result : Std.I64) =>
       result = self ⦄ := by
-  sorry
+  simp [id]
 
 end keystore2.database.KeyIdGuard
 
@@ -53,6 +53,14 @@ theorem try_get_spec (self : database.KeyIdLockDb) (key_id : Std.I64)
     try_get self key_id ⦃ (result : Option database.KeyIdGuard) =>
       (key_id ∉ elems (held g) → result = some key_id) ∧
       (key_id ∈ elems (held g) → result = none) ⦄ := by
-  sorry
+  obtain ⟨back, hback, _⟩ := hdm g
+  have hdom : key_id ∈ elems (held g) ∨ (elems (held g)).length < Std.Usize.max := by
+    by_cases hmem : key_id ∈ elems (held g)
+    · exact Or.inl hmem
+    · exact Or.inr (hsize hmem)
+  obtain ⟨b, s', hins_eq, hb, _⟩ := hins (held g) key_id hdom
+  unfold try_get
+  simp [hlock, core.result.Result.unwrap, hback, hins_eq]
+  cases b <;> simp_all
 
 end keystore2.database.KeyIdLockDb

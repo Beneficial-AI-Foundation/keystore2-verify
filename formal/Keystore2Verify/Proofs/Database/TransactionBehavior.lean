@@ -20,7 +20,7 @@ for `Deferred` and for `Immediate s`. -/
 theorem clone_spec (self : database.TransactionBehavior) :
     clone self ⦃ (result : database.TransactionBehavior) =>
       result = self ⦄ := by
-  sorry
+  cases self <;> simp [clone]
 
 end keystore2.database.TransactionBehavior.Insts.CoreCloneClone
 
@@ -37,6 +37,6 @@ theorem from_spec (val : database.TransactionBehavior) :
     «from» val ⦃ (result : rusqlite.transaction.TransactionBehavior) =>
       (val = .Deferred → result = .Deferred) ∧
       (∀ s, val = .Immediate s → result = .Immediate) ⦄ := by
-  sorry
+  cases val <;> simp [«from»]
 
 end keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `SharedSecretParticipant`
@@ -29,7 +30,16 @@ theorem clone_spec (self : SharedSecretParticipant)
     (hs : ∀ s, self = .Aidl s → StringCloneSpec) :
     clone self ⦃ (result : SharedSecretParticipant) =>
       result = self ⦄ := by
-  sorry
+  cases self with
+  | Aidl a =>
+    have h := hs a rfl a
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Aidl a) ?_ rfl
+    unfold clone
+    simp [h]
+  | Hidl b p =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Hidl b p) ?_ rfl
+    unfold clone
+    simp [lift, BuiltinClone, core.clone.impls.CloneBool.clone]
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCloneClone
 
@@ -52,7 +62,30 @@ theorem eq_spec (self other : SharedSecretParticipant)
     (hp : ∀ b p q, self = .Hidl b p → other = .Hidl b q → PairEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  unfold eq
+  cases self with
+  | Aidl a =>
+    cases other with
+    | Aidl c =>
+      have h := hs a c rfl rfl a c
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, h]
+    | Hidl c q => simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
+  | Hidl b p =>
+    cases other with
+    | Aidl c => simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
+    | Hidl c q =>
+      by_cases hbc : b = c
+      · subst hbc
+        have hpe := hp b p q rfl rfl p q
+        simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
+          core.cmp.impls.PartialEqBool.eq, hpe, core.cmp.PartialEqUsize, Prod.ext_iff]
+        by_cases h1 : p.1 = q.1
+        · simp only [h1, ↓reduceIte]
+          exact Keystore2Verify.SpecStyle.spec_of_ok rfl (by simp)
+        · simp only [h1, ↓reduceIte]
+          exact Keystore2Verify.SpecStyle.spec_of_ok rfl (by simp)
+      · simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
+          core.cmp.impls.PartialEqBool.eq, hbc]
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialEqSharedSecretParticipant
 
@@ -80,7 +113,36 @@ theorem cmp_spec (self other : SharedSecretParticipant)
     (hp : ∀ b p q, self = .Hidl b p → other = .Hidl b q → PairCmpSpec) :
     cmp self other ⦃ (result : Ordering) =>
       result = participantOrd self other ⦄ := by
-  sorry
+  unfold cmp
+  have hlt : compare (0 : Int) 1 = Ordering.lt := by decide
+  have hgt : compare (1 : Int) 0 = Ordering.gt := by decide
+  cases self with
+  | Aidl a =>
+    cases other with
+    | Aidl c =>
+      have h := hs a c rfl rfl a c
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift, h,
+        participantOrd]
+    | Hidl c q =>
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
+        participantOrd, hlt]
+  | Hidl b p =>
+    cases other with
+    | Aidl c =>
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
+        participantOrd, hgt]
+    | Hidl c q =>
+      have hbc := hb b p c q rfl rfl b c
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
+        participantOrd, hbc]
+      generalize hc : compare b c = o
+      cases o with
+      | lt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+      | gt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+      | eq =>
+        have hbc' : b = c := compare_eq_iff_eq.1 hc
+        subst hbc'
+        exact Keystore2Verify.SpecStyle.spec_of_ok (hp b p q rfl rfl p q) rfl
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpOrd
 
@@ -98,7 +160,10 @@ theorem partial_cmp_spec (self other : SharedSecretParticipant)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 h
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := some o) ?_ ⟨o, ho, rfl⟩
+  unfold partial_cmp
+  simp [ho]
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
 
@@ -111,19 +176,22 @@ open SharedSecretParticipant.Insts
 theorem participant_eq_aidl (s t : String) :
     CoreCmpPartialEqSharedSecretParticipant.eq (.Aidl s) (.Aidl t) =
       alloc.string.String.Insts.CoreCmpPartialEqString.eq s t := by
-  sorry
+  unfold CoreCmpPartialEqSharedSecretParticipant.eq
+  simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
 
 /-- exact: for two `Hidl` participants with the same flag, `eq` returns what the equality of the
 pairs `(major, minor)` returns. -/
 theorem participant_eq_hidl_pair (b : Bool) (p q : Std.Usize × Std.Usize) :
     CoreCmpPartialEqSharedSecretParticipant.eq (.Hidl b p) (.Hidl b q) =
       Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize p q := by
-  sorry
+  unfold CoreCmpPartialEqSharedSecretParticipant.eq
+  simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, core.cmp.impls.PartialEqBool.eq]
 
 /-- exact: for two `Aidl` participants, `cmp` returns what `String::cmp` returns for the names. -/
 theorem participant_cmp_aidl (s t : String) :
     CoreCmpOrd.cmp (.Aidl s) (.Aidl t) = alloc.string.String.Insts.CoreCmpOrd.cmp s t := by
-  sorry
+  unfold CoreCmpOrd.cmp
+  simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift]
 
 /-- conditional: for two `Hidl` participants, if the flags compare equal, `cmp` returns what the
 lexicographic comparison of the pairs `(major, minor)` returns. Hypothesis: the outcome of
@@ -132,6 +200,7 @@ theorem participant_cmp_hidl_pair (b c : Bool) (p q : Std.Usize × Std.Usize)
     (h : Bool.Insts.CoreCmpOrd.cmp b c = ok Ordering.eq) :
     CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) =
       Pair.Insts.CoreCmpOrd.cmp core.cmp.OrdUsize core.cmp.OrdUsize p q := by
-  sorry
+  unfold CoreCmpOrd.cmp
+  simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift, h]
 
 end Keystore2Verify.SharedSecretNegotiation

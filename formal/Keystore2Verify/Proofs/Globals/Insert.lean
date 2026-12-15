@@ -50,6 +50,14 @@ theorem insert_spec {T : Type _} (inst : binder.FromIBinder T)
         result = { devices_by_uuid := m, uuid_by_sec_level := m' } ∧
         MapUpdate entsD self.devices_by_uuid m uuid (dev, hw_info) ∧
         MapUpdate entsS self.uuid_by_sec_level m' sec_level uuid ⦄ := by
-  sorry
+  have _ := hdrop
+  let uuid := core.num.U128.to_be_bytes (IScalar.hcast .U128 sec_level)
+  have huuid : CoreConvertFromSecurityLevel.from sec_level = ok uuid := by
+    simp [CoreConvertFromSecurityLevel.from, lift, uuid]
+  obtain ⟨_, hm, hhm, hupdD, _⟩ := hD.2 self.devices_by_uuid uuid (dev, hw_info)
+  obtain ⟨_, hm1, hhm1, hupdS, _⟩ := hS.2 self.uuid_by_sec_level sec_level uuid
+  unfold insert
+  simp [core.convert.IntoFrom.into, huuid, hhm, hhm1]
+  exact ⟨hupdD, hupdS⟩
 
 end keystore2.globals.DevicesMap

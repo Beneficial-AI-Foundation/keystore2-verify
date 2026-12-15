@@ -25,6 +25,8 @@ theorem default_spec (harc : OptionDefaultSpec SuperKeyArc)
     «default» ⦃ (result : UserSuperKeys) =>
       result = { credential_encrypted := none, unlocked_device_required_symmetric := none,
                  unlocked_device_required_private := none, biometric_unlock := none } ⦄ := by
-  sorry
+  unfold OptionDefaultSpec OptionDefaultAssumption at harc hbio
+  unfold «default»
+  simp [harc, hbio]
 
 end keystore2.super_key.UserSuperKeys.Insts.CoreDefaultDefault

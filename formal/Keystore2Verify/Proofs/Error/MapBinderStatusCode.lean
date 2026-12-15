@@ -22,6 +22,13 @@ theorem map_binder_status_code_spec {T : Type} (r : core.result.Result T binder.
       match result with
       | .Ok v => r = .Ok v
       | .Err e => ∃ s, r = .Err s ∧ e = .BinderTransaction s ⦄ := by
-  sorry
+  unfold map_binder_status_code
+  cases r with
+  | Ok v =>
+    simp [core.result.Result.map_err]
+  | Err s =>
+    simp [core.result.Result.map_err,
+      P.Insts.CoreOpsFunctionFnOnceTupleStatusCodeError.call_once,
+      error.Error.BinderTransaction.constructor]
 
 end keystore2.error

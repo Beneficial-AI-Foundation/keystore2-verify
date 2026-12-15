@@ -28,7 +28,9 @@ theorem clone_spec {β : Type} (view : std.path.PathBuf → β) (hp : PathBufClo
       ∃ pb, result = { timestamp_path := pb } ∧
         std.path.PathBuf.Insts.CoreCloneClone.clone self.timestamp_path = ok pb ∧
         view pb = view self.timestamp_path ⦄ := by
-  sorry
+  obtain ⟨pb, hpb, hview⟩ := hp self.timestamp_path
+  unfold clone
+  simp [hpb, hview]
 
 end keystore2.id_rotation.IdRotationState.Insts.CoreCloneClone
 
@@ -50,6 +52,12 @@ theorem new_spec (keystore_db_path : std.path.Path)
     new keystore_db_path ⦃ (result : IdRotationState) =>
       ∃ p1, result = { timestamp_path := p1 } ∧
         view p1 = LegacyBlob.pathPush (pview keystore_db_path) (toStr "timestamp").val ⦄ := by
-  sorry
+  obtain ⟨p0, hp0, hv0⟩ := hown keystore_db_path
+  obtain ⟨p1, hp1, hv1⟩ := hjoin p0 id_rotation.TIMESTAMP_FILE_NAME
+  have hts : id_rotation.TIMESTAMP_FILE_NAME = toStr "timestamp" := by
+    unfold id_rotation.TIMESTAMP_FILE_NAME; rfl
+  unfold new
+  simp [hp0, hp1, hv1, hv0]
+  rw [hts]
 
 end keystore2.id_rotation.IdRotationState

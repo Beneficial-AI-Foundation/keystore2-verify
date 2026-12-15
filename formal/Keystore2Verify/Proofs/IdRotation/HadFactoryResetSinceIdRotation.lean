@@ -109,6 +109,241 @@ theorem had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoo
             RotationPeriodOverflow nanos self creation_datetime ∨
             RotationModifiedTimeFailed nanos self creation_datetime ∨
             RotationTimestampCreateFailed self ∨ ∃ e0, TimestampOpenError self e0) ⦄ := by
-  sorry
+  choose fstr hfstr using hstr
+  choose ffmt hffmt using hfmt
+  obtain ⟨rstat, hstat_eq, -⟩ := spec_iff_ok.mp hstat
+  cases rstat with
+  | Ok md =>
+    obtain ⟨hstctx, hepoch'⟩ := hepoch md hstat_eq
+    obtain ⟨st, hst_eq, hds_spec⟩ := spec_iff_ok.mp hepoch'
+    obtain ⟨rds, hds_eq, -⟩ := spec_iff_ok.mp hds_spec
+    cases rds with
+    | Err se =>
+      choose fe hfe hroot using hstctx.2 se
+      apply spec_of_ok
+      · unfold had_factory_reset_since_id_rotation
+        simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+            std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Ok md) from hstat_eq,
+          hst_eq, hds_eq, hfstr, hffmt, core.hint.must_use, hfe,
+          core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from]
+        rfl
+      · exact ⟨hroot _, Or.inl ⟨md, st, se, hstat_eq, hst_eq, hds_eq⟩⟩
+    | Ok d =>
+      have hcdr : CreationDurationRead self creation_datetime md d := ⟨st, hstat_eq, hst_eq, hds_eq⟩
+      obtain ⟨hrot, hmod_spec⟩ := htime md d hcdr
+      obtain ⟨hux, hds_assump, has_millis, hfrom_secs, htry, hovf, hfit⟩ := hrot
+      obtain ⟨st0, hst0_eq, hst0_nanos⟩ := hux
+      rw [hst_eq] at hst0_eq
+      obtain rfl := Result.ok_injective hst0_eq
+      have hge0 : 0 ≤ nanos creation_datetime := by
+        by_contra hlt
+        obtain ⟨e, he⟩ := (hds_assump creation_datetime st).2 (by omega)
+        rw [hds_eq] at he
+        cases Result.ok_injective he
+      obtain ⟨d0, hd0_eq, hd0_nanos⟩ := (hds_assump creation_datetime st).1 (by omega)
+      rw [hds_eq] at hd0_eq
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hd0_eq)
+      have hd_nanos_eq : dnanos d = (nanos creation_datetime).toNat := by omega
+      have hperiod_mul : (30#u64 * 24#u64) = ok 720#u64 := by
+        obtain ⟨z, hz, hzv⟩ := spec_iff_ok.mp (UScalar.mul_spec (x := 30#u64) (y := 24#u64) (by scalar_tac))
+        have : z = 720#u64 := UScalar.val_eq_imp z 720#u64 (by scalar_tac)
+        rwa [this] at hz
+      have hperiod_mul1 : (720#u64 * 60#u64) = ok 43200#u64 := by
+        obtain ⟨z, hz, hzv⟩ := spec_iff_ok.mp (UScalar.mul_spec (x := 720#u64) (y := 60#u64) (by scalar_tac))
+        have : z = 43200#u64 := UScalar.val_eq_imp z 43200#u64 (by scalar_tac)
+        rwa [this] at hz
+      have hperiod_mul2 : (43200#u64 * 60#u64) = ok 2592000#u64 := by
+        obtain ⟨z, hz, hzv⟩ := spec_iff_ok.mp (UScalar.mul_spec (x := 43200#u64) (y := 60#u64) (by scalar_tac))
+        have : z = 2592000#u64 := UScalar.val_eq_imp z 2592000#u64 (by scalar_tac)
+        rwa [this] at hz
+      obtain ⟨dp, hdp_eq, hdp_nanos⟩ := hfrom_secs 2592000#u64
+      have hperiod_eq : id_rotation.ID_ROTATION_PERIOD = ok dp := by
+        unfold id_rotation.ID_ROTATION_PERIOD
+        simp [hperiod_mul, hperiod_mul1, hperiod_mul2, hdp_eq]
+      have hdp_nanos_val : dnanos dp = 2592000000000000 := by
+        rw [hdp_nanos]
+        have hv : (2592000#u64).val = 2592000 := by decide
+        rw [hv]
+      have hu32max : Std.U32.max = 2^32 - 1 := by scalar_tac
+      have hu128max : Std.U128.max = 2^128 - 1 := by scalar_tac
+      have hdp_ms_le : dnanos dp / 1000000 ≤ Std.U128.max := by
+        rw [hdp_nanos_val, hu128max]
+        omega
+      obtain ⟨mp, hmp_eq, hmp_val⟩ := has_millis dp hdp_ms_le
+      have hmp_val_eq : mp.val = rotationPeriodMillis := by
+        unfold rotationPeriodMillis
+        omega
+      have hd_ms_le : dnanos d / 1000000 ≤ Std.U128.max := by
+        by_cases hle : periodsSince (nanos creation_datetime) ≤ Std.U32.max
+        · unfold periodsSince rotationPeriodMillis at hle
+          rw [hu32max] at hle
+          rw [hu128max]
+          omega
+        · have hgt : Std.U32.max < periodsSince (nanos creation_datetime) := by omega
+          have h1 := (hovf hgt).1
+          omega
+      obtain ⟨md_ms, hmd_ms_eq, hmd_ms_val⟩ := has_millis d hd_ms_le
+      have hmp_nz : mp.val ≠ 0 := by unfold rotationPeriodMillis at hmp_val_eq; omega
+      obtain ⟨q, hq_eq, hq_val⟩ := UScalar.div_spec (x := md_ms) (y := mp) hmp_nz
+      have hq_periods : q.val = periodsSince (nanos creation_datetime) := by
+        unfold periodsSince
+        rw [hq_val, hmd_ms_val, hmp_val_eq, hd_nanos_eq]
+      have hstctx_ok := hstctx.1 d
+      by_cases hle : periodsSince (nanos creation_datetime) ≤ Std.U32.max
+      · obtain ⟨hmul, hadd, hoptctx, hioctx⟩ := hfit hle
+        obtain ⟨u, hu_eq, hu_val⟩ := (htry q).1 (by omega)
+        have hmul_le : dnanos dp * u.val ≤ ExternalsMore.durationNanosMax := by
+          unfold ExternalsMore.durationNanosMax
+          rw [hdp_nanos_val]
+          rw [hu32max] at hle
+          omega
+        obtain ⟨d1, hd1_eq, hd1_nanos⟩ := (hmul dp u).1 hmul_le
+        have hadd_bounds : Database.unixNanosMin ≤ nanos st + dnanos d1 ∧
+            nanos st + dnanos d1 ≤ Database.unixNanosMax := by
+          unfold Database.unixNanosMin Database.unixNanosMax
+          rw [hd1_nanos, hdp_nanos_val, hst0_nanos]
+          rw [hu32max] at hle
+          omega
+        obtain ⟨trot, htrot_eq, htrot_nanos⟩ := (hadd st d1).1 hadd_bounds
+        have htrot_pstart : nanos trot = periodStart (nanos creation_datetime) := by
+          unfold periodStart rotationPeriodMillis
+          rw [htrot_nanos, hst0_nanos, hd1_nanos, hdp_nanos_val, hu_val, hq_periods]
+          omega
+        have hopt_ok : ∀ s, core.option.Option.Insts.AnyhowContextTNever.context
+            alloc.string.String.Insts.CoreFmtDisplay (some trot) s = ok (.Ok trot) :=
+          fun s => hoptctx.1 trot s trivial
+        obtain ⟨rmod, hmod_eq, hmod_post⟩ := spec_iff_ok.mp (hmod_spec hle)
+        cases rmod with
+        | Err ie =>
+          have hfs : ExternalsMore.IoFromFs ie := Or.inr (Or.inr (Or.inl ⟨md, hmod_eq⟩))
+          have hroot_ie : rootIo ie = ErrRoot.other := (hmod_post ie hfs).2
+          choose fe hfe hroot using fun c => hioctx.2 ie c hfs
+          apply spec_of_ok
+          · unfold had_factory_reset_since_id_rotation
+            simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+                std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Ok md) from hstat_eq,
+              hst_eq, hds_eq, hfstr, hffmt, core.hint.must_use, hstctx_ok,
+              core.result.Result.Insts.CoreOpsTry.branch,
+              hmd_ms_eq, hperiod_eq, hmp_eq, hq_eq, hu_eq, hd1_eq, htrot_eq,
+              hopt_ok, hmod_eq, hfe,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+              core.convert.FromSame.from]
+            rfl
+          · exact ⟨by rw [hroot _, hroot_ie], Or.inr (Or.inr (Or.inl ⟨md, d, ie, hcdr, hle, hmod_eq⟩))⟩
+        | Ok m =>
+          obtain ⟨hcmp, hkeep⟩ := hmod_post
+          have hio_ok := hioctx.1 ExternalsMore.DropSafe.string m
+          have hle_res : core.cmp.PartialOrd.le.trait_default
+              std.time.SystemTime.Insts.CoreCmpPartialOrdSystemTime trot m =
+              ok (decide (periodStart (nanos creation_datetime) ≤ nanos m)) := by
+            simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
+              core.cmp.PartialOrd.le_body, hcmp trot m, bind_tc_ok, htrot_pstart]
+            cases hord : compare (periodStart (nanos creation_datetime)) (nanos m) with
+            | lt =>
+              have hlt' : periodStart (nanos creation_datetime) < nanos m :=
+                Int.compare_eq_lt.mp hord
+              have hle' : periodStart (nanos creation_datetime) ≤ nanos m := le_of_lt hlt'
+              simp [hle']
+            | eq =>
+              have heq' : periodStart (nanos creation_datetime) = nanos m :=
+                Int.compare_eq_eq.mp hord
+              have hle' : periodStart (nanos creation_datetime) ≤ nanos m := le_of_eq heq'
+              simp [hle']
+            | gt =>
+              have hgt' : nanos m < periodStart (nanos creation_datetime) :=
+                Int.compare_eq_gt.mp hord
+              have hle' : ¬ (periodStart (nanos creation_datetime) ≤ nanos m) := not_le.mpr hgt'
+              simp [hle']
+          have hctx_final : ∀ s, stringCtx (.Ok (decide (periodStart (nanos creation_datetime) ≤ nanos m))) s =
+              ok (.Ok (decide (periodStart (nanos creation_datetime) ≤ nanos m))) := hkeep
+          apply spec_of_ok
+          · unfold had_factory_reset_since_id_rotation
+            simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+                std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Ok md) from hstat_eq,
+              hst_eq, hds_eq, hfstr, hffmt, core.hint.must_use, hstctx_ok,
+              core.result.Result.Insts.CoreOpsTry.branch,
+              hmd_ms_eq, hperiod_eq, hmp_eq, hq_eq, hu_eq, hd1_eq, htrot_eq,
+              hopt_ok, hmod_eq, hio_ok, hle_res, hctx_final]
+            rfl
+          · exact Or.inl ⟨md, d, m, hcdr, hle, hmod_eq, rfl⟩
+      · have hgt : Std.U32.max < periodsSince (nanos creation_datetime) := by omega
+        obtain ⟨_, hfrom⟩ := hovf hgt
+        obtain ⟨te, hte_eq⟩ := (htry q).2 (by omega)
+        obtain ⟨e, he_eq, hroot⟩ := hfrom te
+        apply spec_of_ok
+        · unfold had_factory_reset_since_id_rotation
+          simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+              std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Ok md) from hstat_eq,
+            hst_eq, hds_eq, hfstr, hffmt, core.hint.must_use, hstctx_ok,
+            core.result.Result.Insts.CoreOpsTry.branch,
+            hmd_ms_eq, hperiod_eq, hmp_eq, hq_eq, hte_eq,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, he_eq]
+          rfl
+        · exact ⟨hroot, Or.inr (Or.inl ⟨md, d, hcdr, hgt⟩)⟩
+  | Err e0 =>
+    obtain ⟨ek, hek_eq, -⟩ := spec_iff_ok.mp (hkind e0 hstat_eq)
+    by_cases hnf : ek = core.io.error.ErrorKind.NotFound
+    · subst hnf
+      have hmiss : TimestampMissing self e0 := ⟨hstat_eq, hek_eq⟩
+      obtain ⟨hioctx, hcr_spec⟩ := hcreate e0 hmiss
+      obtain ⟨rcr, hcr_eq, hcr_post⟩ := spec_iff_ok.mp hcr_spec
+      cases rcr with
+      | Ok f =>
+        have hio_ok := hioctx.1 ExternalsMore.DropSafe.string f
+        have hctx_final : ∀ s, stringCtx (.Ok true) s = ok (.Ok true) := hcr_post
+        apply spec_of_ok
+        · unfold had_factory_reset_since_id_rotation
+          simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+              std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Err e0) from hstat_eq,
+            hek_eq,
+            show std.fs.File.create (Shared0T.Insts.CoreConvertAsRef
+              std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Ok f) from hcr_eq,
+            hfstr, hffmt, core.hint.must_use, hio_ok,
+            core.result.Result.Insts.CoreOpsTry.branch, hctx_final]
+          rfl
+        · exact Or.inr ⟨⟨e0, f, hmiss, hcr_eq⟩, rfl⟩
+      | Err ce =>
+        have hfs : ExternalsMore.IoFromFs ce :=
+          Or.inr (Or.inl ⟨std.path.PathBuf, Shared0T.Insts.CoreConvertAsRef
+            std.path.PathBuf.Insts.CoreConvertAsRefPath, self.timestamp_path, hcr_eq⟩)
+        have hroot_ce : rootIo ce = ErrRoot.other := (hcr_post ce hfs).2
+        choose fe hfe hroot using fun c => hioctx.2 ce c hfs
+        apply spec_of_ok
+        · unfold had_factory_reset_since_id_rotation
+          simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+              std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Err e0) from hstat_eq,
+            hek_eq,
+            show std.fs.File.create (Shared0T.Insts.CoreConvertAsRef
+              std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Err ce) from hcr_eq,
+            hfstr, hffmt, core.hint.must_use, hfe,
+            core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+          rfl
+        · exact ⟨by rw [hroot _, hroot_ce], Or.inr (Or.inr (Or.inr (Or.inl ⟨e0, ce, hmiss, hcr_eq⟩)))⟩
+    · have hopen_err : TimestampOpenError self e0 := ⟨hstat_eq, ek, hek_eq, hnf⟩
+      obtain ⟨hioctx, hioroot, hfinal⟩ := hopen e0 hopen_err
+      have hfs : ExternalsMore.IoFromFs e0 :=
+        Or.inl ⟨std.path.PathBuf, Shared0T.Insts.CoreConvertAsRef
+          std.path.PathBuf.Insts.CoreConvertAsRefPath, self.timestamp_path, hstat_eq⟩
+      have hroot_e0 : rootIo e0 = ErrRoot.other := (hioroot e0 hfs).2
+      let msg1 := ffmt (fstr (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file."))
+      obtain ⟨e1, he1, hroot1⟩ := hioctx.2 e0 msg1 hfs
+      have hopen_ctx : TimestampOpenErrorContext e0 e1 :=
+        ⟨fstr (toStr "keystore2/src/id_rotation.rs:86: Failed to open timestamp file."),
+          msg1, hfstr _, hffmt _, he1⟩
+      let msg2 := ffmt (fstr (toStr "keystore2/src/id_rotation.rs:89"))
+      obtain ⟨e2, he2, hroot2⟩ := hfinal e1 hopen_ctx msg2
+      apply spec_of_ok (v := .Err e2)
+      · unfold had_factory_reset_since_id_rotation
+        simp [show std.fs.metadata (Shared0T.Insts.CoreConvertAsRef
+            std.path.PathBuf.Insts.CoreConvertAsRefPath) self.timestamp_path = ok (.Err e0) from hstat_eq,
+          hek_eq]
+        cases ek <;> first
+          | exact absurd rfl hnf
+          | simp [hfstr, hffmt, core.hint.must_use, msg1, msg2, he1, he2]
+      · exact ⟨by rw [hroot2, hroot1, hroot_e0], Or.inr (Or.inr (Or.inr (Or.inr ⟨e0, hopen_err⟩)))⟩
 
 end keystore2.id_rotation.IdRotationState

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::RemProvState::is_rkp_only`
@@ -42,6 +43,29 @@ theorem is_rkp_only_spec (self : RemProvState)
         read_bool (toStr "remote_provisioning.tee.rkp_only") false = ok r ∧
         result = propBool r) ∧
       (self.security_level ≠ 1#i32 → self.security_level ≠ 2#i32 → result = false) ⦄ := by
-  sorry
+  unfold is_rkp_only
+  dsimp only
+  split
+  · rename_i heq
+    have h2 : self.security_level = 2#i32 := heq
+    have h1 : self.security_level ≠ 1#i32 := by rw [h2]; decide
+    obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 (h_strongbox h2)
+    simp only [hr, bind_ok]
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := propBool r) ?_ ?_
+    · cases r <;> rfl
+    · exact ⟨fun _ => ⟨r, rfl, rfl⟩, fun h => absurd h h1, fun _ h => absurd h2 h⟩
+  · rename_i heq
+    have h1 : self.security_level = 1#i32 := heq
+    have h2 : self.security_level ≠ 2#i32 := by rw [h1]; decide
+    obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 (h_tee h1)
+    simp only [hr, bind_ok]
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := propBool r) ?_ ?_
+    · cases r <;> rfl
+    · exact ⟨fun h => absurd h h2, fun _ => ⟨r, rfl, rfl⟩, fun h _ => absurd h1 h⟩
+  · rename_i n2 n1
+    have h2 : self.security_level ≠ 2#i32 := fun h => n2 (by rw [h]; rfl)
+    have h1 : self.security_level ≠ 1#i32 := fun h => n1 (by rw [h]; rfl)
+    exact Keystore2Verify.SpecStyle.spec_of_ok (v := false) rfl
+      ⟨fun h => absurd h h2, fun h => absurd h h1, fun _ _ => rfl⟩
 
 end keystore2.remote_provisioning.RemProvState

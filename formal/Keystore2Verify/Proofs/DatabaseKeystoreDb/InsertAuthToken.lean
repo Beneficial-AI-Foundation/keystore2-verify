@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::insert_auth_token`
@@ -37,6 +38,10 @@ theorem insert_auth_token_spec (self : database.KeystoreDB)
     (hins : insertAuthTokenEntry pd ate = ok ()) :
     insert_auth_token self auth_token ⦃ (result : database.KeystoreDB) =>
       result = self ⦄ := by
-  sorry
+  change alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.perboot = ok pd at hderef
+  change HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone.clone auth_token = ok hat at hclone
+  change database.perboot.PerbootDB.insert_auth_token_entry pd ate = ok () at hins
+  rw [Keystore2Verify.SpecStyle.spec_eq_iff_ok]
+  simp only [insert_auth_token, hderef, hclone, hnow, hnew, hins, bind_ok]
 
 end keystore2.database.KeystoreDB

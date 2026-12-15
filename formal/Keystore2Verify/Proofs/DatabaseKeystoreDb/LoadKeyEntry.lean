@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::load_key_entry`
@@ -116,7 +117,27 @@ theorem load_key_entry_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
           root e = root e0 ∧
           LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
             check_permission e0 ⦄ := by
-  sorry
+  have _ := hwdrop
+  unfold load_key_entry
+  rw [hwatch, bind_ok]
+  obtain ⟨⟨r, db⟩, hi, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hint
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
+  unfold load_key_entry_loop
+  rw [loop]
+  unfold load_key_entry_loop.body
+  cases r with
+  | Ok x =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Ok x, db)) ?_ ⟨hc.1, hi, hc.2.1 x rfl⟩
+    simp [hi]
+  | Err err =>
+    obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
+    have hlk := hl err hfinal.1
+    rw [hfinal.2] at hlk
+    obtain ⟨fmt, hfmt⟩ := ha (toStr "keystore2/src/database.rs:2368")
+    obtain ⟨msg, hmsg⟩ := hf fmt
+    obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, db)) ?_ ⟨hc.1, err, hi, hr, hc.2.2.1 err rfl⟩
+    simp [hi, hlk, hfmt, hmsg, he, core.hint.must_use]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_entry`**
 
@@ -183,7 +204,24 @@ theorem load_key_entry_loop_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
           root e = root e0 ∧
           LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
             check_permission e0 ⦄ := by
-  sorry
+  obtain ⟨⟨r, db⟩, hi, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hint
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
+  unfold load_key_entry_loop
+  rw [loop]
+  unfold load_key_entry_loop.body
+  cases r with
+  | Ok x =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Ok x, db)) ?_ ⟨hc.1, hi, hc.2.1 x rfl⟩
+    simp [hi]
+  | Err err =>
+    obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
+    have hlk := hl err hfinal.1
+    rw [hfinal.2] at hlk
+    obtain ⟨fmt, hfmt⟩ := ha (toStr "keystore2/src/database.rs:2368")
+    obtain ⟨msg, hmsg⟩ := hf fmt
+    obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, db)) ?_ ⟨hc.1, err, hi, hr, hc.2.2.1 err rfl⟩
+    simp [hi, hlk, hfmt, hmsg, he, core.hint.must_use]
 
 end keystore2.database.KeystoreDB
 
@@ -290,7 +328,16 @@ theorem load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type
       check_permission =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  refine ⟨?_, (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e) self1 hint).1⟩
+  have hlocked := hlk e hw
+  rw [hbl] at hlocked
+  unfold database.KeystoreDB.load_key_entry
+  rw [hwatch, bind_ok]
+  unfold database.KeystoreDB.load_key_entry_loop
+  conv_lhs => rw [loop]
+  unfold database.KeystoreDB.load_key_entry_loop.body
+  simp [hint, hlocked, hd, hsleep]
 
 /-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
 dropped effect: the watch point is disarmed when it drops while the panic unwinds, and a key id
@@ -320,7 +367,13 @@ theorem load_key_entry_internal_fails {T0 : Type}
       caller_uid check_permission = fail err) :
     database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
       check_permission = fail err := by
-  sorry
+  have _ := hcb
+  have _ := hwdrop
+  unfold database.KeystoreDB.load_key_entry
+  rw [hwatch, bind_ok]
+  unfold database.KeystoreDB.load_key_entry_loop
+  rw [loop]
+  simp [database.KeystoreDB.load_key_entry_loop.body, hint]
 
 /-! ### One pass of the retry loop
 
@@ -364,7 +417,13 @@ theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
-  sorry
+  refine ⟨?_, (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e) self1 hint).1⟩
+  have hlocked := hlk e hw
+  rw [hbl] at hlocked
+  unfold database.KeystoreDB.load_key_entry_loop
+  conv_lhs => rw [loop]
+  unfold database.KeystoreDB.load_key_entry_loop.body
+  simp [hint, hlocked, hd, hsleep]
 
 /-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
 dropped effect: a key id lock that the failing call took is released when its guard drops
@@ -387,6 +446,9 @@ theorem load_key_entry_loop_internal_fails {T0 : Type}
       caller_uid check_permission = fail err) :
     database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits
       caller_uid = fail err := by
-  sorry
+  have _ := hcb
+  unfold database.KeystoreDB.load_key_entry_loop
+  rw [loop]
+  simp [database.KeystoreDB.load_key_entry_loop.body, hint]
 
 end Keystore2Verify.DatabaseKeystoreDb

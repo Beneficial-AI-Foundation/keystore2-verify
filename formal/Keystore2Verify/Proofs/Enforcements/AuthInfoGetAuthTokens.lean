@@ -89,6 +89,53 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ∧
       (∀ hat, self.state = TimeStampRequired hat →
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ⦄ := by
-  sorry
+  unfold get_auth_tokens
+  cases hst : self.state with
+  | NoAuthRequired =>
+    simp
+  | OpAuthRequired sids ty =>
+    obtain ⟨hstr, hfmt, hctx, hec⟩ := hopreq sids ty hst
+    dsimp [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
+    obtain ⟨a, ha⟩ := hstr
+      (toStr "keystore2/src/enforcements.rs:354: No operation auth token requested??? This should not happen.")
+    obtain ⟨s, hs⟩ := hfmt a
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s
+    simp [hec, ha, hs, core.hint.must_use, he]
+    exact hroot
+  | TimeStampRequired hat =>
+    obtain ⟨hstr, hfmt, hctx, hec⟩ := htsreq hat hst
+    dsimp [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
+    obtain ⟨a, ha⟩ := hstr
+      (toStr "keystore2/src/enforcements.rs:354: No operation auth token requested??? This should not happen.")
+    obtain ⟨s, hs⟩ := hfmt a
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s
+    simp [hec, ha, hs, core.hint.must_use, he]
+    exact hroot
+  | Waiting req =>
+    obtain ⟨ar, r, har, hr, hkeep, hclone⟩ := hwait req hst
+    cases r with
+    | Ok v =>
+      rcases v with ⟨hat, tst⟩
+      obtain ⟨hhat, htst⟩ := hclone (hat, tst) rfl
+      have hctx_ok := hkeep (toStr "In AuthInfo::get_auth_tokens.")
+      simp [har, hr, hctx_ok, core.result.Result.Insts.CoreOpsTry.branch,
+        hhat hat, htst tst]
+      rintro req1 ar1 rfl har1
+      rw [har] at har1
+      obtain rfl := Result.ok_injective har1
+      simp [hr]
+    | Err e =>
+      obtain ⟨e', he', hroot⟩ := hkeep (toStr "In AuthInfo::get_auth_tokens.")
+      simp [har, hr, he', core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      rintro req1 ar1 rfl har1
+      rw [har] at har1
+      obtain rfl := Result.ok_injective har1
+      simp [hr]
+      exact hroot
+  | Token hat tst =>
+    obtain ⟨hhat, htst⟩ := htoken hat tst hst
+    simp [hhat hat, htst tst]
 
 end keystore2.enforcements.AuthInfo

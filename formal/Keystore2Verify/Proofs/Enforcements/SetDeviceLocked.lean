@@ -40,6 +40,15 @@ theorem set_device_locked_spec (self : Enforcements) (user : utils.AndroidUserId
     (hins : device_locked_status = false → ∃ r, userSetInsert hs user = ok r) :
     set_device_locked self user device_locked_status ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold set_device_locked
+  cases device_locked_status with
+  | true =>
+    obtain ⟨r, hr⟩ := hrem rfl
+    dsimp [userSetRemove] at hr
+    simp [hlock, core.result.Result.unwrap, hmut, hr]
+  | false =>
+    obtain ⟨r, hr⟩ := hins rfl
+    dsimp [userSetInsert] at hr
+    simp [hlock, core.result.Result.unwrap, hmut, hr]
 
 end keystore2.enforcements.Enforcements

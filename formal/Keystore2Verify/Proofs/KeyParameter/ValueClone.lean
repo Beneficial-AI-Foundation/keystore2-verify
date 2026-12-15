@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `KeyParameterValue::clone`
@@ -14,6 +15,16 @@ namespace keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open Keystore2Verify Keystore2Verify.KeyParameter
+
+private lemma cloneByteVec (v : alloc.vec.Vec Std.U8) :
+    alloc.vec.CloneVec.clone core.clone.CloneU8 v = ok v := by
+  have hs := Slice.clone_spec
+    (s := v.slice) (clone := core.clone.CloneU8.clone) (by intros; rfl)
+  obtain ⟨s, hs, he⟩ := SpecStyle.spec_iff_ok.mp hs
+  subst s
+  cases v
+  rw [alloc.vec.CloneVec.clone, hs]
+  rw [bind_tc_ok]
 
 /-- **Spec theorem for
 `keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameterValue}::clone`**
@@ -42,6 +53,24 @@ theorem clone_spec (self : KeyParameterValue)
     (hKeyOrigin : ∀ a, self = .KeyOrigin a → KeyOriginTraitsSpec) :
     clone self ⦃ (result : KeyParameterValue) =>
       result = self ⦄ := by
-  sorry
+  apply SpecStyle.spec_eq_iff_ok.mpr
+  cases self <;> simp only [clone]
+  all_goals first
+    | rw [cloneByteVec, bind_ok]
+    | rename_i a
+      change Std.bind (ok a) _ = _
+      rw [bind_ok]
+    | rename_i a
+      first
+        | rw [(hKeyPurpose a rfl).2.1 a, bind_ok]
+        | rw [(hAlgorithm a rfl).2.1 a, bind_ok]
+        | rw [(hBlockMode a rfl).2.1 a, bind_ok]
+        | rw [(hDigest a rfl).2.1 a, bind_ok]
+        | rw [(hRsaOaepMgfDigest a rfl).2.1 a, bind_ok]
+        | rw [(hPaddingMode a rfl).2.1 a, bind_ok]
+        | rw [(hEcCurve a rfl).2.1 a, bind_ok]
+        | rw [(hMlDsaVariant a rfl).2.1 a, bind_ok]
+        | rw [(hHardwareAuthenticatorType a rfl).1 a, bind_ok]
+        | rw [(hKeyOrigin a rfl).2.1 a, bind_ok]
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone

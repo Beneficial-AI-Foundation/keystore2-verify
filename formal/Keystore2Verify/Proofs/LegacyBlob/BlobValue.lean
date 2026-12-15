@@ -20,6 +20,7 @@ translation returns the value. -/
 theorem value_spec (self : legacy_blob.Blob) :
     value self ⦃ (result : legacy_blob.BlobValue) =>
       result = self.value ⦄ := by
-  sorry
+  unfold value
+  rw [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.Blob.impl

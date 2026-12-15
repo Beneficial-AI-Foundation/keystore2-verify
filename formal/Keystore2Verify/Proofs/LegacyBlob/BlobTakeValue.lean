@@ -18,6 +18,7 @@ exact: `take_value` never fails. It returns the payload of the blob and drops th
 theorem take_value_spec (self : legacy_blob.Blob) :
     take_value self ⦃ (result : legacy_blob.BlobValue) =>
       result = self.value ⦄ := by
-  sorry
+  unfold take_value
+  rw [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.Blob

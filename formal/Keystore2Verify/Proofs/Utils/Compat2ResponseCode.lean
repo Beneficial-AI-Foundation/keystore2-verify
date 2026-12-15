@@ -39,6 +39,42 @@ theorem compat_2_response_code_spec (rc : Std.U32)
       (rc.val = 0 → result = 0#i32) ∧ (rc.val = 1 → result = 1#i32) ∧
       (rc.val = 2 → result = 2#i32) ∧ (rc.val = 3 → result = 3#i32) ∧
       (rc.val = 4 → result = 4#i32) ∧ (5 ≤ rc.val → result = 5#i32) ⦄ := by
-  sorry
+  unfold compat_2_response_code
+  unfold ApcCompatCodesSpec at hc
+  unfold ExternalsMore.ApcResponseCodesSpec at hr
+  simp only [ExternalsMore.AidlConstAssumption] at hc hr
+  split
+  · have h := hc (by decide)
+    rw [h.1]
+    simp only [WP.spec_ok]
+    decide
+  · have h := hc (by decide)
+    rw [h.2.1]
+    simp only [WP.spec_ok]
+    decide
+  · have h := hc (by decide)
+    rw [h.2.2]
+    simp only [WP.spec_ok]
+    decide
+  · have h := hr (by decide)
+    rw [h.1]
+    simp only [WP.spec_ok]
+    decide
+  · have h := hr (by decide)
+    rw [h.2.1]
+    simp only [WP.spec_ok]
+    decide
+  · have h := hr (by decide)
+    rw [h.2.2.1]
+    simp only [WP.spec_ok]
+    decide
+  · rename_i h0 h1 h2 h3 h4 _
+    have ne0 : rc.val ≠ 0 := fun h => h0 (UScalar.val_eq_imp _ _ h)
+    have ne1 : rc.val ≠ 1 := fun h => h1 (UScalar.val_eq_imp _ _ h)
+    have ne2 : rc.val ≠ 2 := fun h => h2 (UScalar.val_eq_imp _ _ h)
+    have ne3 : rc.val ≠ 3 := fun h => h3 (UScalar.val_eq_imp _ _ h)
+    have ne4 : rc.val ≠ 4 := fun h => h4 (UScalar.val_eq_imp _ _ h)
+    rw [(hr (by omega)).2.2.1]
+    simp [ne0, ne1, ne2, ne3, ne4]
 
 end keystore2.utils

@@ -33,6 +33,8 @@ theorem default_spec
     (hseed : ExternalsMore.HasherSeeded) :
     default ⦃ (result : metrics_store.MetricsStore) =>
       ∃ m, result = { metrics_store := m } ∧ ents (held m) = [] ⦄ := by
-  sorry
+  obtain ⟨m, hm, hempty⟩ := hheld.2 hseed
+  unfold default
+  simp [hm, hempty]
 
 end keystore2.metrics_store.MetricsStore.Insts.CoreDefaultDefault

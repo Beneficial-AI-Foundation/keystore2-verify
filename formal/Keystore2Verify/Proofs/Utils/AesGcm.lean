@@ -46,7 +46,17 @@ theorem decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
       match result with
       | .Ok z => r = .Ok z
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  sorry
+  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/utils.rs:705: Decryption failed")
+  obtain ⟨s, hs⟩ := hfmt a
+  unfold decrypt
+  simp only [hk, hdec, ha, hs, core.hint.must_use, bind_ok]
+  cases r with
+  | Ok c =>
+    rw [hctx.1 c s]
+    simp only [WP.spec_ok]
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    simpa [he] using hroot
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::encrypt`**
 
@@ -102,7 +112,28 @@ theorem encrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
           c.2.1.val.length = 12 ∧ c.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) ∧
           gcmOpen k.val c.2.1.val c.1.val c.2.2.val = some plaintext.val
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  sorry
+  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/utils.rs:709: Encryption failed.")
+  obtain ⟨s, hs⟩ := hfmt a
+  unfold encrypt
+  simp only [hk, henc, ha, hs, core.hint.must_use, bind_ok]
+  cases r with
+  | Ok c =>
+    rw [hctx.1 c s]
+    simp only [WP.spec_ok]
+    rcases c with ⟨ct, iv, tag⟩
+    obtain ⟨hct, hiv, htag⟩ := hlen _ rfl plaintext k ct iv tag henc
+    have hopen := hseal _ rfl plaintext k ct iv tag henc
+    have hkSpec := hkey _ rfl plaintext k _ henc
+    have hsize : k.length = 16 ∨ k.length = 32 := by
+      by_contra hn
+      push Not at hn
+      cases hgen : ivGen plaintext k
+      · cases hkSpec.1 hgen
+      · cases hkSpec.2 hgen hn.1 hn.2
+    exact ⟨True.intro, hct, hiv, htag, hsize, hopen⟩
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    simpa [he] using hroot
 
 end keystore2.utils.AesGcm.Blanket
 

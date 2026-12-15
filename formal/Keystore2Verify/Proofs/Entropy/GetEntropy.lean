@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Entropy
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::entropy::get_entropy`
@@ -41,6 +42,17 @@ theorem get_entropy_spec (root : anyhow.Error → ErrRoot) (hgen : GenerateRando
           keystore2_crypto.generate_random_data size =
             ok (.Err keystore2_crypto.error.Error.RandomNumberGenerationFailed) ∧
           root e = .crypto keystore2_crypto.error.Error.RandomNumberGenerationFailed ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h
+  have hgen' := hgen size r hr
+  cases r with
+  | Ok v =>
+    unfold get_entropy
+    simp [hr, hctx.1 v, hgen'.1 v rfl]
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x (toStr "Retrieving entropy for KeyMint device")
+    have hx := hgen'.2 x rfl
+    subst hx
+    unfold get_entropy
+    simp [hr, he, hroot]
 
 end keystore2.entropy

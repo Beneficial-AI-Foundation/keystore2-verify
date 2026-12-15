@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::RemProvState::is_rkp_enabled`
@@ -36,6 +37,28 @@ theorem is_rkp_enabled_spec (self : RemProvState)
       ∃ r, read (toStr "remote_provisioning.hostname") = ok r ∧
       (∀ value, r = .Ok (some value) → result = decide (value ≠ "")) ∧
       (r = .Ok none ∨ (∃ e, r = .Err e) → result = false) ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 h_read
+  cases r with
+  | Ok o =>
+    cases o with
+    | none =>
+      refine Keystore2Verify.SpecStyle.spec_of_ok (v := false) ?_ ⟨_, hr, by simp, by simp⟩
+      unfold is_rkp_enabled
+      rw [hr]
+      simp
+    | some v =>
+      have he : alloc.string.String.is_empty v = ok (decide (v = "")) := hie v hr v
+      refine Keystore2Verify.SpecStyle.spec_of_ok (v := decide (v ≠ "")) ?_ ⟨_, hr, ?_, by simp⟩
+      · unfold is_rkp_enabled
+        rw [hr]
+        simp [he]
+      · intro w hw
+        cases hw
+        rfl
+  | Err e =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := false) ?_ ⟨_, hr, by simp, by simp⟩
+    unfold is_rkp_enabled
+    rw [hr]
+    simp
 
 end keystore2.remote_provisioning.RemProvState

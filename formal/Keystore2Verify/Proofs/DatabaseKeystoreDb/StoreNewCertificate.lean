@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::store_new_certificate`
@@ -62,7 +63,40 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
       match res with
       | .Ok _ => False
       | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
-  sorry
+  obtain ⟨fmt, hf⟩ := hargs
+    (toStr "keystore2/src/database.rs:2028: Need alias and domain must be APP or SELINUX.")
+  obtain ⟨msg, hm⟩ := hfmt fmt
+  obtain ⟨e, he, hr⟩ := hctx.2 (error.Error.Rc invalidArgument) msg
+  have _ := hwdrop
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, hr⟩
+  unfold store_new_certificate
+  simp only [hwatch, bind_ok]
+  cases ha : key.alias with
+  | none => simp [hf, hm, he, core.hint.must_use]
+  | some a =>
+    simp only []
+    split
+    · rename_i hd
+      have hd' : key.domain = 0#i32 := hd
+      have hb : key.blob ≠ none := by
+        rcases hkey with h | h | h
+        · rw [ha] at h; cases h
+        · exact False.elim (h.1 hd')
+        · exact h
+      cases hb' : key.blob with
+      | none => exact False.elim (hb hb')
+      | some b => simp [hf, hm, he, core.hint.must_use]
+    · rename_i hd
+      have hd' : key.domain = 2#i32 := hd
+      have hb : key.blob ≠ none := by
+        rcases hkey with h | h | h
+        · rw [ha] at h; cases h
+        · exact False.elim (h.2 hd')
+        · exact h
+      cases hb' : key.blob with
+      | none => exact False.elim (hb hb')
+      | some b => simp [hf, hm, he, core.hint.must_use]
+    · simp [hf, hm, he, core.hint.must_use]
 
 end keystore2.database.KeystoreDB
 
@@ -219,7 +253,11 @@ theorem store_new_certificate_closure_metadata_new_fails
     (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
     (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit) :
     newCertFn.call (d, ns, kt, u, cert, a) tx = fail err := by
-  sorry
+  have _ := hdropg
+  have hc := h1 g (toStr "Trying to create new key entry.")
+  have hs := h2 () (toStr "Trying to insert certificate.")
+  unfold database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError.call
+  simp [hcreate, hc, database.KeyIdGuard.id, hset, hs, hnew, core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
 later step or the commit fails, database.rs:629-636) and the rollback of the transaction when it is
@@ -270,7 +308,63 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
       ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  have hc := hwt.2.2.1 self (.Immediate (toStr "TX_store_new_certificate"))
+    (key.domain, key.nspace, key_type, km_uuid, cert, a) hconn
+  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2055")
+  obtain ⟨message, hm⟩ := hfmt fmt
+  have hmethod : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
+      (do
+        let (r, db) ← database.KeystoreDB.with_transaction newCertFn self
+          (.Immediate (toStr "TX_store_new_certificate"))
+          (key.domain, key.nspace, key_type, km_uuid, cert, a)
+        let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2055")
+        let msg ← alloc.fmt.format fmt
+        let msg' ← core.hint.must_use msg
+        let r' ← Keystore2Verify.SpecStyle.stringCtx r msg'
+        ok (r', db)) := by
+    unfold database.KeystoreDB.store_new_certificate
+    simp only [hwatch, bind_ok, halias]
+    split
+    · rw [hblob]
+    · rw [hblob]
+    · rename_i h0 h2
+      rcases hdom with hd | hd
+      · exact False.elim (h0 hd)
+      · exact False.elim (h2 hd)
+  rw [hmethod] at hret
+  cases ht : database.KeystoreDB.with_transaction newCertFn self
+      (.Immediate (toStr "TX_store_new_certificate"))
+      (key.domain, key.nspace, key_type, km_uuid, cert, a) with
+  | vis i k => simp [ht] at hret
+  | div => simp [ht] at hret
+  | ret pair =>
+    obtain ⟨r, db⟩ := pair
+    change _ = ok (r, db) at ht
+    have hh := hc.1 r0 hfirst r db ht
+    have hd := hc.2.1 r db ht
+    cases r with
+    | Ok value =>
+      have hx := hctx.1 (Or.inl rfl) value message
+      simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq,
+        Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+    | Err e =>
+      obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
+      simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq,
+        Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+      obtain ⟨y, hy, hr⟩ := hh.2 x h
+      cases hy
+      exact ⟨e', rfl, he.trans hr⟩
 
 /-- dropped effect: key-id lock release (a `KeyIdGuard` that the closure took is dropped while the
 panic unwinds, database.rs:629-636) and the rollback of the transaction when it is dropped; the
@@ -308,6 +402,29 @@ theorem store_new_certificate_transaction_fails (root : anyhow.Error → ErrRoot
     (hdtx : dropsTx tx)
     (hfail : newCertFn.call (key.domain, key.nspace, key_type, km_uuid, cert, a) tx = fail err) :
     database.KeystoreDB.store_new_certificate self key key_type cert km_uuid = fail err := by
-  sorry
+  have hmethod : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =
+      (do
+        let (r, db) ← database.KeystoreDB.with_transaction newCertFn self
+          (.Immediate (toStr "TX_store_new_certificate"))
+          (key.domain, key.nspace, key_type, km_uuid, cert, a)
+        let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2055")
+        let msg ← alloc.fmt.format fmt
+        let msg' ← core.hint.must_use msg
+        let r' ← Keystore2Verify.SpecStyle.stringCtx r msg'
+        ok (r', db)) := by
+    unfold database.KeystoreDB.store_new_certificate
+    simp only [hwatch, bind_ok, halias]
+    split
+    · rw [hblob]
+    · rw [hblob]
+    · rename_i h0 h2
+      rcases hdom with hd | hd
+      · exact False.elim (h0 hd)
+      · exact False.elim (h2 hd)
+  have _ := hwdrop
+  have hf := (hwt.2.2.1 self (.Immediate (toStr "TX_store_new_certificate"))
+    (key.domain, key.nspace, key_type, km_uuid, cert, a) hconn).2.2 tx err hbegin htw hdtx hfail
+  rw [hmethod, hf]
+  simp
 
 end Keystore2Verify.DatabaseKeystoreDb

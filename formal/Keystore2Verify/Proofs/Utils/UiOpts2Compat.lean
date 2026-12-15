@@ -27,6 +27,8 @@ theorem ui_opts_2_compat_spec (opt : Std.I32) (hf : UiOptionFlagsSpec) :
     ui_opts_2_compat opt ⦃ (result : keystore2_apc_compat.ApcCompatUiOptions) =>
       (result.inverted = true ↔ (opt &&& 1#i32) ≠ 0#i32) ∧
       (result.magnified = true ↔ (opt &&& 2#i32) ≠ 0#i32) ⦄ := by
-  sorry
+  rcases hf with ⟨hi, hm⟩
+  unfold Keystore2Verify.ExternalsMore.AidlConstAssumption at hi hm
+  simp [ui_opts_2_compat, hi, hm, lift]
 
 end keystore2.utils

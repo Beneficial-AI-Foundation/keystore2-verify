@@ -21,6 +21,6 @@ of its level. -/
 theorem clone_spec (self : SuperEncryptionType) :
     clone self ⦃ (result : SuperEncryptionType) =>
       result = self ⦄ := by
-  sorry
+  simp [clone]
 
 end keystore2.super_key.SuperEncryptionType.Insts.CoreCloneClone

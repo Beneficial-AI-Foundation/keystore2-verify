@@ -35,7 +35,9 @@ theorem default_spec
     (hseed : ExternalsMore.HasherSeeded) :
     «default» ⦃ (result : PerbootDB) =>
       ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
-  sorry
+  obtain ⟨rl, hrl, hempty⟩ := hrw.2 hseed
+  unfold «default»
+  simp [hrl, hempty]
 
 end keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
 
@@ -74,7 +76,10 @@ theorem insert_auth_token_entry_spec (self : PerbootDB) (entry : database.AuthTo
       r.1 = view (held g) (idOf entry.auth_token) ∧
       view r.2 (idOf entry.auth_token) = some entry ∧
       ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id ⦄ := by
-  sorry
+  obtain ⟨back, hback, -⟩ := hdm g
+  unfold insert_auth_token_entry
+  simp [hw, core.result.Result.unwrap, hback, hr]
+  exact replace (held g) entry r.1 r.2 hr
 
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::auth_tokens_len`**
@@ -92,7 +97,9 @@ theorem auth_tokens_len_spec (self : PerbootDB)
     (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
     auth_tokens_len self ⦃ (result : Usize) =>
       result.val = (elems (held g)).length ⦄ := by
-  sorry
+  obtain ⟨n, hn, hlen⟩ := hl (held g)
+  unfold auth_tokens_len
+  simp [hr, core.result.Result.unwrap, hd g, hn, hlen]
 
 end keystore2.database.perboot.PerbootDB
 
@@ -116,10 +123,11 @@ theorem perboot_db_default_fail (e : Error)
     (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
       CoreDefaultDefault) = fail e) :
     perbootDefault = fail e := by
-  sorry
+  unfold perbootDefault
+  simp [h]
 
 /-- exact: `new` is the derived `default`. -/
 theorem perboot_db_new : PerbootDB.new = perbootDefault := by
-  sorry
+  rfl
 
 end Keystore2Verify.DatabasePerboot

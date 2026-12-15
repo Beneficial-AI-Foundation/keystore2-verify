@@ -18,6 +18,7 @@ exact: `get_flags` never fails. It returns the flag byte. -/
 theorem get_flags_spec (self : legacy_blob.Blob) :
     get_flags self ⦃ (result : Std.U8) =>
       result = self.flags ⦄ := by
-  sorry
+  unfold get_flags
+  rw [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.Blob

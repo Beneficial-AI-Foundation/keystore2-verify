@@ -59,7 +59,57 @@ theorem dev_by_sec_level_spec {T : Type _} {β : Type} (inst : binder.FromIBinde
       ((∀ uuid, (sec_level, uuid) ∉ entsS self.uuid_by_sec_level) → result = none) ∧
       (∀ uuid, (sec_level, uuid) ∈ entsS self.uuid_by_sec_level →
         (∀ v, (uuid, v) ∉ entsD self.devices_by_uuid) → result = none) ⦄ := by
-  sorry
+  obtain ⟨oS, hoS, hmemS⟩ := hS self.uuid_by_sec_level sec_level
+  cases oS with
+  | none =>
+    unfold dev_by_sec_level
+    simp only [hoS, bind_ok, hand.1 self, WP.spec_ok]
+    refine ⟨?_, fun _ => trivial, ?_⟩
+    · intro uuid _ _ hinS _
+      exact absurd ((hmemS uuid).mpr hinS) (by simp)
+    · intro uuid hinS _
+      exact absurd ((hmemS uuid).mpr hinS) (by simp)
+  | some uuid =>
+    have hinS : (sec_level, uuid) ∈ entsS self.uuid_by_sec_level := (hmemS uuid).mp rfl
+    have hgetD := hD uuid hinS
+    obtain ⟨oD, hoD, hmemD⟩ := hgetD self.devices_by_uuid uuid
+    cases oD with
+    | none =>
+      unfold dev_by_sec_level
+      simp [hoS, hand.2.2 uuid self,
+        dev_by_sec_level.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid.call_once,
+        dev_by_uuid, hoD, core.option.Option.map]
+      intro uuid1 dev1 hw1 hinS1 hinD1
+      have heqS := (hmemS uuid1).mpr hinS1
+      injection heqS with hu
+      subst hu
+      exact absurd ((hmemD (dev1, hw1)).mpr hinD1) (by simp)
+    | some p =>
+      rcases p with ⟨dev, hw⟩
+      have hinD : (uuid, (dev, hw)) ∈ entsD self.devices_by_uuid := (hmemD (dev, hw)).mp rfl
+      obtain ⟨hstrong, hhw, hiss, hweak⟩ := h_clone uuid dev hw hinS hinD
+      obtain ⟨dev', hdev', hiss', hident'⟩ := hstrong dev hiss hweak
+      have hhw' := hhw hw
+      unfold dev_by_sec_level
+      simp [hoS, hand.2.2 uuid self,
+        dev_by_sec_level.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UuidOptionTupleStrongKeyMintHardwareInfoUuid.call_once,
+        dev_by_uuid, hoD, core.option.Option.map,
+        dev_by_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0PairStrongKeyMintHardwareInfoTupleStrongKeyMintHardwareInfoUuid.call_once,
+        hdev', hhw']
+      refine ⟨?_, ⟨uuid, hinS⟩, ?_⟩
+      · intro uuid1 dev1 hw1 hinS1 hinD1
+        have heqS := (hmemS uuid1).mpr hinS1
+        injection heqS with hu
+        subst hu
+        have heqD := (hmemD (dev1, hw1)).mpr hinD1
+        injection heqD with hp
+        cases hp
+        exact ⟨rfl, rfl, hiss', hident'⟩
+      · intro uuid1 hinS1
+        have heqS := (hmemS uuid1).mpr hinS1
+        injection heqS with hu
+        subst hu
+        exact ⟨dev, hw, hinD⟩
 
 end keystore2.globals.DevicesMap
 
@@ -79,6 +129,6 @@ theorem DevicesMap_dev_by_sec_level_closure {T : Type _} (inst : binder.FromIBin
     (self : globals.DevicesMap T) (uuid : database.Uuid) :
     (bySecLevelFnOnce inst).call_once self uuid =
       globals.DevicesMap.dev_by_uuid inst self uuid := by
-  sorry
+  rfl
 
 end Keystore2Verify.Globals

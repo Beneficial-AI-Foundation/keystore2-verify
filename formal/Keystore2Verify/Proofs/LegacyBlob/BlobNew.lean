@@ -18,6 +18,7 @@ exact: `new` never fails. It stores the flags and the value as they are, with no
 theorem new_spec (flags : Std.U8) (value : legacy_blob.BlobValue) :
     new flags value ⦃ (result : legacy_blob.Blob) =>
       result = { flags := flags, value := value } ⦄ := by
-  sorry
+  unfold new
+  rw [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.Blob

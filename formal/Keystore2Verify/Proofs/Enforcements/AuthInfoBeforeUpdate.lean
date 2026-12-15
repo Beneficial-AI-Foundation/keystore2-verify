@@ -9,4 +9,4 @@ open enforcements.DeferredAuthState
 auth info: the result and the new auth info. It adds nothing and fails in no other way. -/
 theorem auth_info_before_update (self : enforcements.AuthInfo) :
     enforcements.AuthInfo.before_update self = enforcements.AuthInfo.get_auth_tokens self := by
-  sorry
+  rfl

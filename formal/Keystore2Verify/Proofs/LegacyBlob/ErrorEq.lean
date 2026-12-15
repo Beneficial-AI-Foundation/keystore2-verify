@@ -21,6 +21,8 @@ exact: `eq` never fails. It returns `true` exactly when the two errors are the s
 theorem eq_spec (self other : legacy_blob.Error) :
     eq self other ⦃ (result : Bool) =>
       result = decide (errorIndex self = errorIndex other) ⦄ := by
-  sorry
+  unfold eq
+  rw [Aeneas.Std.WP.spec_ok]
+  cases self <;> cases other <;> simp [read_discriminant, errorIndex]
 
 end keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError

@@ -31,6 +31,7 @@ theorem is_obsolete_spec (self : TokenReceiver)
     (hup : Weak.upgrade globalAllocClone self.req = ok o) :
     is_obsolete self ⦃ (result : Bool) =>
       result = o.isNone ⦄ := by
-  sorry
+  unfold is_obsolete
+  cases o <;> simp [hup, core.option.Option.is_none]
 
 end keystore2.enforcements.TokenReceiver

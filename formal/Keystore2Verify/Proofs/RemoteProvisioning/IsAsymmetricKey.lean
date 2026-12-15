@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::RemProvState::is_asymmetric_key`
@@ -16,6 +17,32 @@ open Keystore2Verify.RemoteProvisioning (CoreSliceIterAnySpec IsAsymParam)
 open keystore2.remote_provisioning.RemProvState.is_asymmetric_key.closure.Insts
   renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → asymClosure
 
+open Classical in
+private lemma asymClosure_call (x : KeyParameter.KeyParameter) :
+    asymClosure.call_mut () x = ok (decide (IsAsymParam x), ()) := by
+  obtain ⟨tag, value⟩ := x
+  unfold asymClosure.call_mut
+  dsimp only
+  by_cases ht : tag = 268435458#i32
+  · subst ht
+    cases value with
+    | Algorithm a =>
+      by_cases h1 : a = 1#i32
+      · subst h1; simp [IsAsymParam]; rfl
+      · by_cases h3 : a = 3#i32
+        · subst h3; simp [IsAsymParam]; rfl
+        · by_cases h4 : a = 4#i32
+          · subst h4; simp [IsAsymParam]; rfl
+          · simp [IsAsymParam, h1, h3, h4]
+            split <;> (try split) <;> first | rfl | (simp_all; first | exact h1 rfl | exact h3 rfl | exact h4 rfl)
+    | _ =>
+      simp [IsAsymParam]
+      all_goals rfl
+  · simp [IsAsymParam, ht]
+    split
+    · exact (ht rfl).elim
+    · rfl
+
 /-- **Spec theorem for `keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_asymmetric_key`**
 
 conditional: `is_asymmetric_key` returns `true` exactly when some parameter is
@@ -30,6 +57,14 @@ theorem is_asymmetric_key_spec (self : RemProvState) (params : Slice KeyParamete
     (hany : CoreSliceIterAnySpec asymClosure) :
     is_asymmetric_key self params ⦃ (result : Bool) =>
       (result = true ↔ ∃ p ∈ params.val, IsAsymParam p) ⦄ := by
-  sorry
+  classical
+  have hit : core.slice.Slice.iter params = ok ⟨params, 0⟩ := by
+    rfl
+  obtain ⟨it', hit', -⟩ := hany .captureless ⟨params, 0⟩ ()
+    (fun x => decide (IsAsymParam x)) (fun x _ => asymClosure_call x)
+  unfold is_asymmetric_key
+  simp only [hit, bind_ok, hit']
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (Keystore2Verify.RemoteProvisioning.remaining ⟨params, 0⟩).any fun x => decide (IsAsymParam x)) rfl ?_
+  simp [Keystore2Verify.RemoteProvisioning.remaining, List.any_eq_true]
 
 end keystore2.remote_provisioning.RemProvState

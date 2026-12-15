@@ -61,7 +61,40 @@ theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
       match res with
       | .Ok _ => False
       | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
-  sorry
+  obtain ⟨fmt, hf⟩ := hargs
+    (toStr "keystore2/src/database.rs:1949: Need alias and domain must be APP or SELINUX.")
+  obtain ⟨msg, hm⟩ := hfmt fmt
+  obtain ⟨e, he, hr⟩ := hctx.2 (error.Error.Rc invalidArgument) msg
+  have _ := hwdrop
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, hr⟩
+  unfold store_new_key
+  simp only [hwatch, bind_ok]
+  cases ha : key.alias with
+  | none => simp [hf, hm, he, core.hint.must_use]
+  | some a =>
+    simp only []
+    split
+    · rename_i hd
+      have hd' : key.domain = 0#i32 := hd
+      have hb : key.blob ≠ none := by
+        rcases hkey with h | h | h
+        · rw [ha] at h; cases h
+        · exact False.elim (h.1 hd')
+        · exact h
+      cases hb' : key.blob with
+      | none => exact False.elim (hb hb')
+      | some b => simp [hf, hm, he, core.hint.must_use]
+    · rename_i hd
+      have hd' : key.domain = 2#i32 := hd
+      have hb : key.blob ≠ none := by
+        rcases hkey with h | h | h
+        · rw [ha] at h; cases h
+        · exact False.elim (h.2 hd')
+        · exact h
+      cases hb' : key.blob with
+      | none => exact False.elim (hb hb')
+      | some b => simp [hf, hm, he, core.hint.must_use]
+    · simp [hf, hm, he, core.hint.must_use]
 
 end keystore2.database.KeystoreDB
 
@@ -80,6 +113,225 @@ statement about the translation can describe that run, in this form or in any ot
 namespace keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+
+private lemma call_ok (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (h : StoreNewKeyClosureOkGuard tx d ns kt u bi ci params md a g sa b updated) :
+    call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      ok (.Ok (b || bi.superseded_blob.isSome, g)) := by
+  obtain ⟨hc, hsup, hkb, hcert, hchain, hpar, hmd, hderef, hsa, -, hreb, hG, hU, hB⟩ := h
+  obtain ⟨t, ht, htv⟩ := hderef a (hsa ▸ Slice.length_ineq sa)
+  obtain rfl : t = sa := (Slice.eq_iff _ _).mpr (htv.trans hsa.symm)
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG hU hB
+  unfold StoreNewKeySupersededStored at hsup
+  unfold StoreNewKeyCertStored at hcert
+  unfold StoreNewKeyChainStored at hchain
+  unfold call
+  show Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ = _
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  rcases hc1 : ci.cert with _ | c1 <;> rcases hc2 : ci.cert_chain with _ | c2 <;> cases b <;>
+  simp [hc, hG, hU, hB, hkb, hpar, hmd, ht, hreb, hsup, hcert, hchain, hsb, hc1, hc2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
+    database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
+
+private lemma call_create_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (h : StoreNewKeyClosureCreateErrGuard tx d ns kt u root walks e) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, hW, hw⟩ := h
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  simp [hc, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_superseded_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop)
+    (sb : Slice Std.U8) (smd : database.BlobMetaData)
+    (h : StoreNewKeyClosureSupersededErrGuard tx d ns kt u bi root walks g sb smd e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsb, hset, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  simp [hc, hG, hsb, hset, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_key_blob_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop)
+    (h : StoreNewKeyClosureKeyBlobErrGuard tx d ns kt u bi root walks g e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  have hU := hW.1 (Or.inr rfl)
+  unfold StoreNewKeySupersededStored at hsup
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  simp [hc, hG, hU, hsup, hkb, hsb, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_cert_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop) (c : alloc.vec.Vec Std.U8)
+    (h : StoreNewKeyClosureCertErrGuard tx d ns kt u bi ci root walks g c e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hc1, hcert, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  have hU := hW.1 (Or.inr rfl)
+  unfold StoreNewKeySupersededStored at hsup
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  simp [hc, hG, hU, hsup, hkb, hsb, hc1, hcert, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_chain_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop) (c : alloc.vec.Vec Std.U8)
+    (h : StoreNewKeyClosureChainErrGuard tx d ns kt u bi ci root walks g c e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hcert, hc2, hchain, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  have hU := hW.1 (Or.inr rfl)
+  unfold StoreNewKeySupersededStored at hsup
+  unfold StoreNewKeyCertStored at hcert
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  rcases hc1 : ci.cert with _ | c1 <;>
+  simp [hc, hG, hU, hsup, hkb, hsb, hcert, hc1, hc2, hchain, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_params_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop)
+    (h : StoreNewKeyClosureParamsErrGuard tx d ns kt u bi ci params root walks g e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hcert, hchain, hpar, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  have hU := hW.1 (Or.inr rfl)
+  unfold StoreNewKeySupersededStored at hsup
+  unfold StoreNewKeyCertStored at hcert
+  unfold StoreNewKeyChainStored at hchain
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  rcases hc1 : ci.cert with _ | c1 <;>
+  rcases hc2 : ci.cert_chain with _ | c2 <;>
+  simp [hc, hG, hU, hsup, hkb, hcert, hchain, hsb, hc1, hc2, hpar, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_metadata_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop)
+    (h : StoreNewKeyClosureMetadataErrGuard tx d ns kt u bi ci params md root walks g e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hcert, hchain, hpar, hmd, hG, hW, hw⟩ := h
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG
+  have hU := hW.1 (Or.inr rfl)
+  unfold StoreNewKeySupersededStored at hsup
+  unfold StoreNewKeyCertStored at hcert
+  unfold StoreNewKeyChainStored at hchain
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  rcases hc1 : ci.cert with _ | c1 <;>
+  rcases hc2 : ci.cert_chain with _ | c2 <;>
+  simp [hc, hG, hU, hsup, hkb, hcert, hchain, hsb, hc1, hc2, hpar, hmd, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
+private lemma call_rebind_err (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
+    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
+    (md : database.KeyMetaData) (a : String) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (e : anyhow.Error)
+    (g : database.KeyIdGuard) (dropsGuard : database.KeyIdGuard → Prop) (sa : Str)
+    (h : StoreNewKeyClosureRebindErrGuard tx d ns kt u bi ci params md a root walks g sa e dropsGuard) :
+    ∃ e', call (d, ns, kt, u, bi, ci, params, md, a) tx = ok (.Err e') ∧ root e' = root e := by
+  obtain ⟨hc, -, hsup, hkb, hcert, hchain, hpar, hmd, hderef, hsa, hreb, hG, hU, hW, hw⟩ := h
+  obtain ⟨t, ht, htv⟩ := hderef a (hsa ▸ Slice.length_ineq sa)
+  obtain rfl : t = sa := (Slice.eq_iff _ _).mpr (htv.trans hsa.symm)
+  simp only [ExternalsMore.ContextPreservesOkAssumption] at hG hU
+  unfold StoreNewKeySupersededStored at hsup
+  unfold StoreNewKeyCertStored at hcert
+  unfold StoreNewKeyChainStored at hchain
+  choose f hf1 hf2 using hW.2
+  have hcall : call (d, ns, kt, u, bi, ci, params, md, a) tx =
+      Std.bind (database.KeystoreDB.create_key_entry_internal tx d ns kt u) _ := rfl
+  rw [hcall]
+  rcases hsb : bi.superseded_blob with _ | ⟨sb, smd⟩ <;>
+  rcases hc1 : ci.cert with _ | c1 <;>
+  rcases hc2 : ci.cert_chain with _ | c2 <;>
+  simp [hc, hG, hU, hsup, hkb, hcert, hchain, hsb, hc1, hc2, hpar, hmd, ht,
+    hreb, fun c => hf1 e c hw, hf2,
+    core.result.Result.Insts.CoreOpsTry.branch, database.KeyIdGuard.id,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
 
@@ -150,7 +402,58 @@ theorem call_spec (tx : rusqlite.transaction.Transaction)
     call (d, ns, kt, u, bi, ci, params, md, a) tx ⦃ (result :
         core.result.Result (Bool × database.KeyIdGuard) anyhow.Error) =>
       StoreNewKeyClosurePost tx d ns kt u bi ci params md a result ⦄ := by
-  sorry
+  obtain ⟨r, hr⟩ : ∃ r, call (d, ns, kt, u, bi, ci, params, md, a) tx = ok r := by
+    rcases hdom with ⟨g, sa, b, up, h⟩ | ⟨root, walks, e, h⟩ | ⟨root, walks, g, sb, smd, e, dg, h⟩ |
+      ⟨root, walks, g, e, dg, h⟩ | ⟨root, walks, g, c, e, dg, h⟩ | ⟨root, walks, g, c, e, dg, h⟩ |
+      ⟨root, walks, g, e, dg, h⟩ | ⟨root, walks, g, e, dg, h⟩ | ⟨root, walks, g, sa, e, dg, h⟩
+    · exact ⟨_, call_ok tx d ns kt u bi ci params md a g sa b up h⟩
+    · obtain ⟨_, he, -⟩ := call_create_err tx d ns kt u bi ci params md a root walks e h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_superseded_err tx d ns kt u bi ci params md a root walks e g dg sb smd h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_key_blob_err tx d ns kt u bi ci params md a root walks e g dg h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_cert_err tx d ns kt u bi ci params md a root walks e g dg c h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_chain_err tx d ns kt u bi ci params md a root walks e g dg c h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_params_err tx d ns kt u bi ci params md a root walks e g dg h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_metadata_err tx d ns kt u bi ci params md a root walks e g dg h
+      exact ⟨_, he⟩
+    · obtain ⟨_, he, -⟩ := call_rebind_err tx d ns kt u bi ci params md a root walks e g dg sa h
+      exact ⟨_, he⟩
+  have inj : ∀ v, call (d, ns, kt, u, bi, ci, params, md, a) tx = ok v → r = v := fun v hv => by
+    simpa using hr.symm.trans hv
+  refine Keystore2Verify.SpecStyle.spec_of_ok hr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro g sa b up h
+    have h1 := call_ok tx d ns kt u bi ci params md a g sa b up h
+    obtain ⟨-, -, -, -, -, -, -, -, -, hflag, hreb, -⟩ := h
+    exact ⟨inj _ h1, hflag tx g sa d ns kt b hreb⟩
+  · intro root walks e h
+    obtain ⟨e', he, hroot⟩ := call_create_err tx d ns kt u bi ci params md a root walks e h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g sb smd e dg h
+    obtain ⟨e', he, hroot⟩ := call_superseded_err tx d ns kt u bi ci params md a root walks e g dg sb smd h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g e dg h
+    obtain ⟨e', he, hroot⟩ := call_key_blob_err tx d ns kt u bi ci params md a root walks e g dg h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g c e dg h
+    obtain ⟨e', he, hroot⟩ := call_cert_err tx d ns kt u bi ci params md a root walks e g dg c h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g c e dg h
+    obtain ⟨e', he, hroot⟩ := call_chain_err tx d ns kt u bi ci params md a root walks e g dg c h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g e dg h
+    obtain ⟨e', he, hroot⟩ := call_params_err tx d ns kt u bi ci params md a root walks e g dg h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g e dg h
+    obtain ⟨e', he, hroot⟩ := call_metadata_err tx d ns kt u bi ci params md a root walks e g dg h
+    exact ⟨e', inj _ he, hroot⟩
+  · intro root walks g sa e dg h
+    obtain ⟨e', he, hroot⟩ := call_rebind_err tx d ns kt u bi ci params md a root walks e g dg sa h
+    exact ⟨e', inj _ he, hroot⟩
 
 end keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
 
@@ -178,7 +481,8 @@ theorem store_new_key_closure_create_fails
     (md : database.KeyMetaData) (a : String) (err : Error)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
     newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err := by
-  sorry
+  unfold database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError.call
+  simp [hcreate]
 
 /-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
 later step or the commit fails, database.rs:629-636) and the rollback of the transaction when it is
@@ -235,7 +539,56 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (hret : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  have hc := hwt.2.1 self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) hconn
+  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2006")
+  obtain ⟨message, hm⟩ := hfmt fmt
+  have hmethod : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+      (do
+        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+        let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2006")
+        let msg ← alloc.fmt.format fmt
+        let msg' ← core.hint.must_use msg
+        let r' ← Keystore2Verify.SpecStyle.stringCtx r msg'
+        ok (r', db)) := by
+    unfold database.KeystoreDB.store_new_key
+    simp only [hwatch, bind_ok, halias]
+    split
+    · rw [hblob]
+    · rw [hblob]
+    · rename_i h0 h2
+      rcases hdom with hd | hd
+      · exact False.elim (h0 hd)
+      · exact False.elim (h2 hd)
+  rw [hmethod] at hret
+  cases ht : database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) with
+  | vis i k => simp [ht] at hret
+  | div => simp [ht] at hret
+  | ret pair =>
+    obtain ⟨r, db⟩ := pair
+    change _ = ok (r, db) at ht
+    have hh := hc.1 r0 hfirst r db ht
+    have hd := hc.2.1 r db ht
+    cases r with
+    | Ok value =>
+      have hx := hctx.1 (Or.inl rfl) value message
+      simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+    | Err e =>
+      obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
+      simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+      obtain ⟨y, hy, hr⟩ := hh.2 x h
+      cases hy
+      exact ⟨e', rfl, he.trans hr⟩
 
 /-- dropped effect: key-id lock release (a `KeyIdGuard` that the closure took is dropped while the
 panic unwinds, database.rs:629-636) and the rollback of the transaction when it is dropped; the
@@ -279,6 +632,26 @@ theorem store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
         fail err) :
     database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = fail err := by
-  sorry
+  have hmethod : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+      (do
+        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+        let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2006")
+        let msg ← alloc.fmt.format fmt
+        let msg' ← core.hint.must_use msg
+        let r' ← Keystore2Verify.SpecStyle.stringCtx r msg'
+        ok (r', db)) := by
+    unfold database.KeystoreDB.store_new_key
+    simp only [hwatch, bind_ok, halias]
+    split
+    · rw [hblob]
+    · rw [hblob]
+    · rename_i h0 h2
+      rcases hdom with hd | hd
+      · exact False.elim (h0 hd)
+      · exact False.elim (h2 hd)
+  have _ := hwdrop
+  have hf := (hwt.2.1 self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) hconn).2.2 tx err hbegin htw hdtx hfail
+  rw [hmethod, hf]
+  simp
 
 end Keystore2Verify.DatabaseKeystoreDb

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::remote_provisioning::RemProvState` (`default` and `new`)
@@ -25,7 +26,10 @@ enum `SecurityLevel`, whose default is the backing value 0, `SOFTWARE` (Security
 theorem default_spec (h : SecurityLevelDefaultSpec) :
     default ⦃ (result : RemProvState) =>
       result = { security_level := (0#i32 : SecurityLevel.SecurityLevel) } ⦄ := by
-  sorry
+  have h' : SecurityLevel.SecurityLevel.Insts.CoreDefaultDefault.default =
+      ok (0#i32 : SecurityLevel.SecurityLevel) := h
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := { security_level := (0#i32 : SecurityLevel.SecurityLevel) }) ?_ rfl
+  simp [default, h']
 
 end keystore2.remote_provisioning.RemProvState.Insts.CoreDefaultDefault
 
@@ -41,6 +45,7 @@ Intent: the body remote_provisioning.rs:49-51 (`Self { security_level }`). -/
 theorem new_spec (security_level : SecurityLevel.SecurityLevel) :
     new security_level ⦃ (result : RemProvState) =>
       result = { security_level := security_level } ⦄ := by
-  sorry
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := { security_level := security_level }) ?_ rfl
+  rfl
 
 end keystore2.remote_provisioning.RemProvState

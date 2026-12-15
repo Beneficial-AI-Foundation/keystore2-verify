@@ -26,7 +26,7 @@ theorem get_last_auth_time_search_fails (self : enforcements.Enforcements)
     (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type)
       = fail er) :
     enforcements.Enforcements.get_last_auth_time self sid auth_type = fail er := by
-  sorry
+  simp [enforcements.Enforcements.get_last_auth_time, hfind]
 
 end Keystore2Verify.Enforcements
 
@@ -52,6 +52,11 @@ theorem get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
     (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
     get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
       result = o.map (fun e => e.time_received) ⦄ := by
-  sorry
+  cases o with
+  | none => simp [get_last_auth_time, hfind, core.option.Option.map]
+  | some e =>
+    simp [get_last_auth_time, hfind, core.option.Option.map,
+      get_last_auth_time.closure_1.Insts.CoreOpsFunctionFnOnceTupleAuthTokenEntryBootTime.call_once,
+      database.AuthTokenEntry.impl.time_received]
 
 end keystore2.enforcements.Enforcements

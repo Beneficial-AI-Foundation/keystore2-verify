@@ -20,7 +20,9 @@ exact: `eq` never fails. It returns `true` exactly when both are `Password`, or 
 theorem eq_spec (self other : database.EncryptedBy) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  unfold eq
+  cases self <;> cases other <;>
+    simp [read_discriminant, core.cmp.impls.PartialEqI64.eq, lift]
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
 
@@ -36,7 +38,10 @@ ordered by their ids. -/
 theorem cmp_spec (self other : database.EncryptedBy) :
     cmp self other ⦃ (result : Ordering) =>
       result = encryptedByCmp self other ⦄ := by
-  sorry
+  unfold cmp
+  cases self <;> cases other <;>
+    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, core.cmp.impls.OrdI64.cmp,
+      lift, encryptedByCmp, encryptedByRank, compare, compareOfLessAndEq]
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpOrd
 
@@ -51,6 +56,9 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.EncryptedBy) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (encryptedByCmp self other) ⦄ := by
-  sorry
+  unfold partial_cmp CoreCmpOrd.cmp
+  cases self <;> cases other <;>
+    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, core.cmp.impls.OrdI64.cmp,
+      lift, encryptedByCmp, encryptedByRank, compare, compareOfLessAndEq]
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy

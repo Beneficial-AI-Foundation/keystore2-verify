@@ -21,6 +21,6 @@ are the same variant: `eq` returns `true` for `(Exiting, Exiting)` and `(Running
 theorem eq_spec (self other : async_task.State) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  cases self <;> cases other <;> simp [eq, async_task.State.read_discriminant]
 
 end keystore2.async_task.State.Insts.CoreCmpPartialEqState

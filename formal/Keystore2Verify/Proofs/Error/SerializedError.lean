@@ -19,7 +19,8 @@ exact: `SerializedError::clone` returns a copy of the code. -/
 theorem clone_spec (self : error.SerializedError) :
     clone self ⦃ (result : error.SerializedError) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  simp
 
 end keystore2.error.SerializedError.Insts.CoreCloneClone
 
@@ -33,7 +34,8 @@ exact: `SerializedError::eq` returns `true` exactly when the two codes are equal
 theorem eq_spec (self other : error.SerializedError) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
-  sorry
+  unfold eq
+  simp
 
 end keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
 
@@ -47,7 +49,8 @@ exact: `SerializedError::cmp` compares the codes as signed 32-bit numbers. -/
 theorem cmp_spec (self other : error.SerializedError) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  unfold cmp
+  simp only [WP.spec_ok, core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
 
 end keystore2.error.SerializedError.Insts.CoreCmpOrd
 
@@ -62,6 +65,7 @@ signed 32-bit numbers. -/
 theorem partial_cmp_spec (self other : error.SerializedError) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  unfold partial_cmp CoreCmpOrd.cmp
+  simp only [bind_ok, WP.spec_ok, core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
 
 end keystore2.error.SerializedError.Insts.CoreCmpPartialOrdSerializedError

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::find_auth_token_entry`
@@ -46,6 +47,10 @@ theorem find_auth_token_entry_spec {F : Type}
       ∀ x, result = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
         ∀ y ∈ tokens pd, inst.call p y = ok true →
           y.time_received.val ≤ x.time_received.val ⦄ := by
-  sorry
+  have hc := hfind F inst hp
+  obtain ⟨o, ho⟩ := hc.1 pd p htot
+  refine Keystore2Verify.SpecStyle.spec_of_ok ?_ (hc.2 pd p o ho)
+  change alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.perboot = ok pd at hderef
+  simp [find_auth_token_entry, hderef, ho]
 
 end keystore2.database.KeystoreDB

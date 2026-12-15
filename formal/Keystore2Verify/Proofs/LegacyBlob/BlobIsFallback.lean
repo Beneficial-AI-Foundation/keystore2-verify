@@ -20,6 +20,16 @@ is set. -/
 theorem is_fallback_spec (self : legacy_blob.Blob) :
     is_fallback self ⦃ (result : Bool) =>
       result = flagSet self 1 ⦄ := by
-  sorry
+  have hF : legacy_blob.flags.FALLBACK = ok 2#u8 := by
+    unfold legacy_blob.flags.FALLBACK; rfl
+  unfold is_fallback
+  simp only [hF, Std.lift]
+  simp only [bind_ok]
+  rw [Aeneas.Std.WP.spec_ok]
+  simp only [flagSet]
+  generalize self.flags = x
+  obtain ⟨⟨v⟩⟩ := x
+  revert v
+  decide +kernel
 
 end keystore2.legacy_blob.Blob

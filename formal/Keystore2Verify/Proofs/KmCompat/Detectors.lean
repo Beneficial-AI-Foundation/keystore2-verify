@@ -21,7 +21,8 @@ Intent: the body km_compat.rs:341-343 (`Self { sec_level }`). -/
 theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
     new sec_level ⦃ (result : KeyMintV1) =>
       result = { sec_level := sec_level } ⦄ := by
-  sorry
+  unfold new
+  simp
 
 end keystore2.km_compat.KeyMintV1
 
@@ -37,6 +38,7 @@ Intent: the body km_compat.rs:383-385 (`Self { v1: KeyMintV1::new(sec_level) }`)
 theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
     new sec_level ⦃ (result : Keymaster) =>
       result = { v1 := { sec_level := sec_level } } ⦄ := by
-  sorry
+  unfold new KeyMintV1.new
+  simp
 
 end keystore2.km_compat.Keymaster

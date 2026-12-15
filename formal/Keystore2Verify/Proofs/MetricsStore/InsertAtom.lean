@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::metrics_store::MetricsStore::insert_atom`
@@ -93,7 +94,49 @@ theorem insert_atom_spec (self : metrics_store.MetricsStore) (atom_id : Std.I32)
           AtomEntryVacant m atom ∧ OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) ⦄ ⦄ ⦄ ⦄) :
     insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  obtain ⟨g, hg⟩ := h_lock
+  obtain ⟨hm, dmb, hdm, hp1⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (h_path g hg)
+  obtain ⟨e, eb, hent, hp2⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp1
+  obtain ⟨m, odb, hod, hp3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp2
+  obtain ⟨i, hlen, hlt_spec, hge_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp3
+  unfold insert_atom SINGLE_ATOM_STORE_MAX_SIZE
+  simp only [hg, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen]
+  by_cases hi : i.val < 250
+  · have hlt : i < 250#usize := by scalar_tac
+    obtain ⟨e1, e1b, hent1, hor1⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt_spec hi)
+    obtain ⟨c, cb, hins1, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor1
+    obtain ⟨c1, hc1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (IScalar.add_spec (x := c) (y := 1#i32) (by scalar_tac) (by scalar_tac))
+    simp only [hlt, ↓reduceIte, hent1, bind_ok, uncurry_apply_pair, hins1, hc1]
+    exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
+  · have hnlt : ¬ (i < 250#usize) := by scalar_tac
+    obtain ⟨_, hover⟩ := hge_spec (by omega)
+    obtain ⟨hm2, dmb2, hdm2, hp4⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hover
+    obtain ⟨ai, hai, hp5⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp4
+    obtain ⟨e2, eb2, hent2, hp6⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp5
+    obtain ⟨m2, odb2, hod2, hp7⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp6
+    obtain ⟨i1, hlen2, hlt2_spec, hge2_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp7
+    simp only [hnlt, ↓reduceIte, hdm2, bind_ok, uncurry_apply_pair, hai, hent2, hod2, hlen2]
+    by_cases hi1 : i1.val < 250
+    · have hlt2 : i1 < 250#usize := by scalar_tac
+      obtain ⟨e3, e3b, hent3, hor3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt2_spec hi1)
+      obtain ⟨c, cb, hins3, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor3
+      obtain ⟨c1, hc1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+        (IScalar.add_spec (x := c) (y := 1#i32) (by scalar_tac) (by scalar_tac))
+      simp only [hlt2, ↓reduceIte, hent3, bind_ok, uncurry_apply_pair, hins3, hc1]
+      exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
+    · have hnlt2 : ¬ (i1 < 250#usize) := by scalar_tac
+      obtain ⟨_, hlog⟩ := hge2_spec (by omega)
+      simp only [hnlt2, ↓reduceIte]
+      rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+      · simp [hfalse]
+      · simp [htrue, hmax, hdyn]
+      · have hfrom : core.fmt.Arguments.from_str
+            (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
+        have hapi' := hapi () ()
+        simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
+        erw [Std.bind_ok]
+        exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
 
 end keystore2.metrics_store.MetricsStore
 
@@ -125,7 +168,8 @@ theorem insert_atom_poisoned
     (p : PoisonError (MutexGuard AtomStore))
     (hlock : Mutex.lock self.metrics_store = ok (RErr p)) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.panic := by
-  sorry
+  unfold metrics_store.MetricsStore.insert_atom
+  simp [hlock, core.result.Result.unwrap]
 
 /-- dropped write: the count that the Rust source increments through the mutex guard
 (`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
@@ -154,7 +198,13 @@ theorem insert_atom_count_overflow
     (hins : Entry.or_insert e1 0#i32 = ok (c, cb))
     (hc : c.val = 2 ^ 31 - 1) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
-  sorry
+  have hover : c + 1#i32 = fail Error.integerOverflow := by
+    have : c = 2147483647#i32 := IScalar.val_eq_imp _ _ hc
+    subst this
+    change IScalar.tryMk .I32 (2147483647 + 1) = fail Error.integerOverflow
+    simp [IScalar.tryMk, IScalar.tryMkOpt]
+  unfold metrics_store.MetricsStore.insert_atom metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  simp [hlock, core.result.Result.unwrap, hdm, hent, hod, hlen, hi, hent2, hins, hover]
 
 /-- dropped write: the count that the Rust source increments through the mutex guard
 (`*atom_count += 1`) is not written back by the translation (idealisation I2); no statement claims
@@ -200,7 +250,15 @@ theorem insert_atom_overflow_count_overflow
     (hins : Entry.or_insert e3 0#i32 = ok (c, cb))
     (hc : c.val = 2 ^ 31 - 1) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
-  sorry
+  have _ := hnew
+  have hover : c + 1#i32 = fail Error.integerOverflow := by
+    have : c = 2147483647#i32 := IScalar.val_eq_imp _ _ hc
+    subst this
+    change IScalar.tryMk .I32 (2147483647 + 1) = fail Error.integerOverflow
+    simp [IScalar.tryMk, IScalar.tryMkOpt]
+  unfold metrics_store.MetricsStore.insert_atom metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  simp [hlock, core.result.Result.unwrap, hdm, hent, hod, hlen, Nat.not_lt.mpr hi, hdm2, hai, he2,
+    hod2, hlen2, hi1, hent3, hins, hover]
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 

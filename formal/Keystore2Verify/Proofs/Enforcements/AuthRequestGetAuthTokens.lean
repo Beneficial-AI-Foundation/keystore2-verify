@@ -80,6 +80,82 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks e) ∧
         (∀ re, Receiver.recv r = ok (.Err re) →
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.other)) ⦄ := by
-  sorry
+  obtain ⟨a, ha⟩ := hargs
+    (toStr "keystore2/src/enforcements.rs:95: No operation auth token received.")
+  obtain ⟨s, hs⟩ := hfmt a
+  unfold get_auth_tokens
+  cases o with
+  | none =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec) s
+    simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
+      core.option.Option.ok_or, ha, hs, core.hint.must_use, he,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+    exact hroot
+  | some hat =>
+    have hok := hctx.1 hat s
+    cases hst : self.state with
+    | OpAuth =>
+      simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
+        core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
+        core.result.Result.Insts.CoreOpsTry.branch]
+    | TimeStamp recv =>
+      obtain ⟨hrecv_ctx, g1, r, v, hlock1, hderef1, hrecv1, hts_ctx⟩ := hrecv hat recv rfl hst
+      cases v with
+      | Err re =>
+        obtain ⟨e', he', hroot⟩ := hrecv_ctx.2 re (toStr "In get_auth_tokens: Sender disconnected.")
+        simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
+          core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
+          core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, he',
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from]
+        rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
+        rw [hlock1] at hg1'
+        have hokg := Result.ok_injective hg1'
+        injection hokg with hg1_eq
+        subst hg1_eq
+        rw [hderef1] at hr'
+        obtain rfl := Result.ok_injective hr'
+        simp [hrecv1]
+        exact hroot
+      | Ok x =>
+        have hok_recv := hrecv_ctx.1 x (toStr "In get_auth_tokens: Sender disconnected.")
+        have hctx2 := hts_ctx x rfl
+        obtain ⟨a1, ha1⟩ := hargs
+          (toStr "keystore2/src/enforcements.rs:104: Worker responded with error from generating timestamp token.")
+        obtain ⟨s2, hs2⟩ := hfmt a1
+        cases x with
+        | Ok tst =>
+          have hok2 := hctx2.1 tst s2
+          simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
+            core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
+            core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, hok_recv,
+            ha1, hs2, hok2]
+          rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
+          rw [hlock1] at hg1'
+          have hokg := Result.ok_injective hg1'
+          injection hokg with hg1_eq
+          subst hg1_eq
+          rw [hderef1] at hr'
+          obtain rfl := Result.ok_injective hr'
+          simp [hrecv1]
+        | Err e =>
+          obtain ⟨e', he', hroot⟩ := hctx2.2 e s2
+          simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
+            core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
+            core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, hok_recv,
+            ha1, hs2, he',
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+          rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
+          rw [hlock1] at hg1'
+          have hokg := Result.ok_injective hg1'
+          injection hokg with hg1_eq
+          subst hg1_eq
+          rw [hderef1] at hr'
+          obtain rfl := Result.ok_injective hr'
+          simp [hrecv1]
+          exact hroot
 
 end keystore2.enforcements.AuthRequest

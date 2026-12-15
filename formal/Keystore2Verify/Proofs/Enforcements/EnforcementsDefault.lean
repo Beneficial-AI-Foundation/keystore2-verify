@@ -63,6 +63,15 @@ theorem default_spec
                    confirmation_token_receiver := a } ∧
         users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
         (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄ := by
-  sorry
+  obtain ⟨m, hm, husers⟩ := hmutex.1 hseed
+  obtain ⟨rl, hrl, htask⟩ := hrw.1
+  obtain ⟨chm, hchm, hents⟩ := hnew.2 hseed
+  have h26 : TokenReceiverMap.CLEANUP_PERIOD + 1#u8 = ok 26#u8 := by
+    unfold TokenReceiverMap.CLEANUP_PERIOD; rfl
+  obtain ⟨m2, hm2, hheld_m2⟩ := hheld.2 (chm, 26#u8)
+  obtain ⟨a, ha, hslot_a⟩ := harc
+  unfold «default»
+  simp [hm, hrl, TokenReceiverMap.Insts.CoreDefaultDefault.default, hchm, h26, hm2, ha,
+    husers, htask, hheld_m2, hents, hslot_a]
 
 end keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault

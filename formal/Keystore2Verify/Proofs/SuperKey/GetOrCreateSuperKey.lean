@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `SuperKeyManager::get_or_create_super_key`
@@ -103,7 +104,59 @@ theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
           SuperKeyLoadFailed root db user key_type e db1 ∨
           ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
           NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄ := by
-  sorry
+  let _ := hrw
+  obtain ⟨⟨rload, db1⟩, hload_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hload
+  cases rload with
+  | Err x =>
+    apply Keystore2Verify.SpecStyle.spec_of_ok
+    · unfold get_or_create_super_key
+      simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
+      rfl
+    · exact ⟨rfl, Or.inl ⟨x, hload_eq, rfl⟩⟩
+  | Ok opt =>
+    cases opt with
+    | none =>
+      obtain ⟨hcr_c, hcr_spec⟩ := hcreate db1 hload_eq
+      obtain ⟨⟨rcr, self2, db2⟩, hcr_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcr_spec
+      obtain ⟨hself2, hcr_ok⟩ := hcr_c self db1 user key_type password reencrypt_with rcr self2 db2 hcr_eq
+      cases rcr with
+      | Ok k =>
+        obtain ⟨halg, hid, hrw'⟩ := hcr_ok k rfl
+        apply Keystore2Verify.SpecStyle.spec_of_ok
+        · unfold get_or_create_super_key
+          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hcr_eq]
+          rfl
+        · exact ⟨hself2, Or.inr ⟨db1, self2, hload_eq, hcr_eq, halg, hid, hrw'⟩⟩
+      | Err x =>
+        apply Keystore2Verify.SpecStyle.spec_of_ok
+        · unfold get_or_create_super_key
+          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hcr_eq]
+          rfl
+        · exact ⟨hself2, Or.inr (Or.inr ⟨db1, self2, x, hload_eq, hcr_eq, rfl⟩)⟩
+    | some p =>
+      obtain ⟨g, ke⟩ := p
+      obtain ⟨hext_c, _, hext_spec⟩ := hext g ke db1 hload_eq
+      obtain ⟨rext, hext_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hext_spec
+      obtain ⟨hext_ok, hext_err, -⟩ := hext_c key_type.algorithm ke password reencrypt_with rext hext_eq
+      cases rext with
+      | Ok k =>
+        obtain ⟨_, hview⟩ := hext_ok k rfl
+        apply Keystore2Verify.SpecStyle.spec_of_ok
+        · unfold get_or_create_super_key
+          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hext_eq]
+          rfl
+        · exact ⟨rfl, Or.inl ⟨g, ke, hload_eq, hext_eq, hview⟩⟩
+      | Err x =>
+        obtain ⟨_, hnpb, hpb⟩ := hext_err x rfl
+        apply Keystore2Verify.SpecStyle.spec_of_ok
+        · unfold get_or_create_super_key
+          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hext_eq,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from]
+          rfl
+        · exact ⟨rfl, Or.inr (Or.inl ⟨g, ke, x, hload_eq, hext_eq, rfl, hnpb, hpb⟩)⟩
 
 end keystore2.super_key.SuperKeyManager
 
@@ -132,7 +185,9 @@ theorem SuperKeyManager_get_or_create_super_key_load_fails
     (hload : database.KeystoreDB.load_super_key db key_type user = fail er) :
     super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
       reencrypt_with = fail er := by
-  sorry
+  let _ := hrw
+  unfold super_key.SuperKeyManager.get_or_create_super_key
+  simp [hload]
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
@@ -154,6 +209,7 @@ theorem SuperKeyManager_get_or_create_super_key_create_fails
       reencrypt_with = fail er) :
     super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
       reencrypt_with = fail er := by
-  sorry
+  unfold super_key.SuperKeyManager.get_or_create_super_key
+  simp [hload, core.result.Result.Insts.CoreOpsTry.branch, hcreate]
 
 end Keystore2Verify.SuperKey

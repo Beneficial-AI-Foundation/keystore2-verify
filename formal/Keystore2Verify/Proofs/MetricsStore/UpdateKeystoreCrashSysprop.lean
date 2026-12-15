@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::metrics_store::update_keystore_crash_sysprop`
@@ -22,6 +23,79 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.MetricsStore
 open rustutils.android.system_properties renaming
   read → readProperty, write → writeProperty, PropertyWatcherError → PropWatchErr
+
+private lemma toDigitsCore_len (fuel n : Nat) (acc : List Char) :
+    ∀ d, 0 < d → n < 10 ^ d → (Nat.toDigitsCore 10 fuel n acc).length ≤ acc.length + d := by
+  induction fuel generalizing n acc with
+  | zero => intro d _ _; simp [Nat.toDigitsCore]
+  | succ fuel ih =>
+    intro d hd_pos hd
+    unfold Nat.toDigitsCore
+    dsimp only
+    split
+    · simp; omega
+    · rename_i hne
+      have hd2 : 2 ≤ d := by
+        by_contra hlt
+        have hd1 : d = 1 := by omega
+        subst hd1
+        simp at hd
+        omega
+      have hlt : n / 10 < 10 ^ (d - 1) := by
+        have hpow : 10 ^ d = 10 ^ (d - 1) * 10 := by
+          conv_lhs => rw [show d = (d - 1) + 1 by omega, Nat.pow_succ]
+        omega
+      have h := ih (n / 10) (Nat.digitChar (n % 10) :: acc) (d - 1) (by omega) hlt
+      simp only [List.length_cons] at h
+      omega
+
+private lemma utf8Size_le_four (c : Char) : c.utf8Size ≤ 4 := by
+  unfold Char.utf8Size
+  dsimp only
+  split <;> try omega
+  split <;> try omega
+  split <;> omega
+
+private lemma utf8ByteSize_ofList_le (l : List Char) : (String.ofList l).utf8ByteSize ≤ 4 * l.length := by
+  induction l with
+  | nil => simp
+  | cons c cs ih =>
+    have hcons : String.ofList (c :: cs) = String.singleton c ++ String.ofList cs := by
+      rw [← String.toList_inj]; simp
+    rw [hcons, String.utf8ByteSize_append, String.utf8ByteSize_singleton]
+    simp only [List.length_cons]
+    have hc := utf8Size_le_four c
+    omega
+
+private lemma decimal_utf8_len_le (n : Std.I32) :
+    (ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val)).length ≤ Std.Usize.max := by
+  have hnat : n.val.natAbs ≤ 2 ^ 31 := by scalar_tac
+  have h1 : (ExternalsMore.utf8Bytes (ExternalsMore.decimal n.val)).length ≤ 44 := by
+    unfold ExternalsMore.utf8Bytes ExternalsMore.decimal
+    rw [List.length_map, Array.length_toList, ← ByteArray.size, String.size_toByteArray]
+    cases hn : n.val with
+    | ofNat k =>
+      have hk : k < 10 ^ 10 := by rw [hn] at hnat; simp at hnat; omega
+      have hlen := toDigitsCore_len (k + 1) k [] 10 (by omega) hk
+      have hstr : toString (Int.ofNat k) = String.ofList (Nat.toDigits 10 k) := rfl
+      rw [hstr]
+      have hb := utf8ByteSize_ofList_le (Nat.toDigits 10 k)
+      unfold Nat.toDigits at hb ⊢
+      simp at hlen
+      omega
+    | negSucc k =>
+      have hk : k + 1 < 10 ^ 10 := by rw [hn] at hnat; simp at hnat; omega
+      have hlen := toDigitsCore_len (k + 1 + 1) (k + 1) [] 10 (by omega) hk
+      have hstr : toString (Int.negSucc k) = String.ofList ('-' :: Nat.toDigits 10 (k + 1)) := by
+        simp [toString, Int.repr, Nat.repr]
+      rw [hstr]
+      have hb := utf8ByteSize_ofList_le ('-' :: Nat.toDigits 10 (k + 1))
+      simp only [List.length_cons] at hb
+      unfold Nat.toDigits at hb ⊢
+      simp at hlen
+      omega
+  have : 44 ≤ Std.Usize.max := by scalar_tac
+  omega
 
 /-- **Spec theorem for `keystore2::metrics_store::update_keystore_crash_sysprop`**
 
@@ -66,7 +140,91 @@ theorem update_keystore_crash_sysprop_spec (root : anyhow.Error → ErrRoot)
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     update_keystore_crash_sysprop ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  obtain ⟨x, hx, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h_read
+  obtain ⟨r, hr, hrc_post⟩ := hrc x hx
+  unfold update_keystore_crash_sysprop
+  simp only [hr, bind_ok]
+  cases x with
+  | Err pe =>
+    obtain ⟨e, he, _⟩ := hrc_post
+    subst he
+    have hlog := h_warn (Or.inl ⟨pe, hx⟩)
+    rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+    · simp [hfalse]
+    · simp [htrue, hmax, hdyn]
+    · have hdbg : core.fmt.rt.Argument.new_debug anyhow.Error.Insts.CoreFmtDebug e = ok () := rfl
+      have hnew_args : ∀ (s : Std.Array Std.U8 138#usize)
+          (a : Std.Array core.fmt.rt.Argument 1#usize),
+          core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+      have hapi' := hapi () ()
+      simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
+      erw [Std.bind_ok]; erw [Std.bind_ok]
+      exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+  | Ok p =>
+    cases hco : crashCountOf p with
+    | none =>
+      obtain ⟨e, he, _⟩ := hrc_post.2 hco
+      subst he
+      have hlog := h_warn (Or.inr ⟨p, hx, hco⟩)
+      rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+      · simp [hfalse]
+      · simp [htrue, hmax, hdyn]
+      · have hdbg : core.fmt.rt.Argument.new_debug anyhow.Error.Insts.CoreFmtDebug e = ok () := rfl
+        have hnew_args : ∀ (s : Std.Array Std.U8 138#usize)
+            (a : Std.Array core.fmt.rt.Argument 1#usize),
+            core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+        have hapi' := hapi () ()
+        simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
+        erw [Std.bind_ok]; erw [Std.bind_ok]
+        exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+    | some c =>
+      obtain ⟨o, ho, homap⟩ := hrc_post.1 c hco
+      subst ho
+      rw [← homap] at hco
+      obtain ⟨n, hn, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_update.1 p o hx hco)
+      obtain ⟨htostr, hderef⟩ := h_update.2.1 p o n hx hco hn
+      have hlen_dec := decimal_utf8_len_le n
+      obtain ⟨s1, hs1, hs1_val⟩ := hderef (ExternalsMore.decimal n.val) hlen_dec
+      obtain ⟨r1, hr1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+        (h_update.2.2 p o n hx hco hn s1 hs1_val)
+      cases o with
+      | none =>
+        have hn' : 0#i32 = n := Result.ok_injective hn
+        subst hn'
+        simp only [bind_ok, htostr.2.1 0#i32, hs1, hr1]
+        cases r1 with
+        | Ok _ => exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
+        | Err e =>
+          have hlog := h_error ⟨p, none, 0#i32, s1, e, hx, hco, hn, hs1_val, hr1⟩
+          rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+          · simp [hfalse]
+          · simp [htrue, hmax, hdyn]
+          · have hdbg : core.fmt.rt.Argument.new_debug PropWatchErr.Insts.CoreFmtDebug e = ok () := rfl
+            have hnew_args : ∀ (s : Std.Array Std.U8 88#usize)
+                (a : Std.Array core.fmt.rt.Argument 1#usize),
+                core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+            have hapi' := hapi () ()
+            simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
+            erw [Std.bind_ok]; erw [Std.bind_ok]
+            exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+      | some count =>
+        have hn' : count + 1#i32 = ok n := hn
+        simp only [hn', bind_ok, htostr.2.1 n, hs1, hr1]
+        cases r1 with
+        | Ok _ => exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
+        | Err e =>
+          have hlog := h_error ⟨p, some count, n, s1, e, hx, hco, hn, hs1_val, hr1⟩
+          rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+          · simp [hfalse]
+          · simp [htrue, hmax, hdyn]
+          · have hdbg : core.fmt.rt.Argument.new_debug PropWatchErr.Insts.CoreFmtDebug e = ok () := rfl
+            have hnew_args : ∀ (s : Std.Array Std.U8 88#usize)
+                (a : Std.Array core.fmt.rt.Argument 1#usize),
+                core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
+            have hapi' := hapi () ()
+            simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
+            erw [Std.bind_ok]; erw [Std.bind_ok]
+            exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
 
 end keystore2.metrics_store
 
@@ -89,6 +247,20 @@ theorem update_keystore_crash_sysprop_overflow (root : anyhow.Error → ErrRoot)
     (hread : readProperty metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok (ROk (some t)))
     (hc : parseI32 t = some (2 ^ 31 - 1)) :
     metrics_store.update_keystore_crash_sysprop = fail Error.integerOverflow := by
-  sorry
+  obtain ⟨r, hr, hrc_post⟩ := hrc (ROk (some t)) hread
+  have hco : crashCountOf (some t) = some (some (2 ^ 31 - 1)) := by simp [crashCountOf, hc]
+  obtain ⟨o, ho, homap⟩ := hrc_post.1 (some (2 ^ 31 - 1)) hco
+  subst ho
+  cases o with
+  | none => simp at homap
+  | some c =>
+    simp only [Option.map_some, Option.some.injEq] at homap
+    have hc_eq : c = 2147483647#i32 := IScalar.val_eq_imp _ _ homap
+    subst hc_eq
+    have hover : (2147483647#i32 : Std.I32) + 1#i32 = fail Error.integerOverflow := by
+      change IScalar.tryMk .I32 (2147483647 + 1) = fail Error.integerOverflow
+      simp [IScalar.tryMk, IScalar.tryMkOpt]
+    unfold metrics_store.update_keystore_crash_sysprop
+    simp [hr, hover]
 
 end Keystore2Verify.MetricsStore

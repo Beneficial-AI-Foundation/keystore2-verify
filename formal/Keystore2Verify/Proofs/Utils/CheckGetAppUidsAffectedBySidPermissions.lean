@@ -1,3 +1,4 @@
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -48,7 +49,19 @@ theorem check_get_app_uids_affected_by_sid_permissions_spec (root : anyhow.Error
       | .Err e => permOutcome reads (error.Error.Km c)
           (answer (toStr "android.permission.MANAGE_USERS")) =
           some (root e) ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcall
+  have hout := hperm.2 _ _ _ hr
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := r) ?_ ?_
+  · simpa only [check_get_app_uids_affected_by_sid_permissions, hc, bind_ok] using hr
+  · cases h : answer (toStr "android.permission.MANAGE_USERS") with
+    | granted =>
+      simp only [h, permOutcome] at hout
+      subst r
+      rfl
+    | denied | noController | failed =>
+      simp only [h, permOutcome] at hout
+      obtain ⟨e, rfl, he⟩ := hout
+      simp [permOutcome, he]
 
 end keystore2.utils
 
@@ -73,6 +86,6 @@ theorem check_get_app_uids_affected_by_sid_permissions_fail (c : ErrorCode.Error
     (hcall : utils.check_android_permission
       (toStr "android.permission.MANAGE_USERS") (error.Error.Km c) = fail x) :
     utils.check_get_app_uids_affected_by_sid_permissions = fail x := by
-  sorry
+  simp [keystore2.utils.check_get_app_uids_affected_by_sid_permissions, hc, hcall]
 
 end Keystore2Verify.Utils

@@ -38,6 +38,25 @@ theorem new_spec (code : binder.Status → Std.I32) (key_format : Std.I32)
       | .Err s =>
         key_format ≠ 1#i32 ∧ key_format ≠ 3#i32 ∧
         binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32 ⦄ := by
-  sorry
+  unfold new
+  by_cases h1 : key_format = 1#i32
+  · subst h1
+    split
+    · simp
+    · exfalso; rename_i h; exact absurd h (by decide)
+    · exfalso; rename_i h _; exact h rfl
+  · by_cases h3 : key_format = 3#i32
+    · subst h3
+      split
+      · exfalso; rename_i h; exact absurd h (by decide)
+      · simp
+      · exfalso; rename_i _ h; exact h rfl
+    · obtain ⟨_, huf⟩ := hec h1 h3
+      unfold ExternalsMore.AidlConstAssumption at huf
+      obtain ⟨s, hs, hcode⟩ := hnew h1 h3 (-17)#i32 none (by decide)
+      split
+      · contradiction
+      · contradiction
+      · simp [huf, hs, h1, h3, hcode]
 
 end keystore2.km_compat.KeyImportData

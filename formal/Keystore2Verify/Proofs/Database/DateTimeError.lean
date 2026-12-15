@@ -19,7 +19,8 @@ exact: `From<SystemTimeError>` never fails and wraps the error in `SystemTimeErr
 theorem from_spec (source : std.time.SystemTimeError) :
     «from» source ⦃ (result : database.DateTimeError) =>
       result = .SystemTimeError source ⦄ := by
-  sorry
+  unfold «from»
+  simp
 
 end keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
 
@@ -38,6 +39,7 @@ integer conversion is reported as this variant). -/
 theorem from_spec (source : core.num.error.TryFromIntError) :
     «from» source ⦃ (result : database.DateTimeError) =>
       ∃ e, result = .TypeConversion e ⦄ := by
-  sorry
+  unfold «from»
+  simp
 
 end keystore2.database.DateTimeError.Insts.CoreConvertFromTryFromIntError

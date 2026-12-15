@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for the derived traits of `KeyParameter`
@@ -34,7 +35,17 @@ theorem eq_spec (self other : key_parameter.KeyParameter)
     eq self other ⦃ (result : Bool) =>
       ∃ b, valueEq self.value other.value = ok b ∧
         (result = true ↔ b = true ∧ self.security_level = other.security_level) ⦄ := by
-  sorry
+  obtain ⟨b, hb, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hValue
+  cases b with
+  | false =>
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := false) ?_ ⟨false, hb, by simp⟩
+    unfold eq
+    simp only [hb, bind_ok, Bool.false_eq_true, ite_false]
+  | true =>
+    obtain ⟨r, hr, hEq⟩ := (hLevel hb).1 self.security_level other.security_level
+    refine Keystore2Verify.SpecStyle.spec_of_ok (v := r) ?_ ⟨true, hb, by simpa using hEq⟩
+    unfold eq
+    simpa only [hb, bind_ok, ite_true] using hr
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
 
@@ -57,7 +68,11 @@ theorem clone_spec (self : key_parameter.KeyParameter)
     clone self ⦃ (result : key_parameter.KeyParameter) =>
       ∃ v, valueClone self.value = ok v ∧
         result = { value := v, security_level := self.security_level } ⦄ := by
-  sorry
+  obtain ⟨v, hv, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hValue
+  refine Keystore2Verify.SpecStyle.spec_of_ok
+    (v := { value := v, security_level := self.security_level }) ?_ ⟨v, hv, rfl⟩
+  unfold clone
+  rw [hv, bind_ok, hLevel.2.1 self.security_level, bind_ok]
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
 
@@ -84,7 +99,16 @@ theorem cmp_spec (self other : key_parameter.KeyParameter)
       ∃ o, valueCmp self.value other.value = ok o ∧
         result = o.then (compare (self.security_level : Std.I32).val
           (other.security_level : Std.I32).val) ⦄ := by
-  sorry
+  obtain ⟨o, ho, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hValue
+  refine Keystore2Verify.SpecStyle.spec_of_ok
+    (v := o.then (compare (self.security_level : Std.I32).val
+      (other.security_level : Std.I32).val)) ?_ ⟨o, ho, rfl⟩
+  unfold cmp
+  rw [ho, bind_ok]
+  cases o with
+  | lt => rfl
+  | eq => exact (hLevel ho).2.2 self.security_level other.security_level
+  | gt => rfl
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
 
@@ -103,6 +127,9 @@ theorem partial_cmp_spec (self other : key_parameter.KeyParameter)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  obtain ⟨o, ho, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := some o) ?_ ⟨o, ho, rfl⟩
+  unfold partial_cmp
+  rw [ho, bind_ok]
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter
