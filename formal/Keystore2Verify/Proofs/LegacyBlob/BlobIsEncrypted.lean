@@ -21,6 +21,18 @@ exact: `is_encrypted` never fails. It returns whether bit 2 (`SUPER_ENCRYPTED`, 
 theorem is_encrypted_spec (self : legacy_blob.Blob) :
     is_encrypted self ⦃ (result : Bool) =>
       result = (flagSet self 2 || flagSet self 0) ⦄ := by
-  sorry
+  have hSUPER_ENCRYPTED : legacy_blob.flags.SUPER_ENCRYPTED = ok 4#u8 := by
+    unfold legacy_blob.flags.SUPER_ENCRYPTED; rfl
+  have hENCRYPTED : legacy_blob.flags.ENCRYPTED = ok 1#u8 := by
+    unfold legacy_blob.flags.ENCRYPTED; rfl
+  unfold is_encrypted
+  simp only [hSUPER_ENCRYPTED, hENCRYPTED, Std.lift]
+  simp only [bind_ok]
+  rw [Aeneas.Std.WP.spec_ok]
+  simp only [flagSet]
+  generalize self.flags = x
+  obtain ⟨⟨v⟩⟩ := x
+  revert v
+  decide +kernel
 
 end keystore2.legacy_blob.Blob

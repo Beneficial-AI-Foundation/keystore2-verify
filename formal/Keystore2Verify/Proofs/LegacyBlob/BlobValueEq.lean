@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::BlobValue`
@@ -14,6 +15,32 @@ namespace keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 
+private lemma byteListEq (xs ys : List Std.U8) (hlen : xs.length = ys.length) :
+    (List.zip xs ys).allM
+      (fun (x, y) => core.cmp.PartialEqU8.eq x y) = ok (decide (xs = ys)) := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all [pure_tc_eq]
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at hlen
+    | cons y ys =>
+      have ht : xs.length = ys.length := by simpa using hlen
+      by_cases h : x = y
+      · subst y
+        simp [pure_tc_eq, ih ys ht]
+      · simp [pure_tc_eq, h]
+
+private lemma byteVecEq (xs ys : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 xs ys =
+      ok (decide (xs = ys)) := by
+  unfold alloc.vec.partial_eq.PartialEqVec.eq
+  by_cases h : xs.val.length = ys.val.length
+  · rw [ite_eq_left h, byteListEq xs.val ys.val h]
+    simp only [alloc.vec.Vec.eq_iff]
+  · have hne : xs ≠ ys := fun he => h (congrArg (fun v => v.val.length) he)
+    simp only [ite_eq_right h, decide_eq_false hne]
+
+set_option maxHeartbeats 4000000 in
 /-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue> for keystore2::legacy_blob::BlobValue}::eq`**
 
 exact: two values of different variants are not equal. The comparison returns `false` and
@@ -53,7 +80,18 @@ theorem eq_spec {α : Type} (self other : legacy_blob.BlobValue)
         result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val)) ∧
       (∀ a b, self = .Decrypted a → other = .Decrypted b →
         (result = true ↔ view a = view b)) ⦄ := by
-  sorry
+  unfold eq
+  cases self <;> cases other <;> simp [read_discriminant, byteVecEq, blobValueIndex,
+    alloc.vec.Vec.eq_iff]
+  case Decrypted.Decrypted a b =>
+    obtain ⟨r, hr, hiff⟩ := h a b rfl rfl a b
+    rw [hr, Aeneas.Std.WP.spec_ok]
+    exact hiff
+  all_goals first
+    | (intro a b ha hb; rw [← ha, ← hb])
+    | (split_ifs <;> (try simp only [Std.lift]) <;>
+        (rw [Aeneas.Std.WP.spec_ok]; intros; subst_vars;
+          simp_all [UScalar.eq_equiv]))
 
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
 
@@ -67,6 +105,7 @@ whatever it returns. The comparison of `ZVec` is an external function, so this s
 nothing about its result. -/
 theorem blob_value_eq_decrypted (a b : keystore2_crypto.zvec.ZVec) :
     blobValueEq (.Decrypted a) (.Decrypted b) = zvecEq a b := by
-  sorry
+  unfold blobValueEq
+  simp [legacy_blob.BlobValue.read_discriminant]
 
 end Keystore2Verify.LegacyBlob

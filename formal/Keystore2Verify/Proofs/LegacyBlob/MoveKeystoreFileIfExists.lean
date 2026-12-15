@@ -18,6 +18,24 @@ open core.ops.function renaming Fn → functionFn
 (`MakeFilenameClosure`: the file names of `make_blob_filename` or of `make_chr_filename` of the
 loader `l`), and `src` and `dest` are its results for the source and the destination. -/
 
+private lemma retry_ok {F T : Type}
+    (inst : core.ops.function.Fn F Unit (core.result.Result T core.io.error.Error)) (f : F)
+    (r : core.result.Result T core.io.error.Error) (hr : inst.call f () = ok r)
+    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) :
+    with_retry_interrupted inst f = ok r := by
+  unfold with_retry_interrupted with_retry_interrupted_loop
+  rw [loop]
+  simp only [with_retry_interrupted_loop.body, hr, bind_ok]
+  cases r with
+  | Ok v => simp
+  | Err e =>
+    obtain ⟨k, hek, hne⟩ := hk e rfl
+    have hek' : core.io.error.Error.kind e = ok k := hek
+    simp only [hek', bind_ok]
+    cases k <;> first
+      | exact absurd rfl hne
+      | simp
+
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::move_keystore_file_if_exists`**
 
 boundary(std::fs::rename): the statement pins the source `src`, the destination `dest` and the
@@ -60,7 +78,41 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
       match result with
       | .Ok _ => r = .Ok ()
       | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄ := by
-  sorry
+  have _ := hmk
+  have hcall : move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+      inst (src, dest) () = ok r := by
+    unfold move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+    exact hr
+  have hret := retry_ok
+    (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)
+    (src, dest) r hcall (fun e he => by
+      obtain ⟨k, hek, -, hne⟩ := hk e he
+      exact ⟨k, hek, hne⟩)
+  obtain ⟨a, ha⟩ := hmsg.2 (toStr "keystore2/src/legacy_blob.rs:1172: Trying to rename.")
+  obtain ⟨s, hs⟩ := hmsg.1 a
+  unfold move_keystore_file_if_exists
+  simp only [hsrc, hdest, hret, ha, hs, core.hint.must_use, bind_ok]
+  cases r with
+  | Ok u =>
+    cases u
+    have hc := hctx.1 ExternalsMore.DropSafe.string () s
+    simp [hc, Aeneas.Std.WP.spec_ok]
+  | Err e =>
+    obtain ⟨k, hek, hnf, hni⟩ := hk e rfl
+    have hek' : core.io.error.Error.kind e = ok k := hek
+    obtain ⟨b, hb, hiff⟩ := hkeq e rfl k ioNotFound
+    have hb' : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq k
+        core.io.error.ErrorKind.NotFound = ok b := hb
+    have hbf : b = false := by
+      cases b
+      · rfl
+      · exact absurd (hiff.1 rfl) hnf
+    have hfs : ExternalsMore.IoFromFs e :=
+      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, hr⟩))))))
+    obtain ⟨e', he', hroot'⟩ := hctx.2 e s hfs
+    simp only [hek', hb', hbf, bind_ok, Bool.false_eq_true, ↓reduceIte, he']
+    refine (Aeneas.Std.WP.spec_ok _).2 ?_
+    refine ⟨⟨e, rfl⟩, hroot'.trans (hroot e rfl e hfs).2⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader
 

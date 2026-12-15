@@ -22,7 +22,9 @@ looks at no value. Two blobs with the same flags compare as their values
 theorem eq_spec (self other : legacy_blob.Blob) (h : self.flags ≠ other.flags) :
     eq self other ⦃ (result : Bool) =>
       result = false ⦄ := by
-  sorry
+  unfold eq
+  simp only [h, ite_false]
+  rw [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 
@@ -35,6 +37,7 @@ open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobV
 that of the comparison of the two values. -/
 theorem blob_eq_flags_eq (a b : legacy_blob.Blob) (h : a.flags = b.flags) :
     blobEq a b = blobValueEq a.value b.value := by
-  sorry
+  unfold blobEq
+  simp only [h, ite_true]
 
 end Keystore2Verify.LegacyBlob

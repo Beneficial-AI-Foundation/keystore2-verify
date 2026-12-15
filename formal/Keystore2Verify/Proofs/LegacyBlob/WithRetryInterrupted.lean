@@ -36,6 +36,18 @@ theorem with_retry_interrupted_spec {F T : Type}
     (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) :
     with_retry_interrupted inst f ⦃ (result : core.result.Result T core.io.error.Error) =>
       result = r ⦄ := by
-  sorry
+  have _ := hds
+  unfold with_retry_interrupted with_retry_interrupted_loop
+  rw [loop]
+  simp only [with_retry_interrupted_loop.body, h, bind_ok]
+  cases r with
+  | Ok v => simp [Aeneas.Std.WP.spec_ok]
+  | Err e =>
+    obtain ⟨k, hek, hne⟩ := hk e rfl
+    have hek' : core.io.error.Error.kind e = ok k := hek
+    simp only [hek', bind_ok]
+    cases k <;> first
+      | exact absurd rfl hne
+      | simp [Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.LegacyBlobLoader

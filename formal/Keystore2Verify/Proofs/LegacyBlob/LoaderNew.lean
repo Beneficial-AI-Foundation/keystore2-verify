@@ -24,6 +24,10 @@ theorem new_spec (path : std.path.Path)
     (hown : PathToOwnedSpec pview view) :
     new path ⦃ (result : legacy_blob.LegacyBlobLoader) =>
       ∃ pb, result = { path := pb } ∧ view pb = pview path ⦄ := by
-  sorry
+  obtain ⟨q, hq, hv⟩ := hown path
+  unfold new
+  simp only [hq, bind_ok]
+  rw [Aeneas.Std.WP.spec_ok]
+  exact ⟨q, rfl, hv⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader

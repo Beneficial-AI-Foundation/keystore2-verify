@@ -21,6 +21,9 @@ the result has the bits of `tag` and `0xFF000000`. -/
 theorem tag_type_spec (tag : Tag.Tag) :
     tag_type tag ⦃ (result : TagType.TagType) =>
       result.bv = tag.bv &&& 4278190080#32 ⦄ := by
-  sorry
+  unfold tag_type
+  simp only [Std.lift, bind_ok]
+  rw [Aeneas.Std.WP.spec_ok]
+  simp [UScalar.hcast_bv_eq, IScalar.hcast_bv_eq, UScalar.bv_and]
 
 end keystore2.legacy_blob.LegacyBlobLoader

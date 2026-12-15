@@ -20,6 +20,16 @@ is set. -/
 theorem is_strongbox_spec (self : legacy_blob.Blob) :
     is_strongbox self ⦃ (result : Bool) =>
       result = flagSet self 4 ⦄ := by
-  sorry
+  have hSTRONGBOX : legacy_blob.flags.STRONGBOX = ok 16#u8 := by
+    unfold legacy_blob.flags.STRONGBOX; rfl
+  unfold is_strongbox
+  simp only [hSTRONGBOX, Std.lift]
+  simp only [bind_ok]
+  rw [Aeneas.Std.WP.spec_ok]
+  simp only [flagSet]
+  generalize self.flags = x
+  obtain ⟨⟨v⟩⟩ := x
+  revert v
+  decide +kernel
 
 end keystore2.legacy_blob.Blob
