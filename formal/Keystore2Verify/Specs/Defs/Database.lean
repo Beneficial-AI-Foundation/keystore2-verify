@@ -857,15 +857,19 @@ def KeyMetaContextContract (cell : ExternalsMore.RowCells)
     RusqliteWithContextAssumption (T := alloc.vec.Vec Std.U8) walksSql rootSql root
       .sec1PublicKey)
 
+/-- The formatting and `anyhow!` premises shared by the metadata readers, given the largest tag. -/
+def MetaFormatContract (root : anyhow.Error → ErrRoot) (rejected : Prop) (db_tag : Std.I64)
+    (maxTag : Int) : Prop :=
+  (rejected → CoreFmtArgumentsFromStrNonconstSpec) ∧
+  (rejected ∨ db_tag.val < 0 ∨ maxTag < db_tag.val → AllocFmtFormatSpec) ∧
+  (db_tag.val < 0 ∨ maxTag < db_tag.val → AnyhowAdhocNewSpec root) ∧
+  (db_tag.val < 0 ∨ maxTag < db_tag.val → AnyhowMustUseSpec)
+
 /-- The formatting and `anyhow!` premises of `KeyMetaEntry::new_from_sql`. -/
 def KeyMetaFormatContract (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
-  (KeyMetaColumnRejected cell vref db_tag data → CoreFmtArgumentsFromStrNonconstSpec) ∧
-  (KeyMetaColumnRejected cell vref db_tag data ∨ db_tag.val < 0 ∨ 4 < db_tag.val →
-    AllocFmtFormatSpec) ∧
-  (db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowAdhocNewSpec root) ∧
-  (db_tag.val < 0 ∨ 4 < db_tag.val → AnyhowMustUseSpec)
+  MetaFormatContract root (KeyMetaColumnRejected cell vref db_tag data) db_tag 4
 
 /-- `data.get()` fails for the variant that `db_tag` names, in `BlobMetaEntry::new_from_sql`. -/
 def BlobMetaColumnRejected (cell : ExternalsMore.RowCells)
@@ -956,11 +960,7 @@ def BlobMetaContextContract (cell : ExternalsMore.RowCells)
 def BlobMetaFormatContract (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (root : anyhow.Error → ErrRoot) (db_tag : Std.I64) (data : database.utils.SqlField) : Prop :=
-  (BlobMetaColumnRejected cell vref db_tag data → CoreFmtArgumentsFromStrNonconstSpec) ∧
-  (BlobMetaColumnRejected cell vref db_tag data ∨ db_tag.val < 0 ∨ 6 < db_tag.val →
-    AllocFmtFormatSpec) ∧
-  (db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowAdhocNewSpec root) ∧
-  (db_tag.val < 0 ∨ 6 < db_tag.val → AnyhowMustUseSpec)
+  MetaFormatContract root (BlobMetaColumnRejected cell vref db_tag data) db_tag 6
 
 /-! ### Locked keys and parameters -/
 
