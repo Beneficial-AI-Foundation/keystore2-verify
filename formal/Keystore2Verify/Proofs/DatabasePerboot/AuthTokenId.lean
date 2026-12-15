@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `AuthTokenId`
@@ -33,7 +34,15 @@ theorem eq_spec (self other : AuthTokenId)
       HardwareAuthenticatorTypeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  unfold eq utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
+  rcases self with ⟨u1, a1, t1⟩
+  rcases other with ⟨u2, a2, t2⟩
+  by_cases h1 : u1 = u2
+  · by_cases h2 : a1 = a2
+    · obtain ⟨r, hr, hiff⟩ := hEq h1 h2 t1 t2
+      simp [h1, h2, hr, hiff]
+    · simp [h1, h2]
+  · simp [h1]
 
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
 
@@ -63,7 +72,43 @@ theorem cmp_spec (self other : AuthTokenId)
         ((compare (idNum self.auth_id) (idNum other.auth_id)).then
           (compare (self.authenticator_type : Std.I32).val
             (other.authenticator_type : Std.I32).val)) ⦄ := by
-  sorry
+  unfold cmp utils.SecureUserId.Insts.CoreCmpOrd.cmp
+  have hord1 : core.cmp.impls.OrdI64.cmp self.user_id other.user_id =
+      compare (idNum self.user_id) (idNum other.user_id) := by
+    simp [core.cmp.impls.OrdI64.cmp, idNum, compare, compareOfLessAndEq]
+  have hord2 : core.cmp.impls.OrdI64.cmp self.auth_id other.auth_id =
+      compare (idNum self.auth_id) (idNum other.auth_id) := by
+    simp [core.cmp.impls.OrdI64.cmp, idNum, compare, compareOfLessAndEq]
+  simp only [bind_ok, hord1]
+  cases hc1 : compare (idNum self.user_id) (idNum other.user_id) with
+  | lt => simp
+  | gt => simp
+  | eq =>
+    have h1 : self.user_id = other.user_id := by
+      have hval : (self.user_id : Std.I64).val = (other.user_id : Std.I64).val := by
+        simp [idNum, compare, compareOfLessAndEq] at hc1
+        split at hc1
+        · cases hc1
+        · split at hc1
+          · assumption
+          · cases hc1
+      exact Std.IScalar.val_eq_imp _ _ hval
+    simp only [hord2]
+    cases hc2 : compare (idNum self.auth_id) (idNum other.auth_id) with
+    | lt => simp
+    | gt => simp
+    | eq =>
+      have h2 : self.auth_id = other.auth_id := by
+        have hval : (self.auth_id : Std.I64).val = (other.auth_id : Std.I64).val := by
+          simp [idNum, compare, compareOfLessAndEq] at hc2
+          split at hc2
+          · cases hc2
+          · split at hc2
+            · assumption
+            · cases hc2
+        exact Std.IScalar.val_eq_imp _ _ hval
+      have h3 := (h h1 h2).2 self.authenticator_type other.authenticator_type
+      simp [h3]
 
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
 
@@ -84,7 +129,9 @@ theorem partial_cmp_spec (self other : AuthTokenId)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h
+  unfold partial_cmp
+  simp [ho]
 
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
 
@@ -105,7 +152,8 @@ theorem from_auth_token_spec (tok : HardwareAuthToken.HardwareAuthToken) :
       result =
         { user_id := tok.userId, auth_id := tok.authenticatorId,
           authenticator_type := tok.authenticatorType } ⦄ := by
-  sorry
+  unfold from_auth_token
+  simp
 
 end keystore2.database.perboot.AuthTokenId
 
@@ -127,6 +175,7 @@ theorem auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_i
     (h2 : a.auth_id = b.auth_id) :
     idEq a b
       = hatyEq a.authenticator_type b.authenticator_type := by
-  sorry
+  unfold idEq utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
+  simp [h1, h2]
 
 end Keystore2Verify.DatabasePerboot
