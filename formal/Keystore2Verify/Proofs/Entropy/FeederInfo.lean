@@ -32,6 +32,8 @@ theorem default_spec
     (hseed : ExternalsMore.HasherSeeded) :
     default ⦃ (result : FeederInfo) =>
       ∃ hm, result = { last_feed := hm } ∧ ents hm = [] ⦄ := by
-  sorry
+  obtain ⟨hm, hhm, hempty⟩ := hdef.2 hseed
+  unfold default
+  simp [hhm, hempty]
 
 end keystore2.entropy.FeederInfo.Insts.CoreDefaultDefault
