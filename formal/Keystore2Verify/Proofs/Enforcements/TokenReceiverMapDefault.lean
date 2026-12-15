@@ -35,6 +35,11 @@ theorem default_spec
     «default» ⦃ (result : TokenReceiverMap) =>
       ∃ m, result = { map_and_cleanup_counter := m } ∧
         ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄ := by
-  sorry
+  obtain ⟨chm, hchm, hents⟩ := hnew.2 hseed
+  have h26 : TokenReceiverMap.CLEANUP_PERIOD + 1#u8 = ok 26#u8 := by
+    unfold TokenReceiverMap.CLEANUP_PERIOD; rfl
+  obtain ⟨m, hm, hheld_m⟩ := hheld.2 (chm, 26#u8)
+  unfold «default»
+  simp [hchm, h26, hm, hheld_m, hents]
 
 end keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault

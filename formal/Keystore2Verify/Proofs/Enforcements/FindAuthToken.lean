@@ -37,7 +37,11 @@ theorem find_auth_token_with {F : Type}
     (c : core.cell.RefCell database.KeystoreDB)
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) :
     enforcements.Enforcements.find_auth_token hfn p = (findOnce hfn).call_once p c := by
-  sorry
+  simp only [enforcements.Enforcements.find_auth_token, hdb, bind_ok]
+  cases hp
+  · exact (hwith.2.1 lk p).2 c hcell
+  · exact (hwith.2.2.1 lk p).2 c hcell
+  · exact (hwith.2.2.2.1 lk p).2 c hcell
 
 /-- conditional: for one of the predicates that keystore2 passes, when the access to the thread's
 database panics (`cell lk = none`: its initialiser panics, globals.rs:68-91), `find_auth_token`
@@ -53,7 +57,11 @@ theorem find_auth_token_tls_panics {F : Type}
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     enforcements.Enforcements.find_auth_token hfn p = fail Error.panic := by
-  sorry
+  simp only [enforcements.Enforcements.find_auth_token, hdb, bind_ok]
+  cases hp
+  · exact (hwith.2.1 lk p).1 hcell
+  · exact (hwith.2.2.1 lk p).1 hcell
+  · exact (hwith.2.2.2.1 lk p).1 hcell
 
 /-- boundary(Arc::deref): the statement pins the per-boot state `pd` behind the shared `Arc` of the
 database `kd` (the model shows no contents of an `Arc`); the token set in it is process-wide state
@@ -82,7 +90,11 @@ theorem find_auth_token_closure_search {F : Type}
       ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
         ∀ y ∈ tokens pd, hfn.call p y = ok true →
           y.time_received.val ≤ x.time_received.val := by
-  sorry
+  have ⟨htot_find, hspec_find⟩ := hfind F hfn hp
+  obtain ⟨o, ho⟩ := htot_find pd p htot
+  refine ⟨o, ?_, hspec_find pd p o ho⟩
+  simp [enforcements.Enforcements.find_auth_token.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry.call_once,
+    hb, hd, database.KeystoreDB.find_auth_token_entry, hpd, ho]
 
 /-- conditional: the closure of `find_auth_token` panics when the database cell `c` is mutably
 borrowed (`RefCell::borrow` panics with `BorrowError`, enforcements.rs:661); this happens only if
@@ -94,7 +106,8 @@ theorem find_auth_token_closure_borrow_panics {F : Type}
     (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow c = fail Error.panic) :
     (findOnce hfn).call_once p c = fail Error.panic := by
-  sorry
+  simp [enforcements.Enforcements.find_auth_token.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RefCellKeystoreDBOptionAuthTokenEntry.call_once,
+    hb]
 
 /-- exact: the predicate of the search by challenge of `get_auth_tokens` (enforcements.rs:799-801)
 holds for an entry exactly when the token of the entry has the challenge `ch` and `satisfies` the
@@ -106,7 +119,8 @@ theorem get_auth_tokens_by_challenge_predicate (ch : utils.Challenge)
       if ch = x.auth_token.challenge then
         database.AuthTokenEntry.satisfies x (alloc.vec.Vec.deref v) t
       else ok false := by
-  sorry
+  simp [enforcements.Enforcements.get_auth_tokens.closure.Insts.CoreOpsFunctionFnTupleShared3AuthTokenEntryBool.call,
+    database.AuthTokenEntry.challenge, utils.Challenge.Insts.CoreCmpPartialEqChallenge.eq]
 
 /-- exact: the predicate of the search by age of `get_auth_tokens` (enforcements.rs:809-816) holds
 for an entry exactly when its age `now - time_received` does not overflow, is below `max_age`, and
@@ -120,7 +134,17 @@ theorem get_auth_tokens_by_age_predicate (now : database.BootTime) (max_age : St
         if age < max_age then database.AuthTokenEntry.satisfies x (alloc.vec.Vec.deref v) t
         else ok false
       | none => ok false := by
-  sorry
+  simp only [enforcements.Enforcements.get_auth_tokens.closure_1.Insts.CoreOpsFunctionFnTupleShared4AuthTokenEntryBool.call,
+    database.AuthTokenEntry.impl.time_received, database.BootTime.checked_sub, bind_ok]
+  cases h : I64.checked_sub now x.time_received with
+  | none =>
+    simp [h, lift, core.option.Option.map, core.option.Option.is_some_and]
+  | some age =>
+    simp [h, lift, core.option.Option.map, core.option.Option.is_some_and,
+      enforcements.Enforcements.get_auth_tokens.closure_1.closure.Insts.CoreOpsFunctionFnOnceTupleBootTimeBool.call_once,
+      database.BootTime.milliseconds,
+      P.Insts.CoreOpsFunctionFnOnceTupleI64BootTime.call_once,
+      database.BootTime.constructor]
 
 /-- exact: the predicate of `get_last_auth_time` (enforcements.rs:846) holds for an entry exactly
 when the token `satisfies` the one secure user id `sid` with the authenticator type `t`.
@@ -129,4 +153,5 @@ theorem get_last_auth_time_predicate (sid : utils.SecureUserId) (t : AuthType)
     (x : database.AuthTokenEntry) :
     lastAuthPredicate.call (sid, t) x =
       database.AuthTokenEntry.satisfies x (Array.to_slice (Array.make 1#usize [sid])) t := by
-  sorry
+  simp [enforcements.Enforcements.get_last_auth_time.closure.Insts.CoreOpsFunctionFnTupleShared2AuthTokenEntryBool.call,
+    lift]

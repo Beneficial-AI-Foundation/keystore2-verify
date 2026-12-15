@@ -35,6 +35,10 @@ theorem timestamp_spec (hat : AuthToken) (receiver : TsReceiver)
     timestamp hat receiver ⦃ (result : alloc.sync.Arc AuthRequest) =>
       ∃ m, (target result).state = AuthRequestState.TimeStamp m ∧
         held m = receiver ∧ slot (target result).hat = some hat ⦄ := by
-  sorry
+  obtain ⟨m, hm, hheld_m⟩ := hheld.2 receiver
+  obtain ⟨m1, hm1, hslot_m1⟩ := hslot.2 (some hat)
+  obtain ⟨a, ha, htarget_a⟩ := harc.2 { state := AuthRequestState.TimeStamp m, hat := m1 }
+  unfold timestamp
+  simp [hm, hm1, ha, htarget_a, hheld_m, hslot_m1]
 
 end keystore2.enforcements.AuthRequest

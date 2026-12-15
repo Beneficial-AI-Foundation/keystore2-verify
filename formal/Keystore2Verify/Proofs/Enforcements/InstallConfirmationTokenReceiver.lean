@@ -45,6 +45,7 @@ theorem install_confirmation_token_receiver_spec (self : Enforcements)
     install_confirmation_token_receiver self confirmation_token_receiver
       ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold install_confirmation_token_receiver
+  simp [hderef, hlock, core.result.Result.unwrap, hmut]
 
 end keystore2.enforcements.Enforcements

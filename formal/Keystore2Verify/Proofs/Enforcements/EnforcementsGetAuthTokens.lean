@@ -54,7 +54,9 @@ theorem enforcements_get_auth_tokens_by_challenge_clock_panics
       = ok (some e))
     (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic := by
-  sorry
+  dsimp [sidVec] at hfind
+  simp [enforcements.Enforcements.get_auth_tokens, hany, lift, hfind,
+    database.AuthTokenEntry.take_auth_token, hts]
 
 /-- boundary(get_timestamp_token): if the search by challenge finds nothing, the maximum age is not
 0, the search by age finds an entry, and `get_timestamp_token` panics because no secure clock
@@ -76,7 +78,9 @@ theorem enforcements_get_auth_tokens_by_age_clock_panics
       = ok (some e))
     (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic := by
-  sorry
+  dsimp [sidVec] at hfind hfind1
+  simp [enforcements.Enforcements.get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1,
+    database.AuthTokenEntry.take_auth_token, hts]
 
 /-- conditional: if the search by challenge fails with `er` (a panic when the thread-local
 database cannot be accessed, `find_auth_token_tls_panics`, or when its cell is mutably borrowed,
@@ -91,7 +95,8 @@ theorem enforcements_get_auth_tokens_search_fails
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er := by
-  sorry
+  dsimp [sidVec] at hfind
+  simp [enforcements.Enforcements.get_auth_tokens, hany, lift, hfind]
 
 end Keystore2Verify.Enforcements
 
@@ -174,6 +179,89 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
         find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' →
         (o' = none → NoMatchingAuthToken root detail result) ∧
         (∀ e, o' = some e → AuthTokenWithTimestamp root challenge e result)) ⦄ := by
-  sorry
+  dsimp [sidVec] at hfind
+  cases o with
+  | some e =>
+    obtain ⟨hks, r, hr⟩ := hfound e rfl
+    obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:835: Error in getting timestamp token.")
+    obtain ⟨s, hs⟩ := hfmt a
+    cases r with
+    | Ok tst =>
+      have hctx := hks.1 tst s
+      simp [get_auth_tokens, hany, lift, hfind, database.AuthTokenEntry.take_auth_token, hr, ha, hs,
+        core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
+        AuthTokenWithTimestamp]
+    | Err te =>
+      obtain ⟨e', hctx, hroot⟩ := hks.2 te s
+      simp [get_auth_tokens, hany, lift, hfind, database.AuthTokenEntry.take_auth_token, hr, ha, hs,
+        core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        AuthTokenWithTimestamp, hroot]
+  | none =>
+    obtain ⟨hzero, hnonzero⟩ := hnone rfl
+    by_cases hmax : auth_token_max_age_millis = 0#i64
+    · obtain ⟨hauthz, hdet, hrc⟩ := hzero hmax
+      dsimp [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
+      obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:826: No auth token found for the given challenge and passed-in auth token max age is zero.")
+      obtain ⟨s, hs⟩ := hfmt a
+      obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s
+      obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s
+      have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
+        Result.ok_injective (hctx.symm.trans hctx2)
+      injection heq with heq
+      subst heq
+      simp [get_auth_tokens, hany, lift, hfind, hmax, hrc, ha, hs, core.hint.must_use, hctx,
+        NoMatchingAuthToken, hroot, hdet_e]
+    · obtain ⟨now, o', hnow, hfind1, ho'none, ho'some⟩ := hnonzero hmax
+      dsimp [sidVec] at hfind1
+      cases o' with
+      | none =>
+        obtain ⟨hauthz, hdet, hrc⟩ := ho'none rfl
+        dsimp [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
+        obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:822: No auth token found.")
+        obtain ⟨s, hs⟩ := hfmt a
+        obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s
+        obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s
+        have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
+          Result.ok_injective (hctx.symm.trans hctx2)
+        injection heq with heq
+        subst heq
+        simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1, hrc, ha, hs,
+          core.hint.must_use, hctx, NoMatchingAuthToken, hroot, hdet_e]
+        intro now' o'' hnow' hfind1'
+        subst hnow'
+        dsimp [sidVec] at hfind1'
+        have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
+        subst ho''
+        simp
+      | some e =>
+        obtain ⟨hks, r, hr⟩ := ho'some e rfl
+        obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:835: Error in getting timestamp token.")
+        obtain ⟨s, hs⟩ := hfmt a
+        cases r with
+        | Ok tst =>
+          have hctx := hks.1 tst s
+          simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1,
+            database.AuthTokenEntry.take_auth_token, hr, ha, hs, core.hint.must_use, hctx,
+            core.result.Result.Insts.CoreOpsTry.branch, AuthTokenWithTimestamp]
+          intro now' o'' hnow' hfind1'
+          subst hnow'
+          dsimp [sidVec] at hfind1'
+          have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
+          subst ho''
+          simp
+        | Err te =>
+          obtain ⟨e', hctx, hroot⟩ := hks.2 te s
+          simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1,
+            database.AuthTokenEntry.take_auth_token, hr, ha, hs, core.hint.must_use, hctx,
+            core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            AuthTokenWithTimestamp, hroot]
+          intro now' o'' hnow' hfind1'
+          subst hnow'
+          dsimp [sidVec] at hfind1'
+          have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
+          subst ho''
+          simp
 
 end keystore2.enforcements.Enforcements
