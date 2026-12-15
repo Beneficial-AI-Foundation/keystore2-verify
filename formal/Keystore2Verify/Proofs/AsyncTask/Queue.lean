@@ -38,7 +38,10 @@ theorem queue_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
       b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true ⦄ := by
-  sorry
+  obtain ⟨hdisp, st, hlock, hcalls, hcall, hb⟩ := hc.1 b h
+  unfold queue
+  simp only [h, bind_ok, WP.spec_ok]
+  exact ⟨hb, hdisp, st, hlock, hcalls, hcall⟩
 
 end keystore2.async_task.AsyncTask
 
@@ -72,7 +75,10 @@ theorem queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
         (disposition = .boxedUnwindDropReturned ∨ disposition = .movedToQueue) ∧
           ∃ st, locked self = some st ∧ calls self () f hi_prio = [(st, true)] ∧
             (alwaysTrueCond inst).call_once () st = ok true) := by
-  sorry
+  obtain ⟨he, hbranch⟩ := hc.2 e hdrop h
+  refine ⟨?_, he, hbranch⟩
+  unfold queue
+  simp [h]
 
 end Keystore2Verify.AsyncTask
 
@@ -89,6 +95,6 @@ theorem call_once_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.
     (c : async_task.AsyncTask.queue.closure F) (_state : async_task.AsyncTaskState) :
     call_once inst c _state ⦃ (result : Bool) =>
       result = true ⦄ := by
-  sorry
+  simp [call_once]
 
 end keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
