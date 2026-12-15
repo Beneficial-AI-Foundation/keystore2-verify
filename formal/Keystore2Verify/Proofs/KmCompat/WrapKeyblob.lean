@@ -13,6 +13,18 @@ namespace keystore2.km_compat
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.KmCompat
 
+private lemma extend_from_slice_u8 (v : alloc.vec.Vec Std.U8) (s : Slice Std.U8)
+    (h : v.val.length + s.val.length ≤ Std.Usize.max) :
+    ∃ v', alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s = ok v' ∧
+      v'.val = v.val ++ s.val := by
+  unfold alloc.vec.Vec.extend_from_slice
+  have h' : v.length + s.length ≤ Std.Usize.max := h
+  obtain ⟨l, hl, hlv⟩ :
+      ∃ l, List.clone core.clone.CloneU8.clone s.val = ok l ∧ l.val = s.val := by
+    have hs := List.clone_spec (clone := core.clone.CloneU8.clone) (l := s.val) (fun _ _ => rfl)
+    cases hx : List.clone core.clone.CloneU8.clone s.val <;> rw [hx] at hs <;> simp_all
+  simp [h', hl, hlv]
+
 /-- **Spec theorem for `keystore2::km_compat::wrap_keyblob`**
 
 conditional: if `hmac_sha256` of the wrapper key and `keyblob` returns the tag `tag`, then
@@ -44,6 +56,42 @@ theorem wrap_keyblob_spec (root : anyhow.Error → ErrRoot) (keyblob : Slice Std
           v.val = KEYBLOB_PREFIX.val ++ keyblob.val ++ tag.val
       | .Err e => ∃ x, keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY keyblob = ok (.Err x) ∧
           root e = ErrRoot.crypto keystore2_crypto.error.Error.HmacSha256Failed ⦄ := by
-  sorry
+  have hn' : keystore2_crypto.HMAC_SHA256_LEN = ok 32#usize := hn
+  have hle_max : KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Usize.max := by
+    have : Std.Isize.max ≤ (Std.Usize.max : Int) := by
+      rcases System.Platform.numBits_eq with h | h <;>
+        simp [Std.Isize.max, Std.Usize.max, Std.Isize.numBits, Std.Usize.numBits, h]
+    omega
+  obtain ⟨i2, hi2, hi2v⟩ : ∃ i2, KEYBLOB_PREFIX.len + keyblob.len = ok i2 ∧
+      i2.val = KEYBLOB_PREFIX.length + keyblob.val.length := by
+    have hadd := UScalar.add_spec (x := KEYBLOB_PREFIX.len) (y := keyblob.len) (by scalar_tac)
+    cases hx : KEYBLOB_PREFIX.len + keyblob.len <;> rw [hx] at hadd <;> simp_all [Slice.len]
+  obtain ⟨i4, hi4, _⟩ : ∃ i4, i2 + 32#usize = ok i4 ∧
+      i4.val = KEYBLOB_PREFIX.length + keyblob.val.length + 32 := by
+    have hadd := UScalar.add_spec (x := i2) (y := 32#usize) (by scalar_tac)
+    cases hx : i2 + 32#usize <;> rw [hx] at hadd <;> simp_all
+  obtain ⟨r1, hr1, hr1v⟩ := extend_from_slice_u8 (alloc.vec.Vec.with_capacity Std.U8 i4)
+    KEYBLOB_PREFIX (by simp [alloc.vec.Vec.with_capacity])
+  obtain ⟨r2, hr2, hr2v⟩ := extend_from_slice_u8 r1 keyblob
+    (by simp [hr1v, alloc.vec.Vec.with_capacity]; scalar_tac)
+  obtain ⟨r, hr, htaglen, herr⟩ := hh KEYBLOB_HMAC_KEY keyblob
+  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/km_compat.rs:96: failed to calculate HMAC-SHA256")
+  obtain ⟨s, hs⟩ := hfmt a
+  unfold wrap_keyblob
+  simp only [hi2, bind_ok, hn', hi4, hr1, hr2, hr, ha, hs, core.hint.must_use]
+  cases r with
+  | Ok tag =>
+    have htag32 := htaglen tag rfl
+    obtain ⟨r3, hr3, hr3v⟩ := extend_from_slice_u8 r2 (alloc.vec.Vec.deref tag)
+      (by simp [hr2v, hr1v, alloc.vec.Vec.with_capacity, alloc.vec.Vec.deref, htag32]; omega)
+    simp only [hctx.1 tag s, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hr3, WP.spec_ok]
+    exact ⟨tag, rfl, by simp [hr3v, hr2v, hr1v, alloc.vec.Vec.with_capacity, alloc.vec.Vec.deref]⟩
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    have hx := herr x rfl
+    subst hx
+    simp [he, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, hroot]
 
 end keystore2.km_compat
