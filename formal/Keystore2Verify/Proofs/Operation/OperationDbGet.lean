@@ -46,7 +46,14 @@ theorem operation_db_get_slot {I : Type}
     (hw : v.val[index.val]? = some w) (hu : WeakUpgradeSpec obs w)
     (hb : (obs.strongCount w : Int) ≤ Std.Isize.max) :
     obs.outcome w (operationDbGet self index) := by
-  sorry
+  unfold operationDbGet
+  simp only [hlock, core.result.Result.expect, bind_ok, hderef]
+  have hget : core.slice.Slice.get
+      (core.slice.index.SliceIndexUsizeSlice (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+      (alloc.vec.Vec.deref v) index = ok (some w) := by
+    simp [core.slice.Slice.get, alloc.vec.Vec.deref, hw]
+  simp only [hget, bind_ok, hand.2]
+  exact hu hb
 
 /-- conditional: if the lock is poisoned (`Mutex::lock` returns an error `pe`), `get` panics
 (`expect`): it returns `fail`. Hypothesis: the outcome of `Mutex::lock`. -/
@@ -55,7 +62,8 @@ theorem operation_db_get_poisoned (self : operation.OperationDb) (index : Std.Us
       operation.Operation alloc.alloc.Global))))
     (hlock : Mutex.lock self.operations = ok (.Err pe)) :
     operationDbGet self index = fail Error.panic := by
-  sorry
+  unfold operationDbGet
+  simp [hlock, core.result.Result.expect]
 
 end Keystore2Verify.Operation
 
@@ -81,6 +89,14 @@ theorem get_spec (hand : OptionAndThenSpec)
     (hw : v.val.length ≤ index.val) :
     get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
       result = none ⦄ := by
-  sorry
+  unfold get
+  simp only [hlock, core.result.Result.expect, bind_ok, hderef]
+  have hget : core.slice.Slice.get
+      (core.slice.index.SliceIndexUsizeSlice (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+      (alloc.vec.Vec.deref v) index = ok none := by
+    have hnone : v.val[index.val]? = none := List.getElem?_eq_none hw
+    simp [core.slice.Slice.get, alloc.vec.Vec.deref, hnone]
+  simp only [hget, bind_ok, hand.1 ExternalsMore.DropSafe.captureless]
+  simp
 
 end keystore2.operation.OperationDb

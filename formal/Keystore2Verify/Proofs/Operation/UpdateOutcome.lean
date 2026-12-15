@@ -34,6 +34,23 @@ theorem update_outcome_spec {T : Type} (self : operation.Operation)
             (∀ a b, e = .Binder a b → se = ResponseCode.ResponseCode.SYSTEM_ERROR) ∧
             (∀ a, e = .BinderTransaction a →
               se = ResponseCode.ResponseCode.SYSTEM_ERROR) ⦄ := by
-  sorry
+  cases err with
+  | Ok _ =>
+    unfold update_outcome
+    simp
+  | Err e =>
+    cases e with
+    | Rc r =>
+      unfold update_outcome error.error_to_serialized_error
+      simp
+    | Km ec =>
+      unfold update_outcome error.error_to_serialized_error
+      simp
+    | Binder _ _ =>
+      unfold update_outcome error.error_to_serialized_error
+      simp
+    | BinderTransaction _ =>
+      unfold update_outcome error.error_to_serialized_error
+      simp
 
 end keystore2.operation.Operation

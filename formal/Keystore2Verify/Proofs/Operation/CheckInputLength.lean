@@ -34,6 +34,16 @@ theorem check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice 
       match result with
       | .Ok _ => data.length ≤ 32768
       | .Err e => 32768 < data.length ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) ⦄ := by
-  sorry
+  unfold check_input_length operation.MAX_RECEIVE_DATA
+  by_cases hlen : 32768 < data.length
+  · have hgt : data.len > 32768#usize := by scalar_tac
+    have hrc' := (hrc hlen).2.2.1
+    unfold ExternalsMore.AidlConstAssumption at hrc'
+    obtain ⟨e, he, hroot⟩ := hnew hlen () (error.Error.Rc 21#i32)
+    have hmust' := hmust hlen e
+    simp [hgt, hrc', anyhow.kind.TraitKind.anyhow_kind.default, he, hmust', hlen, hroot]
+  · have hle : ¬ (data.len > 32768#usize) := by scalar_tac
+    simp [hle]
+    scalar_tac
 
 end keystore2.operation.Operation
