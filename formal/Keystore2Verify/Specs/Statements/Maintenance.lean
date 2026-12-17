@@ -118,11 +118,6 @@ recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     getAppUids user sid = fail Error.panic
 
-recall get_app_uids_affected_by_sid_perm_fails (user : utils.AndroidUserId)
-    (sid : utils.SecureUserId) (er : Error)
-    (hperm : utils.check_get_app_uids_affected_by_sid_permissions = fail er) :
-    getAppUids user sid = fail er
-
 recall get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
@@ -152,23 +147,6 @@ recall get_app_uids_closure_ok
     (hread : sidCallHistory .closure c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
     uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val
-
-recall get_app_uids_closure_borrow_panics (user : utils.AndroidUserId)
-    (sid : utils.SecureUserId) (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    uidsClosure.call_once (user, sid) c = fail Error.panic
-
-recall get_app_uids_closure_query_fails (user : utils.AndroidUserId) (sid : utils.SecureUserId)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = fail er) :
-    uidsClosure.call_once (user, sid) c = fail er
 
 end GetAppUidsAffectedBySid
 

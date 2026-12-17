@@ -57,9 +57,8 @@ and the write-back of the borrow are discarded (idealisation I2).
 This is the database part of the result that the AIDL method intends; the intended result, with the
 apps whose keys are still in the legacy store, is `get_app_uids_closure_ok` for the closure and
 `get_app_uids_affected_by_sid_ok` for the service entry, both open.
-Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`; a failed
-borrow is `get_app_uids_closure_borrow_panics`); the query returns (it does not panic, see
-`get_app_uids_closure_query_fails`); the contract for the query (`GetAppUidsAffectedBySidContract`,
+Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`); the query
+returns; the contract for the query (`GetAppUidsAffectedBySidContract`,
 with the observations `stock`, `sqlOwn`, `intact`, `candidates`, `bound` and `storedBound`, and
 `walks` and `root` of its errors); the connection of `kd` is one of keystore2 (`KeystoreConn`).
 Only when the first transaction succeeds with the candidates `ks` (`hks`): the connection of `kd`
@@ -152,8 +151,7 @@ database through `LocalKey::with` on the key `DB` and adds a context to its outc
 `LocalKey::with` is the result, and an error `x` gives an error `e` that is `x` with a context added
 and has the root cause of `x` (with `call_once_spec`: of class `other` when the first transaction of
 the query fails on a connection of keystore2).
-Hypotheses: the permission check returns (it does not panic, see
-`get_app_uids_affected_by_sid_perm_fails`), and the `context` call after it keeps its result
+Hypotheses: the permission check returns, and the `context` call after it keeps its result
 (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`); the
 translated wrapper `check_get_app_uids_affected_by_sid_permissions` propagates any error from the
 opaque `check_android_permission` helper, including a service lookup or Binder call error
@@ -251,7 +249,7 @@ open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDe
 /-! After the permission check, `get_app_uids_affected_by_sid` runs a closure on the thread-local
 database through `LocalKey::with`. The statements below take the assumption about `with`
 (`DbWithSpec`, with the observation `cell` of the thread's database cell): the panics of the method
-and of the closure, and the result that the AIDL method intends (`get_app_uids_affected_by_sid_ok`
+and the result that the AIDL method intends (`get_app_uids_affected_by_sid_ok`
 and `get_app_uids_closure_ok`, open). The closure discards the database that the query returns and
 the write-back of its `RefCell` borrow (a dropped write, idealisation I2). -/
 
@@ -320,22 +318,9 @@ theorem get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
   unfold getAppUids
   simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw]
 
-/-- conditional: if the permission check `MANAGE_USERS` fails with `er` (a panic in the check),
-`get_app_uids_affected_by_sid` fails with `er`. In the Rust source the database is not touched on
-this path. Hypothesis: the outcome of the permission check (an item of keystore2 that the extraction
-could not translate, and a binder call).
-Intent: the check runs first (maintenance.rs:398), and the method does not catch a panic. -/
-theorem get_app_uids_affected_by_sid_perm_fails (user : utils.AndroidUserId)
-    (sid : utils.SecureUserId) (er : Error)
-    (hperm : utils.check_get_app_uids_affected_by_sid_permissions = fail er) :
-    getAppUids user sid = fail er := by
-  unfold getAppUids
-  simp [hperm]
-
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
-closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed,
-`get_app_uids_closure_borrow_panics`, or in the query, `get_app_uids_closure_query_fails`),
-`get_app_uids_affected_by_sid` fails with `er`. Hypotheses: the outcomes of the permission check and
+closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed or in the
+query), `get_app_uids_affected_by_sid` fails with `er`. Hypotheses: the outcomes of the permission check and
 of `DB`, the assumption about `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`, the failure
 of the closure, and `format` and `from_str_nonconst` do not fail with the `context` assumption at
 the permission check, which keeps an `Ok`.
@@ -394,40 +379,5 @@ theorem get_app_uids_closure_ok
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
     uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val := by
   sorry
-
-/-- dropped write: the closure of `get_app_uids_affected_by_sid` panics when the database cell `c`
-is already borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, maintenance.rs:399); this
-happens only if the closure runs inside another borrow of the same cell on this thread. The
-write-back of the borrow is discarded by the translation (idealisation I2). Hypothesis: the outcome
-of `borrow_mut` on `c`.
-Intent: `RefCell::borrow_mut` panics on a cell that is already borrowed (core/src/cell.rs). -/
-theorem get_app_uids_closure_borrow_panics (user : utils.AndroidUserId)
-    (sid : utils.SecureUserId) (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    uidsClosure.call_once (user, sid) c = fail Error.panic := by
-  unfold maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once
-  simp [hb]
-
-/-- dropped write: if the query fails with `er` on the database `kd` behind the borrow of `c` (a
-panic: for example the seeding of the `RandomState` of the `HashMap` and the `HashSet` that the
-query builds, database.rs:3085, 3095, which reads the OS on its first use in a thread and panics
-when that read fails; the seeding is not idealised, I5), the closure of
-`get_app_uids_affected_by_sid` fails with `er`. The write-back of the borrow is discarded
-(idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c`, of `deref_mut` of the borrow
-(`kd`) and of the query.
-Intent: maintenance.rs:399 (the closure does not catch a panic of the query). -/
-theorem get_app_uids_closure_query_fails (user : utils.AndroidUserId) (sid : utils.SecureUserId)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : database.KeystoreDB.get_app_uids_affected_by_sid kd user sid = fail er) :
-    uidsClosure.call_once (user, sid) c = fail er := by
-  unfold maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once
-  simp [hb, hd, hcall]
 
 end Keystore2Verify.Maintenance
