@@ -1,9 +1,22 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.EcCrypto.PublicKey
 import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::ec_crypto::encrypt_message`
+
+Specifications for ephemeral-key ECDH + AES-GCM message encryption.
+
+Source: "keystore2/src/ec_crypto.rs"
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -25,7 +38,7 @@ private theorem enc_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er �
     (hl : ResultContextAssumption rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
     (h : ctx r c = ok (.Ok v)) : r = .Ok v := by
   cases r with
-  | Ok v' => rw [hl.1] at h; simp at h; rw [h]
+  | Ok v' => rw [hl.1] at h; simp only [ok.injEq, core.result.Result.Ok.injEq] at h; rw [h]
   | Err x => obtain ⟨e, he, -⟩ := hl.2 x c; rw [he] at h; simp at h
 
 /-- A walked `context` call that preserves `Err` and returns `Ok v` was given `Ok v`. -/
@@ -38,7 +51,10 @@ private theorem enc_walked_ctx_ok_of {T : Type} {walks : anyhow.Error → Prop}
       anyhow.Error.Insts.AnyhowContextExtStdError
       alloc.string.String.Insts.CoreFmtDisplay r c = ok (.Ok v)) : r = .Ok v := by
   cases r with
-  | Ok v' => rw [hl.1 (Or.inl rfl)] at h; simp at h; rw [h]
+  | Ok v' =>
+    rw [hl.1 (Or.inl rfl)] at h
+    simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+    rw [h]
   | Err x => exact absurd h (herr x c v)
 
 /-- conditional: if `generate`, `public_key`, `generate_salt`, `agree_key` and `aes_gcm_encrypt` all
@@ -118,8 +134,8 @@ theorem encrypt_message_ok_lengths (walks : anyhow.Error → Prop) (root : anyho
       ok (.Ok (spk, salt, iv, ct, tag)) ∧
       salt.val.length = 16 ∧ iv.val.length = 12 ∧ tag.val.length = 16 ∧
       ct.val.length = message.length := by
-  have h := encrypt_message_ok walks root hargs hfmt hc82 hc83 hc84 hc93 hc95 recipient message k spk
-    salt key ks ct iv tag hg hpk hs ha hd he
+  have h := encrypt_message_ok walks root hargs hfmt hc82 hc83 hc84 hc93 hc95 recipient message k
+    spk salt key ks ct iv tag hg hpk hs ha hd he
   obtain ⟨hct, hiv, htag⟩ := haes _ _ _ _ _ he
   exact ⟨h, hsalt _ hs, hiv, htag, hct⟩
 
@@ -128,9 +144,9 @@ theorem encrypt_message_ok_lengths (walks : anyhow.Error → Prop) (root : anyho
 `message`. The hypothesis is the returned value; the outcomes of the calls inside are not assumed.
 Hypotheses: the `context` assumptions `AnyWalkedCtxSpec` and `AnyCtxPreservesErrSpec` at line 83 and
 `CryptoCtxSpec` at line 95, the vector-valued `CryptoCtxSpec`, which covers both the salt `context`
-(line 84) and the `context` inside `public_key` (these assumptions let an `Ok` after `context` come only
-from an `Ok` before it), the length assumptions `EcPointPointToOctSpec`, `KeystoreCryptoGenerateSaltSpec`
-and `AesGcmEncryptSpec`, and the returned value. -/
+(line 84) and the `context` inside `public_key` (these assumptions let an `Ok` after `context`
+come only from an `Ok` before it), the length assumptions `EcPointPointToOctSpec`,
+`KeystoreCryptoGenerateSaltSpec` and `AesGcmEncryptSpec`, and the returned value. -/
 theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hc83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
@@ -159,7 +175,7 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := enc_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   obtain ⟨r2, hpk, h⟩ := enc_bind_ok h
@@ -173,7 +189,7 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := enc_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   rw [enc_walked_ctx_ok_of hc83 herr83 _ _ _ hr3] at hpk
@@ -188,7 +204,7 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := enc_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   rw [enc_ctx_ok_of hc84 _ _ _ hr5] at hs4
@@ -203,7 +219,7 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := enc_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   obtain ⟨s10, -, h⟩ := enc_bind_ok h
@@ -218,11 +234,11 @@ theorem encrypt_message_ok_lengths_of_result (walks : anyhow.Error → Prop)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := enc_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   rw [enc_ctx_ok_of hc95 _ _ _ hr9] at hr8
-  simp at h
+  simp only [uncurry_apply_pair, ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h
   obtain ⟨hct, hiv, htag⟩ := haes _ _ _ _ _ hr8
   exact ⟨public_key_ok_length_of_result root hc84 hoct _ _ hpk, hsalt _ hs4, hiv, htag, hct⟩

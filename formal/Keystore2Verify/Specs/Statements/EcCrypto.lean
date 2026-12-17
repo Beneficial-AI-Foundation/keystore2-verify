@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.EcCrypto.Generate
 import Keystore2Verify.Proofs.EcCrypto.FromPrivateKey
 import Keystore2Verify.Proofs.EcCrypto.PrivateKey
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 import Keystore2Verify.Proofs.EcCrypto.EncryptMessage
 import Keystore2Verify.Proofs.EcCrypto.DecryptMessage
 import Keystore2Verify.Proofs.EcCrypto.Satisfiable
+
+/-!
+# Exported statements for `EcCrypto`
+
+The statements of `Proofs/EcCrypto/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2

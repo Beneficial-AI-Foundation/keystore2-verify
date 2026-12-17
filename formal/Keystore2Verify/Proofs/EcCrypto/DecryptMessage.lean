@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.EcCrypto.AgreeKey
@@ -48,7 +53,7 @@ private theorem dec_ctx_ok_of {T E Er C : Type} {rE : E → ErrRoot} {rt : Er �
     (hl : ResultContextAssumption rE rt ctx) (r : core.result.Result T E) (c : C) (v : T)
     (h : ctx r c = ok (.Ok v)) : r = .Ok v := by
   cases r with
-  | Ok v' => rw [hl.1] at h; simp at h; rw [h]
+  | Ok v' => rw [hl.1] at h; simp only [ok.injEq, core.result.Result.Ok.injEq] at h; rw [h]
   | Err x => obtain ⟨e, he, -⟩ := hl.2 x c; rw [he] at h; simp at h
 
 /-- conditional: if `public_key`, `agree_key` (version `Current`) and the first `aes_gcm_decrypt`
@@ -121,7 +126,7 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := dec_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   obtain ⟨r1, -, h⟩ := dec_bind_ok h
@@ -135,16 +140,18 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := dec_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   obtain ⟨s3, -, h⟩ := dec_bind_ok h
   obtain ⟨r3, hr3, h⟩ := dec_bind_ok h
   rcases r3 with p' | e1
-  · simp [Result.or_else] at h
+  · simp only [Result.or_else, ite_self, bind_ok, uncurry_apply_pair, ok.injEq,
+      core.result.Result.Ok.injEq] at h
     subst h
     exact hlen _ _ _ _ _ hr3
-  simp [Result.or_else, closureCallOnce] at h
+  simp only [Result.or_else, closureCallOnce, uncurry_apply_pair, Std.bind_assoc, ite_self,
+    bind_ok, Std.bind_pure] at h
   obtain ⟨r, -, h⟩ := dec_bind_ok h
   obtain ⟨a, -, h⟩ := dec_bind_ok h
   obtain ⟨s6, -, h⟩ := dec_bind_ok h
@@ -156,7 +163,7 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
       CoreOpsTry_traitFromResidualResult.from_residual,
       FromSame.from] at h
   obtain ⟨cf, hcf, h⟩ := dec_bind_ok h
-  simp [CoreOpsTry.branch] at hcf
+  simp only [CoreOpsTry.branch, ok.injEq] at hcf
   subst hcf
   dsimp only at h
   obtain ⟨s8, -, h⟩ := dec_bind_ok h
@@ -170,11 +177,11 @@ theorem decrypt_message_ok_length_of_result (root : anyhow.Error → ErrRoot)
 /-- conditional: if `public_key` and `agree_key` (version `Current`) return `Ok`, the first
 `aes_gcm_decrypt` returns `Err e1`, whatever `e1` is, `agree_key` with the version `LegacyTruncated`
 returns `Ok`, and the second `aes_gcm_decrypt` returns `Ok p`, then `decrypt_message` returns `Ok
-p`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the `context` assumptions `AnyWalkedCtxSpec`
-at lines 117 and 129 and `CryptoCtxSpec` at line 131, and the outcomes of the calls. Model limit:
-the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the version
-is used. A run in which one of these shared steps gives different outcomes in the two calls is
-outside the model. -/
+p`. Hypotheses: the shared assumptions for `from_str_nonconst` and `format`, the `context`
+assumptions `AnyWalkedCtxSpec` at lines 117 and 129 and `CryptoCtxSpec` at line 131, and the
+outcomes of the calls. Model limit: the two `agree_key` calls run the same `hkdf_extract` and
+point-conversion steps before the version is used. A run in which one of these shared steps gives
+different outcomes in the two calls is outside the model. -/
 theorem decrypt_message_ok_legacy (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)
     (hc : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
@@ -260,11 +267,11 @@ theorem decrypt_message_err_agree_key (walks : anyhow.Error → Prop) (root : an
 `Err e`, then `decrypt_message` returns an error with the same root cause as `e`. The first error
 `e1` does not matter. In the Rust source the `?` of line 129 returns at this point, before the
 second `aes_gcm_decrypt` is called. Hypotheses: the shared assumptions for `from_str_nonconst` and
-`format`, the `context` assumption `AnyWalkedCtxSpec` at lines 117 and 129, and the outcomes of the calls. The
-statement covers an error of the legacy `agree_key` at a step that depends on the version. Model
-limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion steps before the
-version is used. A run in which one of these shared steps gives different outcomes in the two calls
-is outside the model. -/
+`format`, the `context` assumption `AnyWalkedCtxSpec` at lines 117 and 129, and the outcomes of
+the calls. The statement covers an error of the legacy `agree_key` at a step that depends on the
+version. Model limit: the two `agree_key` calls run the same `hkdf_extract` and point-conversion
+steps before the version is used. A run in which one of these shared steps gives different outcomes
+in the two calls is outside the model. -/
 theorem decrypt_message_err_legacy_agree_key (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hargs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec)

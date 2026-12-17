@@ -1,7 +1,20 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::ec_crypto::agree_key`
+
+Specifications for ECDH key agreement and HKDF derivation.
+
+Source: "keystore2/src/ec_crypto.rs"
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -367,50 +380,50 @@ theorem agree_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
   obtain ⟨r, hr, a, ha, t, ht, c, hc, cf, hcf, h⟩ := h
   rcases c with v | e
   swap
-  · simp at hcf; subst hcf
+  · simp only [ok.injEq] at hcf; subst hcf
     simp [resultFromResidual] at h
-  simp at hcf; subst hcf
+  simp only [ok.injEq] at hcf; subst hcf
   simp only [Keystore2Verify.BootLevelKeys.bind_eq_ok_iff, ok.injEq,
     exists_eq_left'] at h
   obtain ⟨s2, hd1, r2, hr2, a2, ha2, t2, ht2, c2, hc2, cf2, hcf2, h⟩ := h
   rcases c2 with v | e
   swap
-  · simp at hcf2; subst hcf2
+  · simp only [ok.injEq] at hcf2; subst hcf2
     simp [resultFromResidual] at h
-  simp at hcf2; subst hcf2
+  simp only [ok.injEq] at hcf2; subst hcf2
   simp only [Keystore2Verify.BootLevelKeys.bind_eq_ok_iff, ok.injEq,
     exists_eq_left'] at h
   obtain ⟨r4, hr4, a3, ha3, t3, ht3, c3, hc3, cf3, hcf3, h⟩ := h
   rcases c3 with v | e
   swap
-  · simp at hcf3; subst hcf3
+  · simp only [ok.injEq] at hcf3; subst hcf3
     simp [resultFromResidual] at h
-  simp at hcf3; subst hcf3
+  simp only [ok.injEq] at hcf3; subst hcf3
   simp only [Keystore2Verify.BootLevelKeys.bind_eq_ok_iff, ok.injEq,
     exists_eq_left'] at h
   obtain ⟨eps, hg, r6, hr6, a4, ha4, t4, ht4, c4, hc4, cf4, hcf4, h⟩ := h
   rcases c4 with v | e
   swap
-  · simp at hcf4; subst hcf4
+  · simp only [ok.injEq] at hcf4; subst hcf4
     simp [resultFromResidual] at h
-  simp at hcf4; subst hcf4
+  simp only [ok.injEq] at hcf4; subst hcf4
   simp only [Keystore2Verify.BootLevelKeys.bind_eq_ok_iff, ok.injEq,
     exists_eq_left'] at h
   obtain ⟨s9, hd4, s10, hd5, r8, hr8, a5, ha5, t5, ht5, c5, hc5, cf5, hcf5, h⟩ := h
   rcases c5 with v | e
   swap
-  · simp at hcf5; subst hcf5
+  · simp only [ok.injEq] at hcf5; subst hcf5
     simp [resultFromResidual] at h
-  simp at hcf5; subst hcf5
+  simp only [ok.injEq] at hcf5; subst hcf5
   simp only [Keystore2Verify.BootLevelKeys.bind_eq_ok_iff, ok.injEq,
     exists_eq_left'] at h
   obtain ⟨s13, hd6, s14, hl14, r10, hr10, a6, ha6, t6, ht6, c6, hc6, cf6, hcf6, h⟩ := h
   rcases ctx_cases hz _ _ _ hc6 with ⟨v6, rfl, rfl⟩ | ⟨e, e', rfl, rfl⟩
   swap
-  · simp at hcf6; subst hcf6
+  · simp only [ok.injEq] at hcf6; subst hcf6
     simp [resultFromResidual] at h
-  simp at hcf6; subst hcf6
-  simp at h; subst h
+  simp only [ok.injEq] at hcf6; subst hcf6
+  simp only [ok.injEq, core.result.Result.Ok.injEq] at h; subst h
   obtain ⟨s, hs, hl⟩ := hlen _ _ _ _ hr10
   exact ⟨s, hs, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩
 

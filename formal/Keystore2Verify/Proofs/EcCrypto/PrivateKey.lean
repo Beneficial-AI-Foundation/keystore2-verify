@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `ECDHPrivateKey::private_key`
+
+Specifications for serializing an `ECDHPrivateKey` to bytes.
+
+Source: "keystore2/src/ec_crypto.rs"
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -18,8 +31,7 @@ theorem private_key_ok (root : anyhow.Error → ErrRoot)
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:42: marshalling failed")
   obtain ⟨s, hs⟩ := hfmt a
   unfold ec_crypto.ECDHPrivateKey.private_key
-  simp [hm, ha, hs, core.hint.must_use]
-  exact hctx.1 _ _
+  simp [hm, ha, hs, core.hint.must_use, hctx.1]
 
 /-- conditional: if `ec_key_marshal_private_key key` returns `Ok z`, then `private_key key` returns
 `Ok z` and `z` has 73 bytes. Hypotheses: the assumptions of `private_key_ok`, the length assumption
@@ -49,8 +61,7 @@ theorem private_key_err (root : anyhow.Error → ErrRoot)
   obtain ⟨e', h1, h2⟩ := hctx.2 e s
   refine ⟨e', ?_, h2⟩
   unfold ec_crypto.ECDHPrivateKey.private_key
-  simp [hm, ha, hs, core.hint.must_use]
-  exact h1
+  simp [hm, ha, hs, core.hint.must_use, h1]
 
 /-- Length of the private key bytes returned to the caller. -/
 theorem private_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
@@ -69,7 +80,8 @@ theorem private_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
       | ret s =>
         cases r with
         | Ok z' =>
-          simp [hm, hA, hF, core.hint.must_use, hctx.1] at h
+          simp only [hm, hA, hF, core.hint.must_use, hctx.1, bind_ok, ok.injEq,
+            core.result.Result.Ok.injEq] at h
           subst h
           exact hlen self _ hm
         | Err e =>

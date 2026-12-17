@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `ECDHPrivateKey::public_key`
+
+Specifications for serializing the public key of an `ECDHPrivateKey`.
+
+Source: "keystore2/src/ec_crypto.rs"
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -22,8 +35,7 @@ theorem public_key_ok (root : anyhow.Error → ErrRoot)
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/ec_crypto.rs:48: marshalling failed")
   obtain ⟨s, hs⟩ := hfmt a
   unfold ec_crypto.ECDHPrivateKey.public_key
-  simp [hkey, hpt, hoct, ha, hs, core.hint.must_use]
-  exact hctx.1 _ _
+  simp [hkey, hpt, hoct, ha, hs, core.hint.must_use, hctx.1]
 
 /-- conditional: under the hypotheses of `public_key_ok` and the length assumption
 `EcPointPointToOctSpec`, `public_key` returns `Ok v` and `v` has between 1 and 133 bytes. -/
@@ -59,8 +71,7 @@ theorem public_key_err (root : anyhow.Error → ErrRoot)
   obtain ⟨e', h1, h2⟩ := hctx.2 e s
   refine ⟨e', ?_, h2⟩
   unfold ec_crypto.ECDHPrivateKey.public_key
-  simp [hkey, hpt, hoct, ha, hs, core.hint.must_use]
-  exact h1
+  simp [hkey, hpt, hoct, ha, hs, core.hint.must_use, h1]
 
 /-- conditional: if `get_point` returns `fail x` on the point of the key, then
 `public_key` returns the same `fail x`. In the Rust source `ec_point_point_to_oct` follows
@@ -96,7 +107,8 @@ theorem public_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
           | ret s =>
             cases r with
             | Ok v' =>
-              simp [hk, hp, ho, hA, hF, core.hint.must_use, hctx.1] at h
+              simp only [hk, hp, ho, hA, hF, core.hint.must_use, hctx.1, bind_ok, ok.injEq,
+                core.result.Result.Ok.injEq] at h
               subst h
               exact hlen _ _ ho
             | Err e =>

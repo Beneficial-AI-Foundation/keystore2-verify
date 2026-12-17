@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `ECDHPrivateKey::from_private_key`
+
+Specifications for constructing an `ECDHPrivateKey` from raw key bytes.
+
+Source: "keystore2/src/ec_crypto.rs"
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -21,8 +34,7 @@ theorem from_private_key_ok (root : anyhow.Error → ErrRoot)
   unfold ec_crypto.ECDHPrivateKey.from_private_key
   open core.result.Result P.Insts.CoreOpsFunctionFnOnceTupleECKeyECDHPrivateKey in
   simp [hparse, ha, hs, map, core.hint.must_use, ec_crypto.ECDHPrivateKey.constructor,
-    call_once]
-  exact hctx.1 _ _
+    call_once, hctx.1]
 
 /-- conditional: if `ec_key_parse_private_key buf` returns `Err e`, then `from_private_key buf`
 returns an error whose root cause is the crypto error `e`. Hypotheses: the same assumptions as
@@ -41,8 +53,7 @@ theorem from_private_key_err (root : anyhow.Error → ErrRoot)
   unfold ec_crypto.ECDHPrivateKey.from_private_key
   open core.result.Result P.Insts.CoreOpsFunctionFnOnceTupleECKeyECDHPrivateKey in
   simp [hparse, ha, hs, map, core.hint.must_use, ec_crypto.ECDHPrivateKey.constructor,
-    call_once]
-  exact h1
+    call_once, h1]
 
 end Keystore2Verify.EcCrypto
 
