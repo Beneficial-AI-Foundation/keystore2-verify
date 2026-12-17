@@ -45,3 +45,12 @@ recall partial_cmp_spec (self other : SharedSecretParticipant)
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
+
+namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreFmtDisplay
+open Aeneas Aeneas.Std Result
+
+recall fmt_spec (self : SharedSecretParticipant) (f : core.fmt.Formatter) :
+    fmt self f ⦃ (_ : core.result.Result Unit core.fmt.Error × core.fmt.Formatter) =>
+      True ⦄
+
+end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreFmtDisplay

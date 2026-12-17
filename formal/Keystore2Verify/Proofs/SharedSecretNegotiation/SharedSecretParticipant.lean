@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SharedSecretParticipant`
@@ -166,3 +167,44 @@ theorem partial_cmp_spec (self other : SharedSecretParticipant)
   simp [ho]
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
+
+namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreFmtDisplay
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.StepAdapters
+open android_hardware_security_sharedsecret.aidl.android.hardware.security.sharedsecret
+
+/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::fmt::Display for
+keystore2::shared_secret_negotiation::SharedSecretParticipant}::fmt`**
+
+termination only: `fmt` formats an `Aidl` participant as `"{descriptor}/{instance}"` and a
+`Hidl` participant as `"{package}@V{ma}.{mi}::{interface}/{strongbox|default}"` into `f` without
+panicking for any `SharedSecretParticipant` and `Formatter`.
+dropped effect: in extraction, `core::fmt::Arguments` is erased to `Unit` (idealisation I10) and
+`core::fmt::Formatter::write_fmt` drops written text, formatter state updates, and underlying
+write errors (`Aeneas/Std/Core/Fmt.lean`), so neither the formatted output nor `fmt::Result` error
+propagation is constrained here.
+Intent: shared_secret_negotiation.rs:65-82. -/
+@[step]
+theorem fmt_spec (self : SharedSecretParticipant) (f : core.fmt.Formatter) :
+    fmt self f ⦃ (_ : core.result.Result Unit core.fmt.Error × core.fmt.Formatter) =>
+      True ⦄ := by
+  unfold fmt
+  cases self with
+  | Aidl «instance» =>
+    unfold ISharedSecret.ISharedSecret.get_descriptor.default
+    step*
+    unfold core.fmt.Formatter.write_fmt
+    step*
+  | Hidl is_strongbox p =>
+    rcases p with ⟨ma, mi⟩
+    cases is_strongbox
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      step*
+      unfold core.fmt.Formatter.write_fmt
+      step*
+    · simp only [↓reduceIte]
+      step*
+      unfold core.fmt.Formatter.write_fmt
+      step*
+
+end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreFmtDisplay
