@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::pragma`
@@ -75,23 +76,34 @@ theorem call_once_spec {T : Type} (inst : FromSqlTrait T)
   cases hc : cell row 0#usize with
   | none =>
     obtain ⟨e, he, -, hr⟩ := hg.1 hc
-    exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inl ⟨rfl, hr⟩)
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+    subst_vars
+    exact Or.inl hr
   | some v =>
     obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hcr v hc)
     have hv := hg.2 v hc
     cases r with
-    | Ok x => exact Keystore2Verify.SpecStyle.spec_of_ok (hv.1 x hr) ⟨v, rfl, hr⟩
+    | Ok x =>
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hv.1 x hr)
+      subst_vars
+      exact ⟨v, rfl, hr⟩
     | Err fe =>
       cases hk : fsk fe with
       | invalidType =>
         obtain ⟨e, he, -, hroot⟩ := hv.2.1 fe hr hk (hp fe rfl hk)
-        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩)
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩
       | outOfRange n =>
         obtain ⟨e, he, -, hroot⟩ := hv.2.2.2.1 fe n hr hk
-        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩)
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩
       | other =>
         obtain ⟨e, he⟩ := hv.2.2.2.2.1 fe hr hk
-        exact Keystore2Verify.SpecStyle.spec_of_ok he (Or.inr ⟨v, fe, rfl, hr, fun h => (h hk).elim⟩)
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun h => (h hk).elim⟩
 
 end keystore2.database.KeystoreDB.pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError
 
@@ -169,16 +181,9 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
             root e = rootSql x) ∨
           (foundU self.conn sv = some .noRow ∧ root e = ErrRoot.other) ∨
           (∃ x, foundU self.conn sv = some (.failed x) ∧ root e = rootSql x) ⦄ := by
-  have hprefix := hto (toStr "PRAGMA persistent.") "PRAGMA persistent." (by simp only [ExternalsMore.utf8Bytes, toStr]; decide +kernel)
-  have hsql := hpush "PRAGMA persistent." pname «name» hnm
   have hlen : (ExternalsMore.utf8Bytes (pragmaSql pname)).length ≤ Std.Usize.max := by
     rw [← hsv]
     exact sv.property
-  obtain ⟨sql, hds, hb⟩ := hsd (pragmaSql pname) hlen
-  have heq : sql = sv := Slice.ext sql sv (hb.trans hsv.symm)
-  subst sql
-  unfold pragmaSql at hds
-  obtain ⟨msg, hmsg⟩ := hfmt ()
   let read := pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError inst
   let query := rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams read self.conn sv () ()
   have hq' :
@@ -212,23 +217,31 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
       | failed x => exact ⟨.Err x, hq'.2.1 x hs, hfail x hs, Or.inr (Or.inr rfl)⟩
   obtain ⟨r, hr, hp⟩ := hr
   dsimp only [query, read] at hr
+  unfold pragma
+  step as ⟨s0, hs0⟩
+  subst hs0
+  step with Keystore2Verify.StepAdapters.string_push_str_spec hpush "PRAGMA persistent." pname
+    «name» hnm as ⟨s1, hs1⟩
+  subst hs1
+  step as ⟨sql, hsql⟩
+  · exact hlen
+  have heq : sql = sv := Slice.ext sql sv (hsql.trans hsv.symm)
+  subst sql
+  simp only [hr]
+  step*
   cases r with
   | Ok v =>
-    have hc := hctx.1 (Or.inl rfl) v msg
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Ok v, self)) ?_ ⟨rfl, hp⟩
-    simp [pragma, hprefix, hsql, hds, hr, core.fmt.rt.Argument.new_display,
-      core.fmt.Arguments.new, core.hint.must_use]
-    erw [bind_ok, bind_ok, hmsg, bind_ok, hc, bind_ok]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) v s2)
+    subst_vars
+    exact hp
   | Err x =>
-    obtain ⟨e, he, hre⟩ := hctx.2 x msg hp.1
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, ?_⟩
-    · simp [pragma, hprefix, hsql, hds, hr, core.fmt.rt.Argument.new_display,
-        core.fmt.Arguments.new, core.hint.must_use]
-      erw [bind_ok, bind_ok, hmsg, bind_ok, he, bind_ok]
-    · rcases hp.2 with ⟨row, hs, hread⟩ | ⟨hs, rfl⟩ | hs
-      · exact Or.inl ⟨row, x, hs, hread, hre⟩
-      · exact Or.inr (Or.inl ⟨hs, hre.trans hq.1⟩)
-      · exact Or.inr (Or.inr ⟨x, hs, hre⟩)
+    obtain ⟨e, he, hre⟩ := hctx.2 x s2 hp.1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+    subst_vars
+    rcases hp.2 with ⟨row, hs, hread⟩ | ⟨hs, rfl⟩ | hs
+    · exact Or.inl ⟨row, x, hs, hread, hre⟩
+    · exact Or.inr (Or.inl ⟨hs, hre.trans hq.1⟩)
+    · exact Or.inr (Or.inr ⟨x, hs, hre⟩)
 
 end keystore2.database.KeystoreDB
 

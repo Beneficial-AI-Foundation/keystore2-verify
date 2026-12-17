@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::load_key_entry`
@@ -119,25 +120,31 @@ theorem load_key_entry_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
             check_permission e0 ⦄ := by
   have _ := hwdrop
   unfold load_key_entry
-  rw [hwatch, bind_ok]
-  obtain ⟨⟨r, db⟩, hi, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hint
-  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
+  step with Keystore2Verify.SpecStyle.spec_of_ok (p := fun _ => True) hwatch trivial
   unfold load_key_entry_loop
   rw [loop]
   unfold load_key_entry_loop.body
+  step with Keystore2Verify.StepAdapters.spec_with_eq hint as ⟨p, hi⟩
+  obtain ⟨r, db⟩ := p
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
   cases r with
   | Ok x =>
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Ok x, db)) ?_ ⟨hc.1, hi, hc.2.1 x rfl⟩
-    simp [hi]
+    step*
   | Err err =>
     obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
     have hlk := hl err hfinal.1
     rw [hfinal.2] at hlk
-    obtain ⟨fmt, hfmt⟩ := ha (toStr "keystore2/src/database.rs:2368")
-    obtain ⟨msg, hmsg⟩ := hf fmt
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlk as ⟨b, hb⟩
+    subst b
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step as ⟨fmt⟩
+    step as ⟨msg⟩
+    step as ⟨s1, hs1⟩
+    subst s1
     obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, db)) ?_ ⟨hc.1, err, hi, hr, hc.2.2.1 err rfl⟩
-    simp [hi, hlk, hfmt, hmsg, he, core.hint.must_use]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r1, hr1⟩
+    subst r1
+    step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_entry`**
 
@@ -204,24 +211,30 @@ theorem load_key_entry_loop_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
           root e = root e0 ∧
           LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
             check_permission e0 ⦄ := by
-  obtain ⟨⟨r, db⟩, hi, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hint
-  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
   unfold load_key_entry_loop
   rw [loop]
   unfold load_key_entry_loop.body
+  step with Keystore2Verify.StepAdapters.spec_with_eq hint as ⟨p, hi⟩
+  obtain ⟨r, db⟩ := p
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
   cases r with
   | Ok x =>
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Ok x, db)) ?_ ⟨hc.1, hi, hc.2.1 x rfl⟩
-    simp [hi]
+    step*
   | Err err =>
     obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
     have hlk := hl err hfinal.1
     rw [hfinal.2] at hlk
-    obtain ⟨fmt, hfmt⟩ := ha (toStr "keystore2/src/database.rs:2368")
-    obtain ⟨msg, hmsg⟩ := hf fmt
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlk as ⟨b, hb⟩
+    subst b
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step as ⟨fmt⟩
+    step as ⟨msg⟩
+    step as ⟨s1, hs1⟩
+    subst s1
     obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, db)) ?_ ⟨hc.1, err, hi, hr, hc.2.2.1 err rfl⟩
-    simp [hi, hlk, hfmt, hmsg, he, core.hint.must_use]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r1, hr1⟩
+    subst r1
+    step*
 
 end keystore2.database.KeystoreDB
 

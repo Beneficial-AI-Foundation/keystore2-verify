@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetTableSize
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetTotalSize
 import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
@@ -32,6 +33,8 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreD
 open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
 open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
 open android_security_metrics.aidl.android.security.metrics
+
+attribute [local step] UScalar.hcast_inBounds_spec
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::get_storage_stat`**
 
@@ -84,34 +87,27 @@ theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
       | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other ⦄ := by
   have _ := hwdrop
   unfold get_storage_stat
-  simp only [hw, bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_of_ok (p := fun _ => True) hw trivial
   split
   all_goals try (exact False.elim (hdb (by decide)))
   all_goals try (change some _ = none at htab; cases htab)
   · have hs : (11#i32 : Storage.Storage).val = storageAuthToken := by decide
     obtain ⟨pd, n, sz, hd, hn, hz, hbound⟩ := hauth hs
-    have hm : n.val * sz.val ≤ UScalar.max .Usize := by scalar_tac
-    obtain ⟨size, hmul, hsize⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (UScalar.mul_spec (x := n) (y := sz) hm)
-    have hcast : (UScalar.hcast .I32 size).val = (size.val : Int) := by
-      have hb : (size.val : Int) ≤ IScalar.max .I32 := by
-        simpa [hsize] using hbound
-      have hh := UScalar.hcast_inBounds_spec .I32 size hb
-      simpa only [lift, WP.spec_ok] using hh
-    refine Keystore2Verify.SpecStyle.spec_of_ok
-      (v := (.Ok { storage_type := 11#i32, size := UScalar.hcast .I32 size, unused_size := 0#i32 }, self))
-      ?_ ⟨rfl, hs, pd, n, sz, hd, hn, hz, rfl, rfl, ?_⟩
-    · simp [hd, hn, hz, hmul, lift]
-      decide
-    · rw [hcast, hsize]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hd as ⟨pd', hpd'⟩
+    subst pd'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hn as ⟨n', hn'⟩
+    subst n'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hz as ⟨sz', hsz'⟩
+    subst sz'
+    step*
+    exact ⟨hs, pd, n, sz, hd, hn, hz, by scalar_tac⟩
   · rename_i hne15 hne1 hne2 hne3 hne4 hne5 hne6 hne7 hne8 hne9 hne10 hne11 hne12 hne13
-    have hna : storage_type.val ≠ storageAuthToken := fun h => hne11 (IScalar.val_eq_imp storage_type _ h)
+    have hna : storage_type.val ≠ storageAuthToken :=
+      fun h => hne11 (IScalar.val_eq_imp storage_type _ h)
     obtain ⟨hf, hm⟩ := hother hna
-    obtain ⟨msg, hmsg⟩ := hf ()
-    obtain ⟨e, he, hr⟩ := hm msg
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, hna, hr⟩
-    simp [core.fmt.rt.Argument.new_display, core.fmt.Arguments.new, core.hint.must_use]
-    erw [bind_ok, bind_ok, hmsg, bind_ok, he, bind_ok]
+    have := fun s => (hm s).elim fun _ h =>
+      Keystore2Verify.SpecStyle.spec_of_ok (p := fun e => root e = ErrRoot.other) h.1 h.2
+    step*
 
 end keystore2.database.KeystoreDB
 

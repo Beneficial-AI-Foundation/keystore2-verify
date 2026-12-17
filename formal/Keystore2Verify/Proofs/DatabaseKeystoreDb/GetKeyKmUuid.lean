@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::get_key_km_uuid`
@@ -43,17 +44,23 @@ private theorem callOnceWithWalks (cell : ExternalsMore.RowCells) (colName : Ext
   cases hc : cell row 0#usize with
   | none =>
     obtain ⟨e, he, hw, hr⟩ := hg.1 hc
-    exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨(fun _ h => by cases h), hr, hw⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+    subst hr'
+    exact ⟨(fun _ h => by cases h), hr, hw⟩
   | some v =>
     have hv := hg.2 v hc
     by_cases hblob : ∃ bs, vref v = .blob bs
     · obtain ⟨bs, hbs⟩ := hblob
       by_cases hlen : bs.length = 16
       · obtain ⟨u, hcu, huv⟩ := (hu.2.2 v).1 bs hbs hlen
-        exact Keystore2Verify.SpecStyle.spec_of_ok (hv.1 u hcu) ⟨v, bs, rfl, hbs, hlen, huv⟩
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hv.1 u hcu) as ⟨r, hr'⟩
+        subst hr'
+        exact ⟨v, bs, rfl, hbs, hlen, huv⟩
       · obtain ⟨fe, hfe, hk⟩ := (hu.2.2 v).2.1 bs hbs hlen
         obtain ⟨e, he, hw, hr⟩ := hv.2.2.2.1 fe bs.length hfe hk
-        refine Keystore2Verify.SpecStyle.spec_of_ok he ⟨?_, hr, hw⟩
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+        subst hr'
+        refine ⟨?_, hr, hw⟩
         intro w hw cs hcs
         have h := Option.some.inj hw
         subst w
@@ -61,7 +68,9 @@ private theorem callOnceWithWalks (cell : ExternalsMore.RowCells) (colName : Ext
         simpa [← h] using hlen
     · obtain ⟨fe, hfe, hk⟩ := (hu.2.2 v).2.2 hblob
       obtain ⟨e, he, hw, hr⟩ := hv.2.1 fe hfe hk (hname v hc hblob)
-      refine Keystore2Verify.SpecStyle.spec_of_ok he ⟨?_, hr, hw⟩
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+      subst hr'
+      refine ⟨?_, hr, hw⟩
       intro w hw cs hcs
       have h := Option.some.inj hw
       subst w
@@ -96,12 +105,10 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
       | .Err x =>
           (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
           rootSql x = ErrRoot.other ⦄ := by
-  obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-    (callOnceWithWalks cell colName fsk rootSql vref row walksSql hrg hu hname)
-  refine Keystore2Verify.SpecStyle.spec_of_ok hr ?_
+  step with callOnceWithWalks cell colName fsk rootSql vref row walksSql hrg hu hname as ⟨r, hr⟩
   cases r with
-  | Ok u => exact hp
-  | Err x => exact ⟨hp.1, hp.2.1⟩
+  | Ok u => exact hr
+  | Err x => exact ⟨hr.1, hr.2.1⟩
 
 end keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
 
@@ -185,9 +192,6 @@ theorem get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
   let query := rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
     read (conn tx) kmUuidSql (i64Params key_id) ()
   have hq' := hq.2.1 (conn tx) kmUuidSql key_id () ⟨hconn, rfl⟩
-  have hd := hderef tx
-  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2530")
-  obtain ⟨msg, hm⟩ := hfmt fmt
   have hr :
       ∃ r, query = ok r ∧ match r with
         | .Ok u => ∃ row v bs, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
@@ -218,20 +222,27 @@ theorem get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
       | failed x => exact ⟨.Err x, hq'.2.1 .captureless x hs, hfail x hs, Or.inr (Or.inl ⟨x, rfl, rfl⟩)⟩
   obtain ⟨r, hr, hp⟩ := hr
   dsimp only [query, read, kmUuidSql, i64Params] at hr
+  unfold get_key_km_uuid
+  step as ⟨c, hc⟩
+  subst c
+  simp only [hr]
+  step as ⟨fmt⟩
+  step as ⟨msg⟩
+  step as ⟨s1, hs1⟩
+  subst s1
   cases r with
   | Ok u =>
-    have hc := hctx.1 (Or.inl rfl) u msg
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok u) ?_ hp
-    simp [get_key_km_uuid, hd, hr, hf, hm, core.hint.must_use]
-    exact hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) u msg)
+      as ⟨res, hres⟩
+    subst res
+    exact hp
   | Err x =>
     obtain ⟨e, he, hre⟩ := hctx.2 x msg hp.1
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ?_
-    · simp [get_key_km_uuid, hd, hr, hf, hm, core.hint.must_use]
-      exact he
-    · rcases hp.2 with ⟨hs, hroot⟩ | ⟨x', hs, rfl⟩ | ⟨row, hs, hb, hroot⟩
-      · exact Or.inl ⟨hs, hre.trans hroot⟩
-      · exact Or.inr (Or.inl ⟨x, hs, hre⟩)
-      · exact Or.inr (Or.inr ⟨row, hs, hb, hre.trans hroot⟩)
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨res, hres⟩
+    subst res
+    rcases hp.2 with ⟨hs, hroot⟩ | ⟨x', hs, rfl⟩ | ⟨row, hs, hb, hroot⟩
+    · exact Or.inl ⟨hs, hre.trans hroot⟩
+    · exact Or.inr (Or.inl ⟨x, hs, hre⟩)
+    · exact Or.inr (Or.inr ⟨row, hs, hb, hre.trans hroot⟩)
 
 end keystore2.database.KeystoreDB

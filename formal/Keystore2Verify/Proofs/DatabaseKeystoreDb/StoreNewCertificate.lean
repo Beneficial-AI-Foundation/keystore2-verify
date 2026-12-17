@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.DateTime
 import Keystore2Verify.Proofs.Database.DoGc
 import Keystore2Verify.Proofs.Database.KeyIdGuard
@@ -66,18 +67,23 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
       match res with
       | .Ok _ => False
       | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
-  obtain ⟨fmt, hf⟩ := hargs
-    (toStr "keystore2/src/database.rs:2028: Need alias and domain must be APP or SELINUX.")
-  obtain ⟨msg, hm⟩ := hfmt fmt
-  obtain ⟨e, he, hr⟩ := hctx.2 (error.Error.Rc invalidArgument) msg
   have _ := hwdrop
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (.Err e, self)) ?_ ⟨rfl, hr⟩
+  have hctx_spec : ∀ s, core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay
+      (core.result.Result.Err (error.Error.Rc invalidArgument) :
+        core.result.Result database.KeyIdGuard error.Error) s
+      ⦃ (res : core.result.Result database.KeyIdGuard anyhow.Error) =>
+        ∃ e, res = .Err e ∧ root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ :=
+    fun s => (hctx.2 (error.Error.Rc invalidArgument) s).elim fun e h =>
+      Keystore2Verify.SpecStyle.spec_of_ok h.1 ⟨e, rfl, h.2⟩
   unfold store_new_certificate
-  simp only [hwatch, bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_of_ok (p := fun _ => True) hwatch trivial
   cases ha : key.alias with
-  | none => simp [hf, hm, he, core.hint.must_use]
+  | none =>
+    step*
   | some a =>
-    simp only []
+    dsimp only
     split
     · rename_i hd
       have hd' : key.domain = 0#i32 := hd
@@ -88,7 +94,8 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
         · exact h
       cases hb' : key.blob with
       | none => exact False.elim (hb hb')
-      | some b => simp [hf, hm, he, core.hint.must_use]
+      | some b =>
+        step*
     · rename_i hd
       have hd' : key.domain = 2#i32 := hd
       have hb : key.blob ≠ none := by
@@ -98,8 +105,9 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
         · exact h
       cases hb' : key.blob with
       | none => exact False.elim (hb hb')
-      | some b => simp [hf, hm, he, core.hint.must_use]
-    · simp [hf, hm, he, core.hint.must_use]
+      | some b =>
+        step*
+    · step*
 
 end keystore2.database.KeystoreDB
 

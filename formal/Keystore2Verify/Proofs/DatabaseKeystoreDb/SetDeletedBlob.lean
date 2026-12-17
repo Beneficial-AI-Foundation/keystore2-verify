@@ -49,16 +49,20 @@ theorem call_spec (tx : rusqlite.transaction.Transaction)
           database.KeystoreDB.set_blob_internal tx database.KeystoreDB.UNASSIGNED_KEY_ID
             database.SubComponentType.KEY_BLOB (some blob) (some blob_metadata) =
             ok (.Err e) ⦄ := by
-  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hset
+  unfold call
+  step with Keystore2Verify.StepAdapters.spec_with_eq hset as ⟨r, hr⟩
+  unfold core.result.ResultTError.Insts.Keystore2DatabaseDoGc.need_gc
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc
+    core.result.Result.map
   cases r with
   | Ok u =>
     cases u
-    simp [call, hr, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.need_gc,
-      core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
-      database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
+    dsimp only
+    unfold
+      database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once
+    step*
   | Err e =>
-    simp [call, hr, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.need_gc,
-      core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map]
+    step*
 
 end keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
 

@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetKeyKmUuid
 
 /-!
@@ -15,6 +16,21 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb Keystore2Verify.SpecStyle
+
+@[local step]
+private theorem from_residual_same_spec {T E : Type}
+    (r : core.result.Result Never E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) r
+      ⦃ (res : core.result.Result T E) =>
+        match r with
+        | .Ok x => nomatch x
+        | .Err e => res = .Err e ⦄ := by
+  cases r with
+  | Ok x => cases x
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_components`**
 
@@ -74,63 +90,79 @@ theorem load_key_components_spec (root : anyhow.Error → ErrRoot)
           (∃ ps x, KeyParametersLoaded tx load_bits key_id ps ∧
             database.KeystoreDB.get_key_km_uuid tx key_id = ok (.Err x) ∧
             WithStrContext database.Uuid x e ∧ root e = root x) ⦄ := by
-  obtain ⟨r, hr, hc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hm
   let c := toStr "In load_key_components."
   let cp := toStr "In load_key_components: Trying to load key parameters."
   let cu := toStr "In load_key_components: Trying to get KM uuid."
+  unfold load_key_components
+  step with Keystore2Verify.StepAdapters.spec_with_eq hm as ⟨r, hr, hc⟩
   cases r with
   | Err x =>
     obtain ⟨e, he, hroot⟩ := hc c
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inl ⟨x, hr, ⟨c, he⟩, hroot⟩)
-    simp [load_key_components, hr, he, c, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+    step with spec_eq_iff_ok.mpr he as ⟨r1, hr1⟩
+    subst r1
+    step as ⟨cf, hcf⟩
+    subst cf
+    step*
+    subst_vars
+    exact Or.inl ⟨x, hr, ⟨c, he⟩, hroot⟩
   | Ok m =>
-    have hmc := hc c
-    obtain ⟨r, hbr, hbc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hb m hr)
-    cases r with
+    step with spec_eq_iff_ok.mpr (hc c) as ⟨r1, hr1⟩
+    subst r1
+    step as ⟨cf, hcf⟩
+    subst cf
+    step with Keystore2Verify.StepAdapters.spec_with_eq (hb m hr) as ⟨r2, hbr, hbc⟩
+    cases r2 with
     | Err x =>
       obtain ⟨e, he, hroot⟩ := hbc c
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
-        (Or.inr (Or.inl ⟨m, x, hr, hbr, ⟨c, he⟩, hroot⟩))
-      simp [load_key_components, hr, hmc, hbr, he, c, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+      step with spec_eq_iff_ok.mpr he as ⟨r3, hr3⟩
+      subst r3
+      step as ⟨cf1, hcf1⟩
+      subst cf1
+      step*
+      subst_vars
+      exact Or.inr (Or.inl ⟨m, x, hr, hbr, ⟨c, he⟩, hroot⟩)
     | Ok b =>
       have hbl : KeyBlobsLoaded tx load_bits key_id b := ⟨m, hr, hbr⟩
-      have hbo := hbc c
-      obtain ⟨r, hpr, hpc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hp b hbl)
+      step with spec_eq_iff_ok.mpr (hbc c) as ⟨r3, hr3⟩
+      subst r3
+      step as ⟨cf1, hcf1⟩
+      subst cf1
       obtain ⟨has, kbi, cert, chain⟩ := b
-      cases r with
+      step with Keystore2Verify.StepAdapters.spec_with_eq (hp _ hbl) as ⟨r4, hpr, hpc⟩
+      cases r4 with
       | Err x =>
         obtain ⟨e, he, hroot⟩ := hpc cp
-        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
-          (Or.inr (Or.inr (Or.inl ⟨_, x, hbl, hpr, ⟨cp, he⟩, hroot⟩)))
-        simp [load_key_components, hr, hmc, hbr, hbo, hpr, he, c, cp, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+        step with spec_eq_iff_ok.mpr he as ⟨r5, hr5⟩
+        subst r5
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step*
+        subst_vars
+        exact Or.inr (Or.inr (Or.inl ⟨_, x, hbl, hpr, ⟨cp, he⟩, hroot⟩))
       | Ok ps =>
         have hpl : KeyParametersLoaded tx load_bits key_id ps := ⟨_, hbl, hpr⟩
-        have hpo := hpc cp
-        obtain ⟨r, hur, huc⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hu ps hpl)
-        cases r with
+        step with spec_eq_iff_ok.mpr (hpc cp) as ⟨r5, hr5⟩
+        subst r5
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step with Keystore2Verify.StepAdapters.spec_with_eq (hu ps hpl) as ⟨r6, hur, huc⟩
+        cases r6 with
         | Err x =>
           obtain ⟨e, he, hroot⟩ := huc cu
-          refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
-            (Or.inr (Or.inr (Or.inr ⟨ps, x, hpl, hur, ⟨cu, he⟩, hroot⟩)))
-          simp [load_key_components, hr, hmc, hbr, hbo, hpr, hpo, hur, he, c, cp, cu, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+          step with spec_eq_iff_ok.mpr he as ⟨r7, hr7⟩
+          subst r7
+          step as ⟨cf3, hcf3⟩
+          subst cf3
+          step*
+          subst_vars
+          exact Or.inr (Or.inr (Or.inr ⟨ps, x, hpl, hur, ⟨cu, he⟩, hroot⟩))
         | Ok u =>
-          have huo := huc cu
-          let entry : database.KeyEntry :=
-            { id := key_id, key_blob_info := kbi, cert := cert, cert_chain := chain
-              km_uuid := u, parameters := ps, metadata := m, pure_cert := !has }
-          refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok entry) ?_
-            ⟨m, has, kbi, cert, chain, ps, u, hr, hbr, hpr, hur, rfl⟩
-          simp [load_key_components, hr, hmc, hbr, hbo, hpr, hpo, hur, huo, c, cp, cu, entry, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+          step with spec_eq_iff_ok.mpr (huc cu) as ⟨r7, hr7⟩
+          subst r7
+          step as ⟨cf3, hcf3⟩
+          subst cf3
+          step*
+          exact ⟨m, has, kbi, cert, chain, ps, u, hr, hbr, hpr, hur, rfl⟩
 
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
 `persistent.keymetadata` succeeds and its blob read returns. The blob contract relates the
@@ -182,13 +214,22 @@ theorem load_key_components_unknown_subcomponent (root : anyhow.Error → ErrRoo
   have hc := hlbc.1 key_id load_bits tx km pub r htx hown hint hkm hpub hb
   obtain ⟨x, hx, hr⟩ := hc.2.2.2.1 hunk
   let c := toStr "In load_key_components."
-  have hm' := h1 m c
   obtain ⟨e, he, hre⟩ := h2.2 x c (hwalk x hx)
   have hb' := hb.trans (congrArg ok hx)
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨e, rfl, fun hs hd hp => hre.trans (hr hs hd hp)⟩
-  simp [load_key_components, hm, hm', hb', he, c, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+  unfold load_key_components
+  step with spec_eq_iff_ok.mpr hm as ⟨rm, hrm⟩
+  subst rm
+  step with spec_eq_iff_ok.mpr (h1 m c) as ⟨rm1, hrm1⟩
+  subst rm1
+  step as ⟨cf, hcf⟩
+  subst cf
+  step with spec_eq_iff_ok.mpr hb' as ⟨rb, hrb⟩
+  subst rb
+  step with spec_eq_iff_ok.mpr he as ⟨rb1, hrb1⟩
+  subst rb1
+  step as ⟨cf1, hcf1⟩
+  subst cf1
+  step*
 
 /-- boundary(KeyMetaData::load_from_db, KeystoreDB::load_blob_components): the transaction's read of
 `persistent.keymetadata` succeeds and its blob read returns. The error depends on the data
@@ -239,12 +280,21 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
   have hc := hlbc.1 key_id load_bits tx km pub r htx hown hint hkm hpub hb
   obtain ⟨x, hx, hr⟩ := hc.2.2.2.2.1 hdec hids hknown hmiss
   let c := toStr "In load_key_components."
-  have hm' := h1 m c
   obtain ⟨e, he, hre⟩ := h2.2 x c (hwalk x hx)
   have hb' := hb.trans (congrArg ok hx)
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨e, rfl, fun hs => hre.trans (hr hs)⟩
-  simp [load_key_components, hm, hm', hb', he, c, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+  unfold load_key_components
+  step with spec_eq_iff_ok.mpr hm as ⟨rm, hrm⟩
+  subst rm
+  step with spec_eq_iff_ok.mpr (h1 m c) as ⟨rm1, hrm1⟩
+  subst rm1
+  step as ⟨cf, hcf⟩
+  subst cf
+  step with spec_eq_iff_ok.mpr hb' as ⟨rb, hrb⟩
+  subst rb
+  step with spec_eq_iff_ok.mpr he as ⟨rb1, hrb1⟩
+  subst rb1
+  step as ⟨cf1, hcf1⟩
+  subst cf1
+  step*
 
 end keystore2.database.KeystoreDB

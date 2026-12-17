@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::delete_received_grants`
@@ -19,6 +20,21 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+
+@[local step]
+private theorem from_residual_same_spec {T E : Type}
+    (r : core.result.Result Never E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) r
+      ⦃ (res : core.result.Result T E) =>
+        match r with
+        | .Ok x => nomatch x
+        | .Err e => res = .Err e ⦄ := by
+  cases r with
+  | Ok x => cases x
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
 
@@ -60,53 +76,69 @@ theorem delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
           (b = true ↔ n.val ≠ 0)
       | .Err e => ∃ x, executeDeleteReceivedGrants (conn tx) sv user = ok (.Err x) ∧
           root e = rootSql x ⦄ := by
-  let pre := "DELETE FROM persistent.grant WHERE cast ( (grantee/"
-  let suffix := ") as int) = ?;"
-  let middle := "100000"
-  have hprefix := hto (toStr "DELETE FROM persistent.grant WHERE cast ( (grantee/") pre
-    (by simp only [ExternalsMore.utf8Bytes, toStr, pre]; decide +kernel)
-  have hoff' : utils.AID_USER_OFFSET = ok 100000#u32 := by rw [utils.AID_USER_OFFSET]; exact hoff
-  have hn := hstr.2.2.2 (100000#u32)
-  change alloc.string.ToString.Blanket.to_string U32.Insts.CoreFmtDisplay 100000#u32 = ok middle at hn
-  have hmLen : (ExternalsMore.utf8Bytes middle).length ≤ Std.Usize.max := by
-    have h : (ExternalsMore.utf8Bytes middle).length = 6 := by decide
+  have hoff_spec : utils.AID_USER_OFFSET ⦃ (r : Std.U32) => r = 100000#u32 ⦄ := by
+    unfold utils.AID_USER_OFFSET
+    step*
+  have hmLen : (ExternalsMore.utf8Bytes "100000").length ≤ Std.Usize.max := by
+    have h : (ExternalsMore.utf8Bytes "100000").length = 6 := by decide
     rw [h]
     scalar_tac
-  obtain ⟨ns, hns, hnb⟩ := hsd middle hmLen
-  have hp := hpush pre middle ns hnb.symm
-  have hsuf := hpush (pre ++ middle) suffix (toStr ") as int) = ?;")
-    (by simp only [ExternalsMore.utf8Bytes, toStr, suffix]; decide +kernel)
-  have hsql : pre ++ middle ++ suffix = deleteGrantsSql := by decide
+  have hsql : "DELETE FROM persistent.grant WHERE cast ( (grantee/" ++ "100000" ++
+      ") as int) = ?;" = deleteGrantsSql := by decide
   have hlen : (ExternalsMore.utf8Bytes deleteGrantsSql).length ≤ Std.Usize.max := by
-    rw [← hsv]; exact sv.property
-  obtain ⟨s, hs, hbs⟩ := hsd deleteGrantsSql hlen
-  have heq : s = sv := Slice.ext s sv (hbs.trans hsv.symm)
-  subst s
-  obtain ⟨msg, hmsg⟩ := hfmt ()
-  obtain ⟨r, hr, hw⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hexec
-  have hd := hderef tx
-  unfold executeDeleteReceivedGrants at hr
+    rw [← hsv]
+    exact sv.property
+  unfold delete_received_grants
+  step as ⟨c, hc⟩
+  subst hc
+  step as ⟨s0, hs0⟩
+  subst hs0
+  step with hoff_spec as ⟨off, hoff'⟩
+  subst hoff'
+  step as ⟨s1, hs1⟩
+  have hs1' : s1 = "100000" := hs1.trans (by decide)
+  subst hs1'
+  step as ⟨ns, hns⟩
+  step with Keystore2Verify.StepAdapters.string_push_str_spec hpush _ "100000" ns hns.symm
+    as ⟨s2, hs2⟩
+  subst hs2
+  step as ⟨s3, hs3⟩
+  subst hs3
+  rw [hsql]
+  step as ⟨s4, hs4⟩
+  have heq : s4 = sv := Slice.ext s4 sv (hs4.trans hsv.symm)
+  subst s4
+  unfold executeDeleteReceivedGrants at hexec
+  step with Keystore2Verify.StepAdapters.spec_with_eq hexec as ⟨r, hr, hw⟩
+  step*
   cases r with
   | Ok n =>
-    have hc := hctx.1 (Or.inl rfl) n msg
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok (n != 0#usize)) ?_ ⟨n, hr, ?_⟩
-    · simp [delete_received_grants, hd, hprefix, hoff', hn, hns, hp, hsuf, hsql, hs,
-        hr, core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new,
-        core.hint.must_use]
-      erw [bind_ok, bind_ok, hmsg, bind_ok, hc, bind_ok]
-      simp [core.result.Result.Insts.CoreOpsTry.branch]
-    · simp only [bne_iff_ne]
-      exact ⟨fun h hz => h (UScalar.val_eq_imp n _ (by simpa using hz)),
-        fun h hz => h (by simp [hz])⟩
+    have hc_spec : core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay
+        (.Ok n) s5 ⦃ (res : core.result.Result Std.Usize anyhow.Error) => res = .Ok n ⦄ := by
+      rw [hctx.1 (Or.inl rfl) n s5, WP.spec_ok]
+    step with hc_spec as ⟨r1, hr1⟩
+    subst hr1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    step*
+    refine ⟨n, hr, ?_⟩
+    simp only [bne_iff_ne]
+    exact ⟨fun h hz => h (UScalar.val_eq_imp n _ (by simpa using hz)),
+      fun h hz => h (by simp [hz])⟩
   | Err x =>
-    obtain ⟨e, he, hre⟩ := hctx.2 x msg (hw x rfl)
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨x, hr, hre⟩
-    simp [delete_received_grants, hd, hprefix, hoff', hn, hns, hp, hsuf, hsql, hs,
-        hr, core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new,
-        core.hint.must_use]
-    erw [bind_ok, bind_ok, hmsg, bind_ok, he, bind_ok]
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    obtain ⟨e, he, hre⟩ := hctx.2 x s5 (hw x rfl)
+    have hc_spec : core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay
+        (.Err x) s5 ⦃ (res : core.result.Result Std.Usize anyhow.Error) => res = .Err e ⦄ := by
+      rw [he, WP.spec_ok]
+    step with hc_spec as ⟨r1, hr1⟩
+    subst r1
+    step as ⟨cf, hcf⟩
+    subst cf
+    step*
+    subst_vars
+    exact ⟨x, hr, hre⟩
 
 end keystore2.database.KeystoreDB

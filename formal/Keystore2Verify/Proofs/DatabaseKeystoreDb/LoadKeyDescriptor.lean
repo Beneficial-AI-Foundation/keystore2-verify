@@ -38,6 +38,21 @@ private theorem descriptorUtf8Bytes_inj {s t : String}
   simp only at he
   rw [Array.toList_inj.mp he]
 
+@[local step]
+private theorem from_residual_same_spec {T E : Type}
+    (r : core.result.Result Never E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) r
+      ⦃ (res : core.result.Result T E) =>
+        match r with
+        | .Ok x => nomatch x
+        | .Err e => res = .Err e ⦄ := by
+  cases r with
+  | Ok x => cases x
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+
 -- The extracted name repeats `closure`: the row reader is a closure inside the transaction closure.
 set_option linter.dupNamespace false in
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::{impl core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor, rusqlite::error::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::{closure}}::call_once`**
@@ -205,35 +220,65 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
               obtain rfl := Option.some.inj hw
               exact ⟨hnull, fun _ hs => htext ⟨_, hs⟩⟩
       rcases h2 with ⟨v, a, hv, h2, ha, hn, ht⟩ | ⟨x, h2, hx, hr⟩
-      · let k : KeyDesc := { domain := d, nspace := n, «alias» := a, blob := none }
-        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok k) ?_ ⟨i, v, hdom, hns, hv, ha, hn, ht, hd, rfl⟩
-        dsimp only [get0] at h0
+      · dsimp only [get0] at h0
         dsimp only [get1] at h1
         dsimp only [get2] at h2
-        simp [call_once, h0, h1, h2, k, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
-      · refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err x) ?_
-          ⟨(fun _ h => h.2.2 row 2#usize x h2), Or.inr (Or.inr ⟨i, n, hdom, hns, hx, hr⟩)⟩
-        dsimp only [get0] at h0
+        unfold call_once
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+        subst r0
+        step as ⟨cf0, hcf0⟩
+        subst cf0
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+        subst r1
+        step as ⟨cf1, hcf1⟩
+        subst cf1
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨r2, hr2⟩
+        subst r2
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step*
+      · dsimp only [get0] at h0
         dsimp only [get1] at h1
         dsimp only [get2] at h2
-        simp [call_once, h0, h1, h2, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
-    · refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err x) ?_
-        ⟨(fun _ h => h.2.1 row 1#usize x h1), Or.inr (Or.inl ⟨i, hdom, hx, hr⟩)⟩
-      dsimp only [get0] at h0
+        unfold call_once
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+        subst r0
+        step as ⟨cf0, hcf0⟩
+        subst cf0
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+        subst r1
+        step as ⟨cf1, hcf1⟩
+        subst cf1
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨r2, hr2⟩
+        subst r2
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step*
+        subst_vars
+        exact ⟨(fun _ h => h.2.2 row 2#usize x h2), Or.inr (Or.inr ⟨i, n, hdom, hns, hx, hr⟩)⟩
+    · dsimp only [get0] at h0
       dsimp only [get1] at h1
-      simp [call_once, h0, h1, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
-  · refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err x) ?_
-      ⟨(fun _ h => h.1 row 0#usize x h0), Or.inl ⟨hx, hr⟩⟩
-    dsimp only [get0] at h0
-    simp [call_once, h0, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+      unfold call_once
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+      subst r0
+      step as ⟨cf0, hcf0⟩
+      subst cf0
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+      subst r1
+      step as ⟨cf1, hcf1⟩
+      subst cf1
+      step*
+      subst_vars
+      exact ⟨(fun _ h => h.2.1 row 1#usize x h1), Or.inr (Or.inl ⟨i, hdom, hx, hr⟩)⟩
+  · dsimp only [get0] at h0
+    unfold call_once
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+    subst r0
+    step as ⟨cf0, hcf0⟩
+    subst cf0
+    step*
+    subst_vars
+    exact ⟨(fun _ h => h.1 row 0#usize x h0), Or.inl ⟨hx, hr⟩⟩
 
 end keystore2.database.KeystoreDB.load_key_descriptor.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError
 
@@ -243,6 +288,25 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreD
 open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError → descriptorRow
+
+@[local step]
+private theorem no_gc_ok_spec {T : Type} (v : T) :
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc (.Ok v)
+      ⦃ (res : core.result.Result (Bool × T) anyhow.Error) => res = .Ok (false, v) ⦄ := by
+  unfold core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc core.result.Result.map
+  dsimp only
+  unfold
+    database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once
+  step*
+
+@[local step]
+private theorem no_gc_err_spec {T : Type} (e : anyhow.Error) :
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc (T := T) (.Err e)
+      ⦃ (res : core.result.Result (Bool × T) anyhow.Error) => res = .Err e ⦄ := by
+  unfold core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc core.result.Result.map
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{impl core::ops::function::Fn<(&'_1 rusqlite::transaction::Transaction<'_2>,), core::result::Result<(bool, core::option::Option<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor>), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}<'_0>}::call`**
 
@@ -391,32 +455,33 @@ theorem call_spec (rootSql : rusqlite.error.Error → ErrRoot)
         exact ⟨.Err x, hq'.2.1 .captureless x hs, Or.inr ⟨hn, hw, Or.inr rfl⟩⟩
   obtain ⟨r, hr, hp⟩ := hqret
   dsimp only [query, descriptorSql, i64Params] at hr
+  unfold call
+  step as ⟨connTx, hconnTx⟩
+  subst connTx
+  simp only [hr]
   cases r with
   | Ok k =>
     obtain ⟨row, hs, hk⟩ := hp
-    have ho := hopt.1 k
-    have hh := hctx.1 (Or.inr rfl) (some k) c
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok (false, some k)) ?_
-      ⟨rfl, Or.inl ⟨row, k, hs, hk, rfl⟩⟩
-    simp [call, hd, hr, ho, hh, c, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc,
-        core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
-        database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hopt.1 k) as ⟨r1, hr1⟩
+    subst r1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inr rfl) (some k) c)
+      as ⟨r2, hr2⟩
+    subst r2
+    step*
   | Err x =>
     rcases hp with ⟨hs, rfl⟩ | ⟨hn, hw, hp⟩
-    · have ho := hopt.2.1
-      have hh := hctx.1 (Or.inr rfl) none c
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok (false, none)) ?_ ⟨rfl, Or.inr ⟨hs, rfl⟩⟩
-      simp [call, hd, hr, ho, hh, c, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc,
-        core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
-        database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
-    · have ho := hopt.2.2 x hn
-      obtain ⟨e, he, hre⟩ := hctx.2 x c hw
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ?_
-      · simp [call, hd, hr, ho, he, c, core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc,
-        core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map]
-      · rcases hp with ⟨row, hs, hx⟩ | hs
-        · exact Or.inl ⟨row, x, hs, hx, hre⟩
-        · exact Or.inr ⟨x, hs, hre⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hopt.2.1 as ⟨r1, hr1⟩
+      subst r1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inr rfl) none c)
+        as ⟨r2, hr2⟩
+      subst r2
+      step*
+    · obtain ⟨e, he, hre⟩ := hctx.2 x c hw
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hopt.2.2 x hn) as ⟨r1, hr1⟩
+      subst r1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r2, hr2⟩
+      subst r2
+      step*
 
 end keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError
 

@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.BootTime
 import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 
@@ -40,10 +41,15 @@ theorem insert_auth_token_spec (self : database.KeystoreDB)
     (hins : insertAuthTokenEntry pd ate = ok ()) :
     insert_auth_token self auth_token ⦃ (result : database.KeystoreDB) =>
       result = self ⦄ := by
-  change alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global self.perboot = ok pd at hderef
-  change HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone.clone auth_token = ok hat at hclone
-  change database.perboot.PerbootDB.insert_auth_token_entry pd ate = ok () at hins
-  rw [Keystore2Verify.SpecStyle.spec_eq_iff_ok]
-  simp only [insert_auth_token, hderef, hclone, hnow, hnew, hins, bind_ok]
+  unfold insert_auth_token
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef as ⟨pd', hpd'⟩
+  subst hpd'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hclone as ⟨hat', hhat'⟩
+  subst hhat'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨bt', hbt'⟩
+  subst hbt'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnew as ⟨ate', hate'⟩
+  subst hate'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hins
 
 end keystore2.database.KeystoreDB

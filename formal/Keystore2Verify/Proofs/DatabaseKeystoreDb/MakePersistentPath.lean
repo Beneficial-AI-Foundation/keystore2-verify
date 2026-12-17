@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::make_persistent_path`
@@ -93,19 +94,32 @@ theorem make_persistent_path_spec (db_root : std.path.Path)
               (ExternalsMore.utf8Bytes u).length ≤
                 3 * (persistentSqlitePathBytes (pview db_root)).length)
       | .Err _ => False ⦄ := by
-  obtain ⟨buffer, hb, hvb⟩ := hpb db_root
-  obtain ⟨joined, hj, hvj⟩ := hjoin buffer database.KeystoreDB.PERSISTENT_DB_FILENAME
-  obtain ⟨path, hd, hvd⟩ := hder joined
-  have hbytes : pview path = persistentSqlitePathBytes (pview db_root) := by
-    rw [hvd, hvj, hvb]
-    simp only [persistentSqlitePathBytes, database.KeystoreDB.PERSISTENT_DB_FILENAME]
-  have hprefix := hto (toStr "file:") "file:" (by simp only [ExternalsMore.utf8Bytes, toStr]; decide +kernel)
-  change std.path.PathBuf.push (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
-    buffer database.KeystoreDB.PERSISTENT_DB_FILENAME = ok joined at hj
-  change std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref joined = ok path at hd
+  have hpb_spec : std.path.Path.to_path_buf db_root
+      ⦃ (buffer : std.path.PathBuf) => view buffer = pview db_root ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpb db_root)
+  have hjoin_spec : ∀ (buf : std.path.PathBuf),
+      std.path.PathBuf.push (Shared0T.Insts.CoreConvertAsRef Str.Insts.CoreConvertAsRefPath)
+        buf database.KeystoreDB.PERSISTENT_DB_FILENAME
+        ⦃ (joined : std.path.PathBuf) =>
+          view joined = LegacyBlob.pathPush (view buf)
+            database.KeystoreDB.PERSISTENT_DB_FILENAME.val ⦄ := fun buf =>
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hjoin buf database.KeystoreDB.PERSISTENT_DB_FILENAME)
+  have hder_spec : ∀ (joined : std.path.PathBuf),
+      std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref joined
+        ⦃ (path : std.path.Path) => pview path = view joined ⦄ := fun joined =>
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hder joined)
   have hsize : Std.Isize.max ≤ Std.Usize.max := by
     rcases System.Platform.numBits_eq with h | h <;>
       simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+  unfold make_persistent_path
+  step with hpb_spec as ⟨buffer, hvb⟩
+  step with hjoin_spec buffer as ⟨joined, hvj⟩
+  step as ⟨s0, hs0⟩
+  subst hs0
+  step with hder_spec joined as ⟨path, hvd⟩
+  have hbytes : pview path = persistentSqlitePathBytes (pview db_root) := by
+    rw [hvd, hvj, hvb]
+    simp only [persistentSqlitePathBytes, database.KeystoreDB.PERSISTENT_DB_FILENAME]
   have hl := hlossy path
   by_cases hv : LegacyBlob.ValidUtf8 (persistentSqlitePathBytes (pview db_root))
   · obtain ⟨u, hu⟩ := hv
@@ -115,12 +129,15 @@ theorem make_persistent_path_spec (db_root : std.path.Path)
       rw [hbytes, ← hu]
       omega
     obtain ⟨s, hs, hvs⟩ := hl.1 (by rw [hbytes]; exact ⟨u, hu⟩) hfit
-    have hps := hpush "file:" u s (hu.trans (hvs.trans hbytes).symm)
-    have hcs := hcow.1 s
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok ("file:" ++ u)) ?_ ?_
-    · simp only [make_persistent_path, hb, hj, hprefix, hd, hs, hcs, hps, bind_ok]
-    · exact ⟨fun v hv => congrArg ("file:" ++ ·) (persistentUtf8Bytes_inj (hu.trans hv.symm)),
-        fun hn => False.elim (hn ⟨u, hu⟩)⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hs as ⟨c, hc⟩
+    subst c
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcow.1 s) as ⟨s1, hs1⟩
+    subst s1
+    step with Keystore2Verify.StepAdapters.string_push_str_spec hpush "file:" u s
+      (hu.trans (hvs.trans hbytes).symm) as ⟨s2, hs2⟩
+    subst s2
+    exact ⟨fun v hv => congrArg ("file:" ++ ·) (persistentUtf8Bytes_inj (hu.trans hv.symm)),
+      fun hn => False.elim (hn ⟨u, hu⟩)⟩
   · have hbound := hcap hv
     obtain ⟨u, hu, hbu⟩ := hl.2 (by simpa only [hbytes] using hv) (by rwa [hbytes])
     change ExternalsMore.utf8Bytes u = _ at hbu
@@ -133,9 +150,13 @@ theorem make_persistent_path_spec (db_root : std.path.Path)
       change (ExternalsMore.utf8Bytes u).length ≤ Std.Usize.max
       omega
     obtain ⟨s, hs, hvs⟩ := hcow.2 u hfit
-    have hps := hpush "file:" u s hvs.symm
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok ("file:" ++ u)) ?_ ?_
-    · simp only [make_persistent_path, hb, hj, hprefix, hd, hu, hs, hps, bind_ok]
-    · exact ⟨fun v h => False.elim (hv ⟨v, h⟩), fun _ => ⟨u, rfl, hbu, hlu⟩⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu as ⟨c, hc⟩
+    subst c
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hs as ⟨s1, hs1⟩
+    subst s1
+    step with Keystore2Verify.StepAdapters.string_push_str_spec hpush "file:" u s hvs.symm
+      as ⟨s2, hs2⟩
+    subst s2
+    exact ⟨fun v h => False.elim (hv ⟨v, h⟩), fun _ => ⟨u, rfl, hbu, hlu⟩⟩
 
 end keystore2.database.KeystoreDB
