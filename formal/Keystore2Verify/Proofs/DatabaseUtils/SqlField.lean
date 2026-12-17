@@ -21,11 +21,13 @@ open rusqlite.types.from_sql
 
 /-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
-boundary(Row::get): if the index is a column of the row, its value `v` makes `column_result` return
+boundary(rusqlite::Row::get): `rusqlite::Row::get` is left opaque by extraction, so the panic
+result comes directly from its contract (`ExternalsMore.RowGetAssumption`). If the index is a
+column of the row, its value `v` makes `column_result` return
 an error of the kind `invalidType`, and the name of the column, seen through `colName`, is not valid
 UTF-8, `get` fails with a panic (rusqlite panics while it builds the error). Hypothesis:
-`RowGetAssumption` at the instance `inst`, which the caller supplies; for the seven instances that
-`RowGetSpec` lists it is a conjunct of `RowGetSpec`.
+`ExternalsMore.RowGetAssumption` at the instance `inst`, which the caller supplies; for the seven
+instances that `RowGetSpec` lists it is a conjunct of `RowGetSpec`.
 Intent: doc comment database/utils.rs:64 (returns the column value from the row, when the type is
 known); rusqlite 0.32.1 `Row::get` (src/row.rs:285-301) and `column_name_unwrap`
 (src/column.rs:79-111, whose `expect` panics on a name that is not UTF-8). -/
