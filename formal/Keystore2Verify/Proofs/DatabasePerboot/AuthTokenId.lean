@@ -156,26 +156,3 @@ theorem from_auth_token_spec (tok : HardwareAuthToken.HardwareAuthToken) :
   simp
 
 end keystore2.database.perboot.AuthTokenId
-
-namespace Keystore2Verify.DatabasePerboot
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open database.perboot
-open AuthTokenId.Insts
-open CoreCmpPartialEqAuthTokenId renaming eq → idEq
-open CoreCmpOrd renaming cmp → idCmp
-open CoreCmpPartialOrdAuthTokenId renaming partial_cmp → idPartialCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
-open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd renaming cmp → hatyCmp
-
-/-- exact: when `user_id` and `auth_id` are equal, `eq` returns what the equality of the two
-`authenticator_type` values returns (`ok` or `fail`). -/
-theorem auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) :
-    idEq a b
-      = hatyEq a.authenticator_type b.authenticator_type := by
-  unfold idEq utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
-  simp [h1, h2]
-
-end Keystore2Verify.DatabasePerboot

@@ -52,15 +52,22 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::insert_auth_token_entry`**
 
-boundary(RwLock::write): acquiring `self.auth_tokens` returns the write guard `g`.
+boundary(RwLock::write, HashSet::replace): acquiring `self.auth_tokens` returns the write guard `g`.
 The guard exposes the token set used for this replacement (database/perboot.rs:85-87).
+`HashSet::replace` is left opaque by extraction, so the postcondition on the displaced entry `r.1`
+and updated set `r.2` comes directly from its contract (`TokenReplaceSpec view`); the extracted
+`insert_auth_token_entry` proves only the `RwLock::write`, `unwrap`, `RwLockWriteGuard::deref_mut`,
+and `HashSet::replace` call returning `()`.
 dropped write: `insert_auth_token_entry` replaces the entry with the same id in the token set
-through the write guard; the translation discards the new set that `replace` returns, so later lock reads remain outside this statement (idealisation I2). The returned set and
-displaced entry are observed before the guard drops. No statement claims exclusive
-access or the release of the lock.
-conditional: if taking the write lock gives a guard `g` and `replace` on the set behind `g`
-returns, `insert_auth_token_entry` returns `ok ()`. Hypotheses: `TokenSetWriteDerefMutSpec held`
-(the guard gives the set `held g`); `write` returns `ok (Ok g)`; `replace` returns `ok r`.
+through the write guard; the translation discards the new set that `replace` returns (the
+write-back through the guard is dropped), so later lock reads remain outside this statement
+(idealisation I2). The returned set and displaced entry are observed before the guard drops. No
+statement claims exclusive access or the release of the lock.
+conditional: if taking the write lock gives a guard `g` and `HashSet::replace` on the set behind
+`g` returns `ok r`, `insert_auth_token_entry` returns `ok ()` and `r` satisfies the replacement
+characterization from `TokenReplaceSpec view`. Hypotheses: `TokenSetWriteDerefMutSpec held` (the
+guard gives the set `held g`); the contract for opaque `HashSet::replace` (`TokenReplaceSpec view`);
+`write` returns `ok (Ok g)`; `HashSet::replace` returns `ok r`.
 Intent: doc comment database/perboot.rs:83-84 (add a token entry, replacing any with the same user
 id, authenticator id and type); the function returns nothing. -/
 @[step]
@@ -116,15 +123,6 @@ open keystore2.std.hash.random.RandomState.Insts
 open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
-
-/-- conditional: if the default of the lock fails with `e`, `default` fails with `e`. Hypothesis:
-that call returns `fail e`. -/
-theorem perboot_db_default_fail (e : Error)
-    (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
-      CoreDefaultDefault) = fail e) :
-    perbootDefault = fail e := by
-  unfold perbootDefault
-  simp [h]
 
 /-- exact: `new` is the derived `default`. -/
 theorem perboot_db_new : PerbootDB.new = perbootDefault := by

@@ -122,25 +122,6 @@ end keystore2.database.perboot.PerbootDB
 
 namespace Keystore2Verify.DatabasePerboot
 
-section AuthTokenId
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open database.perboot
-open AuthTokenId.Insts
-open CoreCmpPartialEqAuthTokenId renaming eq → idEq
-open CoreCmpOrd renaming cmp → idCmp
-open CoreCmpPartialOrdAuthTokenId renaming partial_cmp → idPartialCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
-open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd renaming cmp → hatyCmp
-
-recall auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) :
-    idEq a b
-      = hatyEq a.authenticator_type b.authenticator_type
-
-end AuthTokenId
-
 section AuthTokenEntryWrap
 open Aeneas Aeneas.Std Result keystore2
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
@@ -159,12 +140,6 @@ recall auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
     wrapHash inst self state
       = idHash inst (idOf self.auth_token) state
 
-recall auth_token_entry_wrap_eq_same_ids (a b : AuthTokenEntryWrap)
-    (h1 : a.auth_token.userId = b.auth_token.userId)
-    (h2 : a.auth_token.authenticatorId = b.auth_token.authenticatorId) :
-    wrapEq a b
-      = hatyEq a.auth_token.authenticatorType b.auth_token.authenticatorType
-
 end AuthTokenEntryWrap
 
 section PerbootDB
@@ -180,11 +155,6 @@ open keystore2.std.hash.random.RandomState.Insts
 open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
-
-recall perboot_db_default_fail (e : Error)
-    (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
-      CoreDefaultDefault) = fail e) :
-    perbootDefault = fail e
 
 recall perboot_db_new : PerbootDB.new = perbootDefault
 

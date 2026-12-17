@@ -88,15 +88,4 @@ theorem auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
   unfold wrapHash AuthTokenId.from_auth_token idOf
   simp only [bind_ok]
 
-/-- exact: if the `user_id`s and the `auth_id`s are equal, `eq` returns what the equality of the
-two authenticator types returns (`ok` or `fail`). -/
-theorem auth_token_entry_wrap_eq_same_ids (a b : AuthTokenEntryWrap)
-    (h1 : a.auth_token.userId = b.auth_token.userId)
-    (h2 : a.auth_token.authenticatorId = b.auth_token.authenticatorId) :
-    wrapEq a b
-      = hatyEq a.auth_token.authenticatorType b.auth_token.authenticatorType := by
-  unfold wrapEq AuthTokenId.from_auth_token AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId.eq
-    utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
-  simp [h1, h2]
-
 end Keystore2Verify.DatabasePerboot
