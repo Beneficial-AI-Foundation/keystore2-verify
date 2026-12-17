@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Globals.GetRemotelyProvisionedComponentName
 
 /-!
@@ -98,31 +99,39 @@ theorem get_rkpd_attestation_key_spec (root : anyhow.Error → ErrRoot)
             s.val = ExternalsMore.utf8Bytes rpc_name ∧
             rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
               ok (.Err e)) ⦄ := by
-  choose fstr hfstr using hstr
-  choose ffmt hffmt using hfmt
-  obtain ⟨r, hr_eq, hr_ctx⟩ := spec_iff_ok.mp h_name
-  have hmu : ∀ x : String, core.hint.must_use x = ok x := fun _ => rfl
+  unfold get_rkpd_attestation_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_name as ⟨r, hr_eq, hr_ctx⟩
   cases r with
   | Ok nm =>
-    have hctx := hr_ctx (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name.")))
-    obtain ⟨w, hw_eq, -⟩ := spec_iff_ok.mp (h_watch nm hr_eq)
-    obtain ⟨hd, hlen⟩ := h_deref nm hr_eq
-    obtain ⟨t, ht, htv⟩ := hd nm hlen
-    obtain ⟨res, hres, -⟩ := spec_iff_ok.mp (h_rkpd nm t hr_eq htv)
-    refine spec_of_ok (v := res) ?_ ?_
-    · unfold get_rkpd_attestation_key
-      simp [hr_eq, hfstr, hffmt, hmu, hctx, hw_eq, ht, hres,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
-    · cases res with
-      | Ok v => exact ⟨nm, t, hr_eq, htv, hres⟩
-      | Err e => exact Or.inr ⟨nm, t, hr_eq, htv, hres⟩
+    have := fun c => spec_eq_iff_ok.mpr (hr_ctx c)
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    subst i_post
+    step with Keystore2Verify.StepAdapters.spec_with_eq (h_rkpd nm s2 hr_eq s2_post)
+      as ⟨res, hres⟩
+    cases res with
+    | Ok v => exact ⟨nm, s2, hr_eq, s2_post, hres⟩
+    | Err e => exact Or.inr ⟨nm, s2, hr_eq, s2_post, hres⟩
   | Err x =>
-    obtain ⟨e, hce, hroot⟩ := hr_ctx (ffmt (fstr (toStr "keystore2/src/remote_provisioning.rs:156: Trying to get IRPC name."))) 
-    refine spec_of_ok (v := .Err e) ?_ ?_
-    · unfold get_rkpd_attestation_key
-      simp [hr_eq, hfstr, hffmt, hmu, hce, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-    · exact Or.inl ⟨x, hr_eq, ⟨_, hce⟩, hroot⟩
-
+    have := fun c => (hr_ctx c).elim fun e he =>
+      spec_of_ok (p := fun r1 =>
+        stringCtx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x)
+        he.1 ⟨he.1, e, rfl, he.2⟩
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hce, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
+    subst result_post
+    exact Or.inl ⟨x, hr_eq, ⟨_, hce⟩, hroot⟩
 end keystore2.remote_provisioning

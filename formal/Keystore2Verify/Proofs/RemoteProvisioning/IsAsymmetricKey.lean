@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::RemProvState::is_asymmetric_key`
@@ -63,8 +64,9 @@ theorem is_asymmetric_key_spec (self : RemProvState) (params : Slice KeyParamete
   obtain ⟨it', hit', -⟩ := hany .captureless ⟨params, 0⟩ ()
     (fun x => decide (IsAsymParam x)) (fun x _ => asymClosure_call x)
   unfold is_asymmetric_key
-  simp only [hit, bind_ok, hit']
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (Keystore2Verify.RemoteProvisioning.remaining ⟨params, 0⟩).any fun x => decide (IsAsymParam x)) rfl ?_
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hit as ⟨i, hi⟩
+  subst hi
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hit' as ⟨b, it, hb, _⟩
+  subst hb
   simp [Keystore2Verify.RemoteProvisioning.remaining, List.any_eq_true]
-
 end keystore2.remote_provisioning.RemProvState
