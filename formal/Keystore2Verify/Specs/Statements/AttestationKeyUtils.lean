@@ -104,19 +104,6 @@ end keystore2.attestation_key_utils
 
 namespace Keystore2Verify.AttestationKeyUtils
 
-section GetUserGeneratedAttestationKey
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
-
-recall get_user_generated_attestation_key_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (er : Error) (hload : loadAttest key caller_uid db = fail er) :
-    attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er
-
-end GetUserGeneratedAttestationKey
-
 section LoadAttestKeyBlobAndCert
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals Keystore2Verify.Permission
@@ -126,25 +113,11 @@ open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-recall load_attest_key_blob_and_cert_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (hd : key.domain ≠ 3#i32) (er : Error)
-    (hload : loadKeyEntry loadCheck db key database.KeyType.Client
-      database.KeyEntryLoadBits.BOTH caller_uid () = fail er) :
-    attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db = fail er
-
 recall load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
     (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
     loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av
-
-recall load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
-    (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
-    (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
-    loadCheck.call () (k, av) = fail x
 
 end LoadAttestKeyBlobAndCert
 

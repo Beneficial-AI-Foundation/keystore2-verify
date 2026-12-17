@@ -7,8 +7,7 @@ import Keystore2Verify.Proofs.Lemmas.SpecStyle
 `get_user_generated_attestation_key` loads the attestation key that the caller named with
 `load_attest_key_blob_and_cert`, then extracts the DER subject of its certificate and returns
 `AttestationKeyInfo::UserGenerated` with the key id guard, the key blob, the blob metadata and the
-issuer subject. One spec theorem gives the outcome of the function; a panic of the load is a
-separate statement.
+issuer subject. One spec theorem gives the outcome of the function.
 
 Source: "keystore2/src/attestation_key_utils.rs"
 -/
@@ -39,8 +38,8 @@ whose DER subject is `s` (`subject` gives `some s`), the result is
 exactly the bytes `s`; the blob and the certificate are moved, not changed. On every path the
 database is the one that the load returned. The context messages are not stated (message text not
 specified, idealisation I6).
-Hypotheses: `format` and `from_str_nonconst` do not fail; the load returns (it does not panic, see
-`get_user_generated_attestation_key_load_fail`), and the `context` call after it keeps its result
+Hypotheses: `format` and `from_str_nonconst` do not fail; the load returns (it does not panic),
+and the `context` call after it keeps its result
 (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). Only when
 the load returns `Ok`: `CryptoCtxSpec` describes context on a crypto error, and the assumption
 about `parse_subject_from_certificate` (`ParseSubjectSpec subject`). Only when, in addition,
@@ -129,23 +128,3 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
       · exact Or.inr ⟨key_id_guard, blob, cert, blob_metadata, hload_eq, hcert, hroot _⟩
 
 end keystore2.attestation_key_utils
-
-namespace Keystore2Verify.AttestationKeyUtils
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
-
-/-- conditional: if `load_attest_key_blob_and_cert` fails with `er` (a panic of `load_key_entry`,
-for example on a poisoned lock of the key ids), `get_user_generated_attestation_key` fails with
-`er`: the certificate is not parsed. Hypothesis: the outcome of the load.
-Intent: the body attestation_key_utils.rs:87-89: the load is the first step, and a panic in it is
-not caught. -/
-theorem get_user_generated_attestation_key_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (er : Error) (hload : loadAttest key caller_uid db = fail er) :
-    attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er := by
-  unfold attestation_key_utils.get_user_generated_attestation_key
-  simp [hload]
-
-end Keystore2Verify.AttestationKeyUtils

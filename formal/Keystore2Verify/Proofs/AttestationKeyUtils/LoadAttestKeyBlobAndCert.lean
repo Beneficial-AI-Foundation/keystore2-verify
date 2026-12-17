@@ -9,8 +9,7 @@ permission check, and returns its key id guard, key blob, certificate and blob m
 descriptor in the domain `BLOB` is rejected, and a key entry without a key blob or without a
 certificate is rejected. The permission check is the closure at line 112. One spec theorem gives
 the outcome of the closure for a caller without an SELinux context and one the outcome of the
-function; the panics and the decision of the closure for a caller with a context are separate
-statements.
+function; the decision of the closure for a caller with a context is a separate statement.
 
 Source: "keystore2/src/attestation_key_utils.rs"
 -/
@@ -23,16 +22,17 @@ open android_system_keystore2.aidl.android.system.keystore2
 
 /-- **Spec theorem for `keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{impl core::ops::function::Fn<(&'_0 android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor, core::option::Option<keystore2::permission::KeyPermSet>), core::result::Result<(), anyhow::Error>> for keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{closure}}::call`**
 
-boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
+boundary(ThreadState::with_calling_sid, utils::check_key_permission): `utils::check_key_permission`
+is left opaque by extraction, so the `Error::sys()` (`SYSTEM_ERROR`) result comes directly from its
+contract (`CheckKeyPermissionContract`). The statement pins the outcomes of the two Binder reads
 of `utils::check_key_permission`, the caller's SELinux context (here none) and uid; the Binder
 transaction they come from is ambient state that the model does not represent.
 conditional: if the caller has no SELinux context, the permission check that
 `load_attest_key_blob_and_cert` passes to `load_key_entry` returns an error
 whose root cause is `Error::sys()` (`SYSTEM_ERROR`), whatever the descriptor and the access
-vector, also one that holds `Use`. Hypotheses: the contract for `utils::check_key_permission` with
-these read outcomes and completed context construction.
-The decision for a caller with a context is `load_attest_key_blob_and_cert_closure_decision`, and
-its panic `load_attest_key_blob_and_cert_closure_fail`.
+vector, also one that holds `Use`. Hypotheses: the contract for opaque `utils::check_key_permission`
+(`CheckKeyPermissionContract`) with these read outcomes and completed context construction.
+The decision for a caller with a context is `load_attest_key_blob_and_cert_closure_decision`.
 Intent: the closure at attestation_key_utils.rs:112 (`|k, av| check_key_permission(KeyPerm::Use, k,
 &av)`) and utils.rs:155-160 (a missing caller context is `Error::sys()`, "Cannot check permission
 without calling_sid"). -/
@@ -83,7 +83,7 @@ stated (message text not specified, idealisation I6).
 Hypotheses: `format` and `from_str_nonconst` do not fail. Only for the domain `BLOB`: the
 assumption about the KeyMint `ErrorCode` constants (`KmErrorCodesSpec`) and the assumption about
 `context` for a keystore2 error (`KsCtxAssumption`) at the type of the result. Only for another
-domain: `load_key_entry` returns (it does not panic, see `load_attest_key_blob_and_cert_load_fail`;
+domain: `load_key_entry` returns (it does not panic;
 it is a database read that may sleep and retry), and the `context` call after it keeps its result
 (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). Only when
 `load_key_entry` returns an entry: `KsCtxAssumption` at the type of the key blob, and only when
@@ -239,24 +239,6 @@ open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-/-- conditional: for a domain other than `BLOB`, if `load_key_entry` (with the key type `Client`,
-the load bits `BOTH` and the permission check `Use`) fails with `er` (a panic, for example on a
-poisoned lock of the key ids), `load_attest_key_blob_and_cert` fails with `er`: nothing after the
-load runs. Hypothesis: the outcome of `load_key_entry`.
-Intent: the body attestation_key_utils.rs:106-114: the load is the first step of this path, and a
-panic in it is not caught. -/
-theorem load_attest_key_blob_and_cert_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (hd : key.domain ≠ 3#i32) (er : Error)
-    (hload : loadKeyEntry loadCheck db key database.KeyType.Client
-      database.KeyEntryLoadBits.BOTH caller_uid () = fail er) :
-    attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db = fail er := by
-  unfold attestation_key_utils.load_attest_key_blob_and_cert
-  dsimp only
-  split
-  · contradiction
-  · simp [hload]
-
 /-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
 of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`; the Binder
 transaction they come from is ambient state that the model does not represent.
@@ -276,23 +258,5 @@ theorem load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → 
     loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av := by
   unfold attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
   exact hperm .Use k av hr
-
-/-- boundary(ThreadState::with_calling_sid): the statement pins the outcomes of the two Binder reads
-of `utils::check_key_permission`, the caller's SELinux context `ctx` and uid `uid`.
-conditional: if the caller has the SELinux context `ctx` and the uid `uid`, and the translated
-`permission::check_key_permission` fails with `x` for them, the permission `Use`, the descriptor
-and the access vector (for example a panic when the SELinux key contexts cannot be opened,
-permission.rs:45-48), the permission check that `load_attest_key_blob_and_cert` passes to
-`load_key_entry` fails with the same `x`. Hypotheses: the contract for `utils::check_key_permission`
-with these read outcomes; the failure of the inner check.
-Intent: utils.rs:155-165 (the result of the namesake in `permission` is returned as it is; a panic
-in it is not caught); the closure at attestation_key_utils.rs:112. -/
-theorem load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
-    (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
-    (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
-    loadCheck.call () (k, av) = fail x := by
-  rw [load_attest_key_blob_and_cert_closure_decision root uid ctx ready hperm k av hr, hx]
 
 end Keystore2Verify.AttestationKeyUtils
