@@ -1,6 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobWrap
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeU8
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeVec
+
+/-!
+# Helper lemmas for `sw_keyblob::export_key` parsing
+
+Shared arithmetic and constant lemmas for `export_key` parsing steps.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -297,8 +308,11 @@ theorem nfs_ok_mac (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
       obtain ⟨b, hb, hbt⟩ := hne mac m
       cases hbb : b with
       | true =>
-        simp [hc, nfsAfter, core.result.Result.Insts.CoreOpsTry.branch, hb, hbb] at h
-        exact absurd h (by repeat (apply bind_ne_ok; intro _); simp)
+        simp only [hc, nfsAfter, core.result.Result.Insts.CoreOpsTry.branch, bne_iff_ne, ne_eq,
+          UScalar.neq_to_neq_val, arg_new_display_eq, args_new_eq, bind_ok,
+          Slice.index_SliceIndexRangeFromUsizeSliceInst, core.slice.Slice.is_empty, Slice.length,
+          List.length_eq_zero_iff, decide_eq_true_eq, ite_not, hb, hbb, ↓reduceIte] at h
+        exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp)
       | false =>
         have hne' : ¬ mac.val ≠ m.val := fun hh => by simpa [hbb] using hbt.mpr hh
         refine ⟨hlen, _, m, by simp, hc, ?_⟩
@@ -332,7 +346,9 @@ theorem nfs_fail_rest (hsize : SizeOfSpec Std.U32 4) (hne : Shared0SliceNeSpec)
   obtain ⟨rest, hdv⟩ : ∃ rest, data.val = 0#u8 :: rest := by
     cases hd : data.val with
     | nil => simp [hd] at hhead
-    | cons a r => simp [hd] at hhead; exact ⟨r, by rw [hhead]⟩
+    | cons a r =>
+      simp only [hd, List.head?_cons, Option.some.injEq] at hhead
+      exact ⟨r, by rw [hhead]⟩
   obtain ⟨data1, hc1, hd1⟩ := consume_u8_ok hfirst data 0#u8 rest hdv
   unfold minBlobLen at hlen
   have hlen1 : data1.val.length = data.val.length - 1 := by

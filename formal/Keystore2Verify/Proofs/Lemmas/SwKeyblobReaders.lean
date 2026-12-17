@@ -1,4 +1,15 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SwKeyblob
+
+/-!
+# Helper lemmas for `sw_keyblob` binary readers
+
+Shared offset-arithmetic and error-formatting lemmas for `consume_*` readers.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -29,7 +40,7 @@ theorem usize_add_ok (x y : Std.Usize) (h : x.val + y.val ≤ Std.Usize.max) :
 theorem usize_add_fail (x y : Std.Usize) (h : Std.Usize.max < x.val + y.val) :
     x + y = fail .integerOverflow := by
   have h' : ¬ (x.val + y.val < 2 ^ System.Platform.numBits) := by scalar_tac
-  show UScalar.tryMk .Usize (x.val + y.val) = _
+  change UScalar.tryMk .Usize (x.val + y.val) = _
   simp [UScalar.tryMk, UScalar.tryMkOpt, UScalar.check_bounds, h', Result.ofOption]
 
 /-- The first word of the list after 4 bytes is the word at index 4. -/
@@ -48,7 +59,8 @@ theorem push_fail_aux (v : alloc.vec.Vec Std.U8) (x : Std.U8)
     (h : Std.Usize.max < v.val.length + 1) :
     alloc.vec.Vec.push v x = fail .maximumSizeExceeded := by
   unfold alloc.vec.Vec.push
-  simp
+  simp only [Order.add_one_le_iff, Bool.or_eq_true, decide_eq_true_eq, List.concat_eq_append,
+    dite_eq_right_iff, ok_not_fail, imp_false, not_or, not_lt]
   exact ⟨by scalar_tac, by omega⟩
 
 /-- Shifting a `usize` right by 8 divides by 256. -/
@@ -91,11 +103,14 @@ theorem consume_u32_ok_aux (hsize : SizeOfSpec Std.U32 4) (hfrom : CoreNumU32Fro
   rw [show sw_keyblob.consume_u32.LEN = ok n from by
     unfold sw_keyblob.consume_u32.LEN; exact hn]
   have hlt : ¬ data.val.length < 4 := by omega
-  simp [hlt, h, core.slice.index.SliceIndexRangeToUsizeSlice.index,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index, hn4,
-    core.array.TryFromArrayCopySlice.try_from]
+  simp only [UScalar.lt_equiv, Usize.ofNatCore_val_eq, arg_new_display_eq, args_new_eq, bind_ok,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, core.slice.index.SliceIndexRangeToUsizeSlice.index,
+    Slice.length, List.slice_zero_j, core.array.TryFromArrayCopySlice.try_from,
+    UScalar.ofNatCore_val_eq, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+    core.slice.index.SliceIndexRangeFromUsizeSlice.index, hn4, hlt, ↓reduceIte, h, Slice.from_val,
+    List.length_take, inf_of_le_left, ↓reduceDIte]
   have hl4 : (data.val.take 4).length = 4 := by simp; omega
-  simp [core.result.Result.unwrap]
+  simp only [core.result.Result.unwrap, bind_ok]
   obtain ⟨x, hx, hbv⟩ := hfrom (Array.from (List.take 4 data.val) (by simpa using hl4))
   refine ⟨x, data.drop n, by simp [hx], ?_, by simp [hn4]⟩
   have hlt : leNat (List.take 4 data.val) < 2 ^ 32 := by

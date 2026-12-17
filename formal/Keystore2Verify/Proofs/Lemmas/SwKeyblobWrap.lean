@@ -1,4 +1,15 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.SwKeyblob.AddDerLen
+
+/-!
+# Helper lemmas for `sw_keyblob::pkcs8_wrap_nist_key`
+
+Shared DER-encoding and vector-extension helper lemmas.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -142,7 +153,7 @@ theorem wrap_body_err_key (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmt
     (alg key : Slice Std.U8) (hkey : 0xffff < key.val.length) :
     ∃ e, wrapBody alg key = ok (.Err e) ∧ IsBlobErr root e := by
   obtain ⟨n0, h0, hv0⟩ := push_ok_aux (alloc.vec.Vec.new Std.U8) 4#u8
-    (by simp [alloc.vec.Vec.new]; scalar_tac)
+    (by have : (alloc.vec.Vec.new Std.U8).val = [] := rfl; rw [this]; scalar_tac)
   obtain ⟨e, he, hr⟩ := add_der_len_err root hspecs n0 key.len (by simpa using hkey)
   refine ⟨e, ?_, hr⟩
   unfold wrapBody

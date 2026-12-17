@@ -1,4 +1,15 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobReaders
+
+/-!
+# Helper lemmas for `sw_keyblob` HMAC verification
+
+Shared lemmas for `compute_hmac` and `new_from_serialized`.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -55,8 +66,12 @@ theorem nfs_consts : (3#usize * 4#usize = ok 12#usize) ∧ (1#usize + 12#usize =
   have e1 : z1 = 13#usize := UScalar.eq_of_val_eq (by simpa using hv1)
   have e2 : z2 = 21#usize := UScalar.eq_of_val_eq (by simpa using hv2)
   refine ⟨?_, by rw [hz1, e1], by rw [hz2, e2]⟩
-  cases hx : 3#usize * 4#usize <;> rw [hx] at hm <;> simp_all
-  exact UScalar.eq_of_val_eq (by simpa using hm)
+  cases hx : 3#usize * 4#usize with
+  | ret z =>
+    rw [hx] at hm
+    exact congrArg ok (UScalar.eq_of_val_eq (by simpa using hm))
+  | vis _ _ => rw [hx] at hm; simp at hm
+  | div => rw [hx] at hm; simp at hm
 
 /-- The constant `MAC_LEN` is 8. -/
 theorem mac_len_eq : sw_keyblob.KeyBlob.MAC_LEN = 8#usize := by

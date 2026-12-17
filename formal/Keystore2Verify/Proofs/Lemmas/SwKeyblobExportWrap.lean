@@ -1,6 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobExportParse
 import Keystore2Verify.Proofs.SwKeyblob.AddDerLen
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobWrap
+
+/-!
+# Helper lemmas for `sw_keyblob::export_key` PKCS#8 wrapping
+
+Shared inversion lemmas connecting `export_key` to `pkcs8_wrap_nist_key`.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -23,11 +34,12 @@ theorem add_der_len_big (buf : alloc.vec.Vec Std.U8) (len : Std.Usize) (hlen : 0
   have h2 : ¬ len.val ≤ 255 := by omega
   have h3 : ¬ len.val ≤ 65535 := by omega
   unfold sw_keyblob.add_der_len at h
-  simp [h1, h2, h3, core.hint.must_use] at h
+  simp only [UScalar.le_equiv, UScalar.ofNatCore_val_eq, h1, ↓reduceIte, h2, h3,
+    arg_new_display_eq, args_new_eq, core.hint.must_use, bind_ok] at h
   obtain ⟨e0, -, h⟩ := bind_eq_ok_inv _ _ _ h
   obtain ⟨s0, -, h⟩ := bind_eq_ok_inv _ _ _ h
   obtain ⟨e1, -, h⟩ := bind_eq_ok_inv _ _ _ h
-  simp at h
+  simp only [Result.ok.injEq, Prod.mk.injEq] at h
   exact ⟨e1, h.1.symm⟩
 
 
@@ -62,14 +74,14 @@ theorem wrap_body_ok_inv (alg key : Slice Std.U8) (halg : alg.val.length ≤ 0xf
     have hi5n : i5.val = (pkcs8Body (nums alg.val) (nums key.val)).length := by
       simp [hi5v, hi3v, der_version_val, hl2, hbl]
     unfold wrapBody at h
-    simp [h0, h1, h2, hb0, hi3, hi5, core.result.Result.Insts.CoreOpsTry.branch,
-      alloc.vec.Vec.new] at h
+    simp only [alloc.vec.Vec.new, h0, core.result.Result.Insts.CoreOpsTry.branch, hb0, hi3,
+      alloc.vec.Vec.len, bind_ok, h1, uncurry_apply_pair, h2, hi5] at h
     obtain ⟨⟨r1, buf1⟩, hadd, h⟩ := bind_eq_ok_inv _ _ _ h
     obtain ⟨e, rfl⟩ := add_der_len_big b0 i5 (by omega) r1 buf1 hadd
     simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from] at h
   · unfold wrapBody at h
-    simp [h0, core.result.Result.Insts.CoreOpsTry.branch] at h
+    simp only [h0, core.result.Result.Insts.CoreOpsTry.branch, alloc.vec.Vec.len, bind_ok] at h
     obtain ⟨⟨r1, buf1⟩, hadd, h⟩ := bind_eq_ok_inv _ _ _ h
     obtain ⟨e, rfl⟩ := add_der_len_big n0 (Slice.len key) (by simpa using hk) r1 buf1 hadd
     simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
