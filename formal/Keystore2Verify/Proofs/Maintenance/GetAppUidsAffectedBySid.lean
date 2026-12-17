@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Maintenance
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Utils.CheckGetAppUidsAffectedBySidPermissions
 
 /-!
@@ -114,19 +115,24 @@ theorem call_once_spec
   obtain ⟨⟨r, kd'⟩, hq_call, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcall
   have hq' := hq kd user sid r kd' hq_call
   unfold call_once
-  simp only [hb, bind_ok, uncurry_apply_pair, hd, hq_call]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb
+  subst_vars
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hd
+  subst_vars
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hq_call
+  subst_vars
   cases hc : candidates kd user with
   | none =>
     obtain ⟨e, he, hwr⟩ := hq'.1 hc
     subst he
     obtain ⟨hw, hr⟩ := hwr hconn
-    exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨rfl, hw, hr⟩
+    exact ⟨rfl, hw, hr⟩
   | some ks =>
     obtain ⟨hown, hintact, hnodup, hlen⟩ := hks ks hc
     obtain ⟨_, hagree, hok⟩ := hq'.2 ks hc hconn hown hintact
     obtain ⟨uids, huids, huid_nodup, huid_mem⟩ := hok hnodup hlen
     subst huids
-    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨ks, rfl, huid_nodup, huid_mem, ?_⟩
+    refine ⟨ks, rfl, huid_nodup, huid_mem, ?_⟩
     intro live hlive u hu
     obtain ⟨id, hmem, hbound⟩ := (huid_mem u).mp hu
     exact ⟨id, hmem, hlive id u hmem hbound, (hagree id u true hmem hbound).mp rfl⟩
@@ -198,43 +204,80 @@ theorem get_app_uids_affected_by_sid_spec (root : anyhow.Error → ErrRoot)
   | Err x =>
     obtain ⟨e, he, hroot⟩ := hperm_keeps s
     unfold stringCtx at he
-    refine spec_of_ok (v := .Err e) ?_ (Or.inl ⟨x, hr, ⟨s, he⟩, hroot⟩)
     unfold get_app_uids_affected_by_sid
-    simp [hr, ha, hs, core.hint.must_use, he,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    step with spec_eq_iff_ok.mpr hr
+    subst_vars
+    step with spec_eq_iff_ok.mpr ha
+    subst_vars
+    step with spec_eq_iff_ok.mpr hs
+    subst_vars
+    step
+    subst_vars
+    step with spec_eq_iff_ok.mpr he
+    subst_vars
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
+    unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+    step*
+    exact Or.inl ⟨x, hr, ⟨_, he⟩, hroot⟩
   | Ok u =>
     cases u
     have hctx1 := hperm_keeps s
     unfold stringCtx at hctx1
     obtain ⟨lk, hlk, -⟩ := spec_iff_ok.mp (hdb hr)
     obtain ⟨r2, hr2, hw_keeps⟩ := spec_iff_ok.mp (hwith lk hr hlk)
-    have hdbg1 : core.fmt.rt.Argument.new_debug utils.AndroidUserId.Insts.CoreFmtDebug user = ok () := rfl
-    have hdbg2 : core.fmt.rt.Argument.new_debug utils.SecureUserId.Insts.CoreFmtDebug sid = ok () := rfl
+    have hdbg1 : core.fmt.rt.Argument.new_debug utils.AndroidUserId.Insts.CoreFmtDebug user =
+        ok () := rfl
+    have hdbg2 : core.fmt.rt.Argument.new_debug utils.SecureUserId.Insts.CoreFmtDebug sid =
+        ok () := rfl
     have hnew_args : ∀ (s : Std.Array Std.U8 79#usize)
         (a : Std.Array core.fmt.rt.Argument 2#usize),
         core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
     obtain ⟨s2, hs2⟩ := hfmt ()
+    unfold get_app_uids_affected_by_sid
+    step with spec_eq_iff_ok.mpr hr
+    subst_vars
+    step with spec_eq_iff_ok.mpr ha
+    subst_vars
+    step with spec_eq_iff_ok.mpr hs
+    subst_vars
+    step
+    subst_vars
+    step with spec_eq_iff_ok.mpr hctx1
+    subst_vars
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
+    step with spec_eq_iff_ok.mpr hlk
+    subst_vars
+    step with spec_eq_iff_ok.mpr hr2
+    subst_vars
+    step with spec_eq_iff_ok.mpr hdbg1
+    subst_vars
+    step with spec_eq_iff_ok.mpr hdbg2
+    subst_vars
+    step with spec_eq_iff_ok.mpr (hnew_args _ _)
+    subst_vars
+    step with spec_eq_iff_ok.mpr hs2
+    subst_vars
+    step
+    subst_vars
     cases r2 with
     | Ok uids =>
-      have hctx2 := hw_keeps s2
+      have hctx2 := hw_keeps s3
       unfold stringCtx at hctx2
-      refine spec_of_ok (v := .Ok uids) ?_ ⟨lk, hr, hlk, hr2⟩
-      unfold get_app_uids_affected_by_sid
-      simp only [hr, bind_ok, ha, hs, core.hint.must_use, hctx1,
-        core.result.Result.Insts.CoreOpsTry.branch, hlk, hr2, hdbg1, hdbg2, hnew_args]
-      erw [Std.bind_ok]; erw [Std.bind_ok]; erw [Std.bind_ok]
-      simp only [hs2, bind_ok, hctx2]
+      step with spec_eq_iff_ok.mpr hctx2
+      subst_vars
+      exact ⟨lk, hr, hlk, hr2⟩
     | Err x =>
-      obtain ⟨e, he, hroot⟩ := hw_keeps s2
+      obtain ⟨e, he, hroot⟩ := hw_keeps s3
       unfold stringCtx at he
-      refine spec_of_ok (v := .Err e) ?_ (Or.inr ⟨lk, x, hr, hlk, hr2, ⟨s2, he⟩, hroot⟩)
-      unfold get_app_uids_affected_by_sid
-      simp only [hr, bind_ok, ha, hs, core.hint.must_use, hctx1,
-        core.result.Result.Insts.CoreOpsTry.branch, hlk, hr2, hdbg1, hdbg2, hnew_args]
-      erw [Std.bind_ok]; erw [Std.bind_ok]; erw [Std.bind_ok]
-      simp only [hs2, bind_ok, he]
+      step with spec_eq_iff_ok.mpr he
+      subst_vars
+      exact Or.inr ⟨lk, x, hr, hlk, hr2, ⟨_, he⟩, hroot⟩
 
 end keystore2.maintenance.Maintenance
 
