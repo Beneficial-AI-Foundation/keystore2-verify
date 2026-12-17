@@ -38,20 +38,12 @@ theorem update_outcome_spec {T : Type} (self : operation.Operation)
   cases err with
   | Ok _ =>
     unfold update_outcome
-    simp
+    step*
   | Err e =>
-    cases e with
-    | Rc r =>
-      unfold update_outcome error.error_to_serialized_error
-      simp
-    | Km ec =>
-      unfold update_outcome error.error_to_serialized_error
-      simp
-    | Binder _ _ =>
-      unfold update_outcome error.error_to_serialized_error
-      simp
-    | BinderTransaction _ =>
-      unfold update_outcome error.error_to_serialized_error
-      simp
+    unfold update_outcome
+    step*
+    refine ⟨se, rfl, se_post, se_post1, fun a b h => ?_, fun a h => ?_⟩
+    · exact (se_post2 a b h).trans (by simp [ResponseCode.ResponseCode.SYSTEM_ERROR])
+    · exact (se_post3 a h).trans (by simp [ResponseCode.ResponseCode.SYSTEM_ERROR])
 
 end keystore2.operation.Operation

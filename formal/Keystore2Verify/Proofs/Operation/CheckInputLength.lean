@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Operation::check_input_length`
@@ -12,6 +13,7 @@ Source: "keystore2/src/operation.rs"
 namespace keystore2.operation.Operation
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Operation
+open Keystore2Verify.SpecStyle
 
 /-- **Spec theorem for `keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
 
@@ -40,10 +42,18 @@ theorem check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice 
     have hrc' := (hrc hlen).2.2.1
     unfold ExternalsMore.AidlConstAssumption at hrc'
     obtain ⟨e, he, hroot⟩ := hnew hlen () (error.Error.Rc 21#i32)
-    have hmust' := hmust hlen e
-    simp [hgt, hrc', anyhow.kind.TraitKind.anyhow_kind.default, he, hmust', hlen, hroot]
+    have := hmust hlen
+    unfold anyhow.kind.TraitKind.anyhow_kind.default
+    simp only [hgt, ↓reduceIte]
+    step with spec_eq_iff_ok.mpr hrc' as ⟨rc, hrc⟩
+    subst hrc
+    step with spec_eq_iff_ok.mpr he as ⟨x, hx⟩
+    subst hx
+    step as ⟨y, hy⟩
+    subst hy
+    exact ⟨hlen, hroot⟩
   · have hle : ¬ (data.len > 32768#usize) := by scalar_tac
-    simp [hle]
-    scalar_tac
+    simp only [hle, ↓reduceIte]
+    step*
 
 end keystore2.operation.Operation

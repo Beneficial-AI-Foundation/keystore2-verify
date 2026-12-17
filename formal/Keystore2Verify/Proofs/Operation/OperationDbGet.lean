@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `OperationDb::get`
@@ -93,13 +94,19 @@ theorem get_spec (hand : OptionAndThenSpec)
     get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
       result = none ⦄ := by
   unfold get
-  simp only [hlock, core.result.Result.expect, bind_ok, hderef]
   have hget : core.slice.Slice.get
       (core.slice.index.SliceIndexUsizeSlice (alloc.sync.Weak operation.Operation alloc.alloc.Global))
       (alloc.vec.Vec.deref v) index = ok none := by
     have hnone : v.val[index.val]? = none := List.getElem?_eq_none hw
     simp [core.slice.Slice.get, alloc.vec.Vec.deref, hnone]
-  simp only [hget, bind_ok, hand.1 ExternalsMore.DropSafe.captureless]
-  simp
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨r, hr⟩
+  subst hr
+  unfold core.result.Result.expect
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef as ⟨v', hv'⟩
+  subst hv'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget as ⟨o, ho⟩
+  subst ho
+  simp only [hand.1 ExternalsMore.DropSafe.captureless]
+  step*
 
 end keystore2.operation.OperationDb
