@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -28,7 +33,8 @@ private lemma cloneByteVec (v : alloc.vec.Vec Std.U8) :
   rw [bind_tc_ok]
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameterValue}::clone`**
+`keystore2::key_parameter::{impl core::clone::Clone for
+keystore2::key_parameter::KeyParameterValue}::clone`**
 
 `clone` never fails and returns the same value. This covers the variants without payload, the
 variants with an `i32` or an `i64` payload (`IsI32Ctor`, `IsI64Ctor`), the variants with a

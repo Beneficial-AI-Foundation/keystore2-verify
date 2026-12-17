@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.KeyParameter.ValueClone
@@ -23,7 +28,8 @@ open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParamete
 open Keystore2Verify.KeyParameter
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::eq`**
+`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameter> for
+keystore2::key_parameter::KeyParameter}::eq`**
 
 `eq` returns `true` exactly when the values of the two parameters are equal and their security
 levels are equal. If the values are not equal, the result is `false` and, in the Rust source, the
@@ -54,7 +60,8 @@ open keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clo
 open Keystore2Verify.KeyParameter
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameter}::clone`**
+`keystore2::key_parameter::{impl core::clone::Clone for
+keystore2::key_parameter::KeyParameter}::clone`**
 
 If the clone of the value returns `v`, the clone of the key parameter is the parameter with the
 value `v` and the same security level. Hypotheses: the clone of the value returns; the assumption
@@ -114,7 +121,8 @@ namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParamet
 open Aeneas Aeneas.Std Result
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::PartialOrd<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::partial_cmp`**
+`keystore2::key_parameter::{impl core::cmp::PartialOrd<keystore2::key_parameter::KeyParameter> for
+keystore2::key_parameter::KeyParameter}::partial_cmp`**
 
 `partial_cmp` of two parameters is always `Some`, and it holds the result of `cmp`. Hypothesis:
 the call of `cmp` returns. If `cmp` fails, so does `partial_cmp`.

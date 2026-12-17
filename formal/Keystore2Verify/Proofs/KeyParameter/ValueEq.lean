@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -56,9 +61,11 @@ private lemma discriminantValue (v : KeyParameterValue) :
     KeyParameterValue.ctorIdx] <;> apply Isize.ofInt_val_eq
 
 set_option maxHeartbeats 3000000 in
+-- Exhaustive case split over all 55+ constructors of `KeyParameterValue` in the same-variant branch
 set_option maxRecDepth 2000 in
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameterValue> for keystore2::key_parameter::KeyParameterValue}::eq`**
+`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameterValue>
+for keystore2::key_parameter::KeyParameterValue}::eq`**
 
 `eq` never fails and is `true` exactly when the two values are equal. Two values with different
 variants are not equal, and two values of the same variant without payload are equal. For the
@@ -135,7 +142,6 @@ theorem eq_spec (self other : KeyParameterValue)
          step*; simpa using result_post)
       | (have := fun x y => SpecStyle.spec_eq_iff_ok.mpr (byteVecEq x y)
          step*; simp [result_post])
-
   · have hDiscr : (read_discriminant self : Std.Isize) ≠ read_discriminant other := by
       intro he
       have hv := congrArg (fun i : Std.Isize => i.val) he

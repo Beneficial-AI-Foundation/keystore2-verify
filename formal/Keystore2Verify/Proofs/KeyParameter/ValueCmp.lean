@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -64,9 +69,11 @@ private lemma differentRank (self other : KeyParameterValue)
       exact (hRank rfl).elim
 
 set_option maxHeartbeats 6000000 in
+-- Exhaustive case split over all 55+ constructors of `KeyParameterValue` in the same-variant branch
 set_option maxRecDepth 2000 in
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::Ord for keystore2::key_parameter::KeyParameterValue}::cmp`**
+`keystore2::key_parameter::{impl core::cmp::Ord for
+keystore2::key_parameter::KeyParameterValue}::cmp`**
 
 `cmp` never fails. A value of an earlier variant is less than a value of a later one, and a value
 of a later variant is greater than a value of an earlier one; the order of the variants is the
