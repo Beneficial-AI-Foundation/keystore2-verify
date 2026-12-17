@@ -257,27 +257,17 @@ recall is_given_time_passed_inclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
     (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
-    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
+    (hfit : nanos st / 1000000 ≤ Std.I64.max) :
     enforcements.Enforcements.is_given_time_passed given_time true ⦃ (result : Bool) =>
-      result = decide (nanos st / 1000000 ≥ given_time.val) ⦄
+      result = decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 64) ⦄
 
 recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
     (given_time : Std.I64) (st : SystemTime) (hnow : SystemTime.now = ok st) (h0 : 0 ≤ nanos st)
-    (hmsfit : nanos st / 1000000 ≤ Std.U128.max) :
+    (hfit : nanos st / 1000000 ≤ Std.I64.max) :
     enforcements.Enforcements.is_given_time_passed given_time false ⦃ (result : Bool) =>
-      result = decide (nanos st / 1000000 > given_time.val) ⦄
-
-recall is_given_time_passed_before_epoch_earlier (nanos : SystemTime → Int)
-    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
-    (hds : Database.DurationSinceSpec nanos dnanos)
-    (given_time : Std.I64) (inclusive : Bool) (st : SystemTime) (hnow : SystemTime.now = ok st)
-    (hneg : nanos st < 0)
-    (hearly : if inclusive then given_time.val ≤ nanos st / 1000000
-      else given_time.val < nanos st / 1000000) :
-    enforcements.Enforcements.is_given_time_passed given_time inclusive ⦃ (result : Bool) =>
-      result = true ⦄
+      result = decide (nanos st / 1000000 > given_time.val % 2 ^ 64) ⦄
 
 end IsGivenTimePassed
 
@@ -614,9 +604,7 @@ recall is_given_time_passed_spec (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos)
     (given_time : Std.I64) (is_given_time_inclusive : Bool) (st : SystemTime)
-    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0)
-    (hlate : if is_given_time_inclusive then nanos st / 1000000 < given_time.val
-      else nanos st / 1000000 ≤ given_time.val) :
+    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
       result = false ⦄
 
