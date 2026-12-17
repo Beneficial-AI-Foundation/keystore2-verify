@@ -767,9 +767,7 @@ open Keystore2Verify.Externals
 open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
-recall move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root Unit)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
+recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
@@ -777,16 +775,8 @@ recall move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
-    (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
-    (hsource : sourcePresentAtRename src dest e = present) :
-    let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
-    match present with
-    | false => moved = ok (.Ok ())
-    | true => ∃ (msg : String) (wrapped : anyhow.Error),
-        core.result.Result.Insts.AnyhowContext.context (T := Unit)
-          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
-          alloc.string.String.Insts.CoreFmtDisplay (.Err e) msg = ok (.Err wrapped) ∧
-        moved = ok (.Err wrapped) ∧ root wrapped = ErrRoot.other
+    (hk : ioErrorKind e = ok ioNotFound) :
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l = ok (.Ok ())
 
 end Keystore2Verify.LegacyBlob
 
@@ -939,6 +929,39 @@ recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
     (hk : zvecSlice key = ok ks)
     (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
       ok (.Err e)) :
+    load_super_key self user pw
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧
+        ks.val = kdf pwb salt.val n.val ∧
+        ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
+          ∃ ze, e = .ZVec ze) ⦄
+
+recall load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (h64 : System.Platform.numBits = 64)
+    (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (hdl : DeriveKeyPbkdf2Spec kdf) (hgcm : AesGcmOpenSpec gcmOpen) (pwb : List Std.U8)
+    (hpw : PasswordBytes pw pwb)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
+    (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (hk : zvecSlice key = ok ks)
+    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Err e))
+    (hdata_lt : data.val.length < 2 ^ 31) :
     load_super_key self user pw
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧

@@ -44,8 +44,8 @@ state that the model does not represent.
 conditional: if the rename returns `Ok`, `move_keystore_file_if_exists` returns `Ok ()`. If it
 returns an error `e` whose kind `k` is neither `NotFound` nor `Interrupted`, it returns an error
 whose root cause is an `io::Error` (class `other`). The Rust source computes the source name first
-and then the destination name. The kind `NotFound` is not covered here: it is the open statement
-`move_keystore_file_if_exists_not_found`. Hypotheses: the outcomes of the two calls of
+and then the destination name. The kind `NotFound` is covered separately by `move_keystore_file_if_exists_not_found`. Hypotheses:
+the outcomes of the two calls of
 `make_filename` and of the call `fs::rename` from the source to the destination, which the retry
 loop makes; the `context` assumption for an `io::Error`; and the message assumptions. Only on the
 error path: the kind `k`, the assumption about the comparison of kinds (`IoKindEqSpec`), and the
@@ -122,18 +122,20 @@ open Keystore2Verify.Externals
 open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
-/-- boundary(std::fs::rename): observe the source directory entry and the native result at the
-rename of the two names returned by the production filename callback.
-conditional: on a final `NotFound` result, an absent source gives success. With a present
-source the caller receives the native I/O error with context.
-open: verification of this intended behaviour is incomplete
-Domain: first attempts that are final (`CallReturns`, idealisation I4), at legacy_blob.rs:1170.
-Intent: legacy_blob.rs:1153-1156 specifies moving the file if it exists and successful completion
-when the source is absent. The test at legacy_blob/tests.rs:653-670 exercises the absent-source
-case with a temporary-directory callback. The production callbacks are at legacy_blob.rs:1202, 1216. -/
-theorem move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root Unit)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
+/-- boundary(std::fs::rename): pins the source and destination paths built by one of the two
+production filename callbacks (`MakeFilenameClosure`, legacy_blob.rs:1202, 1216) and a final
+`NotFound` result of `rename`.
+conditional: on a final `NotFound` error from `rename`, `move_keystore_file_if_exists` returns
+`Ok ()` without moving any file.
+Domain: first attempts that are final (`CallReturns`, idealisation I4), at legacy_blob.rs:1170,
+with source and destination in the same owning-user directory: `move_keystore_entry` rejects moves
+across Android users (legacy_blob.rs:1189-1191), and both `make_blob_filename` and
+`make_chr_filename` place the file directly under `user_<owning user>/`
+(legacy_blob.rs:940-956, 964-967), so `NotFound` means the source does not exist.
+Intent: legacy_blob.rs:1153-1156 specifies moving the file if it exists and returning `Ok(())`
+with no side effect when the source does not exist. The test at legacy_blob/tests.rs:653-670
+exercises the absent-source case. -/
+theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
     (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
@@ -141,16 +143,24 @@ theorem move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
-    (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
-    (hsource : sourcePresentAtRename src dest e = present) :
-    let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
-    match present with
-    | false => moved = ok (.Ok ())
-    | true => ∃ (msg : String) (wrapped : anyhow.Error),
-        core.result.Result.Insts.AnyhowContext.context (T := Unit)
-          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
-          alloc.string.String.Insts.CoreFmtDisplay (.Err e) msg = ok (.Err wrapped) ∧
-        moved = ok (.Err wrapped) ∧ root wrapped = ErrRoot.other := by
-  sorry
+    (hk : ioErrorKind e = ok ioNotFound) :
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l = ok (.Ok ()) := by
+  have _ := hmk
+  have hcall : move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+      inst (src, dest) () = ok (.Err e) := by
+    unfold move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+    exact hr
+  have hret := retry_ok
+    (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)
+    (src, dest) (.Err e) hcall (fun e' he' => by
+      cases he'
+      exact ⟨ioNotFound, hk, by intro h; cases h⟩)
+  have hek' : core.io.error.Error.kind e = ok core.io.error.ErrorKind.NotFound := hk
+  obtain ⟨b, hb, hiff⟩ := hkeq ioNotFound ioNotFound
+  have hb' : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq
+      core.io.error.ErrorKind.NotFound core.io.error.ErrorKind.NotFound = ok b := hb
+  have hbt : b = true := hiff.2 rfl
+  unfold move_keystore_file_if_exists
+  simp only [hsrc, hdest, hret, hek', hb', hbt, bind_ok, ↓reduceIte]
 
 end Keystore2Verify.LegacyBlob

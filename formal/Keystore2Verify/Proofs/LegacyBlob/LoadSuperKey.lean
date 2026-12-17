@@ -1058,4 +1058,142 @@ theorem load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mes
           ∃ ze, e = .ZVec ze) ⦄ := by
   sorry
 
+/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
+
+boundary(keystore2_crypto::Password::derive_key_pbkdf2, keystore2_crypto::aes_gcm_decrypt): the
+statement pins the password, the salt, the key size, the encrypted key, the IV, the tag and the
+outcomes of the two calls (one call each, idealisation I3); the model computes neither PBKDF2 nor
+AES-GCM, which stand as the functions `kdf` and `gcmOpen`.
+dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the
+buffer and attempts to unlock the memory while the error is returned; the model runs no destructor
+(idealisation I1).
+conditional: for a ciphertext of fewer than `2^31` bytes (`hdata_lt`), if the super key file holds
+a `PwEncrypted` value with the bit `ENCRYPTED` set, the key derivation returns `key` with the bytes
+`ks`, and `aes_gcm_decrypt` returns an error `e`, then `load_super_key` returns an error whose root
+cause is `e` (class `crypto`); `ks` is PBKDF2 (`kdf`) of the bytes of the password, the salt and
+the key size; and either the tag does not authenticate the encrypted key under `ks` with the first
+12 bytes of the IV (`gcmOpen` gives `none`) and `e` is `DecryptionFailed`, or `e` is a `ZVec` error
+(the `mlock` of the plaintext buffer fails).
+Domain: ciphertexts of fewer than `2^31` bytes (`data.val.length < 2 ^ 31`), which the C++ helper
+decrypts in one `EVP_DecryptUpdate` call (crypto/crypto.cpp:136-153).
+Intent: the code legacy_blob.rs:1325-1326 ("while trying to decrypt legacy super key blob.") and
+crypto/lib.rs:105-139 (`DecryptionFailed` when `AES_gcm_decrypt` returns false, after
+`ZVec::new(data.len())?`). -/
+theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (h64 : System.Platform.numBits = 64)
+    (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (hdl : DeriveKeyPbkdf2Spec kdf) (hgcm : AesGcmOpenSpec gcmOpen) (pwb : List Std.U8)
+    (hpw : PasswordBytes pw pwb)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
+    (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (hk : zvecSlice key = ok ks)
+    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Err e))
+    (hdata_lt : data.val.length < 2 ^ 31) :
+    load_super_key self user pw
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧
+        ks.val = kdf pwb salt.val n.val ∧
+        ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
+          ∃ ze, e = .ZVec ze) ⦄ := by
+  obtain ⟨path, hpath, hvpath⟩ := superKey_ok pview view hps self user hlen
+  obtain ⟨-, -, -, hderef, -, -, -, -, -⟩ := hps
+  obtain ⟨p, hp, hvp⟩ := hderef path
+  have hp_bytes : pview p = superKeyFileBytes (view self.path) user := by rw [hvp, hvpath]
+  have hfile_p : file (pview p) = some (.bytes bs) := by rw [hp_bytes, hfile]
+  obtain ⟨hfmt, hfrom⟩ := hmsg
+  obtain ⟨a0, ha0⟩ := hfrom (toStr
+    "keystore2/src/legacy_blob.rs:1316: While loading super key.")
+  obtain ⟨s0, hs0⟩ := hfmt a0
+  have hs1 : core.hint.must_use s0 = ok s0 := rfl
+  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
+  have hc0 := hctx.1 (Or.inl rfl)
+    (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s0
+  obtain ⟨a1, ha1⟩ := hfrom (toStr
+    "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
+  obtain ⟨s3, hs3⟩ := hfmt a1
+  have hs4 : core.hint.must_use s3 = ok s3 := rfl
+  have hc1 := hcc.1 key s3
+  obtain ⟨a2, ha2⟩ := hfrom (toStr
+    "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
+  obtain ⟨s9, hs9⟩ := hfmt a2
+  have hs10 : core.hint.must_use s9 = ok s9 := rfl
+  obtain ⟨e', hc2, hroot_e'⟩ := hcc.2 e s9
+  have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
+    rw [u8_and_one_ne_zero]; exact hfl
+  obtain ⟨s_key, hs_key, hks_len, hks_kdf⟩ := hdl.1 pw (vecDeref salt) n key hder
+  have hsk_eq : s_key = ks := by rw [hk] at hs_key; simpa using hs_key.symm
+  subst s_key
+  have hks_val : ks.val = kdf pwb salt.val n.val := by
+    simpa [vecDeref] using hks_kdf pwb hpw
+  have hiv_len : (vecDeref iv).length = 16 := by
+    have h40 : 40 ≤ bs.length := hhdr.1
+    have hiv_eq : iv.val = blobIv bs := hv.2.2.1
+    simp only [vecDeref, alloc.vec.Vec.deref, Slice.length, Slice.from_val, hiv_eq, blobIv,
+      List.length_take, List.length_drop]
+    omega
+  have htag_len : (vecDeref tag).length = 16 := by
+    have h40 : 40 ≤ bs.length := hhdr.1
+    have htag_eq : tag.val = blobTag bs := hv.2.2.2.1
+    simp only [vecDeref, alloc.vec.Vec.deref, Slice.length, Slice.from_val, htag_eq, blobTag,
+      List.length_take, List.length_drop]
+    omega
+  have hks1632 : ks.length = 16 ∨ ks.length = 32 := by
+    change ks.val.length = 16 ∨ ks.val.length = 32
+    rw [hks_len]
+    exact hv.1.imp And.right And.right
+  have hdata_len : (vecDeref data).length < 2 ^ 31 := by
+    simpa [vecDeref, alloc.vec.Vec.deref, Slice.length] using hdata_lt
+  have herr :=
+    (hgcm (vecDeref data) (vecDeref iv) (vecDeref tag) ks (Or.inr hiv_len) htag_len hks1632).2
+      e hdec hdata_len
+  have herr' : (e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
+      ∃ ze, e = .ZVec ze := by
+    simpa [vecDeref] using herr
+  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e') ?_
+    ⟨e', rfl, hroot_e', hks_val, herr'⟩
+  unfold load_super_key
+  simp only [hpath, bind_ok, hp]
+  rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
+  rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  rw [flags_encrypted_eq]; erw [Std.bind_ok]; simp only [lift, bind_ok, hcond, ↓reduceIte]
+  rw [hder]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs3]; erw [Std.bind_ok]
+  rw [hs4]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
+  simp only [bind_ok]
+  change (do
+    let s8 ← zvecSlice key
+    let r4 ← keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) s8
+    let a2 ← core.fmt.Arguments.from_str_nonconst
+      (toStr "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
+    let s9 ← alloc.fmt.format a2
+    let s10 ← core.hint.must_use s9
+    let r5 ← core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay r4 s10
+    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+    match cf2 with
+    | core.ops.control_flow.ControlFlow.Continue val2 => ok (core.result.Result.Ok (some val2))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Option keystore2_crypto.zvec.ZVec) (core.convert.FromSame anyhow.Error) residual) = _
+  simp only [hk, bind_tc_ok, hdec, ha2, hs9, hs10, hc2, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+
 end Keystore2Verify.LegacyBlob
