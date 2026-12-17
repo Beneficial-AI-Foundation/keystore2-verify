@@ -21,7 +21,9 @@ equal exactly when they are the same variant. -/
 @[step]
 theorem eq_spec (self other : DenyLaterStrategy) :
     eq self other ⦃ (result : Bool) => result = true ↔ self = other ⦄ := by
-  cases self <;> cases other <;> simp [eq, read_discriminant]
+  unfold eq
+  step*
+  cases self <;> cases other <;> simp [read_discriminant]
 
 end keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCmpPartialEqDenyLaterStrategy
 
@@ -36,6 +38,7 @@ strategy. -/
 @[step]
 theorem clone_spec (self : DenyLaterStrategy) :
     clone self ⦃ (result : DenyLaterStrategy) => result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCloneClone

@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.BootLevelKeysMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::boot_level_keys::get_level_zero_key_km_and_strategy`
@@ -25,6 +26,14 @@ open raw_device.KeyMintDevice renaming get → kmGet, get_or_none → kmGetOrNon
   version → kmVersion
 open rustutils.android.system_properties renaming read → readProperty,
   PropertyWatcherError → PropWatchErr
+
+/-- On an error `x` that `ctx` keeps, `ctx (.Err x) c` is a triple that also gives the equation. -/
+private theorem ctx_err_spec {T C : Type}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {x : anyhow.Error} (h : CtxKeeps ctx root (.Err x)) (c : C) :
+    ctx (.Err x) c
+      ⦃ r1 => ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ :=
+  (h c).elim fun e he => spec_of_ok he.1 ⟨he.1, e, rfl, he.2⟩
 
 /-! `get_level_zero_key_km_and_strategy` picks the KeyMint device that protects the level 0 key
 and the strategy that keeps later boot stages from using it. The property
@@ -147,19 +156,20 @@ theorem get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot
             kmGetOrNone sl2 = ok (.Err x) ∧
             WithStringContext (Option raw_device.KeyMintDevice) x e ∧ root e = root x) ⦄ := by
   obtain ⟨r, hlookup, hr⟩ := hlk property hp
+  unfold get_level_zero_key_km_and_strategy
+  step with spec_eq_iff_ok.mpr hlookup as ⟨r', hr'⟩
+  subst hr'
   cases property with
   | Err pe =>
     obtain ⟨e, rfl, hroot⟩ := hr
-    apply spec_of_ok (v := .Err e)
-    · unfold get_level_zero_key_km_and_strategy
-      simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-    · exact Or.inl ⟨⟨pe, rfl⟩, hroot⟩
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
   | Ok p =>
     subst hr
-    choose ffmt hffmt using hfmt p rfl
-    choose fstr hfstr using hstr p rfl
+    have := hfmt p rfl
+    have := hstr p rfl
     cases hbind : p.bind levelStrategyOf with
     | some ls =>
       obtain ⟨level, strategy⟩ := ls
@@ -168,93 +178,125 @@ theorem get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot
       | some p0 =>
         simp only [Option.bind_some] at hbind
         obtain ⟨r1, hr1, hkeep1⟩ := spec_iff_ok.mp (hget p0 level strategy rfl hbind)
+        step as ⟨cf, hcf⟩
+        subst hcf
+        dsimp only
+        step with spec_eq_iff_ok.mpr hr1 as ⟨r1, h1⟩
+        subst h1
+        step; step
+        step as ⟨s1, hs1⟩
+        subst hs1
         cases r1 with
         | Ok dev =>
-          have hctx : ∀ s, stringCtx (.Ok dev) s = ok (.Ok dev) := hkeep1
-          apply spec_of_ok (v := .Ok (dev, strategy))
-          · unfold get_level_zero_key_km_and_strategy
-            simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-              hbind, hr1, hfstr, hffmt, core.hint.must_use, hctx]
-          · exact Or.inl ⟨p0, level, rfl, hbind, hr1⟩
+          have := fun c => spec_eq_iff_ok.mpr (hkeep1 c)
+          step as ⟨r2, hr2⟩
+          subst hr2
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          step*
+          exact Or.inl ⟨p0, level, rfl, hbind, hr1⟩
         | Err x =>
-          choose fe hfe hroot using hkeep1
-          apply spec_of_ok
-          · unfold get_level_zero_key_km_and_strategy
-            simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-              hbind, hr1, hfstr, hffmt, core.hint.must_use, hfe,
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-              core.convert.FromSame.from]
-            rfl
-          · exact Or.inr (Or.inl ⟨p0, level, strategy, x, rfl, hbind, hr1, ⟨_, hfe _⟩, hroot _⟩)
+          have := ctx_err_spec hkeep1
+          step as ⟨r2, hce, e, hr2, hroot⟩
+          subst hr2
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+          step*
+          subst result_post
+          exact Or.inr (Or.inl ⟨p0, level, strategy, x, rfl, hbind, hr1, ⟨_, hce⟩, hroot⟩)
     | none =>
       obtain ⟨sl, hsl, htee_get⟩ := spec_iff_ok.mp (htee p rfl hbind)
       obtain ⟨r1, hr1, hkeep1, hver1⟩ := spec_iff_ok.mp htee_get
+      step as ⟨cf, hcf⟩
+      subst hcf
+      dsimp only
+      step with spec_eq_iff_ok.mpr hsl as ⟨sl, hsl'⟩
+      subst hsl'
+      step with spec_eq_iff_ok.mpr hr1 as ⟨r1, h1⟩
+      subst h1
+      step; step
+      step as ⟨s1, hs1⟩
+      subst hs1
       cases r1 with
       | Err x =>
-        choose fe hfe hroot using hkeep1
-        apply spec_of_ok
-        · unfold get_level_zero_key_km_and_strategy
-          simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-            hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hfe,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from]
-          rfl
-        · exact Or.inr (Or.inr (Or.inl ⟨p, sl, x, rfl, hbind, hsl, hr1, ⟨_, hfe _⟩, hroot _⟩))
+        have := ctx_err_spec hkeep1
+        step as ⟨r2, hce, e, hr2, hroot⟩
+        subst hr2
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
+        have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+        step*
+        subst result_post
+        exact Or.inr (Or.inr (Or.inl ⟨p, sl, x, rfl, hbind, hsl, hr1, ⟨_, hce⟩, hroot⟩))
       | Ok tee =>
-        have hctx : ∀ s, stringCtx (.Ok tee) s = ok (.Ok tee) := hkeep1
+        have := fun c => spec_eq_iff_ok.mpr (hkeep1 c)
+        step as ⟨r2, hr2⟩
+        subst hr2
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
         obtain ⟨i, hi, _⟩ := spec_iff_ok.mp (hver1 tee rfl)
         have hprobed : LevelZeroTeeProbed (.Ok p) tee i := ⟨p, sl, rfl, hbind, hsl, hr1, hi⟩
         have hkm41 : raw_device.KeyMintDevice.KEY_MASTER_V4_1 = 41#i32 := by
           unfold raw_device.KeyMintDevice.KEY_MASTER_V4_1; rfl
+        step with spec_eq_iff_ok.mpr hi as ⟨i, hi'⟩
+        subst hi'
         by_cases h41 : 41 ≤ i.val
-        · apply spec_of_ok (v := .Ok (tee, .EarlyBootOnly))
-          · unfold get_level_zero_key_km_and_strategy
-            simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-              hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hctx, hi, hkm41, h41]
-          · exact Or.inr (Or.inl ⟨i, hprobed, h41, rfl⟩)
+        · have h41' : i ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+            rw [hkm41]; scalar_tac
+          simp only [h41', ite_true]
+          exact spec_of_ok rfl (Or.inr (Or.inl ⟨i, hprobed, h41, rfl⟩))
         · have hlt : i.val < 41 := by omega
+          have h41' : ¬ i ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+            rw [hkm41]; scalar_tac
+          simp only [h41', ite_false]
           obtain ⟨sl2, hsl2, hsb_get⟩ := spec_iff_ok.mp (hstrongbox tee i hprobed hlt)
           obtain ⟨r3, hr3, hkeep3, hver3⟩ := spec_iff_ok.mp hsb_get
           have hsb_asked : LevelZeroStrongBoxAsked (.Ok p) tee sl2 := ⟨i, hprobed, hlt, hsl2⟩
+          step with spec_eq_iff_ok.mpr hsl2 as ⟨sl2, h2⟩
+          subst h2
+          step with spec_eq_iff_ok.mpr hr3 as ⟨r3, h3⟩
+          subst h3
+          step; step
+          step as ⟨s3, hs3⟩
+          subst hs3
           cases r3 with
           | Err x =>
-            choose fe hfe hroot using hkeep3
-            apply spec_of_ok
-            · unfold get_level_zero_key_km_and_strategy
-              simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-                hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hctx, hi, hkm41, h41,
-                hsl2, hr3, hfe,
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                core.convert.FromSame.from]
-              rfl
-            · exact Or.inr (Or.inr (Or.inr ⟨tee, sl2, x, hsb_asked, hr3, ⟨_, hfe _⟩, hroot _⟩))
+            have := ctx_err_spec hkeep3
+            step as ⟨r4, hce, e, hr4, hroot⟩
+            subst hr4
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+            step*
+            subst result_post
+            exact Or.inr (Or.inr (Or.inr ⟨tee, sl2, x, hsb_asked, hr3, ⟨_, hce⟩, hroot⟩))
           | Ok opt_sb =>
-            have hctx3 : ∀ s, stringCtx (.Ok opt_sb) s = ok (.Ok opt_sb) := hkeep3
+            have := fun c => spec_eq_iff_ok.mpr (hkeep3 c)
+            step as ⟨r4, hr4⟩
+            subst hr4
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            dsimp only
             cases opt_sb with
             | none =>
-              apply spec_of_ok (v := .Ok (tee, .MaxUsesPerBoot))
-              · unfold get_level_zero_key_km_and_strategy
-                simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-                  hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hctx, hi, hkm41, h41,
-                  hsl2, hr3, hctx3]
-              · exact Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked, Or.inl hr3, rfl⟩))
+              exact spec_of_ok rfl
+                (Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked, Or.inl hr3, rfl⟩)))
             | some sb =>
               obtain ⟨j, hj, _⟩ := spec_iff_ok.mp (hver3 sb rfl)
+              step with spec_eq_iff_ok.mpr hj as ⟨j, hj'⟩
+              subst hj'
               by_cases hj41 : 41 ≤ j.val
-              · apply spec_of_ok (v := .Ok (sb, .EarlyBootOnly))
-                · unfold get_level_zero_key_km_and_strategy
-                  simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-                    hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hctx, hi, hkm41, h41,
-                    hsl2, hr3, hctx3, hj, hj41]
-                · exact Or.inr (Or.inr (Or.inl ⟨tee, sl2, j, hsb_asked, hr3, hj, hj41, rfl⟩))
-              · have hjlt : j.val < 41 := by omega
-                apply spec_of_ok (v := .Ok (tee, .MaxUsesPerBoot))
-                · unfold get_level_zero_key_km_and_strategy
-                  simp [hlookup, core.result.Result.Insts.CoreOpsTry.branch,
-                    hbind, hsl, hr1, hfstr, hffmt, core.hint.must_use, hctx, hi, hkm41, h41,
-                    hsl2, hr3, hctx3, hj, hj41]
-                · exact Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked, Or.inr ⟨sb, j, hr3, hj, hjlt⟩, rfl⟩))
-
+              · have hj' : j ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+                  rw [hkm41]; scalar_tac
+                simp only [hj', ite_true]
+                exact spec_of_ok rfl
+                  (Or.inr (Or.inr (Or.inl ⟨tee, sl2, j, hsb_asked, hr3, hj, hj41, rfl⟩)))
+              · have hj' : ¬ j ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+                  rw [hkm41]; scalar_tac
+                simp only [hj', ite_false]
+                exact spec_of_ok rfl (Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked,
+                  Or.inr ⟨sb, j, hr3, hj, by omega⟩, rfl⟩)))
 end keystore2.boot_level_keys
 
 namespace Keystore2Verify.BootLevelKeysMore
