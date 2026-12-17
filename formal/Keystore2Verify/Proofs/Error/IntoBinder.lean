@@ -28,12 +28,15 @@ and no message. When `anyhow_error_to_cstring` gives the message `msg`, the stat
 `Status::new_service_specific_error` makes from the wire code and the borrowed message: a `CStr`
 view `m` of the same bytes (observations `sBytes` and `cBytes`). The text of `msg` is not stated
 (message text not specified, idealisation I6); the status carries its bytes.
-Hypotheses: the contract of `anyhow_error_to_serialized_error` and `walks e`; the assumptions about
-`Option::as_deref` and `Status::new_service_specific_error`; a wire code other than 0; the call
+Hypotheses: `anyhow_error_to_serialized_error` and `binder::Status::new_service_specific_error`
+are left opaque by extraction, so the wire-code mapping comes from
+`AnyhowErrorToSerializedErrorContract` (with `walks e`) and the Binder status code comes from
+`ExternalsMore.StatusServiceSpecificSpec`; the assumption about `Option::as_deref`
+(`CStringAsDerefSpec`); a wire code other than 0; the call
 `anyhow_error_to_cstring e` returns (under its contract `AnyhowErrorToCstringContract formats` this
 holds when the logging calls return and the formatting of `e` returns, `formats e`; a formatting
 that panics is the panic equation `into_binder_message_fails`). Only when that call gives a message:
-the assumption about the dereference of a `CString`.
+the assumption about the dereference of a `CString` (`CStringDerefSpec`).
 Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
 (`hnz`). Code zero is excluded. A `Km` error
 comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
