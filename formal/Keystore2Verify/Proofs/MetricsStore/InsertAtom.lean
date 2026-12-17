@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -61,7 +66,8 @@ private theorem log_from_str_returns_spec {target : Str} {lv : log.Level} {msg :
     have := fun a t => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hapi a t)
     step*
 
-/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
+/-- **Spec theorem for
+`keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
 boundary(MutexGuard::deref_mut): the statement pins the outcomes of the `deref_mut` of the guard
 and of the map calls through it on each path (BD-049).
@@ -259,7 +265,8 @@ theorem insert_atom_overflow_count_overflow
   simp [hlock, core.result.Result.unwrap, hdm, hent, hod, hlen, Nat.not_lt.mpr hi, hdm2, hai, he2,
     hod2, hlen2, hi1, hent3, hins, hover]
 
-/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
+/-- **Spec theorem for
+`keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
 dropped write: no count is written on this path; the counts that the other paths write through
 the mutex guard are not applied by the translation (idealisation I2), nor are the inner and
@@ -381,7 +388,8 @@ theorem insert_atom_full_overflow_existing_count_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
 
-/-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
+/-- **Spec theorem for
+`keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
 dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2); no statement claims the counts that the store

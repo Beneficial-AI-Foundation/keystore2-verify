@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -57,7 +62,8 @@ private lemma utf8Size_le_four (c : Char) : c.utf8Size ≤ 4 := by
   split <;> try omega
   split <;> omega
 
-private lemma utf8ByteSize_ofList_le (l : List Char) : (String.ofList l).utf8ByteSize ≤ 4 * l.length := by
+private lemma utf8ByteSize_ofList_le (l : List Char) :
+    (String.ofList l).utf8ByteSize ≤ 4 * l.length := by
   induction l with
   | nil => simp
   | cons c cs ih =>

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -170,7 +175,8 @@ theorem round_logarithmic_zero_step (hil : U64Ilog10Spec) (hpow : U64PowSpec)
   have hi2v : (UScalar.cast .U64 buckets_per_decade).val = buckets_per_decade.val := by scalar_tac
   obtain ⟨st, hst, hstv⟩ :=
     UScalar.div_spec (x := i1) (y := UScalar.cast .U64 buckets_per_decade) (by omega)
-  have hst1 : core.cmp.max core.cmp.OrdU64 st min_step = ok (core.cmp.impls.OrdU64.max st min_step) := rfl
+  have hst1 : core.cmp.max core.cmp.OrdU64 st min_step =
+      ok (core.cmp.impls.OrdU64.max st min_step) := rfl
   set st1 : Std.U64 := core.cmp.impls.OrdU64.max st min_step
   have hst1_0 : st1 = 0#u64 := by
     apply UScalar.val_eq_imp
@@ -215,7 +221,8 @@ theorem round_logarithmic_sum_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
   have hi2v : (UScalar.cast .U64 buckets_per_decade).val = buckets_per_decade.val := by scalar_tac
   obtain ⟨st, hst, hstv⟩ :=
     UScalar.div_spec (x := i1) (y := UScalar.cast .U64 buckets_per_decade) (by omega)
-  have hst1 : core.cmp.max core.cmp.OrdU64 st min_step = ok (core.cmp.impls.OrdU64.max st min_step) := rfl
+  have hst1 : core.cmp.max core.cmp.OrdU64 st min_step =
+      ok (core.cmp.impls.OrdU64.max st min_step) := rfl
   set st1 : Std.U64 := core.cmp.impls.OrdU64.max st min_step
   have hst1_eq : st1.val = roundLogStep val.val buckets_per_decade.val min_step.val := by
     have hmaxv : st1.val = max st.val min_step.val := core.cmp.impls.OrdU64.max_val st min_step

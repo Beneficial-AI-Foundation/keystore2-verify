@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Globals
@@ -164,7 +169,8 @@ def U64Ilog10Spec : Prop := U64Ilog10Assumption u64Ilog10
 /-- Assumption about an external function `pow` on `u64`, for base 10 and the exponents 1 to 20
 (the exponents `round_logarithmic` reaches). If `10^e` fits in a `u64` the call returns it. If it
 does not fit, the checked multiplication panics, represented by Aeneas as `fail .integerOverflow`.
-The recorded Android target enables integer overflow checks. Source: `core/src/num/uint_macros.rs`, `pow`.
+The recorded Android target enables integer overflow checks. Source: `core/src/num/uint_macros.rs`,
+`pow`.
 Domain: base 10 and the exponents 1 to 20; call sites: metrics_store.rs:781 (through
 `U64PowSpec`). -/
 def U64PowTenAssumption (pow : Std.U64 → Std.U32 → Result Std.U64) : Prop :=
@@ -312,10 +318,10 @@ def IteratorMapSpec : Prop :=
 
 /-- The shape of the assumption about an external function `Map::next` at an iterator of type `I`
 and the closure of `get_atoms`; the closed instance `MapNextSpec` fixes `I` to the iterator of an
-inner map (`HashMap::iter`, which is fused). If the iterator has nothing left, `next` returns `none` and an iterator that
-still has nothing left (the iterator of a `HashMap` is fused). Otherwise, if the closure gives `a`
-for the next pair `p`, `next` returns `a` and the iterator that has the rest still to yield; if
-the closure fails, `next` fails with the same error.
+inner map (`HashMap::iter`, which is fused). If the iterator has nothing left, `next` returns
+`none` and an iterator that still has nothing left (the iterator of a `HashMap` is fused).
+Otherwise, if the closure gives `a` for the next pair `p`, `next` returns `a` and the iterator that
+has the rest still to yield; if the closure fails, `next` fails with the same error.
 Source: `core/src/iter/adapters/map.rs`, `Map::next`, and `std/src/collections/hash/map.rs`,
 `FusedIterator for Iter`.
 Domain: the closed instance; call sites: metrics_store.rs:176 (through `collect` and
@@ -348,9 +354,8 @@ call sites: all translated uses (not restricted). -/
 def AtomPayloadCloneAssumption (clone : AtomPayload → Result AtomPayload) : Prop :=
   ∀ p, clone p = ok p
 
-/-- Closed instance of `AtomPayloadCloneAssumption` for `KeystoreAtomPayload::clone` (record id
-below, no line break possible):
-`ks2-ext-android-security-metrics-aidl-android-security-metrics-keystoreatompayload-keystoreatompayload-insts-corecloneclone-clone`.
+/-- Closed instance of `AtomPayloadCloneAssumption` for `Clone::clone` of the AIDL parcelable
+`android_security_metrics::KeystoreAtomPayload`.
 Domain: every payload;
 call sites: all translated uses (not restricted). -/
 def AtomPayloadCloneSpec : Prop :=
@@ -452,9 +457,8 @@ Domain: the closed instance; call sites: metrics_store.rs:150 (through
 def KeystoreAtomDefaultAssumption (default : Result Atom) : Prop :=
   ∃ ka, default = ok ka ∧ ka.count = 0#i32
 
-/-- Assumption about an external function: `Default` of the AIDL parcelable `KeystoreAtom` (record
-below, no line break possible):
-`ks2-ext-android-security-metrics-aidl-android-security-metrics-keystoreatom-keystoreatom-insts-coredefaultdefault-default`.
+/-- Assumption about an external function: `Default::default` of the AIDL parcelable
+`android_security_metrics::KeystoreAtom`.
 It is `KeystoreAtomDefaultAssumption` at the extracted symbol. Source: the generated code of
 KeystoreAtom.aidl (fvs-harness/aidl/android_security_metrics/src/lib.rs:315-321: `count` is
 `Default::default()`, 0 for an `i32`).
@@ -653,13 +657,16 @@ LIMIT 10` returns (database.rs:1320-1330): its `GROUP BY` group `key`, the store
 SQLite returns as column 0 for the group (the cell of one APP row of the group), and its
 `COUNT(*)` `count`. -/
 structure SqlSelectedGroup where
+  /-- Normalized `GROUP BY` namespace group key. -/
   key : SqlNamespaceGroup
+  /-- Representative stored namespace cell returned by SQLite for this group. -/
   rep : SqlNamespace
+  /-- `COUNT(*)` number of APP rows in this group. -/
   count : Nat
 deriving DecidableEq
 
-/-- The SQLite groups selected by `WHERE domain = 0 GROUP BY namespace ORDER BY COUNT(*) DESC LIMIT 10`
-before Rust decodes any row or tests the threshold `count > 5` (database.rs:1320-1330).
+/-- The SQLite groups selected by `WHERE domain = 0 GROUP BY namespace ORDER BY COUNT(*) DESC
+LIMIT 10` before Rust decodes any row or tests the threshold `count > 5` (database.rs:1320-1330).
 Every group has positive count matching `appNamespaceCount`, its cell `rep` is the stored cell of an
 APP row of the group, at most 10 distinct groups are chosen in nonincreasing count order, and any
 omitted nonempty APP group is excluded only when 10 groups with counts at least as large were chosen
@@ -722,12 +729,16 @@ The record describes the borrow, the returned query and the SQL selection of tha
 The pull contract selects the record whose key and cell agree with the independently observed
 callback argument. -/
 structure KeysPerUidQuery where
+  /-- Thread-local key backing `globals::DB`. -/
   key : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB)
+  /-- `RefCell<KeystoreDB>` supplied to the thread-local callback. -/
   cell : core.cell.RefCell database.KeystoreDB
+  /-- Borrowed `KeystoreDB` value on which `per_uid_counts` runs. -/
   db : database.KeystoreDB
   borrowed : ∃ rm back f₁ f₂, globals.DB = ok key ∧
     core.cell.RefCell.borrow_mut cell = ok (rm, back) ∧
     core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut rm = ok (db, f₁, f₂)
+  /-- Result returned by `KeystoreDB::per_uid_counts db 10 5`. -/
   outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) anyhow.Error
   returned : ∃ db', database.KeystoreDB.per_uid_counts db 10#usize 5#usize = ok (outcome, db')
   /-- The ordered groups that SQLite selected in this query execution, before `Row::get` and the
@@ -737,11 +748,11 @@ structure KeysPerUidQuery where
 /-- `sqlOwn c` observes how SQLite resolves and runs the statement prepared by
 `per_uid_counts` on connection `c` in the transaction that supplies the observed rows
 (database.rs:1318-1339). SQLite evaluates this statement through the database file's
-current schema. The name `persistent.keyentry` resolves to the ordinary keystore table, `domain` and `namespace`
-resolve to its stored columns, and SQLite uses its built-in comparisons and `COUNT(*)`.
-`intact` observes the file at the same read, including agreement between the rows of that table
-and its indexes (database.rs:1046-1078). Both observations concern the database before the
-statement delivers rows. -/
+current schema. The name `persistent.keyentry` resolves to the ordinary keystore table, `domain`
+and `namespace` resolve to its stored columns, and SQLite uses its built-in comparisons and
+`COUNT(*)`. `intact` observes the file at the same read, including agreement between the rows of
+that table and its indexes (database.rs:1046-1078). Both observations concern the database before
+the statement delivers rows. -/
 def KeysPerUidQuery.supported (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
     (intact : database.KeystoreDB → Prop) : Prop :=
   DatabaseKeystoreDb.KeystoreConn stock q.db.conn ∧ sqlOwn q.db.conn ∧ intact q.db
@@ -775,19 +786,23 @@ def PullKeysPerUidAssumption {K C E Err : Type} (observe : K → Option C) (key 
     List.Forall₂ KeysPerUidAtomOf (keysPerUidRowsOf outcome) v.val
 
 /-- Unproved assumption about keystore2 code: `pull_keys_per_uid` (record
-`ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of
-this pull’s observed query. The correspondence between the Rust closure’s cell and `q.cell` is assumed here. `keyEntries` observes the domain and namespace of every stored keyentry
-with its SQLite storage class (`KeyEntryDomains`) on the borrowed connection in the same transaction snapshot as that query, before SQL selects
-its groups. `q.selected` is the selection of groups and returned cells that SQLite made in that
-query execution. A successful query decodes every returned cell as an INTEGER; an integral REAL
-cell (or `NULL`, or an integer outside `i32`) fails the whole query. A query error gives an empty
-vector.
+`ks2-ext-metrics-store-pull-keys-per-uid`). The pull emits one atom for each row of this pull’s
+observed query. The correspondence between the Rust closure’s cell and `q.cell` is assumed here.
+`keyEntries` observes the domain and namespace of every stored keyentry with its SQLite storage
+class (`KeyEntryDomains`) on the borrowed connection in the same transaction snapshot as that
+query, before SQL selects its groups. `q.selected` is the selection of groups and returned cells
+that SQLite made in that query execution. A successful query decodes every returned cell as an
+INTEGER; an integral REAL cell (or `NULL`, or an integer outside `i32`) fails the whole query. A
+query error gives an empty vector.
 Intent: metrics_store.rs:73-79, 139-142, 634-653 and database.rs:1311-1343.
-Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates
-this query through the current keystore schema of the intact file (`q.supported`); call sites: metrics_store.rs:141. -/
+Domain: returning pulls. For the SQL row invariant, the borrowed keystore connection evaluates this
+query through the current keystore schema of the intact file (`q.supported`);
+call sites: metrics_store.rs:141. -/
 def PullKeysPerUidContract (q : KeysPerUidQuery) (stock sqlOwn : rusqlite.Connection → Prop)
-    (intact : database.KeystoreDB → Prop) (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
-  PullKeysPerUidAssumption keysPerUidCallbackCell q.key q.cell q.outcome (keyEntries q.db.conn) q.selected (q.supported stock sqlOwn intact)
+    (intact : database.KeystoreDB → Prop)
+    (keyEntries : rusqlite.Connection → KeyEntryDomains) : Prop :=
+  PullKeysPerUidAssumption keysPerUidCallbackCell q.key q.cell q.outcome (keyEntries q.db.conn)
+    q.selected (q.supported stock sqlOwn intact)
     metrics_store.pull_keys_per_uid
 
 end Contracts

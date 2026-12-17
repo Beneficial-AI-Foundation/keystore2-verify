@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,7 +20,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.MetricsStore
 open keystore2.std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::metrics_store::{impl core::default::Default for keystore2::metrics_store::MetricsStore}::default`**
+/-- **Spec theorem for `keystore2::metrics_store::{impl core::default::Default for
+keystore2::metrics_store::MetricsStore}::default`**
 
 conditional: the derived `default` of `MetricsStore` returns the store whose mutex holds an
 empty map of maps. `ents` observes the entries of the outer map and `held` the value in the
