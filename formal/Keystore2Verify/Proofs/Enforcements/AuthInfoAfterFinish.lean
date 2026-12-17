@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `AuthInfo::after_finish`
@@ -212,45 +213,58 @@ theorem after_finish_spec (root : anyhow.Error → ErrRoot)
         (afterFinishOnce.call_once key_id c = ok (.Ok ()) → result = .Ok ()) ∧
         (∀ e, afterFinishOnce.call_once key_id c = ok (.Err e) →
           ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
+  unfold after_finish
   cases hlim : self.key_usage_limited with
   | none =>
-    simp [after_finish, hlim]
+    step*
   | some key_id =>
     obtain ⟨hwith, hfrom, hfmt, lk, c, r, hdb, hcell, hcl, hctx⟩ := hlimited key_id hlim
-    obtain ⟨a, ha⟩ := hfrom (toStr "keystore2/src/enforcements.rs:329")
-    obtain ⟨s, hs⟩ := hfmt a
-    cases r with
+    have hw : LocalKey.with afterFinishOnce lk key_id = ok r := by
+      rw [(hwith.1 lk key_id).2 c hcell]; exact hcl
+    step with spec_eq_iff_ok.mpr hdb as ⟨lk', hlk'⟩
+    subst hlk'
+    step with spec_eq_iff_ok.mpr hw as ⟨r', hr'⟩
+    subst hr'
+    step*
+    subst s1_post
+    cases r' with
     | Ok u =>
       cases u
-      have hctx_ok := hctx s
-      simp [after_finish, hlim, hdb, (hwith.1 lk key_id).2 c hcell, hcl, ha, hs,
-        core.hint.must_use, hctx_ok, core.result.Result.Insts.CoreOpsTry.branch]
-      intro key_id' lk' c' hk' hdb' hcell'
+      step with spec_eq_iff_ok.mpr (hctx s1) as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      refine ⟨fun h => (by cases h), fun key_id' lk' c' hk' hdb' hcell' => ?_⟩
       cases hk'
-      subst hdb'
+      obtain rfl := Result.ok_injective (hdb.symm.trans hdb')
       have hc' : c = c' := Option.some.inj (hcell.symm.trans hcell')
       subst hc'
-      intro e he
+      refine ⟨fun _ => trivial, fun e he => ?_⟩
       have := Result.ok_injective (hcl.symm.trans he)
       cases this
     | Err e =>
-      obtain ⟨e', hctx_err, hroot⟩ := hctx s
-      simp [after_finish, hlim, hdb, (hwith.1 lk key_id).2 c hcell, hcl, ha, hs,
-        core.hint.must_use, hctx_err, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-      intro key_id' lk' c' hk' hdb' hcell'
-      cases hk'
-      subst hdb'
-      have hc' : c = c' := Option.some.inj (hcell.symm.trans hcell')
-      subst hc'
-      refine ⟨fun hok => ?_, fun e_arg he_arg => ?_⟩
-      · have := Result.ok_injective (hcl.symm.trans hok)
-        cases this
-      · have heq : core.result.Result.Err e = core.result.Result.Err e_arg :=
-          Result.ok_injective (hcl.symm.trans he_arg)
-        injection heq with heq
-        subst heq
-        exact hroot
+      obtain ⟨e', hctx_err, hroot⟩ := hctx s1
+      step with spec_eq_iff_ok.mpr hctx_err as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      · exact e'
+      · rfl
+      · refine ⟨fun h => (by cases h), fun key_id' lk' c' hk' hdb' hcell' => ?_⟩
+        cases hk'
+        obtain rfl := Result.ok_injective (hdb.symm.trans hdb')
+        have hc' : c = c' := Option.some.inj (hcell.symm.trans hcell')
+        subst hc'
+        refine ⟨fun hok => ?_, fun e_arg he_arg => ?_⟩
+        · have := Result.ok_injective (hcl.symm.trans hok)
+          cases this
+        · have heq : core.result.Result.Err e = core.result.Result.Err e_arg :=
+            Result.ok_injective (hcl.symm.trans he_arg)
+          injection heq with heq
+          subst heq
+          exact ⟨e', result_post, hroot⟩
 
 end keystore2.enforcements.AuthInfo
 
@@ -314,26 +328,33 @@ theorem call_once_spec (walks : anyhow.Error → Prop)
       (∀ c', (run.first kd key_id).branch = .failed c' →
         ∃ e, result = .Err e ∧ walks e ∧ root e = c') ⦄ := by
   obtain ⟨hno_exh, _, hfailed, _⟩ := hcu kd key_id r kd' hcall
+  unfold call_once
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb as ⟨rm', back', hrm', _⟩
+  subst hrm'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hd as ⟨kd1, f1', f2', hkd1, _, _⟩
+  subst hkd1
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcall as ⟨r1, kd1', hr1, _⟩
+  subst hr1
   rcases hrun with hbr | hbr | ⟨c', hbr⟩
   · obtain ⟨e, rfl, hw, hr⟩ := hno_exh (Or.inl hbr)
     obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
     have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
-    simp [call_once, hb, hd, hcall, hctx_e]
-    refine ⟨fun _ => ⟨hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
+    refine ⟨fun _ => ⟨e', result_post, hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
     rw [hbr] at hc'; cases hc'
   · obtain ⟨e, rfl, hw, hr⟩ := hno_exh (Or.inr hbr)
     obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
     have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
-    simp [call_once, hb, hd, hcall, hctx_e]
-    refine ⟨fun _ => ⟨hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
+    refine ⟨fun _ => ⟨e', result_post, hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
     rw [hbr] at hc'; cases hc'
   · obtain ⟨e, rfl, hw, hr⟩ := hfailed c' hbr
     obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
     have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
-    simp [call_once, hb, hd, hcall, hctx_e]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
     refine ⟨fun h => ?_, fun c'' hc'' => ?_⟩
     · rcases h with h | h <;> (rw [hbr] at h; cases h)
     · rw [hbr] at hc''; cases hc''
-      exact ⟨hw', by rw [hroot_e, hr]⟩
+      exact ⟨e', result_post, hw', by rw [hroot_e, hr]⟩
 
 end keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError

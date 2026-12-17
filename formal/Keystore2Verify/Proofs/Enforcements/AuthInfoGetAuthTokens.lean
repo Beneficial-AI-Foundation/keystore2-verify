@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Enforcements.AuthRequestGetAuthTokens
 
 /-!
@@ -93,50 +94,90 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
   unfold get_auth_tokens
   cases hst : self.state with
   | NoAuthRequired =>
-    simp
+    step*
+    exact ⟨fun _ => trivial, fun _ _ h => (by cases h), fun _ _ h => (by cases h),
+      fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
   | OpAuthRequired sids ty =>
     obtain ⟨hstr, hfmt, hctx, hec⟩ := hopreq sids ty hst
-    dsimp [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
-    obtain ⟨a, ha⟩ := hstr
-      (toStr "keystore2/src/enforcements.rs:354: No operation auth token requested??? This should not happen.")
-    obtain ⟨s, hs⟩ := hfmt a
-    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s
-    simp [hec, ha, hs, core.hint.must_use, he]
-    exact hroot
+    dsimp only [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
+    step with spec_eq_iff_ok.mpr hec as ⟨ec', hec'⟩
+    subst hec'
+    step*
+    subst s1_post
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s1
+    step with spec_eq_iff_ok.mpr he
+    exact ⟨fun h => (by cases h), fun _ _ h => (by cases h), fun _ _ h => (by cases h),
+      fun _ _ _ => ⟨e, r_post, hroot⟩, fun _ h => (by cases h)⟩
   | TimeStampRequired hat =>
     obtain ⟨hstr, hfmt, hctx, hec⟩ := htsreq hat hst
-    dsimp [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
-    obtain ⟨a, ha⟩ := hstr
-      (toStr "keystore2/src/enforcements.rs:354: No operation auth token requested??? This should not happen.")
-    obtain ⟨s, hs⟩ := hfmt a
-    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s
-    simp [hec, ha, hs, core.hint.must_use, he]
-    exact hroot
+    dsimp only [KeyUserNotAuthenticatedSpec, ExternalsMore.AidlConstAssumption] at hec
+    step with spec_eq_iff_ok.mpr hec as ⟨ec', hec'⟩
+    subst hec'
+    step*
+    subst s1_post
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km (-26)#i32) s1
+    step with spec_eq_iff_ok.mpr he
+    exact ⟨fun h => (by cases h), fun _ _ h => (by cases h), fun _ _ h => (by cases h),
+      fun _ _ h => (by cases h), fun _ _ => ⟨e, r_post, hroot⟩⟩
   | Waiting req =>
     obtain ⟨ar, r, har, hr, hkeep, hclone⟩ := hwait req hst
-    cases r with
+    step with spec_eq_iff_ok.mpr har as ⟨ar', har'⟩
+    subst har'
+    step with spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    cases r' with
     | Ok v =>
       rcases v with ⟨hat, tst⟩
       obtain ⟨hhat, htst⟩ := hclone (hat, tst) rfl
-      have hctx_ok := hkeep (toStr "In AuthInfo::get_auth_tokens.")
-      simp [har, hr, hctx_ok, core.result.Result.Insts.CoreOpsTry.branch,
-        hhat hat, htst tst]
-      rintro req1 ar1 rfl har1
+      step with spec_eq_iff_ok.mpr (hkeep (toStr "In AuthInfo::get_auth_tokens.")) as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      refine ⟨fun h => (by cases h), fun _ _ h => (by cases h), ?_,
+        fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
+      rintro req1 ar1 hreq har1
+      cases hreq
       rw [har] at har1
       obtain rfl := Result.ok_injective har1
-      simp [hr]
+      refine ⟨fun hat' tst' h => ?_, fun e h => ?_⟩
+      · rw [hr] at h
+        have hok := Result.ok_injective h
+        cases hok
+        simp only [hat1_post, o_post]
+        exact ⟨trivial, trivial⟩
+      · rw [hr] at h
+        have hok := Result.ok_injective h
+        cases hok
     | Err e =>
       obtain ⟨e', he', hroot⟩ := hkeep (toStr "In AuthInfo::get_auth_tokens.")
-      simp [har, hr, he', core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-      rintro req1 ar1 rfl har1
-      rw [har] at har1
-      obtain rfl := Result.ok_injective har1
-      simp [hr]
-      exact hroot
+      step with spec_eq_iff_ok.mpr he' as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      · exact e'
+      · rfl
+      · refine ⟨fun h => (by cases h), fun _ _ h => (by cases h), ?_,
+          fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
+        rintro req1 ar1 hreq har1
+        cases hreq
+        rw [har] at har1
+        obtain rfl := Result.ok_injective har1
+        refine ⟨fun hat' tst' h => ?_, fun e0 h => ?_⟩
+        · rw [hr] at h
+          have hok := Result.ok_injective h
+          cases hok
+        · rw [hr] at h
+          have hok := Result.ok_injective h
+          cases hok
+          exact ⟨e', r2_post, hroot⟩
   | Token hat tst =>
     obtain ⟨hhat, htst⟩ := htoken hat tst hst
-    simp [hhat hat, htst tst]
+    step*
+    refine ⟨fun h => (by cases h), fun hat' tst' h => ?_, fun _ _ h => (by cases h),
+      fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
+    cases h
+    simp only [hat1_post, o_post]
 
 end keystore2.enforcements.AuthInfo

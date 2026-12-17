@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Enforcements::install_confirmation_token_receiver`
@@ -46,6 +47,12 @@ theorem install_confirmation_token_receiver_spec (self : Enforcements)
       ⦃ (result : Unit) =>
       result = () ⦄ := by
   unfold install_confirmation_token_receiver
-  simp [hderef, hlock, core.result.Result.unwrap, hmut]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef as ⟨m', hm'⟩
+  subst hm'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨g', hg'⟩
+  subst hg'
+  step as ⟨mg, hmg⟩
+  cases hmg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut
 
 end keystore2.enforcements.Enforcements

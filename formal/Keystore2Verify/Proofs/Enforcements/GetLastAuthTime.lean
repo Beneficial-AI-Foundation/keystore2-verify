@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Enforcements.FindAuthToken
 
 /-!
@@ -53,11 +54,21 @@ theorem get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
     (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
     get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
       result = o.map (fun e => e.time_received) ⦄ := by
-  cases o with
-  | none => simp [get_last_auth_time, hfind, core.option.Option.map]
+  unfold get_last_auth_time
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfind as ⟨o', ho'⟩
+  subst ho'
+  cases o' with
+  | none =>
+    unfold core.option.Option.map
+    step*
+    rfl
   | some e =>
-    simp [get_last_auth_time, hfind, core.option.Option.map,
-      get_last_auth_time.closure_1.Insts.CoreOpsFunctionFnOnceTupleAuthTokenEntryBootTime.call_once,
-      database.AuthTokenEntry.impl.time_received]
+    unfold core.option.Option.map
+    dsimp only
+    unfold
+      get_last_auth_time.closure_1.Insts.CoreOpsFunctionFnOnceTupleAuthTokenEntryBootTime.call_once
+      database.AuthTokenEntry.impl.time_received
+    step*
+    rfl
 
 end keystore2.enforcements.Enforcements

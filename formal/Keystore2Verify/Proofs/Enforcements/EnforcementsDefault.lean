@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
 
 /-!
@@ -66,13 +67,16 @@ theorem default_spec
         (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄ := by
   obtain ⟨m, hm, husers⟩ := hmutex.1 hseed
   obtain ⟨rl, hrl, htask⟩ := hrw.1
-  obtain ⟨chm, hchm, hents⟩ := hnew.2 hseed
-  have h26 : TokenReceiverMap.CLEANUP_PERIOD + 1#u8 = ok 26#u8 := by
-    unfold TokenReceiverMap.CLEANUP_PERIOD; rfl
-  obtain ⟨m2, hm2, hheld_m2⟩ := hheld.2 (chm, 26#u8)
   obtain ⟨a, ha, hslot_a⟩ := harc
   unfold «default»
-  simp [hm, hrl, TokenReceiverMap.Insts.CoreDefaultDefault.default, hchm, h26, hm2, ha,
-    husers, htask, hheld_m2, hents, hslot_a]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm as ⟨m', hm'⟩
+  subst hm'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrl as ⟨rl', hrl'⟩
+  subst hrl'
+  step with TokenReceiverMap.Insts.CoreDefaultDefault.default_spec ents hnew hseed held hheld
+    as ⟨trm, m2, htrm, hents, h26⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ha as ⟨a', ha'⟩
+  subst ha'
+  exact ⟨m', rl', m2, a', by rw [htrm], husers, htask, hents, h26, hslot_a⟩
 
 end keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault

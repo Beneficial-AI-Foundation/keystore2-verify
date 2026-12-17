@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Enforcements::set_device_locked`
@@ -41,14 +42,24 @@ theorem set_device_locked_spec (self : Enforcements) (user : utils.AndroidUserId
     set_device_locked self user device_locked_status ⦃ (result : Unit) =>
       result = () ⦄ := by
   unfold set_device_locked
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨g', hg'⟩
+  subst hg'
+  step as ⟨mg, hmg⟩
+  cases hmg
   cases device_locked_status with
   | true =>
+    simp only [↓reduceIte]
     obtain ⟨r, hr⟩ := hrem rfl
-    dsimp [userSetRemove] at hr
-    simp [hlock, core.result.Result.unwrap, hmut, hr]
+    dsimp only [userSetRemove] at hr
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut as ⟨hs', f', hhs', hf'⟩
+    subst hhs'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr
   | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨r, hr⟩ := hins rfl
-    dsimp [userSetInsert] at hr
-    simp [hlock, core.result.Result.unwrap, hmut, hr]
+    dsimp only [userSetInsert] at hr
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut as ⟨hs', f', hhs', hf'⟩
+    subst hhs'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr
 
 end keystore2.enforcements.Enforcements

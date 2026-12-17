@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `timestamp_token_request`
@@ -137,34 +138,52 @@ theorem timestamp_token_request_spec (sendObs : TimestampSendObs)
         (ExternalsMore.LogLevelEnabled log.Level.Info →
           ∀ logged : Str → log.Level → Bool, ExternalsMore.LogDispatchSpec logged →
             logged (toStr "keystore2::enforcements") log.Level.Info = true)) ⦄ := by
-  cases hs : Sender.send sender r with
-  | vis _ _ => simp [hs] at hsend
-  | div => simp [hs] at hsend
-  | ret res =>
-    cases hopen : sendObs.receiverOpen sender r with
-    | true =>
-      obtain ⟨rfl, hatt⟩ := (hsendSpec sender r res hs).1 hopen
-      simp [timestamp_token_request, hget, hs, hatt]
-    | false =>
-      obtain ⟨rfl, hatt⟩ := (hsendSpec sender r res hs).2 hopen
-      rcases hlogRet hopen with (hb_false | ⟨hb_true, lf, hlf, hb1_false⟩) | ⟨hb_true, ⟨lf, hlf, hb1_true⟩, l, hloc, hlog⟩
-      · simp [timestamp_token_request, hget, hs, hb_false, hatt]
-        intro hen
+  unfold timestamp_token_request
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget as ⟨r', hr'⟩
+  subst hr'
+  step with Keystore2Verify.StepAdapters.spec_with_eq hsend as ⟨res, hs⟩
+  cases hopen : sendObs.receiverOpen sender r' with
+  | true =>
+    obtain ⟨rfl, hatt⟩ := (hsendSpec sender r' res hs).1 hopen
+    step*
+  | false =>
+    obtain ⟨rfl, hatt⟩ := (hsendSpec sender r' res hs).2 hopen
+    dsimp only
+    rcases hlogRet hopen with (hb_false | ⟨hb_true, lf, hlf, hb1_false⟩) |
+      ⟨hb_true, ⟨lf, hlf, hb1_true⟩, l, hloc, hlog⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb_false as ⟨b, hb⟩
+      subst hb
+      step*
+      exact ⟨fun h => (by cases h), hatt, fun hen => by
         have := Result.ok_injective (hb_false.symm.trans hen.1)
-        cases this
-      · simp [timestamp_token_request, hget, hs, hb_true, hlf, hb1_false, hatt]
-        intro hen
-        obtain ⟨_, lf', hlf', hb1'⟩ := hen
-        obtain rfl := Result.ok_injective (hlf.symm.trans hlf')
+        cases this⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb_true as ⟨b, hb⟩
+      subst hb
+      simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlf as ⟨lf', hlf'⟩
+      subst hlf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb1_false as ⟨b1, hb1⟩
+      subst hb1
+      step*
+      exact ⟨fun h => (by cases h), hatt, fun hen => by
+        obtain ⟨_, lf'', hlf'', hb1'⟩ := hen
+        obtain rfl := Result.ok_injective (hlf.symm.trans hlf'')
         have := Result.ok_injective (hb1_false.symm.trans hb1')
-        cases this
-      · simp only [timestamp_token_request, hget, hs, hb_true, hlf, hb1_true, bind_ok, ↓reduceIte,
-          core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new]
-        erw [bind_ok, bind_ok]
-        simp only [hloc, bind_ok]
-        erw [hlog]
-        simp [hatt]
-        intro _ logged hdisp
-        exact hdisp () () log.Level.Info _ (hlog () ())
+        cases this⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb_true as ⟨b, hb⟩
+      subst hb
+      simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlf as ⟨lf', hlf'⟩
+      subst hlf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb1_true as ⟨b1, hb1⟩
+      subst hb1
+      simp only [↓reduceIte]
+      step
+      step
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hloc as ⟨l', hl'⟩
+      subst hl'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hlog () a1)
+      exact ⟨fun h => (by cases h), hatt, fun _ logged hdisp =>
+        hdisp () () log.Level.Info _ (hlog () ())⟩
 
 end keystore2.enforcements

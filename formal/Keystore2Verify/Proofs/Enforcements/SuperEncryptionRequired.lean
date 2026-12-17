@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Enforcements::super_encryption_required`
@@ -155,24 +156,34 @@ theorem super_encryption_required_spec (domain : Domain.Domain)
       (∀ f, flags = some f → (f &&& k) ≠ 0#i32 → result = SuperEncryptionType.None) ∧
       ((∀ f, flags = some f → (f &&& k) = 0#i32) →
         result = superEncChoose isApp key_parameters.val (0, SuperEncryptionType.None)) ⦄ := by
+  unfold super_encryption_required
   cases flags with
   | none =>
-    have hloop := super_enc_loop0_eq domain a isApp key_parameters key_parameters.val.length 0 0#u32 .None
-      (by omega) (by simpa using hdom (fun _ h => by cases h))
-    simp [super_encryption_required,
-      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, hloop]
+    have hloop := super_enc_loop0_eq domain a isApp key_parameters key_parameters.val.length
+      0 0#u32 .None (by omega) (by simpa using hdom (fun _ h => by cases h))
+    unfold SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+    step*
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hloop
+    exact ⟨fun _ h => (by cases h), fun _ => result_post⟩
   | some f =>
     have hfk := hk f rfl
-    by_cases hzero : (f &&& k) = 0#i32
-    · have hloop0 := super_enc_loop0_eq domain a isApp key_parameters key_parameters.val.length 0 0#u32 .None
-        (by omega) (by simpa using hdom (fun f' hf' => by cases hf'; exact hzero))
-      have hloop1 : super_encryption_required_loop1 ⟨key_parameters, 0⟩ domain 0#u32 .None =
-          ok (superEncChoose isApp key_parameters.val (0, SuperEncryptionType.None)) := hloop0
-      simp [super_encryption_required, hfk, lift, hzero,
-        SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, hloop1]
-    · have hzero' : (f &&& k).val ≠ 0 := by
-        intro h
-        exact hzero (by scalar_tac)
-      simp [super_encryption_required, hfk, lift, hzero']
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfk as ⟨k', hk'⟩
+    subst hk'
+    step
+    split
+    · rename_i hne
+      step*
+    · rename_i heq
+      have hzero : (f &&& k') = 0#i32 := by
+        have hival : i1 = 0#i32 := by scalar_tac
+        have hval : (f &&& k').val = 0 := by rw [← i1_post, hival]; rfl
+        scalar_tac
+      have hloop0 := super_enc_loop0_eq domain a isApp key_parameters key_parameters.val.length
+        0 0#u32 .None (by omega) (by simpa using hdom (fun f' hf' => by cases hf'; exact hzero))
+      have hloop1 := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+        (show super_encryption_required_loop1 ⟨key_parameters, 0⟩ domain 0#u32 .None =
+          ok (superEncChoose isApp key_parameters.val (0, SuperEncryptionType.None)) from hloop0)
+      unfold SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      step*
 
 end keystore2.enforcements.Enforcements

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `AuthRequest::get_auth_tokens`
@@ -80,82 +81,129 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.ks e) ∧
         (∀ re, Receiver.recv r = ok (.Err re) →
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.other)) ⦄ := by
-  obtain ⟨a, ha⟩ := hargs
-    (toStr "keystore2/src/enforcements.rs:95: No operation auth token received.")
-  obtain ⟨s, hs⟩ := hfmt a
   unfold get_auth_tokens
-  cases o with
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨g', hg'⟩
+  subst hg'
+  step as ⟨mg, hmg⟩
+  cases hmg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut as ⟨o1, f1, ho1, _⟩
+  subst ho1
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hec as ⟨ec', hec'⟩
+  subst hec'
+  unfold core.option.Option.ok_or
+  cases o1 with
   | none =>
-    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec) s
-    simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
-      core.option.Option.ok_or, ha, hs, core.hint.must_use, he,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
-    exact hroot
+    step*
+    subst s1_post
+    obtain ⟨e, he, hroot⟩ := hctx.2 (error.Error.Km ec') s1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨res, hres⟩
+    subst hres
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    · exact e
+    · rfl
+    · exact ⟨⟨e, result_post, hroot⟩, fun _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
   | some hat =>
-    have hok := hctx.1 hat s
+    step*
+    subst s1_post
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 hat s1) as ⟨res, hres⟩
+    subst hres
+    step as ⟨cf, hcf⟩
+    subst hcf
+    dsimp only
     cases hst : self.state with
     | OpAuth =>
-      simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
-        core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
-        core.result.Result.Insts.CoreOpsTry.branch]
+      step*
+      exact ⟨fun h => (by cases h), fun _ h _ => by cases h; rfl,
+        fun _ _ _ _ _ h => (by cases h)⟩
     | TimeStamp recv =>
       obtain ⟨hrecv_ctx, g1, r, v, hlock1, hderef1, hrecv1, hts_ctx⟩ := hrecv hat recv rfl hst
-      cases v with
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock1 as ⟨g1', hg1'⟩
+      subst hg1'
+      step as ⟨mg1, hmg1⟩
+      cases hmg1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef1 as ⟨r', hr'⟩
+      subst hr'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrecv1 as ⟨v', hv'⟩
+      subst hv'
+      cases v' with
       | Err re =>
         obtain ⟨e', he', hroot⟩ := hrecv_ctx.2 re (toStr "In get_auth_tokens: Sender disconnected.")
-        simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
-          core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
-          core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, he',
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from]
-        rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
-        rw [hlock1] at hg1'
-        have hokg := Result.ok_injective hg1'
-        injection hokg with hg1_eq
-        subst hg1_eq
-        rw [hderef1] at hr'
-        obtain rfl := Result.ok_injective hr'
-        simp [hrecv1]
-        exact hroot
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he' as ⟨res1, hres1⟩
+        subst hres1
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
+        step*
+        · exact e'
+        · rfl
+        · refine ⟨fun h => (by cases h), fun _ _ h => (by cases h), ?_⟩
+          rintro hat1 recv1 g1' r' hhat hrec hg1' hr'
+          cases hhat
+          cases hrec
+          rw [hlock1] at hg1'
+          have hokg := Result.ok_injective hg1'
+          injection hokg with hg1_eq
+          subst hg1_eq
+          rw [hderef1] at hr'
+          obtain rfl := Result.ok_injective hr'
+          refine ⟨fun _ h => ?_, fun _ h => ?_, fun _ h => ?_⟩
+          · rw [hrecv1] at h; cases Result.ok_injective h
+          · rw [hrecv1] at h; cases Result.ok_injective h
+          · exact ⟨e', result_post, hroot⟩
       | Ok x =>
         have hok_recv := hrecv_ctx.1 x (toStr "In get_auth_tokens: Sender disconnected.")
         have hctx2 := hts_ctx x rfl
-        obtain ⟨a1, ha1⟩ := hargs
-          (toStr "keystore2/src/enforcements.rs:104: Worker responded with error from generating timestamp token.")
-        obtain ⟨s2, hs2⟩ := hfmt a1
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hok_recv as ⟨res1, hres1⟩
+        subst hres1
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
+        step*
+        subst s3_post
         cases x with
         | Ok tst =>
-          have hok2 := hctx2.1 tst s2
-          simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
-            core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
-            core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, hok_recv,
-            ha1, hs2, hok2]
-          rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx2.1 tst s3) as ⟨res2, hres2⟩
+          subst hres2
+          step as ⟨cf2, hcf2⟩
+          subst hcf2
+          step*
+          refine ⟨fun h => (by cases h), fun _ _ h => (by cases h), ?_⟩
+          rintro hat1 recv1 g1' r' hhat hrec hg1' hr'
+          cases hhat
+          cases hrec
           rw [hlock1] at hg1'
           have hokg := Result.ok_injective hg1'
           injection hokg with hg1_eq
           subst hg1_eq
           rw [hderef1] at hr'
           obtain rfl := Result.ok_injective hr'
-          simp [hrecv1]
+          refine ⟨fun tst' h => ?_, fun _ h => ?_, fun _ h => ?_⟩
+          · rw [hrecv1] at h; cases Result.ok_injective h; rfl
+          · rw [hrecv1] at h; cases Result.ok_injective h
+          · rw [hrecv1] at h; cases Result.ok_injective h
         | Err e =>
-          obtain ⟨e', he', hroot⟩ := hctx2.2 e s2
-          simp [hlock, core.result.Result.unwrap, hmut, core.option.Option.take, hec,
-            core.option.Option.ok_or, ha, hs, core.hint.must_use, hok,
-            core.result.Result.Insts.CoreOpsTry.branch, hlock1, hderef1, hrecv1, hok_recv,
-            ha1, hs2, he',
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from]
-          rintro hat1 recv1 g1' r' rfl rfl hg1' hr'
-          rw [hlock1] at hg1'
-          have hokg := Result.ok_injective hg1'
-          injection hokg with hg1_eq
-          subst hg1_eq
-          rw [hderef1] at hr'
-          obtain rfl := Result.ok_injective hr'
-          simp [hrecv1]
-          exact hroot
+          obtain ⟨e', he', hroot⟩ := hctx2.2 e s3
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he' as ⟨res2, hres2⟩
+          subst hres2
+          step as ⟨cf2, hcf2⟩
+          subst hcf2
+          step*
+          · exact e'
+          · rfl
+          · refine ⟨fun h => (by cases h), fun _ _ h => (by cases h), ?_⟩
+            rintro hat1 recv1 g1' r' hhat hrec hg1' hr'
+            cases hhat
+            cases hrec
+            rw [hlock1] at hg1'
+            have hokg := Result.ok_injective hg1'
+            injection hokg with hg1_eq
+            subst hg1_eq
+            rw [hderef1] at hr'
+            obtain rfl := Result.ok_injective hr'
+            refine ⟨fun _ h => ?_, fun e0 h => ?_, fun _ h => ?_⟩
+            · rw [hrecv1] at h; cases Result.ok_injective h
+            · rw [hrecv1] at h; cases Result.ok_injective h
+              exact ⟨e', result_post, hroot⟩
+            · rw [hrecv1] at h; cases Result.ok_injective h
 
 end keystore2.enforcements.AuthRequest

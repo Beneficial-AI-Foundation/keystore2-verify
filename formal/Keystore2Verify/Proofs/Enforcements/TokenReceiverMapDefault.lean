@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `TokenReceiverMap::default`
@@ -36,10 +37,9 @@ theorem default_spec
       ∃ m, result = { map_and_cleanup_counter := m } ∧
         ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄ := by
   obtain ⟨chm, hchm, hents⟩ := hnew.2 hseed
-  have h26 : TokenReceiverMap.CLEANUP_PERIOD + 1#u8 = ok 26#u8 := by
-    unfold TokenReceiverMap.CLEANUP_PERIOD; rfl
-  obtain ⟨m, hm, hheld_m⟩ := hheld.2 (chm, 26#u8)
-  unfold «default»
-  simp [hchm, h26, hm, hheld_m, hents]
+  unfold «default» TokenReceiverMap.CLEANUP_PERIOD
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hchm as ⟨m0, hm0⟩
+  subst hm0
+  step*
 
 end keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault

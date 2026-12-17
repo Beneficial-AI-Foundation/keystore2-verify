@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `TokenReceiver::is_obsolete`
@@ -32,6 +33,8 @@ theorem is_obsolete_spec (self : TokenReceiver)
     is_obsolete self ⦃ (result : Bool) =>
       result = o.isNone ⦄ := by
   unfold is_obsolete
-  cases o <;> simp [hup, core.option.Option.is_none]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hup as ⟨o', ho'⟩
+  subst ho'
+  step*
 
 end keystore2.enforcements.TokenReceiver

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
 import Keystore2Verify.Proofs.Database.BootTime
 import Keystore2Verify.Proofs.Enforcements.FindAuthToken
@@ -182,89 +183,146 @@ theorem get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
         find_auth_token byAge (now, auth_token_max_age_millis, sidVec sid, any) = ok o' →
         (o' = none → NoMatchingAuthToken root detail result) ∧
         (∀ e, o' = some e → AuthTokenWithTimestamp root challenge e result)) ⦄ := by
-  dsimp [sidVec] at hfind
-  cases o with
+  dsimp only [sidVec] at hfind
+  unfold get_auth_tokens
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hany as ⟨any', hany'⟩
+  subst hany'
+  step*
+  subst y_post
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfind as ⟨o', ho'⟩
+  subst ho'
+  cases o' with
   | some e =>
     obtain ⟨hks, r, hr⟩ := hfound e rfl
-    obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:835: Error in getting timestamp token.")
-    obtain ⟨s, hs⟩ := hfmt a
-    cases r with
+    step*
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    step*
+    subst s1_post
+    cases r' with
     | Ok tst =>
-      have hctx := hks.1 tst s
-      simp [get_auth_tokens, hany, lift, hfind, database.AuthTokenEntry.take_auth_token, hr, ha, hs,
-        core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
-        AuthTokenWithTimestamp]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hks.1 tst s1) as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      refine ⟨fun e0 h => ?_, fun h => (by cases h), fun _ _ h => (by cases h)⟩
+      cases h
+      refine ⟨fun tst' h => ?_, fun _ h => ?_⟩
+      · rw [hr] at h; cases Result.ok_injective h; rw [auth_token_post]
+      · rw [hr] at h; cases Result.ok_injective h
     | Err te =>
-      obtain ⟨e', hctx, hroot⟩ := hks.2 te s
-      simp [get_auth_tokens, hany, lift, hfind, database.AuthTokenEntry.take_auth_token, hr, ha, hs,
-        core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        AuthTokenWithTimestamp, hroot]
+      obtain ⟨e', hctx, hroot⟩ := hks.2 te s1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      · exact e'
+      · rfl
+      · refine ⟨fun e0 h => ?_, fun h => (by cases h), fun _ _ h => (by cases h)⟩
+        cases h
+        refine ⟨fun _ h => ?_, fun te' h => ?_⟩
+        · rw [hr] at h; cases Result.ok_injective h
+        · rw [hr] at h; cases Result.ok_injective h
+          exact ⟨e', result_post, hroot⟩
   | none =>
     obtain ⟨hzero, hnonzero⟩ := hnone rfl
     by_cases hmax : auth_token_max_age_millis = 0#i64
     · obtain ⟨hauthz, hdet, hrc⟩ := hzero hmax
-      dsimp [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
-      obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:826: No auth token found for the given challenge and passed-in auth token max age is zero.")
-      obtain ⟨s, hs⟩ := hfmt a
-      obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s
-      obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s
+      dsimp only [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
+      simp only [hmax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrc as ⟨rc', hrc'⟩
+      subst hrc'
+      step*
+      subst s1_post
+      obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s1
+      obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s1
       have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
         Result.ok_injective (hctx.symm.trans hctx2)
       injection heq with heq
       subst heq
-      simp [get_auth_tokens, hany, lift, hfind, hmax, hrc, ha, hs, core.hint.must_use, hctx,
-        NoMatchingAuthToken, hroot, hdet_e]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx
+      exact ⟨fun _ h => (by cases h), ⟨e', result_post, hroot, hdet_e⟩,
+        fun _ _ h => (h rfl).elim⟩
     · obtain ⟨now, o', hnow, hfind1, ho'none, ho'some⟩ := hnonzero hmax
-      dsimp [sidVec] at hfind1
-      cases o' with
+      dsimp only [sidVec] at hfind1
+      have hne : (auth_token_max_age_millis != 0#i64) = true := bne_iff_ne.mpr hmax
+      simp only [hne, ↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨now', hnow'⟩
+      subst hnow'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfind1 as ⟨o'', ho''⟩
+      subst ho''
+      cases o'' with
       | none =>
         obtain ⟨hauthz, hdet, hrc⟩ := ho'none rfl
-        dsimp [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
-        obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:822: No auth token found.")
-        obtain ⟨s, hs⟩ := hfmt a
-        obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s
-        obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s
+        dsimp only [NoAuthTokenFoundSpec, ExternalsMore.AidlConstAssumption] at hrc
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrc as ⟨rc', hrc'⟩
+        subst hrc'
+        step*
+        subst s1_post
+        obtain ⟨e', hctx, hroot⟩ := hauthz.2 (authorization.Error.Rc 1#i32) s1
+        obtain ⟨e'', hctx2, hdet_e⟩ := hdet.2 (authorization.Error.Rc 1#i32) s1
         have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
           Result.ok_injective (hctx.symm.trans hctx2)
         injection heq with heq
         subst heq
-        simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1, hrc, ha, hs,
-          core.hint.must_use, hctx, NoMatchingAuthToken, hroot, hdet_e]
-        intro now' o'' hnow' hfind1'
-        subst hnow'
-        dsimp [sidVec] at hfind1'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx
+        refine ⟨fun _ h => (by cases h), fun h => (hmax h).elim, ?_⟩
+        intro now' o'' _ hnow' hfind1'
+        rw [hnow] at hnow'
+        obtain rfl := Result.ok_injective hnow'
+        dsimp only [sidVec] at hfind1'
         have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
         subst ho''
-        simp
+        exact ⟨fun _ => ⟨e', result_post, hroot, hdet_e⟩, fun _ h => (by cases h)⟩
       | some e =>
         obtain ⟨hks, r, hr⟩ := ho'some e rfl
-        obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/enforcements.rs:835: Error in getting timestamp token.")
-        obtain ⟨s, hs⟩ := hfmt a
-        cases r with
+        step*
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+        subst hr'
+        step*
+        subst s1_post
+        cases r' with
         | Ok tst =>
-          have hctx := hks.1 tst s
-          simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1,
-            database.AuthTokenEntry.take_auth_token, hr, ha, hs, core.hint.must_use, hctx,
-            core.result.Result.Insts.CoreOpsTry.branch, AuthTokenWithTimestamp]
-          intro now' o'' hnow' hfind1'
-          subst hnow'
-          dsimp [sidVec] at hfind1'
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hks.1 tst s1) as ⟨res, hres⟩
+          subst hres
+          step as ⟨cf, hcf⟩
+          subst hcf
+          step*
+          refine ⟨fun _ h => (by cases h), fun h => (hmax h).elim, ?_⟩
+          intro now' o'' _ hnow' hfind1'
+          rw [hnow] at hnow'
+          obtain rfl := Result.ok_injective hnow'
+          dsimp only [sidVec] at hfind1'
           have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
           subst ho''
-          simp
+          refine ⟨fun h => (by cases h), fun e0 h => ?_⟩
+          cases h
+          refine ⟨fun tst' h => ?_, fun _ h => ?_⟩
+          · rw [hr] at h; cases Result.ok_injective h; rw [auth_token_post]
+          · rw [hr] at h; cases Result.ok_injective h
         | Err te =>
-          obtain ⟨e', hctx, hroot⟩ := hks.2 te s
-          simp [get_auth_tokens, hany, lift, hfind, hmax, hnow, hfind1,
-            database.AuthTokenEntry.take_auth_token, hr, ha, hs, core.hint.must_use, hctx,
-            core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            AuthTokenWithTimestamp, hroot]
-          intro now' o'' hnow' hfind1'
-          subst hnow'
-          dsimp [sidVec] at hfind1'
-          have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
-          subst ho''
-          simp
+          obtain ⟨e', hctx, hroot⟩ := hks.2 te s1
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx as ⟨res, hres⟩
+          subst hres
+          step as ⟨cf, hcf⟩
+          subst hcf
+          step*
+          · exact e'
+          · rfl
+          · refine ⟨fun _ h => (by cases h), fun h => (hmax h).elim, ?_⟩
+            intro now' o'' _ hnow' hfind1'
+            rw [hnow] at hnow'
+            obtain rfl := Result.ok_injective hnow'
+            dsimp only [sidVec] at hfind1'
+            have ho'' := Result.ok_injective (hfind1.symm.trans hfind1')
+            subst ho''
+            refine ⟨fun h => (by cases h), fun e0 h => ?_⟩
+            cases h
+            refine ⟨fun _ h => ?_, fun te' h => ?_⟩
+            · rw [hr] at h; cases Result.ok_injective h
+            · rw [hr] at h; cases Result.ok_injective h
+              exact ⟨e', result_post, hroot⟩
 
 end keystore2.enforcements.Enforcements

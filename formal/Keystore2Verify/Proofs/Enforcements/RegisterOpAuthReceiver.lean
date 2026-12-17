@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Enforcements::register_op_auth_receiver`
@@ -50,6 +51,7 @@ theorem register_op_auth_receiver_spec (obs : AddReceiverObs)
         (obs.obsolete self.op_auth_map challenge recv) ⦄ := by
   obtain ⟨hres, htr⟩ := (hadd self.op_auth_map challenge recv).2.2 g hlock hcnt hreq hdrop
   unfold register_op_auth_receiver
-  simp [hres, htr]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hres
+  exact htr
 
 end keystore2.enforcements.Enforcements
