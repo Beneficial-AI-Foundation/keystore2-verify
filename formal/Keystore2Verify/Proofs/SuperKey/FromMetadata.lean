@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Database.BlobMetaData
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -16,7 +21,8 @@ namespace keystore2.super_key.SuperKeyIdentifier
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyIdentifier}::from_metadata`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyIdentifier}::from_metadata`**
 
 conditional: the map of a `BlobMetaData` binds the tag 0 to the `EncryptedBy` entry and the tag 6
 to the `MaxBootLevel` entry, and `ents` reads the entries of the map. If the metadata has an

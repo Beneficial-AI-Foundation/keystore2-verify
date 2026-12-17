@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -21,7 +26,9 @@ private theorem ite_ite_ok_spec {α : Type _} {p q : Prop} [Decidable p] [Decida
     (if p then if q then ok s1 else ok s2 else if q then ok s3 else ok s4) ⦃ _ => True ⦄ := by
   split <;> split <;> step*
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::log_status_of_unlocked_device_required_keys`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+log_status_of_unlocked_device_required_keys`**
 
 termination only: the function only logs, and log events are not specified (idealisation I6).
 conditional: the function returns `()` for every user and every `UserSuperKeys`; the entry is

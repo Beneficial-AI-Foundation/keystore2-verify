@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,9 @@ Source: "keystore2/src/super_key.rs"
 namespace keystore2.super_key.SuperKeyIdentifier.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::super_key::{impl core::clone::Clone for keystore2::super_key::SuperKeyIdentifier}::clone`**
+/-- **Spec theorem for
+`keystore2::super_key::{impl core::clone::Clone for
+keystore2::super_key::SuperKeyIdentifier}::clone`**
 
 exact: `clone` on `SuperKeyIdentifier` never fails and returns its argument, for both
 variants (`DatabaseId` and `BootLevel`).

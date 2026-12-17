@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -31,7 +36,8 @@ method drops the key `reencrypt_with` that it owns unused; the statements of the
 the premise `ReencryptDropReturns dropsRw reencrypt_with` that this drop returns (it holds for
 `None`, and when another strong reference to the key lives, as at the call super_key.rs:864-870). -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_or_create_super_key`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_or_create_super_key`**
 
 boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
@@ -50,10 +56,11 @@ the identifier `DatabaseId(ke.id)` and `reencrypt_with`. If the load returns a k
 extraction returns an error `x`, the function returns an error with the same root cause (no
 context) and `db1`; by the contract of the extraction, the root cause is
 `Error::Rc(VALUE_CORRUPTED)` when the entry has no password-protected blob (`PasswordBlob`), and a
-`keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and `create_super_key(self, db0, user,
-key_type, password, reencrypt_with)` returns `Ok(k)` with the database `db1`, the function returns
-`Ok(k)` and `db1`; the key has the algorithm of `key_type`, an identifier `DatabaseId(id)` and
-`reencrypt_with`. If the creation returns an error `x` with the database `db1`, the function
+`keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and
+`create_super_key(self, db0, user, key_type, password, reencrypt_with)` returns `Ok(k)` with the
+database `db1`, the function returns `Ok(k)` and `db1`; the key has the algorithm of `key_type`,
+an identifier `DatabaseId(id)` and `reencrypt_with`. If the creation returns an error `x` with the
+database `db1`, the function
 returns an error with the root cause of `x` and `db1`. If the load returns an error `x` (new
 database `db1`), the function returns an error with the same root cause (the `?` adds no context)
 and `db1`; in the Rust source this path returns before the extraction.

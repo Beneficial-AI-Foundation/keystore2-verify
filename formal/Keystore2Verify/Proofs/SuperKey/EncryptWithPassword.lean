@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -49,7 +54,8 @@ source are `In encrypt_with_password: Failed to generate salt.`,
 `keystore2/src/super_key.rs:601: Failed to encrypt new super key.`. The root cause of each error is
 a `keystore2_crypto` error. The empty `super_key` slice is not checked here. -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::encrypt_with_password`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::encrypt_with_password`**
 
 boundary(generate_salt, Password::derive_key_hkdf, aes_gcm_encrypt): the statement pins the
 outcomes of the three calls (one call each, idealisation I3); the random number generator that

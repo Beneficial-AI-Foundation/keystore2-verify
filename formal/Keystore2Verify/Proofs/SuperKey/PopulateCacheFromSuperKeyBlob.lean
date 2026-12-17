@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -30,7 +35,9 @@ with the functions `hkdf`, `kdf` and `gcmOpen`), the entries of the two maps of 
 `ukEnts` and `kiEnts`, and the allocation that a weak reference of the key index points at through
 `weakTo`. -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::populate_cache_from_super_key_blob`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+populate_cache_from_super_key_blob`**
 
 dropped effect: the installation replaces the credential-encrypted key that the user's entry
 held before, if any (super_key.rs:387), and drops it; when that was its last strong reference, its

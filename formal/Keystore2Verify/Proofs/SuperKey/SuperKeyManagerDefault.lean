@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.SuperKey.SkmState
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -16,7 +21,9 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 open std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::super_key::{impl core::default::Default for keystore2::super_key::SuperKeyManager}::default`**
+/-- **Spec theorem for
+`keystore2::super_key::{impl core::default::Default for
+keystore2::super_key::SuperKeyManager}::default`**
 
 conditional: the default `SuperKeyManager` holds the default `SkmState`: no user keys, an
 empty key index and no boot level cache. Hypotheses: the same as for the default of `SkmState`.

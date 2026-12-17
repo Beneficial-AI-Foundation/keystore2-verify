@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.BootLevelKeys.LevelAccessible
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -18,7 +23,8 @@ open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 open std.sync.poison.mutex
 open std.sync.poison.mutex.MutexGuard.Insts
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::level_accessible`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::level_accessible`**
 
 boundary(MutexGuard::deref): the statement pins the cache `c` that the guard of the lock gives
 (the content of the mutex, one read, idealisation I3).

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -16,7 +21,9 @@ namespace keystore2.super_key.SuperKeyManager
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal`**
 
 conditional: if `user_keys` has an entry `e` for `user`, the function returns
 `e.credential_encrypted`: `Some(k)` as a clone of the same `Arc`, or `None`. If `user` is not a
@@ -72,11 +79,19 @@ theorem get_credential_encrypted_key_by_user_id_internal_spec
 
 end keystore2.super_key.SuperKeyManager
 
-namespace keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+namespace keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal
+namespace closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal::{impl core::ops::function::FnOnce<(&'_0 keystore2::super_key::UserSuperKeys,), core::option::Option<alloc::sync::Arc<keystore2::super_key::SuperKey>>> for keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal::{closure}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal::{impl
+core::ops::function::FnOnce<(&'_0 keystore2::super_key::UserSuperKeys,),
+core::option::Option<alloc::sync::Arc<keystore2::super_key::SuperKey>>> for
+keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal::{closure}<'_0>}::call_once`**
 
 conditional: the closure that `get_credential_encrypted_key_by_user_id_internal` passes to
 `Option::and_then` (super_key.rs:429), on the super keys `e` of a user, returns
@@ -97,4 +112,6 @@ theorem call_once_spec (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKey
   unfold call_once
   step*
 
-end keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+end CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+end closure.Insts
+end keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal

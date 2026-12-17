@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,9 @@ namespace keystore2.super_key.UserSuperKeys.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{impl core::default::Default for keystore2::super_key::UserSuperKeys}::default`**
+/-- **Spec theorem for
+`keystore2::super_key::{impl core::default::Default for
+keystore2::super_key::UserSuperKeys}::default`**
 
 conditional: the default `UserSuperKeys` has no key in any of its four fields. Hypotheses: the
 assumption about `Option::default` at `Option<Arc<SuperKey>>` (used for the first three fields) and
