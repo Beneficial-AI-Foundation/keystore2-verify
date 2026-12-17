@@ -1,8 +1,21 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.ExpandKey
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `BootLevelKeyCache::aes_key`
+
+Specifications for deriving an AES key at a target boot level.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -28,7 +41,8 @@ theorem BootLevelKeyCache_aes_key_state
       BootLevelKeyCache.HKDF_AES = ok (r0, s1))
     (h : BootLevelKeyCache.aes_key s L = ok (r, s')) : s' = s1 := by
   unfold BootLevelKeyCache.aes_key at h
-  simp [hexp, bind_eq_ok_iff, core.hint.must_use] at h
+  simp only [hexp, core.hint.must_use, bind_ok, uncurry_apply_pair, bind_eq_ok_iff, ok.injEq,
+    Prod.mk.injEq, ↓existsAndEq, true_and] at h
   obtain ⟨a, -, str, -, -, h⟩ := h
   exact h.symm
 
@@ -81,11 +95,12 @@ theorem BootLevelKeyCache_aes_key_len (walks : anyhow.Error → Prop)
     (h : BootLevelKeyCache.aes_key s L = ok (ROk (some z), s')) :
     ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32 := by
   unfold BootLevelKeyCache.aes_key at h
-  simp [bind_eq_ok_iff, core.hint.must_use] at h
+  simp only [core.hint.must_use, bind_ok, bind_eq_ok_iff, Prod.exists, uncurry_apply_pair,
+    ok.injEq, Prod.mk.injEq, ↓existsAndEq, true_and, and_true, exists_and_left] at h
   obtain ⟨r, hexp, a, -, str, -, h⟩ := h
   rcases r with v | e
   · rw [hctx.1 (Or.inl rfl)] at h
-    simp at h
+    simp only [ok.injEq, core.result.Result.Ok.injEq] at h
     subst h
     obtain ⟨sl, hsl, hl⟩ := BootLevelKeyCache_expand_key_len root hhkdf hcc s s' L _ _ z hexp
     exact ⟨sl, hsl, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩

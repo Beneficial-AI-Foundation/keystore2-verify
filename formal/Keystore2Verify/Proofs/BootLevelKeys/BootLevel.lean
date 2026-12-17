@@ -1,4 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
+
+/-!
+# Spec theorems for `BootLevel`
+
+Specifications for `Clone`, `PartialEq`, `Ord`, and `PartialOrd` on `BootLevel`.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
@@ -22,8 +35,7 @@ theorem boot_level_eq (a b : BootLevel) :
   rw [decide_eq_true_iff]
   refine ⟨fun h => by rw [h], fun h => ?_⟩
   cases a; cases b
-  simp_all [UScalar.val]
-  exact BitVec.eq_of_toNat_eq h
+  exact congrArg UScalar.mk (BitVec.eq_of_toNat_eq h)
 
 /-- exact: `cmp` on boot levels never fails and orders them as their `usize` values. -/
 theorem boot_level_cmp (a b : BootLevel) :

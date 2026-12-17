@@ -1,7 +1,20 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `BootLevelKeyCache::expand_key`
+
+Specifications for expanding a cached boot-level key with HKDF.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -31,12 +44,15 @@ theorem BootLevelKeyCache_expand_key_state
     (hget : BootLevelKeyCache.get_hkdf_key s L = ok (r0, s1))
     (h : BootLevelKeyCache.expand_key s L n info = ok (r, s')) : s' = s1 := by
   unfold BootLevelKeyCache.expand_key at h
-  simp [hget, bind_eq_ok_iff, core.hint.must_use, resultBranch] at h
+  simp only [hget, core.hint.must_use, resultBranch, bind_ok, uncurry_apply_pair,
+    bind_eq_ok_iff] at h
   obtain ⟨a, -, str, -, r1, -, h⟩ := h
   rcases r1 with v | e
-  · simp [bind_eq_ok_iff] at h
+  · simp only [ok.injEq, exists_eq_left', bind_eq_ok_iff, Prod.mk.injEq, ↓existsAndEq,
+      true_and] at h
     grind
-  · simp [resultFromResidual] at h
+  · simp only [ok.injEq, resultFromResidual, core.convert.FromSame.from, bind_tc_ok,
+      exists_eq_left', bind_ok, Prod.mk.injEq] at h
     exact h.2.symm
 
 /-- conditional: if `get_hkdf_key` returned `Err e` with the cache `s1`, then `expand_key`
@@ -56,9 +72,9 @@ theorem BootLevelKeyCache_expand_key_err_lookup (walks : anyhow.Error → Prop)
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:279: Looking up HKDF key")
   obtain ⟨str, hs⟩ := hfmt a
   obtain ⟨e', he', hr⟩ := hctx.2 e str hwe
+  refine ⟨e', ?_, hr⟩
   unfold BootLevelKeyCache.expand_key
   simp [hget, ha, hs, he', core.hint.must_use, resultBranch, resultFromResidual]
-  exact hr
 
 /-- conditional: if `get_hkdf_key` returned `Ok None` with cache `s1`, then `expand_key` returns
 `Ok None` and cache `s1`. In the Rust source the lookup returns `Ok(None)` when the level is not
@@ -144,32 +160,34 @@ theorem BootLevelKeyCache_expand_key_len (root : anyhow.Error → ErrRoot)
     (h : BootLevelKeyCache.expand_key s L n info = ok (ROk (some z), s')) :
     ∃ sl, zvecDeref z = ok sl ∧ sl.length = n.val := by
   unfold BootLevelKeyCache.expand_key at h
-  simp [bind_eq_ok_iff, core.hint.must_use, resultBranch] at h
+  simp only [core.hint.must_use, resultBranch, bind_ok, bind_eq_ok_iff, Prod.exists,
+    uncurry_apply_pair] at h
   obtain ⟨r, s1, -, a, -, str, -, r1, -, h⟩ := h
   rcases r1 with v | e
   · cases v with
     | none =>
-      simp [optionMap, optionTranspose,
-        bind_eq_ok_iff] at h
+      simp only [ok.injEq, optionMap, optionTranspose, exists_eq_left', bind_ok, bind_eq_ok_iff,
+        Prod.mk.injEq, ↓existsAndEq, true_and] at h
       obtain ⟨a1, -, str1, -, r3, hr3, h⟩ := h
       rw [hcc.1] at r3
       simp at r3
     | some k =>
-      simp [optionMap, optionTranspose, bind_eq_ok_iff,
-        CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once,
-        ] at h
+      simp only [ok.injEq, optionMap,
+        CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once, uncurry_apply_pair,
+        optionTranspose, exists_eq_left', bind_eq_ok_iff, Prod.mk.injEq, ↓existsAndEq,
+        true_and] at h
       obtain ⟨o, ho, m, hm, a1, -, str1, -, hc, -⟩ := h
       obtain ⟨mp, hmp, hmo⟩ := bind_eq_ok_iff.1 ho
       obtain ⟨sl, hsl, hx⟩ := bind_eq_ok_iff.1 hmp
       obtain rfl : o = some mp := by simpa using hmo.symm
       rcases mp with w | e
-      · simp at hm
+      · simp only [ok.injEq] at hm
         subst hm
         rw [hcc.1] at hc
-        simp at hc
+        simp only [ok.injEq, core.result.Result.Ok.injEq, Option.some.injEq] at hc
         subst hc
         exact hhkdf n sl info w hx
-      · simp at hm
+      · simp only [ok.injEq] at hm
         subst hm
         obtain ⟨e', he', -⟩ := hcc.2 e str1
         rw [he'] at hc
@@ -290,7 +308,7 @@ theorem expand_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error →
       have hmap : core.option.Option.map
           expand_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError
           (some k) (out_len, info) = ok (some r_exp) := by
-        show (do
+        change (do
           let mapped ← (do let s1 ← zvecDeref k; keystore2_crypto.hkdf_expand out_len s1 info)
           ok (some mapped)) = ok (some r_exp)
         rw [hsl, bind_ok, hrexp, bind_ok]

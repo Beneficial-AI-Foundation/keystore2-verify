@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.BootLevelKeys.BootLevel
 import Keystore2Verify.Proofs.BootLevelKeys.Constants
 import Keystore2Verify.Proofs.BootLevelKeys.New
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.BootLevelKeys.AdvanceBootLevel
 import Keystore2Verify.Proofs.BootLevelKeys.Finish
 import Keystore2Verify.Proofs.BootLevelKeys.ExpandKey
 import Keystore2Verify.Proofs.BootLevelKeys.AesKey
+
+/-!
+# Exported statements for `BootLevelKeys`
+
+The statements of `Proofs/BootLevelKeys/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals

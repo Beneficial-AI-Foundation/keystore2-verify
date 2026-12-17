@@ -1,7 +1,20 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.BootLevel
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `BootLevelKeyCache::level_accessible`
+
+Specifications for checking whether a boot level is still accessible.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -22,8 +35,8 @@ theorem boot_level_ge (L c : BootLevel) :
   have h := boot_level_partial_cmp L c
   simp only [geTraitDefault, geDefault,
     geBody]
-  show (do let cmp ← bootLevelPartialCmp L c
-           ok (decide (cmp = some Ordering.gt ∨ cmp = some Ordering.eq))) = _
+  change (do let cmp ← bootLevelPartialCmp L c
+             ok (decide (cmp = some Ordering.gt ∨ cmp = some Ordering.eq))) = _
   rw [h]
   rcases hc : compare L.val c.val with _ | _ | _
   all_goals simp_all [compare_gt_iff_gt, compare_lt_iff_lt]

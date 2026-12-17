@@ -1,8 +1,21 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.LevelAccessible
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `BootLevelKeyCache::advance_boot_level`
+
+Specifications for advancing the cached boot level and re-deriving keys.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -27,7 +40,7 @@ private theorem usize_sub_ok (x y : Usize) (h : y.val ≤ x.val) :
     ∃ z, x - y = ok z ∧ z.val = x.val - y.val := by
   have hb := x.hBounds
   refine ⟨⟨BitVec.ofNat _ (x.val - y.val)⟩, ?_, ?_⟩
-  · show UScalar.sub x y = _
+  · change UScalar.sub x y = _
     simp [UScalar.sub, not_lt.2 h]
   · simp only [UScalar.val, BitVec.toNat_ofNat]
     exact Nat.mod_eq_of_lt (by simp only [UScalar.val] at hb ⊢; omega)
@@ -87,10 +100,14 @@ theorem BootLevelKeyCache_advance_boot_level_not_accessible_ok (view : View)
   obtain ⟨n, hn, -⟩ := hlen s.cache
   obtain ⟨l, hl⟩ := hloc
   unfold BootLevelKeyCache.advance_boot_level
-  cases b1 <;> cases b2 <;>
-    simp [hacc, hb1, hlf, hb2, hn, hl, new_debug_eq, new_display_eq, args_new_eq]
-  rw [hlog]
-  simp
+  cases b1 <;> cases b2
+  · simp [hacc, hb1, hlf, hb2]
+  · simp [hacc, hb1, hlf, hb2]
+  · simp [hacc, hb1, hlf, hb2]
+  · simp only [hacc, hb1, hlf, hn, new_debug_eq, new_display_eq, args_new_eq, hl, bind_ok, hb2,
+      ↓reduceIte, Bool.false_eq_true]
+    rw [hlog]
+    simp
 
 /-- conditional: a level below the current level is not advanced to. `advance_boot_level`
 returns `Ok ()` and the same cache, without a change. Hypotheses: the shared assumptions of
@@ -118,13 +135,15 @@ theorem BootLevelKeyCache_advance_boot_level_accessible_shape
     (s' = s1 ∧ ∃ e, r = RErr e) ∨
       (r = ROk () ∧ s'.current = L) := by
   unfold BootLevelKeyCache.advance_boot_level at h
-  simp [hacc, hget, bind_eq_ok_iff, core.hint.must_use,
-    resultBranch] at h
+  simp only [hacc, hget, core.hint.must_use, resultBranch, bind_ok, uncurry_apply_pair,
+    ↓reduceIte, bind_eq_ok_iff] at h
   obtain ⟨a, -, str, -, r1, -, h⟩ := h
   rcases r1 with v | e
-  · simp [bind_eq_ok_iff] at h
+  · simp only [ok.injEq, exists_eq_left', bind_eq_ok_iff, Prod.exists, uncurry_apply_pair,
+      Prod.mk.injEq, exists_and_right] at h
     grind
-  · simp [resultFromResidual] at h
+  · simp only [ok.injEq, resultFromResidual, core.convert.FromSame.from, bind_tc_ok,
+      exists_eq_left', bind_ok, Prod.mk.injEq] at h
     exact Or.inl ⟨h.2.symm, e, h.1.symm⟩
 
 /-- conditional: if the level is accessible and `get_hkdf_key` returned `Err e` with the cache
@@ -145,10 +164,9 @@ theorem BootLevelKeyCache_advance_boot_level_err (walks : anyhow.Error → Prop)
   obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/boot_level_keys.rs:253: Advancing cache")
   obtain ⟨str, hs⟩ := hfmt a
   obtain ⟨e', he', hr⟩ := hctx.2 e str hwe
+  refine ⟨e', ?_, hr⟩
   unfold BootLevelKeyCache.advance_boot_level
-  simp [hacc, hget, ha, hs, he', core.hint.must_use, resultBranch,
-    resultFromResidual]
-  exact hr
+  simp [hacc, hget, ha, hs, he', core.hint.must_use, resultBranch, resultFromResidual]
 
 /-- conditional: if the level is accessible and `get_hkdf_key` returned `Ok` with the cache `s1`,
 then `advance_boot_level` returns `Ok ()` and a cache whose current level is the requested level
@@ -300,10 +318,11 @@ theorem advance_boot_level_spec (view : View)
           ok (.Continue o) := rfl
       step with of_eq_ok hbr as ⟨cf, hcf⟩
       subst hcf
-      step with (of_eq_ok (by
-        show UScalar.sub new_boot_level cache1.current =
-          ok ⟨BitVec.ofNat _ (new_boot_level.val - cache1.current.val)⟩
-        simp only [UScalar.sub, not_lt.2 hle, ↓reduceIte])) as ⟨i1, hi1⟩
+      have hsub : new_boot_level - cache1.current =
+          ok ⟨BitVec.ofNat _ (new_boot_level.val - cache1.current.val)⟩ := by
+        change UScalar.sub new_boot_level cache1.current = _
+        simp only [UScalar.sub, not_lt.2 hle, ↓reduceIte]
+      step with of_eq_ok hsub as ⟨i1, hi1⟩
       have hi1_val : i1.val = new_boot_level.val - cache1.current.val := by
         rw [hi1]
         have hb := new_boot_level.hBounds
