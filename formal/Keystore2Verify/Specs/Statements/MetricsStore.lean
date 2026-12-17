@@ -9,6 +9,7 @@ import Keystore2Verify.Proofs.MetricsStore.ComputePurposeBitmap
 import Keystore2Verify.Proofs.MetricsStore.RoundLogarithmic
 import Keystore2Verify.Proofs.MetricsStore.RoundLatency
 import Keystore2Verify.Proofs.MetricsStore.UpdateKeystoreCrashSysprop
+import Keystore2Verify.Proofs.MetricsStore.ShowBitmaps
 
 namespace keystore2.metrics_store.MetricsStore.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
@@ -174,6 +175,54 @@ recall round_latency_spec (latency : core.time.Duration) (millis : core.time.Dur
     (hpow : 100 < min (millis latency) (2 ^ 31 - 1) → U32PowSpec) :
     round_latency latency ⦃ (result : Std.I32) =>
       result.val = (roundLatencyNat (millis latency) : Int) ⦄
+
+end keystore2.metrics_store
+
+namespace keystore2.metrics_store
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.ExternalsMore
+open android_security_metrics.aidl.android.security.metrics.SecurityLevel.SecurityLevel
+
+recall process_security_level_spec (sec_level : Std.I32)
+    (h_sw : sec_level.val = 0 → AidlConstAssumption SECURITY_LEVEL_SOFTWARE 1#i32)
+    (h_tee : sec_level.val = 1 → AidlConstAssumption SECURITY_LEVEL_TRUSTED_ENVIRONMENT 2#i32)
+    (h_sb : sec_level.val = 2 → AidlConstAssumption SECURITY_LEVEL_STRONGBOX 3#i32)
+    (h_ks : sec_level.val = 100 → AidlConstAssumption SECURITY_LEVEL_KEYSTORE 4#i32)
+    (h_unspec : sec_level.val ≠ 0 → sec_level.val ≠ 1 → sec_level.val ≠ 2 →
+      sec_level.val ≠ 100 → AidlConstAssumption SECURITY_LEVEL_UNSPECIFIED 0#i32) :
+    process_security_level sec_level
+      ⦃ (result :
+          android_security_metrics.aidl.android.security.metrics.SecurityLevel.SecurityLevel) =>
+      (sec_level.val = 0 → result = 1#i32) ∧
+      (sec_level.val = 1 → result = 2#i32) ∧
+      (sec_level.val = 2 → result = 3#i32) ∧
+      (sec_level.val = 100 → result = 4#i32) ∧
+      (sec_level.val ≠ 0 → sec_level.val ≠ 1 → sec_level.val ≠ 2 → sec_level.val ≠ 100 →
+        result = 0#i32) ⦄
+
+recall show_purpose_spec (v : Std.I32)
+    (h_tostr : (v.bv &&& ~~~0xfe#32) = 0#32 → ExternalsMore.ToStringSpec)
+    (h_fmt : AllocFmtFormatSpec) :
+    show_purpose v ⦃ (_ : String) =>
+      True ⦄
+
+recall show_padding_spec (v : Std.I32)
+    (h_tostr : (v.bv &&& ~~~0x3f#32) = 0#32 → ExternalsMore.ToStringSpec)
+    (h_fmt : AllocFmtFormatSpec) :
+    show_padding v ⦃ (_ : String) =>
+      True ⦄
+
+recall show_digest_spec (v : Std.I32)
+    (h_tostr : (v.bv &&& ~~~0x7f#32) = 0#32 → ExternalsMore.ToStringSpec)
+    (h_fmt : AllocFmtFormatSpec) :
+    show_digest v ⦃ (_ : String) =>
+      True ⦄
+
+recall show_blockmode_spec (v : Std.I32)
+    (h_tostr : (v.bv &&& ~~~0x1e#32) = 0#32 → ExternalsMore.ToStringSpec)
+    (h_fmt : AllocFmtFormatSpec) :
+    show_blockmode v ⦃ (_ : String) =>
+      True ⦄
 
 end keystore2.metrics_store
 
