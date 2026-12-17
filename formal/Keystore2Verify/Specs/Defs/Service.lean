@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Permission
@@ -16,9 +21,9 @@ open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals
 open android_system_keystore2.aidl.android.system.keystore2
 open Keystore2Verify.Permission (domainApp domainSelinux invalidArgumentError deniedRoot)
 
-/-- Assumption about an external constant: `ResponseCode::INFO_NOT_AVAILABLE` of keystore2 (record
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-info-not-available`)
-is 28. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ResponseCode.aidl
+/-- Assumption about an external constant: `ResponseCode::INFO_NOT_AVAILABLE` of the
+`android_system_keystore2` AIDL enum is 28. It is `ExternalsMore.AidlConstAssumption` at the
+extracted symbol. Source: ResponseCode.aidl
 (fvs-harness/aidl/android_system_keystore2/src/lib.rs:319).
 Domain: the constant; call sites: service.rs:328. -/
 def InfoNotAvailableSpec : Prop :=

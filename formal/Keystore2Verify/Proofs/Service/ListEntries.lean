@@ -1,10 +1,16 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Service
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
-# Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::list_entries` and `list_entries_batched`
+# Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::list_entries`
+and `list_entries_batched`
 
 `list_entries` and `list_entries_batched` resolve the namespace with
 `get_key_descriptor_for_lookup`, then list the entries of that namespace on the thread's
@@ -27,13 +33,19 @@ states the intended page and the error of the first phase that fails. The closur
 database that the listing returns and the write-back of their `RefCell` borrow (a dropped write,
 idealisation I2). -/
 
-namespace keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+namespace keystore2.service.KeystoreService.list_entries.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::list_entries::{impl core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<alloc::vec::Vec<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor>, anyhow::Error>> for keystore2::service::{keystore2::service::KeystoreService}::list_entries::{closure}<'_0, '_1>}::call_once`**
+/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::list_entries::
+{impl core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<alloc::vec::Vec<android_system_keystore2::aidl::android::system::keystore2::
+KeyDescriptor::KeyDescriptor>, anyhow::Error>> for
+keystore2::service::{keystore2::service::KeystoreService}::list_entries::
+{closure}<'_0, '_1>}::call_once`**
 
 boundary(RefMut::deref_mut, utils::list_key_entries): the statement pins the database `kd` behind
 the borrow of the thread's database cell (one access). `utils::list_key_entries` is left opaque by
@@ -86,15 +98,23 @@ theorem call_once_spec
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
   step*
 
-end keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+end keystore2.service.KeystoreService.list_entries.closure.Insts
 
-namespace keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+namespace keystore2.service.KeystoreService.list_entries_batched.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched::{impl core::ops::function::FnOnce<(&'_4 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<alloc::vec::Vec<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor>, anyhow::Error>> for keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched::{closure}<'_0, '_1, '_2, '_3>}::call_once`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched::{impl
+core::ops::function::FnOnce<(&'_4 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<alloc::vec::Vec<android_system_keystore2::aidl::android::system::keystore2::
+KeyDescriptor::KeyDescriptor>, anyhow::Error>> for
+keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched::
+{closure}<'_0, '_1, '_2, '_3>}::call_once`**
 
 boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
@@ -144,7 +164,8 @@ theorem call_once_spec
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
   step*
 
-end keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+end CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+end keystore2.service.KeystoreService.list_entries_batched.closure.Insts
 
 namespace keystore2.service.KeystoreService
 open Aeneas Aeneas.Std Result
@@ -251,7 +272,8 @@ theorem list_entries_spec (self : service.KeystoreService) (domain : Domain.Doma
       obtain rfl := core.result.Result.Err.inj (Result.ok_injective he')
       exact ⟨e, rfl, hroot⟩
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched`**
 
 boundary(globals::DB): the statement pins the outcome of `DB` and the thread's database cell
 `cell lk` behind it; which database the thread holds (its initialiser opens and cleans it up on the
@@ -514,13 +536,14 @@ theorem list_entries_closure_page
     (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
     (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns none v.val := by
-  unfold list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError.call_once at hcl
-  simp [hb, hd] at hcl
+  unfold listClosure.call_once at hcl
+  simp only [hb, bind_ok, uncurry_apply_pair, hd] at hcl
   cases hcall : utils.list_key_entries kd d ns none with
   | ret p =>
     rcases p with ⟨r, kd'⟩
-    simp [hcall] at hcl
-    subst hcl
+    simp only [hcall, bind_ok] at hcl
+    have hcl' := Result.ok_injective hcl
+    subst hcl'
     exact hlist.1 kd d ns none v kd' hcall
   | vis _ _ => simp [hcall] at hcl
   | div => simp [hcall] at hcl
@@ -569,13 +592,16 @@ theorem list_entries_batched_closure_page
     (v : alloc.vec.Vec KeyDescriptor.KeyDescriptor)
     (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns cursor v.val := by
-  unfold list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError.call_once at hcl
-  simp [hb, hd] at hcl
+  unfold batchClosure.call_once at hcl
+  simp only [hb, bind_ok, uncurry_apply_pair, hd] at hcl
   cases hcall : utils.list_key_entries kd d ns cursor with
   | ret p =>
     rcases p with ⟨r, kd'⟩
-    simp [hcall] at hcl
-    subst hcl
+    simp only [hcall, bind_ok] at hcl
+    have hcl' := Result.ok_injective hcl
+    subst hcl'
     exact hlist.1 kd d ns cursor v kd' hcall
   | vis _ _ => simp [hcall] at hcl
   | div => simp [hcall] at hcl
+
+end Keystore2Verify.Service

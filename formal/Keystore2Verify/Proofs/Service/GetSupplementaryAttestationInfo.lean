@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Service
@@ -5,7 +10,8 @@ import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
-# Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
+# Spec theorems for
+`keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
 
 `get_supplementary_attestation_info` returns the stored module information for the tag
 `MODULE_HASH`, and an `INVALID_ARGUMENT` error for any other tag. It reports
@@ -23,7 +29,8 @@ open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open keystore2.std.sync.poison.rwlock
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`**
 
 boundary(RwLockReadGuard::deref): the statement pins the module information that the read of
 the lock gives (one read of the stored option, idealisation I3); the stored value is process-wide
@@ -140,3 +147,5 @@ theorem get_supplementary_attestation_info_poisoned (self : service.KeystoreServ
   split
   · simp [hrl, hread, core.result.Result.unwrap]
   · exfalso; rename_i hne; exact hne rfl
+
+end Keystore2Verify.Service

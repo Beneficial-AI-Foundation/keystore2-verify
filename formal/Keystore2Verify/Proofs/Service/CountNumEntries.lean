@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Service
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -21,13 +26,19 @@ the outcome of `LocalKey::with` is that of the closure on the thread's database 
 statements give the count, or the error of the first phase that fails, from the contract for
 `count_key_entries`, which states the intended count. -/
 
-namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{impl core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<i32, anyhow::Error>> for keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{closure}<'_0, '_1>}::call_once`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{impl
+core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<i32, anyhow::Error>> for
+keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::
+{closure}<'_0, '_1>}::call_once`**
 
 boundary(RefMut::deref_mut, utils::count_key_entries): the statement pins the database `kd` behind
 the borrow of the thread's database cell (one access). `utils::count_key_entries` is left opaque by
@@ -78,7 +89,8 @@ theorem call_once_spec
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
   step*
 
-end keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end keystore2.service.KeystoreService.count_num_entries.closure.Insts
 
 namespace keystore2.service.KeystoreService
 open Aeneas Aeneas.Std Result
@@ -87,7 +99,8 @@ open Keystore2Verify.Externals Keystore2Verify.ExternalsMore Keystore2Verify.Ser
 open count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`**
 
 boundary(globals::DB): the statement pins the outcome of `DB` and the thread's database cell
 `cell lk` behind it; which database the thread holds (its initialiser opens and cleans it up on the
@@ -287,13 +300,16 @@ theorem count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length := by
-  unfold count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once at hcl
-  simp [hb, hd] at hcl
+  unfold countClosure.call_once at hcl
+  simp only [hb, bind_ok, uncurry_apply_pair, hd] at hcl
   cases hcall : utils.count_key_entries kd d ns with
   | ret p =>
     rcases p with ⟨r, kd'⟩
-    simp [hcall] at hcl
-    subst hcl
+    simp only [hcall, bind_ok] at hcl
+    have hcl' := Result.ok_injective hcl
+    subst hcl'
     exact hcount.1 kd d ns n kd' hcall hmax
   | vis _ _ => simp [hcall] at hcl
   | div => simp [hcall] at hcl
+
+end Keystore2Verify.Service
