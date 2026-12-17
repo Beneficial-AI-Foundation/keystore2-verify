@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
@@ -18,7 +23,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::clone::Clone for keystore2::database::perboot::AuthTokenEntryWrap}::clone`**
+`keystore2::database::perboot::{impl core::clone::Clone for
+keystore2::database::perboot::AuthTokenEntryWrap}::clone`**
 
 conditional: `clone` returns an entry equal to `self`. Hypothesis:
 `HardwareAuthTokenCloneSpec`.
@@ -38,7 +44,9 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenEntryWrap> for keystore2::database::perboot::AuthTokenEntryWrap}::eq`**
+`keystore2::database::perboot::{impl
+core::cmp::PartialEq<keystore2::database::perboot::AuthTokenEntryWrap> for
+keystore2::database::perboot::AuthTokenEntryWrap}::eq`**
 
 exact: if the `user_id`s or the `auth_id`s of the two tokens differ, `eq` returns `false`.
 The `time_received` fields take no part.

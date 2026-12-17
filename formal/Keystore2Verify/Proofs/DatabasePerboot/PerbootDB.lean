@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenEntryWrap
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -18,7 +23,8 @@ open keystore2.std.sync.poison.rwlock
 open Keystore2Verify Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::default::Default for keystore2::database::perboot::PerbootDB}::default`**
+`keystore2::database::perboot::{impl core::default::Default for
+keystore2::database::perboot::PerbootDB}::default`**
 
 conditional: `default` returns the database whose lock holds an empty token set. `tokens`
 observes the set in a lock and `elems` the entries of a set (`task` is the observation of the other
@@ -105,8 +111,9 @@ theorem insert_auth_token_entry_spec (self : PerbootDB) (entry : database.AuthTo
 
 boundary(RwLock::read): conditional: if taking the read lock gives a guard `g`,
 `auth_tokens_len` returns the number of entries of the set behind `g`. This is one read of the set
-(idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
-(the guard gives the set `held g`), `TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
+(idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored.
+Hypotheses: `TokenSetReadDerefSpec held` (the guard gives the set `held g`),
+`TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
 Intent: doc comment database/perboot.rs:99 (how many auth tokens are tracked) and the test
 `find_auth_token_entry_returns_latest` (database/tests.rs:2551, three entries give 3). -/
 @[step]

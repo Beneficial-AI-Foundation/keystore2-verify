@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -20,7 +25,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::eq`**
+`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenId>
+for keystore2::database::perboot::AuthTokenId}::eq`**
 
 exact: when the `user_id`s differ, `eq` returns `false`. In the Rust source the other fields
 are not compared on this path. When the `user_id`s are equal and the `auth_id`s differ, `eq`
@@ -53,7 +59,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::Ord for keystore2::database::perboot::AuthTokenId}::cmp`**
+`keystore2::database::perboot::{impl core::cmp::Ord for
+keystore2::database::perboot::AuthTokenId}::cmp`**
 
 exact: when the `user_id`s differ, `cmp` returns the signed order of the two numbers. When the
 `user_id`s are equal and the `auth_id`s differ, `cmp` returns the signed order of the two `auth_id`
@@ -97,7 +104,9 @@ namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthToke
 open Aeneas Aeneas.Std Result
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialOrd<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::partial_cmp`**
+`keystore2::database::perboot::{impl
+core::cmp::PartialOrd<keystore2::database::perboot::AuthTokenId> for
+keystore2::database::perboot::AuthTokenId}::partial_cmp`**
 
 exact: if `cmp` returns `ok o`, then `partial_cmp` returns `ok (some o)`.
 conditional: with the spec of `cmp` (`CoreCmpOrd.cmp_spec`) this is `Some` of the lexicographic
