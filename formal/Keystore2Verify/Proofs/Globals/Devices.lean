@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::globals::DevicesMap::devices`
@@ -112,7 +113,17 @@ theorem devices_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
       (∀ x ∈ result.val, issued x.1) ∧
       (result.val.map fun x => (ident x.1, x.2)).Perm
         ((ents self.devices_by_uuid).map fun e => (ident e.2.1, e.2.2.securityLevel)) ⦄ := by
-  obtain ⟨v, hv, hperm⟩ := hvals self.devices_by_uuid
+  have hvals_spec : _ ⦃ (v : Vals database.Uuid (Device T)) =>
+      (elems v).Perm ((ents self.devices_by_uuid).map Prod.snd) ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hvals self.devices_by_uuid)
+  have hmap_spec : ∀ (v : Vals database.Uuid (Device T)),
+      _ ⦃ (m : core.iter.adapters.map.Map (Vals database.Uuid (Device T)) (devices.closure T)) =>
+        m = ⟨v, ()⟩ ⦄ :=
+    fun v => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hmap v ())
+  unfold devices
+  step as ⟨v, hperm⟩
+  step as ⟨m, hm⟩
+  subst hm
   have hdev_v : elems v ≠ [] → StrongCloneSpec inst issued ident weak := by
     intro hne
     apply hdev
@@ -135,13 +146,19 @@ theorem devices_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
   have hlen_bound : out.length ≤ Std.Usize.max := by
     rw [hlen_out, hperm.length_eq, List.length_map]
     exact hlen
-  unfold devices
-  simp [hv, hmap v (),
-    core.iter.traits.iterator.Iterator.collect.default,
-    alloc.vec.FromIteratorVec.from_iter,
-    core.iter.traits.collect.IntoIterator.Blanket.into_iter,
-    hout, hlen_bound]
-  refine ⟨fun a b hab => hiss_out (a, b) hab, ?_⟩
+  have hiter_spec : _ ⦃ (l : List (binder.Strong T × SecLevel)) => l = out ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (by simpa using hout)
+  dsimp only [core.iter.traits.iterator.Iterator.collect.default,
+    core.iter.traits.collect.FromIteratorVec, alloc.vec.FromIteratorVec.from_iter,
+    core.iter.traits.collect.IntoIterator.Blanket.into_iter]
+  step as ⟨l, hl⟩
+  subst hl
+  simp only [hlen_bound, ↓reduceDIte]
+  step*
+  have hval : (alloc.vec.Vec.from l hlen_bound).val = l := by
+    simp only [alloc.vec.Vec.from, alloc.vec.Vec.val, Slice.from_val]
+  rw [hval]
+  refine ⟨fun x hx => hiss_out x hx, ?_⟩
   rw [hmap_out]
   simpa [List.map_map, Function.comp_def] using
     hperm.map (fun d : Device T => (ident d.1, d.2.securityLevel))
@@ -173,9 +190,10 @@ theorem call_mut_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
         (binder.Strong T × SecLevel) × DevicesMap.devices.closure T) =>
       ∃ dev', result = ((dev', hw_info.securityLevel), ()) ∧
         issued dev' ∧ ident dev' = ident dev ⦄ := by
-  obtain ⟨dev', hclone, hiss', hident'⟩ := hdev dev hp hweak
+  have hdev_spec : binder.Strong.Insts.CoreCloneClone.clone inst dev
+      ⦃ (dev' : binder.Strong T) => issued dev' ∧ ident dev' = ident dev ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hdev dev hp hweak)
   unfold call_mut
-  simp [hclone]
-  exact ⟨hiss', hident'⟩
+  step*
 
 end keystore2.globals.DevicesMap.devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel

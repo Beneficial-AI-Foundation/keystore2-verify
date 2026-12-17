@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::DevicesMap` (`default`)
@@ -31,10 +32,16 @@ theorem default_spec {T : Type _} (inst : binder.FromIBinder T)
     (hseed : ExternalsMore.HasherSeeded) :
     default inst ⦃ (result : DevicesMap T) =>
       entsD result.devices_by_uuid = [] ∧ entsS result.uuid_by_sec_level = [] ⦄ := by
-  obtain ⟨hm, hhm, hemptyD⟩ := hD.2 hseed
-  obtain ⟨hm1, hhm1, hemptyS⟩ := hS.2 hseed
+  have hD_spec :
+      std.collections.hash.map.HashMapKVRandomStateGlobal.new database.Uuid (Device T)
+        ⦃ (hm : HMap database.Uuid (Device T)) => entsD hm = [] ⦄ :=
+    SpecStyle.spec_iff_ok.mpr (hD.2 hseed)
+  have hS_spec :
+      std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default SecLevel
+        database.Uuid std.hash.random.RandomState.Insts.CoreDefaultDefault
+        ⦃ (hm1 : HMap SecLevel database.Uuid) => entsS hm1 = [] ⦄ :=
+    SpecStyle.spec_iff_ok.mpr (hS.2 hseed)
   unfold default
-  simp only [hhm, hhm1, bind_ok, WP.spec_ok]
-  exact ⟨hemptyD, hemptyS⟩
+  step*
 
 end keystore2.globals.DevicesMap.Insts.CoreDefaultDefault

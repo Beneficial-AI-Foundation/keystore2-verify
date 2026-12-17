@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Proofs.Database.Uuid
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::DevicesMap::insert`
@@ -52,13 +53,21 @@ theorem insert_spec {T : Type _} (inst : binder.FromIBinder T)
         MapUpdate entsD self.devices_by_uuid m uuid (dev, hw_info) ∧
         MapUpdate entsS self.uuid_by_sec_level m' sec_level uuid ⦄ := by
   have _ := hdrop
-  let uuid := core.num.U128.to_be_bytes (IScalar.hcast .U128 sec_level)
-  have huuid : CoreConvertFromSecurityLevel.from sec_level = ok uuid := by
-    simp [CoreConvertFromSecurityLevel.from, lift, uuid]
-  obtain ⟨_, hm, hhm, hupdD, _⟩ := hD.2 self.devices_by_uuid uuid (dev, hw_info)
-  obtain ⟨_, hm1, hhm1, hupdS, _⟩ := hS.2 self.uuid_by_sec_level sec_level uuid
-  unfold insert
-  simp [core.convert.IntoFrom.into, huuid, hhm, hhm1]
-  exact ⟨hupdD, hupdS⟩
+  have hD_spec := fun uuid =>
+    (hD.2 self.devices_by_uuid uuid (dev, hw_info)).elim fun _ h =>
+      h.elim fun hm ⟨hhm, hupd, _⟩ =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun (r : Option (Device T) × HMap database.Uuid (Device T)) =>
+            MapUpdate entsD self.devices_by_uuid r.2 uuid (dev, hw_info)) hhm hupd
+  have hS_spec := fun uuid =>
+    (hS.2 self.uuid_by_sec_level sec_level uuid).elim fun _ h =>
+      h.elim fun hm1 ⟨hhm1, hupd, _⟩ =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun (r : Option database.Uuid × HMap SecLevel database.Uuid) =>
+            MapUpdate entsS self.uuid_by_sec_level r.2 sec_level uuid) hhm1 hupd
+  unfold insert core.convert.IntoFrom.into
+  step with Keystore2Verify.StepAdapters.spec_with_eq
+    (CoreConvertFromSecurityLevel.from_spec sec_level) as ⟨uuid, huuid, _, _⟩
+  step*
 
 end keystore2.globals.DevicesMap

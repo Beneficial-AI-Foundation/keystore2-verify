@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::DevicesMap::dev_by_uuid`
@@ -45,30 +46,51 @@ theorem dev_by_uuid_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
       (∀ dev hw, (uuid, (dev, hw)) ∈ ents self.devices_by_uuid →
         ∃ dev', result = some (dev', hw, uuid) ∧ issued dev' ∧ ident dev' = ident dev) ∧
       ((∀ v, (uuid, v) ∉ ents self.devices_by_uuid) → result = none) ⦄ := by
-  obtain ⟨o, ho, hmem⟩ := hget self.devices_by_uuid uuid
+  have hget_spec :
+      std.collections.hash.map.HashMap.get database.Uuid.Insts.CoreCmpEq
+        database.Uuid.Insts.CoreHashHash
+        std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher
+        (core.borrow.Borrow.Blanket database.Uuid)
+        database.Uuid.Insts.CoreHashHash database.Uuid.Insts.CoreCmpEq
+        self.devices_by_uuid uuid
+        ⦃ (o : Option (Device T)) => ∀ v, o = some v ↔ (uuid, v) ∈ ents self.devices_by_uuid ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hget self.devices_by_uuid uuid)
+  unfold dev_by_uuid
+  step as ⟨o, hmem⟩
   cases o with
   | none =>
-    unfold dev_by_uuid
-    simp only [ho, bind_ok, core.option.Option.map, WP.spec_ok]
-    refine ⟨?_, fun _ => trivial⟩
-    intro dev hw hin
-    exact absurd ((hmem (dev, hw)).mpr hin) (by simp)
+    unfold core.option.Option.map
+    step*
   | some p =>
     rcases p with ⟨dev, hw⟩
     have hin : (uuid, (dev, hw)) ∈ ents self.devices_by_uuid := (hmem (dev, hw)).mp rfl
     obtain ⟨hstrong, hhw, hiss, hweak⟩ := h_clone dev hw hin
-    obtain ⟨dev', hdev', hiss', hident'⟩ := hstrong dev hiss hweak
-    have hhw' := hhw hw
-    unfold dev_by_uuid
-    simp [ho, core.option.Option.map,
-      dev_by_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0PairStrongKeyMintHardwareInfoTupleStrongKeyMintHardwareInfoUuid.call_once,
-      hdev', hhw']
-    refine ⟨?_, ?_⟩
-    · intro dev1 hw1 hin1
-      have heq := (hmem (dev1, hw1)).mpr hin1
-      injection heq with hp
-      cases hp
-      exact ⟨rfl, hiss', hident'⟩
-    · exact ⟨dev, hw, hin⟩
+    have hdev_spec : binder.Strong.Insts.CoreCloneClone.clone inst dev
+        ⦃ (dev' : binder.Strong T) => issued dev' ∧ ident dev' = ident dev ⦄ :=
+      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hstrong dev hiss hweak)
+    have hhw_spec : _ ⦃ (hw' : KmHwInfo) => hw' = hw ⦄ :=
+      Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hhw hw)
+    open dev_by_uuid.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleShared0PairStrongKeyMintHardwareInfoTupleStrongKeyMintHardwareInfoUuid
+      → devByUuidFnOnce in
+    have hcall_spec :
+        (devByUuidFnOnce inst).call_once uuid (dev, hw)
+          ⦃ (p : binder.Strong T × KmHwInfo × database.Uuid) =>
+            ∃ dev', p = (dev', hw, uuid) ∧ issued dev' ∧ ident dev' = ident dev ⦄ := by
+      change devByUuidFnOnce.call_once inst uuid (dev, hw) ⦃ _ ⦄
+      unfold devByUuidFnOnce.call_once
+      step as ⟨dev', hiss', hident'⟩
+      step as ⟨hw', hhw'⟩
+      subst hhw'
+      step*
+    unfold core.option.Option.map
+    step as ⟨mapped, dev', hmapped, hiss', hident'⟩
+    subst hmapped
+    refine ⟨?_, fun hnone => absurd hin (hnone (dev, hw))⟩
+    intro dev1 hw1 hin1
+    have heq := (hmem (dev1, hw1)).mpr hin1
+    injection heq with hp
+    cases hp
+    exact ⟨dev', rfl, hiss', hident'⟩
 
 end keystore2.globals.DevicesMap

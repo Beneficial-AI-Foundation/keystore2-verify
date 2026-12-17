@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::boot_completed`
@@ -45,8 +46,11 @@ theorem boot_completed_spec (obs : BootFlagObs) (s : BootFlagState)
       result = b ∧ b = obs.loadVal s Ordering.Acquire ∧ b = s.value ⦄ := by
   have hb1 : b = obs.loadVal s Ordering.Acquire := hflag.2.2.2 a b hstatic hload
   have hb2 : b = s.value := hb1.trans (hflag.2.2.1 s)
+  have hstatic_spec : BOOT_COMPLETED ⦃ (x : Atomic Bool (Align1 Std.U8)) => x = a ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hstatic
+  have hload_spec : AtomicBoolAlign1U8.load a Ordering.Acquire ⦃ (r : Bool) => r = b ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hload
   unfold boot_completed
-  simp only [hstatic, bind_ok, hload, WP.spec_ok, true_and]
-  exact ⟨hb1, hb2⟩
+  step*
 
 end keystore2.globals
