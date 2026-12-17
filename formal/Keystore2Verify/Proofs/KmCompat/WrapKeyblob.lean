@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.KmCompat
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `wrap_keyblob`
@@ -11,19 +12,22 @@ Source: "keystore2/src/km_compat.rs"
 
 namespace keystore2.km_compat
 open Aeneas Aeneas.Std Result
-open Keystore2Verify.Externals Keystore2Verify.KmCompat
+open Keystore2Verify.Externals Keystore2Verify.KmCompat Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
 
-private lemma extend_from_slice_u8 (v : alloc.vec.Vec Std.U8) (s : Slice Std.U8)
-    (h : v.val.length + s.val.length ≤ Std.Usize.max) :
-    ∃ v', alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s = ok v' ∧
-      v'.val = v.val ++ s.val := by
+@[local step]
+private theorem extend_from_slice_u8_spec (v : alloc.vec.Vec Std.U8) (s : Slice Std.U8)
+    (h : v.length + s.length ≤ Std.Usize.max) :
+    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ (v' : alloc.vec.Vec Std.U8) =>
+      v'.val = v.val ++ s.val ∧ v'.length = v.length + s.length ⦄ := by
   unfold alloc.vec.Vec.extend_from_slice
-  have h' : v.length + s.length ≤ Std.Usize.max := h
-  obtain ⟨l, hl, hlv⟩ :
-      ∃ l, List.clone core.clone.CloneU8.clone s.val = ok l ∧ l.val = s.val := by
-    have hs := List.clone_spec (clone := core.clone.CloneU8.clone) (l := s.val) (fun _ _ => rfl)
-    cases hx : List.clone core.clone.CloneU8.clone s.val <;> rw [hx] at hs <;> simp_all
-  simp [h', hl, hlv]
+  simp only [h, ↓reduceDIte]
+  have hl := List.clone_spec (clone := core.clone.CloneU8.clone) (l := s.val) (fun _ _ => rfl)
+  step with hl as ⟨l, hl_val, _⟩
+  refine ⟨?_, ?_⟩
+  · simp only [alloc.vec.Vec.from, alloc.vec.Vec.val, Slice.from_val, hl_val]
+  · simp only [alloc.vec.Vec.length, alloc.vec.Vec.from, alloc.vec.Vec.val, Slice.from_val,
+      hl_val, List.length_append, Slice.length]
 
 /-- **Spec theorem for `keystore2::km_compat::wrap_keyblob`**
 
@@ -56,42 +60,69 @@ theorem wrap_keyblob_spec (root : anyhow.Error → ErrRoot) (keyblob : Slice Std
           v.val = KEYBLOB_PREFIX.val ++ keyblob.val ++ tag.val
       | .Err e => ∃ x, keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY keyblob = ok (.Err x) ∧
           root e = ErrRoot.crypto keystore2_crypto.error.Error.HmacSha256Failed ⦄ := by
-  have hn' : keystore2_crypto.HMAC_SHA256_LEN = ok 32#usize := hn
   have hle_max : KEYBLOB_PREFIX.length + keyblob.val.length + 32 ≤ Std.Usize.max := by
     have : Std.Isize.max ≤ (Std.Usize.max : Int) := by
       rcases System.Platform.numBits_eq with h | h <;>
         simp [Std.Isize.max, Std.Usize.max, Std.Isize.numBits, Std.Usize.numBits, h]
     omega
-  obtain ⟨i2, hi2, hi2v⟩ : ∃ i2, KEYBLOB_PREFIX.len + keyblob.len = ok i2 ∧
-      i2.val = KEYBLOB_PREFIX.length + keyblob.val.length := by
-    have hadd := UScalar.add_spec (x := KEYBLOB_PREFIX.len) (y := keyblob.len) (by scalar_tac)
-    cases hx : KEYBLOB_PREFIX.len + keyblob.len <;> rw [hx] at hadd <;> simp_all [Slice.len]
-  obtain ⟨i4, hi4, _⟩ : ∃ i4, i2 + 32#usize = ok i4 ∧
-      i4.val = KEYBLOB_PREFIX.length + keyblob.val.length + 32 := by
-    have hadd := UScalar.add_spec (x := i2) (y := 32#usize) (by scalar_tac)
-    cases hx : i2 + 32#usize <;> rw [hx] at hadd <;> simp_all
-  obtain ⟨r1, hr1, hr1v⟩ := extend_from_slice_u8 (alloc.vec.Vec.with_capacity Std.U8 i4)
-    KEYBLOB_PREFIX (by simp [alloc.vec.Vec.with_capacity])
-  obtain ⟨r2, hr2, hr2v⟩ := extend_from_slice_u8 r1 keyblob
-    (by simp [hr1v, alloc.vec.Vec.with_capacity]; scalar_tac)
-  obtain ⟨r, hr, htaglen, herr⟩ := hh KEYBLOB_HMAC_KEY keyblob
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/km_compat.rs:96: failed to calculate HMAC-SHA256")
-  obtain ⟨s, hs⟩ := hfmt a
+  have hn_spec : keystore2_crypto.HMAC_SHA256_LEN ⦃ (n : Std.Usize) => n = 32#usize ⦄ :=
+    spec_eq_iff_ok.mpr hn
+  have hh_spec :
+      keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY keyblob ⦃ (r :
+          core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error) =>
+        keystore2_crypto.hmac_sha256 KEYBLOB_HMAC_KEY keyblob = ok r ∧
+        (∀ tag, r = .Ok tag → tag.val.length = 32) ∧
+        (∀ x, r = .Err x → x = keystore2_crypto.error.Error.HmacSha256Failed) ⦄ := by
+    obtain ⟨r, hr, htaglen, herr⟩ := hh KEYBLOB_HMAC_KEY keyblob
+    exact spec_of_ok hr ⟨hr, htaglen, herr⟩
+  have hctx_ok : ∀ (tag : alloc.vec.Vec Std.U8) (s : String),
+      core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay (.Ok tag) s
+        ⦃ (r : core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) => r = .Ok tag ⦄ :=
+    fun tag s => spec_eq_iff_ok.mpr (hctx.1 tag s)
+  have hctx_err : ∀ (x : keystore2_crypto.error.Error) (s : String),
+      core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay (.Err x) s
+        ⦃ (r : core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) =>
+          ∃ e, r = .Err e ∧ root e = ErrRoot.crypto x ⦄ := by
+    intro x s
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    exact spec_of_ok he ⟨e, rfl, hroot⟩
+  have hcap_empty : ∀ n, (alloc.vec.Vec.with_capacity Std.U8 n).val = [] :=
+    fun _ => by simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, alloc.vec.Vec.from,
+      alloc.vec.Vec.val, Slice.from_val]
+  have hcap_len : ∀ n, (alloc.vec.Vec.with_capacity Std.U8 n).length = 0 :=
+    fun n => by rw [alloc.vec.Vec.length, hcap_empty]; rfl
   unfold wrap_keyblob
-  simp only [hi2, bind_ok, hn', hi4, hr1, hr2, hr, ha, hs, core.hint.must_use]
+  step*
   cases r with
   | Ok tag =>
-    have htag32 := htaglen tag rfl
-    obtain ⟨r3, hr3, hr3v⟩ := extend_from_slice_u8 r2 (alloc.vec.Vec.deref tag)
-      (by simp [hr2v, hr1v, alloc.vec.Vec.with_capacity, alloc.vec.Vec.deref, htag32]; omega)
-    simp only [hctx.1 tag s, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hr3, WP.spec_ok]
-    exact ⟨tag, rfl, by simp [hr3v, hr2v, hr1v, alloc.vec.Vec.with_capacity, alloc.vec.Vec.deref]⟩
+    have htag32 := r_post1 tag rfl
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    · rw [result2_post1, result1_post1, hcap_len]
+      have hlen_t : (alloc.vec.Vec.deref tag).length = 32 := by
+        simpa [alloc.vec.Vec.deref, Slice.length] using htag32
+      scalar_tac
+    · refine ⟨tag, r_post, ?_⟩
+      rw [result3_post, result2_post, result1_post, hcap_empty]
+      simp only [List.nil_append, List.append_assoc, alloc.vec.Vec.deref, Slice.from_val]
   | Err x =>
-    obtain ⟨e, he, hroot⟩ := hctx.2 x s
-    have hx := herr x rfl
+    have hx := r_post2 x rfl
     subst hx
-    simp [he, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, hroot]
+    step as ⟨r1, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    · exact e
+    · rfl
+    · subst result_post
+      exact ⟨_, r_post, hroot⟩
 
 end keystore2.km_compat
