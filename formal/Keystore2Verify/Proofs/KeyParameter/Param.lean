@@ -91,6 +91,23 @@ theorem into_authorization_spec (self : key_parameter.KeyParameter)
       Authorization.Authorization)) = _
   rw [h self.value, bind_ok]
 
+/-- **Spec theorem for
+`keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::get_tag`**
+
+`get_tag` returns the KeyMint tag number of the parameter's value (`tagNum self.value`),
+delegating directly to `KeyParameterValue::get_tag` and ignoring `self.security_level`.
+Hypothesis: `TagConstantsSpec` for the 61 opaque AIDL `Tag` constants, taken only when
+`self.value` is neither `Algorithm` nor `EcCurve` (whose tag numbers are plain constants).
+Intent: key_parameter.rs:1090-1093 (returns the KeyMint `Tag` of this key parameter). -/
+@[step]
+theorem get_tag_spec (self : key_parameter.KeyParameter)
+    (h : (∀ a, self.value ≠ .Algorithm a) → (∀ c, self.value ≠ .EcCurve c) → TagConstantsSpec) :
+    get_tag self ⦃ (result : Tag.Tag) =>
+      result = tagNum self.value ⦄ := by
+  unfold get_tag
+  step with KeyParameterValue.get_tag_spec self.value h
+  exact result_post
+
 end keystore2.key_parameter.KeyParameter
 
 namespace keystore2.key_parameter.KeyParameter.impl

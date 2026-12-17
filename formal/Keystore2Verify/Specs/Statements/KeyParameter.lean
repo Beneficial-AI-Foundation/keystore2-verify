@@ -164,6 +164,11 @@ recall into_authorization_spec (self : key_parameter.KeyParameter)
       result = { securityLevel := self.security_level,
                  keyParameter := { tag := tagNum self.value, value := kmArm self.value } } ⦄
 
+recall get_tag_spec (self : key_parameter.KeyParameter)
+    (h : (∀ a, self.value ≠ .Algorithm a) → (∀ c, self.value ≠ .EcCurve c) → TagConstantsSpec) :
+    get_tag self ⦃ (result : Tag.Tag) =>
+      result = tagNum self.value ⦄
+
 end keystore2.key_parameter.KeyParameter
 
 namespace keystore2.key_parameter.KeyParameter.impl
