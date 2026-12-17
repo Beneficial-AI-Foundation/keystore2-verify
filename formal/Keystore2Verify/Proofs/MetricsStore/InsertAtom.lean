@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::metrics_store::MetricsStore::insert_atom`
@@ -34,6 +35,31 @@ open HashMapKVSGlobal.Insts renaming CoreDefaultDefault → hashMapDefault
 open AtomID.AtomID.Insts renaming CoreCmpEq → atomIdEq, CoreHashHash → atomIdHash
 open KeystoreAtomPayload.KeystoreAtomPayload.Insts renaming
   CoreCmpEq → payloadEq, CoreHashHash → payloadHash
+
+private theorem log_from_str_returns_spec {target : Str} {lv : log.Level} {msg : Str}
+    (hlog : ExternalsMore.LogCallReturnsSpec target lv) :
+    (do
+      let b ← core.cmp.PartialOrd.le.trait_default
+        log.Level.Insts.CoreCmpPartialOrdLevelFilter lv log.STATIC_MAX_LEVEL
+      if b then
+        let lf ← log.max_level
+        let b1 ← core.cmp.PartialOrd.le.trait_default
+          log.Level.Insts.CoreCmpPartialOrdLevelFilter lv lf
+        if b1 then
+          let a ← core.fmt.Arguments.from_str msg
+          let l ← log.__private_api.loc
+          log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+            log.__private_api.GlobalLogger.Insts.LogLog () a lv (target, target, l) ()
+        else ok ()
+      else ok ()) ⦃ (_ : Unit) => True ⦄ := by
+  rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+  · simp only [hfalse, bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+  · dsimp only at hdyn
+    simp only [htrue, bind_ok, ↓reduceIte, hmax, hdyn, Bool.false_eq_true, WP.spec_ok]
+  · dsimp only at hdyn
+    simp only [htrue, bind_ok, ↓reduceIte, hmax, hdyn, hloc]
+    have := fun a t => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hapi a t)
+    step*
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
@@ -96,48 +122,18 @@ theorem insert_atom_spec (self : metrics_store.MetricsStore) (atom_id : Std.I32)
     insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
   obtain ⟨g, hg⟩ := h_lock
-  obtain ⟨hm, dmb, hdm, hp1⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (h_path g hg)
-  obtain ⟨e, eb, hent, hp2⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp1
-  obtain ⟨m, odb, hod, hp3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp2
-  obtain ⟨i, hlen, hlt_spec, hge_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp3
+  have hp := h_path g hg
+  clear h_path
+  unfold OverflowAtomInsertReady AtomIncrementReady at hp
   unfold insert_atom SINGLE_ATOM_STORE_MAX_SIZE
-  simp only [hg, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen]
-  by_cases hi : i.val < 250
-  · have hlt : i < 250#usize := by scalar_tac
-    obtain ⟨e1, e1b, hent1, hor1⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt_spec hi)
-    obtain ⟨c, cb, hins1, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor1
-    obtain ⟨c1, hc1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (IScalar.add_spec (x := c) (y := 1#i32) (by scalar_tac) (by scalar_tac))
-    simp only [hlt, ↓reduceIte, hent1, bind_ok, uncurry_apply_pair, hins1, hc1]
-    exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
-  · have hnlt : ¬ (i < 250#usize) := by scalar_tac
-    obtain ⟨_, hover⟩ := hge_spec (by omega)
-    obtain ⟨hm2, dmb2, hdm2, hp4⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hover
-    obtain ⟨ai, hai, hp5⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp4
-    obtain ⟨e2, eb2, hent2, hp6⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp5
-    obtain ⟨m2, odb2, hod2, hp7⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp6
-    obtain ⟨i1, hlen2, hlt2_spec, hge2_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp7
-    simp only [hnlt, ↓reduceIte, hdm2, bind_ok, uncurry_apply_pair, hai, hent2, hod2, hlen2]
-    by_cases hi1 : i1.val < 250
-    · have hlt2 : i1 < 250#usize := by scalar_tac
-      obtain ⟨e3, e3b, hent3, hor3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt2_spec hi1)
-      obtain ⟨c, cb, hins3, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor3
-      obtain ⟨c1, hc1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-        (IScalar.add_spec (x := c) (y := 1#i32) (by scalar_tac) (by scalar_tac))
-      simp only [hlt2, ↓reduceIte, hent3, bind_ok, uncurry_apply_pair, hins3, hc1]
-      exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
-    · have hnlt2 : ¬ (i1 < 250#usize) := by scalar_tac
-      obtain ⟨_, hlog⟩ := hge2_spec (by omega)
-      simp only [hnlt2, ↓reduceIte]
-      rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-      · simp [hfalse]
-      · simp [htrue, hmax, hdyn]
-      · have hfrom : core.fmt.Arguments.from_str
-            (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
-        have hapi' := hapi () ()
-        simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
-        erw [Std.bind_ok]
-        exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+  simp only [hg, core.result.Result.unwrap]
+  step*
+  obtain ⟨-, hov⟩ := i_post1 (by scalar_tac)
+  step; step; step; step; step
+  split
+  · step*
+  · obtain ⟨-, hlog⟩ := i1_post1 (by scalar_tac)
+    exact log_from_str_returns_spec hlog
 
 end keystore2.metrics_store.MetricsStore
 
@@ -320,21 +316,19 @@ theorem insert_atom_full_overflow_existing_ok
   have _ := hent3
   have _ := hins
   have _ := hc
-  have hnlt : ¬ (i < 250#usize) := by scalar_tac
-  have hnlt1 : ¬ (i1 < 250#usize) := by scalar_tac
   unfold metrics_store.MetricsStore.insert_atom
     metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
-  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen,
-    hnlt, ↓reduceIte, hdm2, hai, he2, hod2, hlen2, hnlt1]
-  rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-  · simp [hfalse]
-  · simp [htrue, hmax, hdyn]
-  · have hfrom : core.fmt.Arguments.from_str
-        (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
-    have hapi' := hapi () ()
-    simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
-    erw [Std.bind_ok]
-    exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlen as ⟨i', hi'⟩
+  subst hi'
+  split
+  · exfalso; scalar_tac
+  · simp only [hdm2, bind_ok, uncurry_apply_pair, hai, he2, hod2]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlen2 as ⟨i1', hi1'⟩
+    subst hi1'
+    split
+    · exfalso; scalar_tac
+    · exact metrics_store.MetricsStore.log_from_str_returns_spec hlog
 
 /-- dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2); no statement claims the counts that the store
@@ -486,33 +480,16 @@ theorem insert_atom_full_existing_uses_overflow
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
   have _ := hent2
-  have hnlt : ¬ (i < 250#usize) := by scalar_tac
-  obtain ⟨hm2, dmb2, hdm2, hp4⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hover
-  obtain ⟨ai, hai, hp5⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp4
-  obtain ⟨e2, eb2, he2, hp6⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp5
-  obtain ⟨m2, odb2, hod2, hp7⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp6
-  obtain ⟨i1, hlen2, hlt2_spec, hge2_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp7
+  unfold OverflowAtomInsertReady AtomIncrementReady at hover
   unfold metrics_store.MetricsStore.insert_atom
     metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
-  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen,
-    hnlt, ↓reduceIte, hdm2, hai, he2, hod2, hlen2]
-  by_cases hi1 : i1.val < 250
-  · have hlt2 : i1 < 250#usize := by scalar_tac
-    obtain ⟨e3, e3b, hent3, hor3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt2_spec hi1)
-    obtain ⟨c, cb, hins3, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor3
-    simp only [hlt2, ↓reduceIte, hent3, bind_ok, uncurry_apply_pair, hins3]
-    step
-  · have hnlt2 : ¬ (i1 < 250#usize) := by scalar_tac
-    obtain ⟨_, hlog⟩ := hge2_spec (by omega)
-    simp only [hnlt2, ↓reduceIte]
-    rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-    · simp [hfalse]
-    · simp [htrue, hmax, hdyn]
-    · have hfrom : core.fmt.Arguments.from_str
-          (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
-      have hapi' := hapi () ()
-      simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
-      erw [Std.bind_ok]
-      exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen]
+  split
+  · exfalso; scalar_tac
+  · step; step; step; step; step
+    split
+    · step*
+    · obtain ⟨-, hlog⟩ := i1_post1 (by scalar_tac)
+      exact metrics_store.MetricsStore.log_from_str_returns_spec hlog
 
 end Keystore2Verify.MetricsStore

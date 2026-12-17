@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::metrics_store::round_logarithmic`
@@ -14,6 +15,14 @@ Source: "keystore2/src/metrics_store.rs"
 namespace keystore2.metrics_store
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.MetricsStore
+
+private theorem max_u64_spec (a b : Std.U64) :
+    core.cmp.max core.cmp.OrdU64 a b ⦃ (r : Std.U64) => r.val = max a.val b.val ⦄ :=
+  Keystore2Verify.SpecStyle.spec_of_ok rfl (core.cmp.impls.OrdU64.max_val a b)
+
+private theorem min_u64_spec (a b : Std.U64) :
+    core.cmp.min core.cmp.OrdU64 a b ⦃ (r : Std.U64) => r.val = min a.val b.val ⦄ :=
+  Keystore2Verify.SpecStyle.spec_of_ok rfl (core.cmp.impls.OrdU64.min_val a b)
 
 /-- **Spec theorem for `keystore2::metrics_store::round_logarithmic`**
 
@@ -47,10 +56,9 @@ theorem round_logarithmic_spec (val : Std.U64) (buckets_per_decade : Std.U32)
         (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
           (2 ^ 63 - 1) : Nat)) ⦄ := by
   unfold round_logarithmic
-  by_cases hle : val.val ≤ no_round_threshold.val
-  · have hle' : val ≤ no_round_threshold := by scalar_tac
-    simp only [hle', ↓reduceIte]
-    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨fun _ => ?_, fun hgt => by omega⟩
+  split
+  · step*
+    refine ⟨fun _ => ?_, fun hgt => by scalar_tac⟩
     rw [UScalar.hcast_val_eq]
     change Int.bmod (val.val : Int) (2 ^ 64) = _
     split_ifs with h
@@ -58,56 +66,46 @@ theorem round_logarithmic_spec (val : Std.U64) (buckets_per_decade : Std.U32)
     · have hv_lt : val.val < 2 ^ 64 := by scalar_tac
       have h1 : (val.val : Int) = ((val.val : Int) - 2 ^ 64) + ((2 ^ 64 : Nat) : Int) := by omega
       rw [h1, Int.add_bmod_right, Int.bmod_eq_of_le] <;> omega
-  · have hgt : no_round_threshold.val < val.val := by omega
-    have hnle : ¬ (val ≤ no_round_threshold) := by scalar_tac
+  · have hgt : no_round_threshold.val < val.val := by scalar_tac
     have hv_lt := h_val hgt
     have hb_pos := h_buckets hgt
     have hst_pos := h_step hgt
     have hsum_lt := h_sum hgt
-    obtain ⟨exp, hexp, hexpv⟩ := h_ilog10 hgt val (by omega)
+    have h_il : ∀ v : Std.U64, 0 < v.val →
+        core.num.U64.ilog10 v ⦃ (e : Std.U32) => e.val = Nat.log 10 v.val ⦄ :=
+      fun v hv => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h_ilog10 hgt v hv)
+    have h_pw : ∀ e : Std.U32, 1 ≤ e.val → e.val ≤ 20 → 10 ^ e.val < 2 ^ 64 →
+        core.num.U64.pow 10#u64 e ⦃ (r : Std.U64) => r.val = 10 ^ e.val ⦄ :=
+      fun e h1 h2 h3 => Keystore2Verify.SpecStyle.spec_iff_ok.mpr ((h_pow hgt e h1 h2).1 h3)
+    step as ⟨exp, hexpv⟩
     have hexp_le : exp.val ≤ 18 := by
-      rw [hexpv]
       have := Nat.log_lt_of_lt_pow (by omega) hv_lt
       omega
-    obtain ⟨i, hi, hiv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (UScalar.add_spec (x := exp) (y := 1#u32) (by scalar_tac))
-    have hi_le : i.val ≤ 19 := by scalar_tac
-    have hi_pos : 1 ≤ i.val := by scalar_tac
+    step as ⟨i, hiv⟩
     have hpow_lt : 10 ^ i.val < 2 ^ 64 := by
-      have : 10 ^ i.val ≤ 10 ^ 19 := Nat.pow_le_pow_right (by decide) hi_le
+      have : 10 ^ i.val ≤ 10 ^ 19 := Nat.pow_le_pow_right (by decide) (by scalar_tac)
       omega
-    obtain ⟨i1, hi1, hi1v⟩ := (h_pow hgt i hi_pos (by omega)).1 hpow_lt
-    have hi2v : (UScalar.cast .U64 buckets_per_decade).val = buckets_per_decade.val := by
-      scalar_tac
-    obtain ⟨st, hst, hstv⟩ :=
-      UScalar.div_spec (x := i1) (y := UScalar.cast .U64 buckets_per_decade) (by omega)
-    have hst1 : core.cmp.max core.cmp.OrdU64 st min_step = ok (core.cmp.impls.OrdU64.max st min_step) := rfl
-    set st1 : Std.U64 := core.cmp.impls.OrdU64.max st min_step
+    step as ⟨i1, hi1v⟩
+    step as ⟨i2, hi2v⟩
+    step as ⟨st, hstv⟩
+    step with max_u64_spec as ⟨st1, hst1v⟩
     have hst1_eq : st1.val = roundLogStep val.val buckets_per_decade.val min_step.val := by
-      have hmaxv : st1.val = max st.val min_step.val := core.cmp.impls.OrdU64.max_val st min_step
-      rw [hmaxv, hstv, hi1v, hiv, hexpv, hi2v, roundLogStep]
+      rw [hst1v, hstv, hi1v, hiv, hexpv, hi2v, roundLogStep]
       rfl
-    obtain ⟨i3, hi3, hi3v⟩ := UScalar.div_spec (x := st1) (y := 2#u64) (by decide)
-    obtain ⟨i4, hi4, hi4v⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (UScalar.add_spec (x := val) (y := i3) (by rw [hi3v, hst1_eq]; scalar_tac))
-    obtain ⟨i5, hi5, hi5v⟩ := UScalar.div_spec (x := i4) (y := st1) (by omega)
-    obtain ⟨rounded, hrm, hrmv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (UScalar.mul_spec (x := i5) (y := st1) (by
-        rw [hi5v, hi4v, hi3v]
-        have : (val.val + st1.val / 2) / st1.val * st1.val ≤ val.val + st1.val / 2 :=
-          Nat.div_mul_le_self _ _
-        rw [hst1_eq] at this ⊢; scalar_tac))
-    have hi7 : core.cmp.min core.cmp.OrdU64 rounded (IScalar.hcast .U64 core.num.I64.MAX) =
-        ok (core.cmp.impls.OrdU64.min rounded (IScalar.hcast .U64 core.num.I64.MAX)) := rfl
-    set i7 : Std.U64 := core.cmp.impls.OrdU64.min rounded (IScalar.hcast .U64 core.num.I64.MAX)
-    simp only [hnle, ↓reduceIte, hexp, bind_ok, hi, hi1, lift, hst, hst1, hi3, hi4, hi5, hrm, hi7]
-    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨fun hle2 => by omega, fun _ => ?_⟩
-    have hi6v : (IScalar.hcast .U64 core.num.I64.MAX).val = 2 ^ 63 - 1 := by decide
-    have hi7v : i7.val = min rounded.val (IScalar.hcast .U64 core.num.I64.MAX).val :=
-      core.cmp.impls.OrdU64.min_val rounded _
-    have hi7v' : i7.val = min (roundLogRounded val.val buckets_per_decade.val min_step.val) (2 ^ 63 - 1) := by
-      rw [hi7v, hrmv, hi5v, hi4v, hi3v, hst1_eq, hi6v, roundLogRounded]
-      rfl
+    step as ⟨i3, hi3v⟩
+    step as ⟨i4, hi4v⟩
+    step as ⟨i5, hi5v⟩
+    have hmul_le : i5.val * st1.val ≤ val.val + st1.val / 2 := by
+      rw [hi5v, hi4v, hi3v]
+      exact Nat.div_mul_le_self _ _
+    step as ⟨rounded, hrmv⟩
+    step as ⟨i6, hi6v⟩
+    step with min_u64_spec as ⟨i7, hi7v⟩
+    refine ⟨fun _ => by scalar_tac, fun _ => ?_⟩
+    have hi6v' : i6.val = 2 ^ 63 - 1 := by rw [hi6v]; decide
+    have hi7v' : i7.val =
+        min (roundLogRounded val.val buckets_per_decade.val min_step.val) (2 ^ 63 - 1) := by
+      rw [hi7v, hrmv, hi5v, hi4v, hi3v, hst1_eq, hi6v', roundLogRounded]
     have hi7_le : i7.val ≤ 2 ^ 63 - 1 := by rw [hi7v']; exact Nat.min_le_right _ _
     rw [← hi7v', UScalar.hcast_val_eq]
     change Int.bmod (i7.val : Int) (2 ^ 64) = (i7.val : Int)

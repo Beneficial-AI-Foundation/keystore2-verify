@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::metrics_store::MetricsStore::get_atoms`
@@ -25,6 +26,7 @@ that `watch` returns. -/
 namespace keystore2.metrics_store.MetricsStore
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.MetricsStore
+open Keystore2Verify.StepAdapters
 open android_security_metrics.aidl.android.security.metrics
 open std.sync.poison std.sync.poison.mutex
 open MutexGuard.Insts.CoreOpsDerefDeref renaming deref → guardDeref
@@ -94,8 +96,11 @@ private lemma call_once_helper
       ∃ v, result = .Ok v ∧
         v.val = (entries atom_count_map).map
           (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)) ⦄ := by
-  obtain ⟨it, hit_eq, hseq⟩ := hit atom_count_map
-  have hmap_eq := hmap it
+  unfold metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError.call_once
+  step with spec_with_eq (Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hit atom_count_map))
+    as ⟨it, hit_eq, hseq⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hmap it) as ⟨m, hm⟩
+  subst hm
   have hlist :
       alloc.vec.FromIteratorVec.iterToList
         (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
@@ -123,13 +128,14 @@ private lemma call_once_helper
       ((entries atom_count_map).map (fun pc => ({ payload := pc.1, count := pc.2 } : Atom))).length ≤
         Std.Usize.max := by
     simpa using hlen
-  unfold metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError.call_once
   unfold core.iter.traits.iterator.Iterator.collect.default
-  unfold core.iter.traits.collect.FromIteratorVec alloc.vec.FromIteratorVec.from_iter
-  simp only [hit_eq, bind_ok, hmap_eq,
-    core.iter.traits.collect.IntoIterator.Blanket.into_iter,
-    hlist, hlen', ↓reduceDIte]
-  refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨_, rfl, by simp⟩
+    core.iter.traits.collect.FromIteratorVec alloc.vec.FromIteratorVec.from_iter
+  dsimp only [core.iter.traits.collect.IntoIterator.Blanket,
+    core.iter.traits.collect.IntoIterator.Blanket.into_iter]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlist as ⟨xs, hxs⟩
+  subst hxs
+  simp only [hlen', ↓reduceDIte]
+  step*
 
 private lemma get_atoms_stored_arm
     (entries : AtomMap → List (AtomPayload × Std.I32))
@@ -167,15 +173,16 @@ private lemma get_atoms_stored_arm
       ⦃ (result : core.result.Result (alloc.vec.Vec Atom) anyhow.Error) =>
       StoredAtomsOutcome entries self atom_id result ⦄ := by
   obtain ⟨⟨g, hlock⟩, hderef_all, hmapor, hinner_all⟩ := h_stored
-  obtain ⟨hm, hderef, hget_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hderef_all g hlock)
-  obtain ⟨o, hget, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hget_spec
-  simp only [hlock, bind_ok, core.result.Result.unwrap, hderef, hget]
+  simp only [hlock, bind_ok, core.result.Result.unwrap]
+  step with spec_with_eq (hderef_all g hlock) as ⟨hm, hderef, hget_spec⟩
+  step with spec_with_eq hget_spec as ⟨o, hget⟩
   cases o with
   | none =>
     have hmo := hmapor.1 ExternalsMore.DropSafe.captureless
       (core.result.Result.Ok (alloc.vec.Vec.new Atom)) ()
-    simp only [hmo]
-    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨?_, ?_⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmo as ⟨res, hres⟩
+    subst hres
+    refine ⟨?_, ?_⟩
     · intro g' hm' hlock' hderef' _
       exact ⟨alloc.vec.Vec.new Atom, rfl, rfl⟩
     · intro g' hm' inner hlock' hderef' hget'
@@ -186,11 +193,10 @@ private lemma get_atoms_stored_arm
       rw [hget] at hget'; simp at hget'
   | some inner =>
     have hmo := hmapor.2 ExternalsMore.DropSafe.keystoreAtoms inner (alloc.vec.Vec.new Atom) ()
-    simp only [hmo]
+    rw [hmo]
     obtain ⟨hit, hmap, hnext, hcl, hlen⟩ := hinner_all g hm inner hlock hderef hget
-    obtain ⟨res, hco, v, hres, hv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (call_once_helper entries seqOf hit hmap hnext inner hcl hlen)
-    refine Keystore2Verify.SpecStyle.spec_of_ok hco ⟨?_, ?_⟩
+    step with call_once_helper entries seqOf hit hmap hnext inner hcl hlen as ⟨res, v, hres, hv⟩
+    refine ⟨?_, ?_⟩
     · intro g' hm' hlock' hderef' hget'
       have hg : g = g' := by rw [hlock] at hlock'; simpa using hlock'
       subst hg
@@ -205,6 +211,14 @@ private lemma get_atoms_stored_arm
       have hi : inner = inner' := by rw [hget] at hget'; simpa using hget'
       subst hi
       exact ⟨v, hres, hv⟩
+
+private theorem from_residual_same_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) (core.result.Result.Err e)
+      ⦃ (r : core.result.Result T E) => r = core.result.Result.Err e ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from]
+  step*
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::get_atoms`**
 
@@ -324,21 +338,17 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
   split
   · -- 10103 (STORAGE_STATS)
     obtain ⟨hw_spec, hpull_fn⟩ := h_storage rfl
-    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    step with spec_with_eq hw_spec as ⟨w, hw, _⟩
     obtain ⟨hcontract, hpull_spec⟩ := hpull_fn w hw
-    obtain ⟨r, hpull, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hpull_spec
+    step with spec_with_eq hpull_spec as ⟨r, hpull⟩
     obtain ⟨v, hr, hv⟩ := hcontract r hpull
-    simp only [hw, bind_ok]
-    refine Keystore2Verify.SpecStyle.spec_of_ok hpull ?_
-    refine ⟨fun _ => ⟨hpull, v, hr, hv⟩, fun h => (by cases h), fun h => (by cases h),
+    exact ⟨fun _ => ⟨hpull, v, hr, hv⟩, fun h => (by cases h), fun h => (by cases h),
       fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
   · -- 10248 (KEYS_PER_UID)
     obtain ⟨hw_spec, hpull_fn⟩ := h_keys rfl
-    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    step with spec_with_eq hw_spec as ⟨w, hw, _⟩
     obtain ⟨_, hpull_spec⟩ := hpull_fn w hw
-    obtain ⟨r, hpull, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hpull_spec
-    simp only [hw, bind_ok]
-    refine Keystore2Verify.SpecStyle.spec_of_ok hpull ?_
+    step with spec_with_eq hpull_spec as ⟨r, hpull⟩
     refine ⟨fun h => (by cases h), fun _ => ⟨hpull, fun q stock sqlOwn intact keyEntries hpc => ?_⟩,
       fun h => (by cases h), fun h => (by exfalso; revert h; decide),
       fun h => (by exfalso; apply h; decide)⟩
@@ -346,24 +356,25 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
     exact ⟨v, hr, hfa⟩
   · -- 10125 (CRASH_STATS)
     obtain ⟨hw_spec, hread_fn⟩ := h_crash rfl
-    obtain ⟨w, hw, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
+    step with spec_with_eq hw_spec as ⟨w, hw, _⟩
     obtain ⟨hcontract, hprop_spec⟩ := hread_fn w hw
     obtain ⟨x, hx, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hprop_spec
     obtain ⟨r, hr_eq, hr_prop⟩ := hcontract x hx
-    simp only [hw, bind_ok, hr_eq]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr_eq as ⟨r', hr'⟩
+    subst hr'
     cases x with
     | Err e_read =>
-      obtain ⟨e, hr, hroot⟩ := hr_prop
+      obtain ⟨e0, hr, hroot⟩ := hr_prop
       subst hr
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e) (by simp)
-        ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
-          fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step with from_residual_same_spec as ⟨res, hres⟩
+      subst hres
+      refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+        fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
       · intro t c hx'; rw [hx] at hx'; simp at hx'
       · intro hx'; rw [hx] at hx'; simp at hx'
-      · intro _ _; exact ⟨e, rfl, hroot⟩
+      · intro _ _; exact ⟨e0, rfl, hroot⟩
       · intro t hx' _; rw [hx] at hx'; simp at hx'
     | Ok p =>
       cases p with
@@ -372,38 +383,38 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
         have ho_none : o = none := by cases o <;> simp at ho ⊢
         subst hr; subst ho_none
         obtain ⟨hfmt, hmust, hfe_spec⟩ := h_crash_unset rfl hx
-        obtain ⟨err, hfe, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hfe_spec
+        step as ⟨cf, hcf⟩
+        subst hcf
+        step as ⟨a⟩
+        cases a
+        step with spec_with_eq hfe_spec as ⟨err, hfe⟩
         have hroot := hfmt err hfe
-        have hmu := hmust err
-        have hfs : core.fmt.Arguments.from_str (toStr "Crash count property is not set") =
-            ok (() : core.fmt.Arguments) := rfl
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        rw [hfs]; erw [Std.bind_ok]; rw [hfe]; erw [Std.bind_ok]; rw [hmu]; erw [Std.bind_ok]
-        refine Keystore2Verify.SpecStyle.spec_of_ok rfl
-          ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
-            fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+        step as ⟨e, he⟩
+        subst he
+        refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+          fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
         · intro t c hx'; rw [hx] at hx'; simp at hx'
-        · intro _; exact ⟨err, rfl, hroot⟩
+        · intro _; exact ⟨e, rfl, hroot⟩
         · intro _ hx'; rw [hx] at hx'; simp at hx'
         · intro t hx' _; rw [hx] at hx'; simp at hx'
       | some t =>
         cases hp : parseI32 t with
         | none =>
-          obtain ⟨e, hr, hroot⟩ := hr_prop.2 (by simp [crashCountOf, hp])
+          obtain ⟨e0, hr, hroot⟩ := hr_prop.2 (by simp [crashCountOf, hp])
           subst hr
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from]
-          refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e) (by simp)
-            ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
-              fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+          step as ⟨cf, hcf⟩
+          subst hcf
+          step with from_residual_same_spec as ⟨res, hres⟩
+          subst hres
+          refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+            fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
           · intro t' c hx' hp'
             have ht : t = t' := by rw [hx] at hx'; simpa using hx'
             subst ht
             rw [hp] at hp'; simp at hp'
           · intro hx'; rw [hx] at hx'; simp at hx'
           · intro _ hx'; rw [hx] at hx'; simp at hx'
-          · intro _ _ _; exact ⟨e, rfl, hroot⟩
+          · intro _ _ _; exact ⟨e0, rfl, hroot⟩
         | some c =>
           obtain ⟨o, hr, ho⟩ := hr_prop.1 (some c) (by simp [crashCountOf, hp])
           cases o with
@@ -411,18 +422,20 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
           | some n =>
             have hnc : n.val = c := by simpa using ho
             subst hr
-            obtain ⟨ka, hka, hka_count⟩ := h_crash_count t c rfl hx hp
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, hka, lift]
-            refine Keystore2Verify.SpecStyle.spec_of_ok rfl
-              ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
-                fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
+            have h_ka := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h_crash_count t c rfl hx hp)
+            step as ⟨cf, hcf⟩
+            subst hcf
+            step with h_ka as ⟨ka, ka_post⟩
+            step as ⟨y, y_post⟩
+            refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
+              fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
             · intro t' c' hx' hp'
               have ht : t = t' := by rw [hx] at hx'; simpa using hx'
               subst ht
               have hc : c = c' := by rw [hp] at hp'; simpa using hp'
               subst hc
               refine ⟨_, n, rfl, hnc, ?_⟩
-              simp [alloc.slice.Slice.into_vec, Std.Array.to_slice, hka_count]; rfl
+              simp [alloc.slice.Slice.into_vec, Std.Array.to_slice, ka_post, y_post]; rfl
             · intro hx'; rw [hx] at hx'; simp at hx'
             · intro _ hx'; rw [hx] at hx'; simp at hx'
             · intro t' hx' hp'
@@ -431,10 +444,8 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
               rw [hp] at hp'; simp at hp'
   all_goals
     try (
-      obtain ⟨res, hres, hout⟩ :=
-        Keystore2Verify.SpecStyle.spec_iff_ok.mp (get_atoms_stored_arm entries seqOf self _ (h_stored (by decide)))
-      refine Keystore2Verify.SpecStyle.spec_of_ok hres
-        ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h),
+      refine WP.spec_mono (get_atoms_stored_arm entries seqOf self _ (h_stored (by decide)))
+        fun _ hout => ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h),
           fun _ => hout, fun h => (by exfalso; apply h; decide)⟩)
   -- Unrecognized atom_id
   rename_i hn1 hn2 hn3 hn4 hn5 hn6 hn7 hn8 hn9 hn10 hn11 hn12 hn13 hn14
@@ -456,21 +467,10 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
       fun h => hn13 (IScalar.val_eq_imp atom_id 10270#i32 h),
       fun h => hn14 (IScalar.val_eq_imp atom_id 10271#i32 h)⟩
   obtain ⟨hfmt, hmsg⟩ := h_unrecognized hnotmem
-  have hnd : core.fmt.rt.Argument.new_debug
-      android_security_metrics.aidl.android.security.metrics.AtomID.AtomID.Insts.CoreFmtDebug
-      atom_id = ok (() : core.fmt.rt.Argument) := rfl
-  have han : ∀ (s : Std.Array Std.U8 48#usize) (a : Std.Array core.fmt.rt.Argument 1#usize),
-      core.fmt.Arguments.new s a = ok (() : core.fmt.Arguments) := fun _ _ => rfl
-  obtain ⟨s, hs⟩ := hfmt ()
-  have hmu : core.hint.must_use s = ok s := rfl
-  obtain ⟨e, he, hroot⟩ := hmsg s
-  rw [hnd]; erw [Std.bind_ok]; rw [han]; erw [Std.bind_ok]
-  rw [hs]; erw [Std.bind_ok]; rw [hmu]; erw [Std.bind_ok]; rw [he]; erw [Std.bind_ok]
-  refine Keystore2Verify.SpecStyle.spec_of_ok rfl
-    ⟨fun h => (by exfalso; exact hn1 h), fun h => (by exfalso; exact hn2 h),
-      fun h => (by exfalso; exact hn3 h),
-      fun h => (by exfalso; exact hnotmem (List.mem_append_right _ h)),
-      fun _ => ⟨e, rfl, hroot⟩⟩
+  have := fun s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hmsg s)
+  step*
+  exact ⟨fun h => (hn1 h).elim, fun h => (hn2 h).elim, fun h => (hn3 h).elim,
+    fun h => (hnotmem (List.mem_append_right _ h)).elim, fun _ => ⟨e, rfl, ‹_›⟩⟩
 
 end keystore2.metrics_store.MetricsStore
 
@@ -504,8 +504,9 @@ theorem call_once_spec
       ∃ v, result = .Ok v ∧
         v.val = (entries atom_count_map).map
           (fun pc => ({ payload := pc.1, count := pc.2 } : Atom)) ⦄ := by
-  exact keystore2.metrics_store.MetricsStore.call_once_helper
-    entries seqOf hit hmap hnext atom_count_map hcl hlen
+  step with keystore2.metrics_store.MetricsStore.call_once_helper
+    entries seqOf hit hmap hnext atom_count_map hcl hlen as ⟨r, v, hv, hval⟩
+  exact ⟨v, hv, hval⟩
 
 end keystore2.metrics_store.MetricsStore.get_atoms.closure.Insts.CoreOpsFunctionFnOnceTupleShared0HashMapKeystoreAtomPayloadI32RandomStateGlobalResultVecKeystoreAtomError
 
@@ -610,10 +611,12 @@ theorem MetricsStore_get_atoms_keys_per_uid_ok
     let _ ← watchdog_helper.watchdog.watch
       (toStr "MetricsStore::get_atoms calling pull_keys_per_uid")
     metrics_store.pull_keys_per_uid) ⦃ _ ⦄
-  rw [hw]; erw [Std.bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hw as ⟨_, _⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hpull as ⟨r', hr'⟩
+  subst hr'
   obtain ⟨hcell, hpull_spec⟩ := hpc
-  obtain ⟨v, hr, h5, herr, hobs, hfa⟩ := hpull_spec r hpull
-  exact Keystore2Verify.SpecStyle.spec_of_ok hpull ⟨v, hr, hcell, hfa, h5, herr, hobs⟩
+  obtain ⟨v, hr, h5, herr, hobs, hfa⟩ := hpull_spec r' hpull
+  exact ⟨v, hr, hcell, hfa, h5, herr, hobs⟩
 
 /-- conditional: for the atom number 10248, if `pull_keys_per_uid` fails with `x`, `get_atoms`
 fails with the same `x`. Hypotheses: `watch` returns, and `pull_keys_per_uid` fails. -/

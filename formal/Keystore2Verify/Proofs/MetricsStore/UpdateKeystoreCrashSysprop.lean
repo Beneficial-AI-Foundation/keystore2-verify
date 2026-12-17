@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::metrics_store::update_keystore_crash_sysprop`
@@ -97,6 +98,33 @@ private lemma decimal_utf8_len_le (n : Std.I32) :
   have : 44 ≤ Std.Usize.max := by scalar_tac
   omega
 
+private theorem log_debug_returns_spec {T : Type} {N : Std.Usize} {target : Str} {lv : log.Level}
+    {inst : core.fmt.Debug T} {e : T} {fmt : Std.Array Std.U8 N}
+    (hlog : ExternalsMore.LogCallReturnsSpec target lv) :
+    (do
+      let b ← core.cmp.PartialOrd.le.trait_default
+        log.Level.Insts.CoreCmpPartialOrdLevelFilter lv log.STATIC_MAX_LEVEL
+      if b then
+        let lf ← log.max_level
+        let b1 ← core.cmp.PartialOrd.le.trait_default
+          log.Level.Insts.CoreCmpPartialOrdLevelFilter lv lf
+        if b1 then
+          let a ← core.fmt.rt.Argument.new_debug inst e
+          let a1 ← core.fmt.Arguments.new fmt (Array.make 1#usize [a])
+          let l ← log.__private_api.loc
+          log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+            log.__private_api.GlobalLogger.Insts.LogLog () a1 lv (target, target, l) ()
+        else ok ()
+      else ok ()) ⦃ (_ : Unit) => True ⦄ := by
+  rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+  · simp only [hfalse, bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+  · dsimp only at hdyn
+    simp only [htrue, bind_ok, ↓reduceIte, hmax, hdyn, Bool.false_eq_true, WP.spec_ok]
+  · dsimp only at hdyn
+    simp only [htrue, bind_ok, ↓reduceIte, hmax, hdyn, hloc]
+    have := fun a t => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hapi a t)
+    step*
+
 /-- **Spec theorem for `keystore2::metrics_store::update_keystore_crash_sysprop`**
 
 boundary(rustutils::android::system_properties::read, write): on the paths that write, the
@@ -143,88 +171,41 @@ theorem update_keystore_crash_sysprop_spec (root : anyhow.Error → ErrRoot)
   obtain ⟨x, hx, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h_read
   obtain ⟨r, hr, hrc_post⟩ := hrc x hx
   unfold update_keystore_crash_sysprop
-  simp only [hr, bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst hr'
   cases x with
   | Err pe =>
     obtain ⟨e, he, _⟩ := hrc_post
     subst he
-    have hlog := h_warn (Or.inl ⟨pe, hx⟩)
-    rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-    · simp [hfalse]
-    · simp [htrue, hmax, hdyn]
-    · have hdbg : core.fmt.rt.Argument.new_debug anyhow.Error.Insts.CoreFmtDebug e = ok () := rfl
-      have hnew_args : ∀ (s : Std.Array Std.U8 138#usize)
-          (a : Std.Array core.fmt.rt.Argument 1#usize),
-          core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
-      have hapi' := hapi () ()
-      simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
-      erw [Std.bind_ok]; erw [Std.bind_ok]
-      exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+    dsimp only
+    exact log_debug_returns_spec (h_warn (Or.inl ⟨pe, hx⟩))
   | Ok p =>
     cases hco : crashCountOf p with
     | none =>
       obtain ⟨e, he, _⟩ := hrc_post.2 hco
       subst he
-      have hlog := h_warn (Or.inr ⟨p, hx, hco⟩)
-      rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-      · simp [hfalse]
-      · simp [htrue, hmax, hdyn]
-      · have hdbg : core.fmt.rt.Argument.new_debug anyhow.Error.Insts.CoreFmtDebug e = ok () := rfl
-        have hnew_args : ∀ (s : Std.Array Std.U8 138#usize)
-            (a : Std.Array core.fmt.rt.Argument 1#usize),
-            core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
-        have hapi' := hapi () ()
-        simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
-        erw [Std.bind_ok]; erw [Std.bind_ok]
-        exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+      dsimp only
+      exact log_debug_returns_spec (h_warn (Or.inr ⟨p, hx, hco⟩))
     | some c =>
       obtain ⟨o, ho, homap⟩ := hrc_post.1 c hco
       subst ho
       rw [← homap] at hco
-      obtain ⟨n, hn, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_update.1 p o hx hco)
+      have hnext : (match o with | none => ok 0#i32 | some count => count + 1#i32)
+          ⦃ (n : Std.I32) => crashCountNext o = ok n ∧ True ⦄ := by
+        cases o <;> exact Keystore2Verify.StepAdapters.spec_with_eq (h_update.1 p _ hx hco)
+      step with hnext as ⟨n, hn⟩
       obtain ⟨htostr, hderef⟩ := h_update.2.1 p o n hx hco hn
-      have hlen_dec := decimal_utf8_len_le n
-      obtain ⟨s1, hs1, hs1_val⟩ := hderef (ExternalsMore.decimal n.val) hlen_dec
-      obtain ⟨r1, hr1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-        (h_update.2.2 p o n hx hco hn s1 hs1_val)
-      cases o with
-      | none =>
-        have hn' : 0#i32 = n := Result.ok_injective hn
-        subst hn'
-        simp only [bind_ok, htostr.2.1 0#i32, hs1, hr1]
-        cases r1 with
-        | Ok _ => exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
-        | Err e =>
-          have hlog := h_error ⟨p, none, 0#i32, s1, e, hx, hco, hn, hs1_val, hr1⟩
-          rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-          · simp [hfalse]
-          · simp [htrue, hmax, hdyn]
-          · have hdbg : core.fmt.rt.Argument.new_debug PropWatchErr.Insts.CoreFmtDebug e = ok () := rfl
-            have hnew_args : ∀ (s : Std.Array Std.U8 88#usize)
-                (a : Std.Array core.fmt.rt.Argument 1#usize),
-                core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
-            have hapi' := hapi () ()
-            simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
-            erw [Std.bind_ok]; erw [Std.bind_ok]
-            exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
-      | some count =>
-        have hn' : count + 1#i32 = ok n := hn
-        simp only [hn', bind_ok, htostr.2.1 n, hs1, hr1]
-        cases r1 with
-        | Ok _ => exact Keystore2Verify.SpecStyle.spec_of_ok rfl trivial
-        | Err e =>
-          have hlog := h_error ⟨p, some count, n, s1, e, hx, hco, hn, hs1_val, hr1⟩
-          rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
-          · simp [hfalse]
-          · simp [htrue, hmax, hdyn]
-          · have hdbg : core.fmt.rt.Argument.new_debug PropWatchErr.Insts.CoreFmtDebug e = ok () := rfl
-            have hnew_args : ∀ (s : Std.Array Std.U8 88#usize)
-                (a : Std.Array core.fmt.rt.Argument 1#usize),
-                core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
-            have hapi' := hapi () ()
-            simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hdbg, hnew_args, hloc]
-            erw [Std.bind_ok]; erw [Std.bind_ok]
-            exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
+      have _ := decimal_utf8_len_le n
+      step as ⟨s, hs⟩
+      subst hs
+      step as ⟨s1, hs1_val⟩
+      step with Keystore2Verify.StepAdapters.spec_with_eq
+        (h_update.2.2 p o n hx hco hn s1 hs1_val) as ⟨r1, hr1⟩
+      cases r1 with
+      | Ok _ => step*
+      | Err e =>
+        dsimp only
+        exact log_debug_returns_spec (h_error ⟨p, o, n, s1, e, hx, hco, hn, hs1_val, hr1⟩)
 
 end keystore2.metrics_store
 

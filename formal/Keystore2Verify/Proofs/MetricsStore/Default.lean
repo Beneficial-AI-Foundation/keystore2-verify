@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.MetricsStore
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::metrics_store::MetricsStore::default`
@@ -33,8 +34,8 @@ theorem default_spec
     (hseed : ExternalsMore.HasherSeeded) :
     default ⦃ (result : metrics_store.MetricsStore) =>
       ∃ m, result = { metrics_store := m } ∧ ents (held m) = [] ⦄ := by
-  obtain ⟨m, hm, hempty⟩ := hheld.2 hseed
   unfold default
-  simp [hm, hempty]
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hheld.2 hseed)
+  step*
 
 end keystore2.metrics_store.MetricsStore.Insts.CoreDefaultDefault
