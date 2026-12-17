@@ -2,6 +2,7 @@ import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.LoadKeyEntry
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Specifications for `raw_device::KeyMintDevice`
@@ -24,11 +25,10 @@ theorem call_once_spec (c : raw_device.KeyMintDevice.lookup_from_desc.closure)
     (key : KeyDescriptor.KeyDescriptor) (grants : Option permission.KeyPermSet) :
     call_once c (key, grants) ⦃ (result : core.result.Result Unit anyhow.Error) =>
       result = .Ok () ⦄ := by
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok ()) ?_ rfl
   unfold call_once
   unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnMutPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_mut
   unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
-  simp only [bind_ok, uncurry_apply_pair]
+  step*
 
 end keystore2.raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 
@@ -54,9 +54,11 @@ theorem internal_descriptor_spec (h : ExternalsMore.DomainAppAidKeystoreSpec) (�
       result =
         { domain := 0#i32, nspace := 1017#i64, «alias» := some «alias», blob := none } ⦄ := by
   obtain ⟨happ, haid⟩ := h
-  unfold ExternalsMore.AidlConstAssumption at happ haid
+  have := spec_eq_iff_ok.mpr happ
+  have := spec_eq_iff_ok.mpr haid
   unfold internal_descriptor utils.AID_KEYSTORE
-  simp [happ, haid, lift]
+  step*
+  subst_vars
   rfl
 
 /-- **Spec theorem for `keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc`**
@@ -102,19 +104,26 @@ theorem lookup_from_desc_spec (root : anyhow.Error → ErrRoot)
           WithStringContext (database.KeyIdGuard × database.KeyEntry) x e ∧
           root e = root x ⦄ := by
   obtain ⟨r, db1, hload_eq, hkeeps⟩ := spec_pair_iff.mp hload
-  obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/raw_device.rs:157: load_key_entry failed.")
-  obtain ⟨s, hs⟩ := hfmt a
-  cases r with
+  have := spec_eq_iff_ok.mpr hk
+  unfold lookup_from_desc utils.AID_KEYSTORE
+  step; step
+  subst_vars
+  step with spec_eq_iff_ok.mpr hload_eq as ⟨x, hx⟩
+  subst hx
+  step*
+  subst_vars
+  cases x with
   | Ok v =>
-    have hctx := hkeeps s
+    have hctx := hkeeps s1
     unfold stringCtx at hctx
-    unfold lookup_from_desc utils.AID_KEYSTORE
-    simp [hk, lift, hload_eq, ha, hs, core.hint.must_use, hctx]
-  | Err x =>
-    obtain ⟨e, he, hroot⟩ := hkeeps s
+    step with spec_eq_iff_ok.mpr hctx as ⟨y, hy⟩
+    subst hy
+    exact hload_eq
+  | Err e0 =>
+    obtain ⟨e, he, hroot⟩ := hkeeps s1
     unfold stringCtx at he
-    unfold lookup_from_desc utils.AID_KEYSTORE
-    simp [hk, lift, hload_eq, ha, hs, core.hint.must_use, he]
-    exact ⟨⟨s, he⟩, hroot⟩
+    step with spec_eq_iff_ok.mpr he as ⟨y, hy⟩
+    subst hy
+    exact ⟨e0, hload_eq, ⟨s1, he⟩, hroot⟩
 
 end keystore2.raw_device.KeyMintDevice
