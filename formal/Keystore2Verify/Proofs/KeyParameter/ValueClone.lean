@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `KeyParameterValue::clone`
@@ -53,24 +54,40 @@ theorem clone_spec (self : KeyParameterValue)
     (hKeyOrigin : ∀ a, self = .KeyOrigin a → KeyOriginTraitsSpec) :
     clone self ⦃ (result : KeyParameterValue) =>
       result = self ⦄ := by
-  apply SpecStyle.spec_eq_iff_ok.mpr
-  cases self <;> simp only [clone]
-  all_goals first
-    | rw [cloneByteVec, bind_ok]
-    | rename_i a
-      change Std.bind (ok a) _ = _
-      rw [bind_ok]
-    | rename_i a
-      first
-        | rw [(hKeyPurpose a rfl).2.1 a, bind_ok]
-        | rw [(hAlgorithm a rfl).2.1 a, bind_ok]
-        | rw [(hBlockMode a rfl).2.1 a, bind_ok]
-        | rw [(hDigest a rfl).2.1 a, bind_ok]
-        | rw [(hRsaOaepMgfDigest a rfl).2.1 a, bind_ok]
-        | rw [(hPaddingMode a rfl).2.1 a, bind_ok]
-        | rw [(hEcCurve a rfl).2.1 a, bind_ok]
-        | rw [(hMlDsaVariant a rfl).2.1 a, bind_ok]
-        | rw [(hHardwareAuthenticatorType a rfl).1 a, bind_ok]
-        | rw [(hKeyOrigin a rfl).2.1 a, bind_ok]
+  unfold clone
+  have hv := fun v => SpecStyle.spec_eq_iff_ok.mpr (cloneByteVec v)
+  cases self <;> first
+    | (step*; done)
+    | (simp only [lift]; step*; done)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hKeyPurpose a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hAlgorithm a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hBlockMode a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hDigest a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hRsaOaepMgfDigest a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hPaddingMode a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hEcCurve a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hMlDsaVariant a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hHardwareAuthenticatorType a rfl).1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hKeyOrigin a rfl).2.1 x)
+       step*; subst_vars; rfl)
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone

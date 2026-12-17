@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.KeyParameter.GetTag
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for the methods of `KeyParameter`
@@ -29,7 +30,8 @@ theorem new_spec (value : key_parameter.KeyParameterValue)
     (security_level : SecurityLevel.SecurityLevel) :
     new value security_level ⦃ (result : key_parameter.KeyParameter) =>
       result = { value := value, security_level := security_level } ⦄ := by
-  exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+  unfold new
+  step*
 
 /-- **Spec theorem for
 `keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::key_parameter_value`**
@@ -41,7 +43,8 @@ key_parameter.rs:1097. -/
 theorem key_parameter_value_spec (self : key_parameter.KeyParameter) :
     key_parameter_value self ⦃ (result : key_parameter.KeyParameterValue) =>
       result = self.value ⦄ := by
-  exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+  unfold key_parameter_value
+  step*
 
 /-- **Spec theorem for
 `keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::into_key_parameter`**
@@ -62,8 +65,9 @@ theorem into_key_parameter_spec (self : key_parameter.KeyParameter)
     (h : KmParamFromValueContract) :
     into_key_parameter self ⦃ (result : KeyParameter.KeyParameter) =>
       result = { tag := tagNum self.value, value := kmArm self.value } ⦄ := by
-  apply Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
-  exact h self.value
+  unfold into_key_parameter
+  have := fun x => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (h x)
+  step*
 
 /-- **Spec theorem for
 `keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::into_authorization`**
@@ -83,13 +87,9 @@ theorem into_authorization_spec (self : key_parameter.KeyParameter)
     into_authorization self ⦃ (result : Authorization.Authorization) =>
       result = { securityLevel := self.security_level,
                  keyParameter := { tag := tagNum self.value, value := kmArm self.value } } ⦄ := by
-  apply Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
   unfold into_authorization
-  change Std.bind
-    (KeyParameter.KeyParameter.Insts.CoreConvertFromKeyParameterValue.from self.value)
-    (fun kp => ok ({ securityLevel := self.security_level, keyParameter := kp } :
-      Authorization.Authorization)) = _
-  rw [h self.value, bind_ok]
+  have := fun x => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (h x)
+  step*
 
 /-- **Spec theorem for
 `keystore2::key_parameter::{keystore2::key_parameter::KeyParameter}::get_tag`**
@@ -124,7 +124,8 @@ and the body key_parameter.rs:1102. -/
 theorem security_level_spec (self : key_parameter.KeyParameter) :
     security_level self ⦃ (result : SecurityLevel.SecurityLevel) =>
       result = self.security_level ⦄ := by
-  exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
+  unfold security_level
+  step*
 
 end keystore2.key_parameter.KeyParameter.impl
 

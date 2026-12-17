@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `KeyParameterValue::eq`
@@ -40,6 +41,14 @@ private lemma byteVecEq (xs ys : alloc.vec.Vec Std.U8) :
     simp only [alloc.vec.Vec.eq_iff]
   · have hne : xs ≠ ys := fun he => h (congrArg (fun v => v.val.length) he)
     simp only [ite_eq_right h, decide_eq_false hne]
+
+@[local step] private theorem eqI32 (x y : Std.I32) :
+    lift (core.cmp.impls.PartialEqI32.eq x y) ⦃ (r : Bool) => r = decide (x = y) ⦄ :=
+  SpecStyle.spec_of_ok rfl rfl
+
+@[local step] private theorem eqI64 (x y : Std.I64) :
+    lift (core.cmp.impls.PartialEqI64.eq x y) ⦃ (r : Bool) => r = decide (x = y) ⦄ :=
+  SpecStyle.spec_of_ok rfl rfl
 
 private lemma discriminantValue (v : KeyParameterValue) :
     (read_discriminant v : Std.Isize).val = (v.ctorIdx : Int) := by
@@ -91,26 +100,42 @@ theorem eq_spec (self other : KeyParameterValue)
     all_goals
       unfold eq
       rw [ite_eq_left hDiscr]
-    all_goals first
-      | exact SpecStyle.spec_of_ok rfl (by simp)
-      | rename_i a b
-        refine SpecStyle.spec_of_ok (v := decide (a = b)) ?_ (by simp)
-        exact byteVecEq a b
-      | rename_i a b
-        obtain ⟨r, hr, hiff⟩ := (by
-          first
-            | exact (hKeyPurpose a b rfl rfl).1 a b
-            | exact (hAlgorithm a b rfl rfl).1 a b
-            | exact (hBlockMode a b rfl rfl).1 a b
-            | exact (hDigest a b rfl rfl).1 a b
-            | exact (hRsaOaepMgfDigest a b rfl rfl).1 a b
-            | exact (hPaddingMode a b rfl rfl).1 a b
-            | exact (hEcCurve a b rfl rfl).1 a b
-            | exact (hMlDsaVariant a b rfl rfl).1 a b
-            | exact hHardwareAuthenticatorType a b rfl rfl a b
-            | exact (hKeyOrigin a b rfl rfl).1 a b :
-          ∃ r, _ = ok r ∧ (r = true ↔ a = b))
-        exact SpecStyle.spec_of_ok hr (by simpa using hiff)
+    all_goals
+      first
+      | (step*; all_goals simp [result_post])
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hKeyPurpose a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hAlgorithm a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hBlockMode a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hDigest a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hRsaOaepMgfDigest a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hPaddingMode a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hEcCurve a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hMlDsaVariant a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr ((hKeyOrigin a b rfl rfl).1 x y)
+         step*; simpa using result_post)
+      | (rename_i a b
+         have := fun x y => SpecStyle.spec_iff_ok.mpr (hHardwareAuthenticatorType a b rfl rfl x y)
+         step*; simpa using result_post)
+      | (have := fun x y => SpecStyle.spec_eq_iff_ok.mpr (byteVecEq x y)
+         step*; simp [result_post])
+
   · have hDiscr : (read_discriminant self : Std.Isize) ≠ read_discriminant other := by
       intro he
       have hv := congrArg (fun i : Std.Isize => i.val) he
@@ -119,6 +144,6 @@ theorem eq_spec (self other : KeyParameterValue)
     have hne : self ≠ other := fun he => hRank (congrArg KeyParameterValue.ctorIdx he)
     unfold eq
     rw [ite_eq_right hDiscr]
-    exact SpecStyle.spec_of_ok rfl (by simp [hne])
+    step*
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParameterValue
