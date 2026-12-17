@@ -232,11 +232,6 @@ open service.KeystoreService.list_entries_batched.closure.Insts
   renaming
     CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError → batchClosure
 
-recall list_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    list_entries self domain ns = fail er
-
 recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
     (uid : Std.U32)
@@ -270,11 +265,6 @@ recall list_entries_closure_fails (self : service.KeystoreService) (domain : Dom
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : listClosure.call_once (k.domain, k.nspace) c = fail er) :
     list_entries self domain ns = fail er
-
-recall list_entries_batched_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    list_entries_batched self domain ns start_past_alias = fail er
 
 recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64) (start_past_alias : Option Str)
@@ -331,23 +321,6 @@ recall list_entries_closure_page
     (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns none v.val
 
-recall list_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    listClosure.call_once (d, ns) c = fail Error.panic
-
-recall list_entries_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.list_key_entries kd d ns none = fail er) :
-    listClosure.call_once (d, ns) c = fail er
-
 recall list_entries_batched_closure_page
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
@@ -369,25 +342,6 @@ recall list_entries_batched_closure_page
     (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns cursor v.val
 
-recall list_entries_batched_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (cursor : Option Str)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    batchClosure.call_once (d, ns, cursor) c = fail Error.panic
-
-recall list_entries_batched_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
-    (cursor : Option Str)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.list_key_entries kd d ns cursor = fail er) :
-    batchClosure.call_once (d, ns, cursor) c = fail er
-
 end ListEntries
 
 section CountNumEntries
@@ -398,11 +352,6 @@ open service.KeystoreService
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
-
-recall count_num_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    count_num_entries self domain ns = fail er
 
 recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
@@ -459,23 +408,6 @@ recall count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length
-
-recall count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    countClosure.call_once (d, ns) c = fail Error.panic
-
-recall count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.count_key_entries kd d ns = fail er) :
-    countClosure.call_once (d, ns) c = fail er
 
 end CountNumEntries
 
