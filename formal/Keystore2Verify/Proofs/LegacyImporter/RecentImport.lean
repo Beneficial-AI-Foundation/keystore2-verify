@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyImporter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,7 +22,9 @@ namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialEqRecentImp
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter
 
-/-- **Spec theorem for `keystore2::legacy_importer::{impl core::cmp::PartialEq<keystore2::legacy_importer::RecentImport> for keystore2::legacy_importer::RecentImport}::eq`**
+/-- **Spec theorem for `keystore2::legacy_importer::{impl
+core::cmp::PartialEq<keystore2::legacy_importer::RecentImport> for
+keystore2::legacy_importer::RecentImport}::eq`**
 
 exact: if the two uids differ, `eq` returns `false`. In the Rust source the aliases are then
 not compared.
@@ -42,7 +49,8 @@ namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter
 
-/-- **Spec theorem for `keystore2::legacy_importer::{impl core::cmp::Ord for keystore2::legacy_importer::RecentImport}::cmp`**
+/-- **Spec theorem for `keystore2::legacy_importer::{impl core::cmp::Ord for
+keystore2::legacy_importer::RecentImport}::cmp`**
 
 exact: if the uid of `self` is less than the uid of `other`, `cmp self other` is `Less`; if it is
 greater, `cmp self other` is `Greater`.
@@ -74,7 +82,9 @@ end keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
 namespace keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialOrdRecentImport
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::legacy_importer::{impl core::cmp::PartialOrd<keystore2::legacy_importer::RecentImport> for keystore2::legacy_importer::RecentImport}::partial_cmp`**
+/-- **Spec theorem for `keystore2::legacy_importer::{impl
+core::cmp::PartialOrd<keystore2::legacy_importer::RecentImport> for
+keystore2::legacy_importer::RecentImport}::partial_cmp`**
 
 conditional: if `cmp self other` returns `o`, `partial_cmp self other` returns `Some o`. With the
 spec of `cmp` (`CoreCmpOrd.cmp_spec`) this is `Some` of the lexicographic order of `(uid, alias)`
@@ -95,7 +105,8 @@ namespace keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter
 
-/-- **Spec theorem for `keystore2::legacy_importer::{impl core::clone::Clone for keystore2::legacy_importer::RecentImport}::clone`**
+/-- **Spec theorem for `keystore2::legacy_importer::{impl core::clone::Clone for
+keystore2::legacy_importer::RecentImport}::clone`**
 
 conditional: `clone self` returns a copy of `self`: the same `uid` and the same `alias`.
 Hypothesis: the assumption about `String::clone` (`StringCloneSpec`). -/

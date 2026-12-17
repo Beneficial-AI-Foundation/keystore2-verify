@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyImporter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -78,7 +83,7 @@ private lemma augment_loop_spec
         (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)).call_mut
           x y = ok (eqv y.value x.value, x) := by
       intro y _
-      simp [augment_legacy_characteristics_file_with_key_characteristics.closure.Insts.CoreOpsFunctionFnMutTupleShared0KeyParameterBool.call_mut,
+      simp [augClosure.call_mut,
         key_parameter.KeyParameter.key_parameter_value, heq]
     obtain ⟨itx, hany', -⟩ := hany (.augmentClosure _ _) ⟨acc.deref, 0⟩ x
       (fun y => eqv y.value x.value) hcall
@@ -100,20 +105,21 @@ private lemma augment_loop_spec
     by_cases hb : acc.val.any (fun y => eqv y.value x.value) = true
     · have ih' := ih it' acc hit' (by simpa [augmentList, hb] using hlen)
       obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 ih'
-      simp [hb]
+      simp only [hb, uncurry_apply_pair, ↓reduceIte, bind_ok]
       exact Keystore2Verify.SpecStyle.spec_of_ok hr (by simpa [augmentList, hb] using hp)
     · have hb' : acc.val.any (fun y => eqv y.value x.value) = false := by simpa using hb
       have hlen' : (acc.val ++ [x]).length < Std.Usize.max := by
         refine Nat.lt_of_le_of_lt ?_ hlen
         simp only [augmentList, hb']
         simpa using augmentList_length_ge eqv xs (acc.val ++ [x])
-      simp [hb']
+      simp only [hb', uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       step with alloc.vec.Vec.push_spec acc x (by simp at hlen'; omega) as ⟨acc', hacc'⟩
       have ih' := ih it' acc' hit' (by rw [hacc']; simpa [augmentList, hb'] using hlen)
       obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 ih'
       exact Keystore2Verify.SpecStyle.spec_of_ok hr (by simpa [augmentList, hb', hacc'] using hp)
 
-/-- **Spec theorem for `keystore2::legacy_importer::augment_legacy_characteristics_file_with_key_characteristics`**
+/-- **Spec theorem for
+`keystore2::legacy_importer::augment_legacy_characteristics_file_with_key_characteristics`**
 
 conditional: the result is `from_km` followed by those parameters of `legacy`, in order, whose
 value is not equal (`eqv`) to the value of any element already in the vector, including a
