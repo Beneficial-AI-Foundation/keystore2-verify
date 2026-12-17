@@ -60,16 +60,22 @@ open Keystore2Verify.AsyncTask
 
 /-- **Spec theorem for `keystore2::async_task::{keystore2::async_task::AsyncTask}::queue_lo`**
 
-boundary(async_task::AsyncTask::queue_if): the statement pins the condition `|_state| true`, the
-job `f`, the priority flag and the outcome of `queue_if`; the queues, the worker thread and the
-wake-up behind the lock of `self` are not in the model (idealisation I2).
-conditional: if `queue_if` returns `ok b` for the always-true condition and the low priority,
+boundary(async_task::AsyncTask::queue_if): `AsyncTask::queue_if` is left opaque by extraction; the
+statement pins the condition `|_state| true`, the job `f`, the priority flag `hi_prio = false`, and
+the outcome of `queue_if`, while the queues, the worker thread and the wake-up behind the lock of
+`self` are not in the model (idealisation I2). The postconditions (`b = true`,
+`disposition = .movedToQueue`, and the lock and condition-call observations) come directly from the
+contract of opaque `AsyncTask::queue_if` (`QueueIfContract`, instantiated at `hi_prio = false`); the
+extracted `queue_lo` proves only that it delegates to `queue` with `hi_prio = false`, passes the
+always-true condition to `queue_if`, and drops `b`.
+conditional: if `queue_if` returns `ok b` for the always-true condition and `hi_prio = false`,
 `queue_lo` returns `ok ()`, and `b` is `true`: the job is queued. In the Rust source `queue_if`
-pushes the job on the low priority queue and starts or wakes the worker; the result of
-`queue_lo` does not say which queue was chosen. The lock of the call gave a state `st`
-(`locked self = some st`), and the condition was called on `st` and returned `true`. Hypotheses:
-the contract of `queue_if` (`QueueIfContract`) with the observation `locked` of its lock, and its
-outcome.
+pushes the job on the low priority queue and starts or wakes the worker; neither `QueueIfContract`
+nor the postcondition of `queue_lo_spec` distinguishes the low-priority queue from the
+high-priority queue. The lock of the call gave a state `st` (`locked self = some st`), and the
+condition was called on `st` and returned `true`. Hypotheses: the contract of opaque
+`AsyncTask::queue_if` (`QueueIfContract`) with the observation `locked` of its lock, and its
+outcome at `hi_prio = false`.
 Intent: doc comment of `queue_lo` (async_task.rs:148-151); the doc comment async_task.rs:177-179 and
 the code async_task.rs:185-187 (the job is added when the condition, called on the locked state,
 returns `true`). -/
