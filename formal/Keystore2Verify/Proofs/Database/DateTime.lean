@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.DateTimeError
@@ -17,7 +22,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.DateTime.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::DateTime}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::DateTime}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -32,7 +38,8 @@ end keystore2.database.DateTime.Insts.CoreCloneClone
 namespace keystore2.database.DateTime.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::DateTime}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::DateTime}::default`**
 
 exact: `default` never fails and returns the time 0 (the Unix epoch). -/
 @[step]
@@ -48,7 +55,9 @@ end keystore2.database.DateTime.Insts.CoreDefaultDefault
 namespace keystore2.database.DateTime.Insts.CoreCmpPartialEqDateTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::DateTime> for keystore2::database::DateTime}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::DateTime> for
+keystore2::database::DateTime}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two millisecond counts are
 equal. -/
@@ -64,7 +73,8 @@ end keystore2.database.DateTime.Insts.CoreCmpPartialEqDateTime
 namespace keystore2.database.DateTime.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::DateTime}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::DateTime}::cmp`**
 
 exact: `cmp` never fails. It compares the two millisecond counts as signed numbers. -/
 @[step]
@@ -79,7 +89,9 @@ end keystore2.database.DateTime.Insts.CoreCmpOrd
 namespace keystore2.database.DateTime.Insts.CoreCmpPartialOrdDateTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::DateTime> for keystore2::database::DateTime}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::DateTime> for
+keystore2::database::DateTime}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]
@@ -374,7 +386,9 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 open std.time
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::TryFrom<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_from`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::TryFrom<std::time::SystemTime,
+keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_from`**
 
 conditional: `DateTime::try_from(SystemTime)` reads the Unix epoch and
 `t.duration_since(UNIX_EPOCH)`. For a time `t` before the Unix epoch it returns the error
@@ -449,7 +463,9 @@ open database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts
 open database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts
   renaming CoreOpsFunctionFnOnceTupleDurationOptionSystemTime → fnOnceAdd
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::TryInto<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::TryInto<std::time::SystemTime,
+keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into`**
 
 boundary(SystemTime::now): the statement pins the outcome `t` of the clock read (one read,
 idealisation I3).
@@ -566,12 +582,19 @@ theorem try_into_spec (self : database.DateTime) (nanos : SystemTime → Int)
 
 end keystore2.database.DateTime.Insts.CoreConvertTryIntoSystemTimeDateTimeError
 
-namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 open std.time
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::TryInto<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{impl core::ops::function::FnOnce<(core::time::Duration,), core::option::Option<std::time::SystemTime>> for keystore2::database::{impl core::convert::TryInto<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{closure}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::TryInto<std::time::SystemTime,
+keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{impl
+core::ops::function::FnOnce<(core::time::Duration,), core::option::Option<std::time::SystemTime>>
+for keystore2::database::{impl core::convert::TryInto<std::time::SystemTime,
+keystore2::database::DateTimeError> for
+keystore2::database::DateTime}::try_into::{closure}<'_0>}::call_once`**
 
 conditional: the closure `|d| now.checked_sub(d)` that `try_into` passes to `Option::and_then`
 on the earlier branch (database.rs:463), called at its translated `call_once` with the captured
@@ -599,14 +622,22 @@ theorem call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
   unfold call_once
   step*
 
-end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+end CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure.Insts
 
-namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+namespace keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts
+namespace CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 open std.time
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::TryInto<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{impl core::ops::function::FnOnce<(core::time::Duration,), core::option::Option<std::time::SystemTime>> for keystore2::database::{impl core::convert::TryInto<std::time::SystemTime, keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{closure#1}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::TryInto<std::time::SystemTime,
+keystore2::database::DateTimeError> for keystore2::database::DateTime}::try_into::{impl
+core::ops::function::FnOnce<(core::time::Duration,), core::option::Option<std::time::SystemTime>>
+for keystore2::database::{impl core::convert::TryInto<std::time::SystemTime,
+keystore2::database::DateTimeError> for
+keystore2::database::DateTime}::try_into::{closure#1}<'_0>}::call_once`**
 
 conditional: the closure `|d| now.checked_add(d)` that `try_into` passes to `Option::and_then`
 on the branch where the stored time is not earlier than the clock (database.rs:469), called at its
@@ -632,4 +663,5 @@ theorem call_once_spec (c : SystemTime) (tupled_args : core.time.Duration)
   unfold call_once
   step*
 
-end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts.CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+end CoreOpsFunctionFnOnceTupleDurationOptionSystemTime
+end keystore2.database.TryIntoDateTimeSystemTimeDateTimeError.try_into.closure_1.Insts

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.DateTime
@@ -505,7 +510,9 @@ private theorem vecU8_eq_spec (a b : alloc.vec.Vec Std.U8) :
       ⦃ (r : Bool) => r = true ↔ a = b ⦄ := by
   rw [vecU8_eq_decide a b, WP.spec_ok, decide_eq_true_eq]
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaEntry> for keystore2::database::KeyMetaEntry}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaEntry> for
+keystore2::database::KeyMetaEntry}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
 with equal payloads. -/
@@ -538,7 +545,8 @@ private theorem lift_ord_isize_cmp_spec (a b : Std.Isize) :
       ⦃ (o : Ordering) => o = compare a.val b.val ⦄ := by
   simp only [lift, core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq, WP.spec_ok]
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyMetaEntry}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyMetaEntry}::cmp`**
 
 conditional: `cmp` never fails. It returns the order of the variants, and for equal variants the
 order of the payloads (numbers as signed numbers, byte sequences lexicographically). When the two
@@ -569,7 +577,9 @@ namespace keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialOrdKeyMetaEntry
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyMetaEntry> for keystore2::database::KeyMetaEntry}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyMetaEntry> for
+keystore2::database::KeyMetaEntry}::partial_cmp`**
 
 conditional: `partial_cmp` never fails and returns `Some` of the derived order of the two
 entries: the variants first, then the payloads (signed dates, bytes in lexicographic order).

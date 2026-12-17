@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,9 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.TransactionBehavior.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::TransactionBehavior}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for
+keystore2::database::TransactionBehavior}::clone`**
 
 exact: `clone` (a copy, since the type is `Copy`) never fails and returns its argument,
 for `Deferred` and for `Immediate s`. -/
@@ -26,10 +33,13 @@ theorem clone_spec (self : database.TransactionBehavior) :
 
 end keystore2.database.TransactionBehavior.Insts.CoreCloneClone
 
-namespace keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
+namespace keystore2.rusqlite.transaction.TransactionBehavior.Insts
+namespace CoreConvertFromTransactionBehavior
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::From<keystore2::database::TransactionBehavior> for rusqlite::transaction::TransactionBehavior}::from`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::From<keystore2::database::TransactionBehavior> for
+rusqlite::transaction::TransactionBehavior}::from`**
 
 exact: `From<TransactionBehavior> for rusqlite::TransactionBehavior` never fails. `Deferred`
 gives `Deferred`, and `Immediate s` gives `Immediate` for every `s`: the name is dropped, and
@@ -42,4 +52,5 @@ theorem from_spec (val : database.TransactionBehavior) :
   unfold «from»
   cases val <;> step*
 
-end keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior
+end CoreConvertFromTransactionBehavior
+end keystore2.rusqlite.transaction.TransactionBehavior.Insts

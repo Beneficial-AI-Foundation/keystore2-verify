@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.BlobState.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::BlobState}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::BlobState}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -28,7 +34,8 @@ end keystore2.database.BlobState.Insts.CoreCloneClone
 namespace keystore2.database.BlobState.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::BlobState}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::BlobState}::default`**
 
 exact: `default` never fails and returns `Current` (the variant marked `#[default]`). -/
 @[step]
@@ -43,7 +50,9 @@ end keystore2.database.BlobState.Insts.CoreDefaultDefault
 namespace keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobState> for keystore2::database::BlobState}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobState> for
+keystore2::database::BlobState}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two values are the same
 variant. -/
@@ -60,7 +69,8 @@ namespace keystore2.database.BlobState.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobState}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobState}::cmp`**
 
 exact: `cmp` never fails. It compares the position of the variants: `Current` is smaller
 than `Superseded`, which is smaller than `Orphaned`. -/
@@ -81,7 +91,9 @@ namespace keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobState> for keystore2::database::BlobState}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobState> for
+keystore2::database::BlobState}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]

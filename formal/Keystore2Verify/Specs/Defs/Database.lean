@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Globals
@@ -723,8 +728,8 @@ column gives `Ok (Password)`, an integer column `i` gives `Ok (KeyId(i))`, and a
 gives the error `InvalidType`. The call never panics.
 Intent: doc comment database.rs:367-371 (`Password` is stored as `NULL`, `KeyId` as a value
 convertible to `i64`).
-Domain: NULL and integer columns, and other columns with a representable InvalidType error; call sites:
-database/utils.rs:187 (through `EncryptedByFromSqlContract`). -/
+Domain: NULL and integer columns, and other columns with a representable InvalidType error;
+call sites: database/utils.rs:187 (through `EncryptedByFromSqlContract`). -/
 def EncryptedByFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
     (cr : V → Result (core.result.Result database.EncryptedBy FE)) : Prop :=
@@ -757,8 +762,9 @@ Idealisation: allocation never fails (the blob is first copied into a `Vec<u8>` 
 `Vec::<u8>::column_result`).
 Intent: the body database.rs:347-353 (the length check) and the test `test_set_blob`
 (database/tests.rs:468), which stores a `KmUuid` entry and loads the same metadata back.
-Domain: SQLite columns with representable blob lengths and conversion errors for InvalidType and each rejected length; call sites:
-database/utils.rs:187, database.rs:2528 (through `UuidFromSqlContract`). -/
+Domain: SQLite columns with representable blob lengths and conversion errors for InvalidType and
+each rejected length; call sites: database/utils.rs:187, database.rs:2528 (through
+`UuidFromSqlContract`). -/
 def UuidFromSqlAssumption {V FE : Type} (vref : V → ExternalsMore.SqlValue)
     (fsk : FE → ExternalsMore.FromSqlErrorKind)
     (cr : V → Result (core.result.Result database.Uuid FE)) : Prop :=
@@ -1035,8 +1041,11 @@ def blobInfoEqv (view : MetaView database.BlobMetaEntry) :
 
 /-- Status and signed timespec fields for one CLOCK_BOOTTIME observation. -/
 structure BootClockRead where
+  /-- Return status of `clock_gettime(CLOCK_BOOTTIME, ...)` (`0` on success). -/
   status : Std.I32
+  /-- Signed whole seconds field (`tv_sec`) of the observed `timespec`. -/
   seconds : Std.I64
+  /-- Signed nanoseconds field (`tv_nsec`) of the observed `timespec`. -/
   nanoseconds : Std.I64
 deriving Inhabited
 
@@ -1053,7 +1062,8 @@ def bootClockMillis (clock : BootClockRead) (_ : clock.status.val = 0) : Result 
   else fail .integerOverflow
 
 /-- Unproved assumption about keystore2 code: `utils::get_current_time_in_milliseconds` (record
-`ks2-ext-utils-get-current-time-in-milliseconds`). A successful sample determines the signed millisecond conversion.
+`ks2-ext-utils-get-current-time-in-milliseconds`). A successful sample determines the signed
+millisecond conversion.
 Intent: utils.rs:512-521 and database.rs:835-837.
 Domain: one CLOCK_BOOTTIME observation per call; call sites: database.rs:835-837. -/
 def BootClockAssumption (clock : BootClockRead) (read : Result Std.I64) : Prop :=
@@ -1061,7 +1071,8 @@ def BootClockAssumption (clock : BootClockRead) (read : Result Std.I64) : Prop :
 
 /-- The RandomState constructor attempted by this HashMap default. Entropy failure panics in
 std/src/hash/random.rs and std/src/sys/random; HashMap::with_hasher receives no seed.
-Domain: the metadata maps in database.rs:139-162 and 210-238, including KeyEntry; call sites: database.rs:139-162, 210-238, 708. -/
+Domain: the metadata maps in database.rs:139-162 and 210-238, including KeyEntry;
+call sites: database.rs:139-162, 210-238, 708. -/
 def MapSeedPanicAssumption {M S : Type} (seed : Result S) (mk : Result M) : Prop :=
   seed = fail .panic → mk = fail .panic
 

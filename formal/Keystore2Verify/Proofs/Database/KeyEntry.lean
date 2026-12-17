@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.Uuid
@@ -21,7 +26,8 @@ namespace keystore2.database.KeyEntry.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::KeyEntry}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::KeyEntry}::default`**
 
 conditional: `default` never fails. It returns the entry with id 0, no key blob, no
 certificate, no certificate chain, the all-zero KeyMint uuid, no key parameters, empty metadata and
@@ -197,7 +203,8 @@ open Keystore2Verify.Externals
 open database.KeyEntry.Insts
 open CoreDefaultDefault renaming default → keyEntryDefault
 
-/-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
+/-- conditional: entropy failure while initializing the metadata map propagates through the
+derived default.
 Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
 theorem key_entry_default_seed_panics
     (hblob : OptionDefaultSpec (alloc.vec.Vec Std.U8 × database.BlobMetaData))
@@ -409,7 +416,9 @@ private lemma keyParamsVec_eq_spec (a b : alloc.vec.Vec key_parameter.KeyParamet
   · simp only [hl, ↓reduceIte, WP.spec_ok, Bool.false_eq_true, false_iff]
     exact fun h => hl (by rw [h])
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyEntry> for keystore2::database::KeyEntry}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyEntry> for
+keystore2::database::KeyEntry}::eq`**
 
 conditional: `eq` never fails. In the derived implementation that was translated, it checks the
 fields in this order and returns `false` at the first check that fails: the id, `pure_cert` (the

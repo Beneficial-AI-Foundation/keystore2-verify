@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -16,7 +21,9 @@ namespace keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::CertificateInfo}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for
+keystore2::database::CertificateInfo}::default`**
 
 conditional: `default` never fails and returns the value without certificate and without
 certificate chain. Hypothesis: `OptionDefaultSpec` for the certificate. -/
@@ -49,7 +56,8 @@ theorem take_cert_spec (self : database.CertificateInfo) :
   unfold take_cert
   step*
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::CertificateInfo}::take_cert_chain`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::CertificateInfo}::take_cert_chain`**
 
 exact: `take_cert_chain` never fails. It returns the certificate chain and leaves `None` in
 its place. The certificate does not change. -/
@@ -65,7 +73,8 @@ end keystore2.database.CertificateInfo
 namespace keystore2.database.BlobInfo
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::BlobInfo<'a>}::new_with_superseded`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::BlobInfo<'a>}::new_with_superseded`**
 
 exact: `BlobInfo::new_with_superseded` never fails and stores its three arguments as the
 blob, its metadata and the superseded blob. -/

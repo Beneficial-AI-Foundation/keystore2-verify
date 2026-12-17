@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,7 +22,9 @@ namespace keystore2.database.BlobMetaData.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::BlobMetaData}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for
+keystore2::database::BlobMetaData}::default`**
 
 conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
 for the view `view`.
@@ -41,7 +48,9 @@ namespace keystore2.database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaData> for keystore2::database::BlobMetaData}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaData> for
+keystore2::database::BlobMetaData}::eq`**
 
 conditional: `eq` never fails. It returns `true` exactly when both maps have the same numbers,
 with equal entries under each. Hypothesis: `HashMapEqSpec` for the view `view` and the derived
@@ -272,7 +281,8 @@ open Keystore2Verify.Externals
 open database.BlobMetaData.Insts
 open CoreDefaultDefault renaming default → blobMetaDataDefault
 
-/-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
+/-- conditional: entropy failure while initializing the metadata map propagates through the
+derived default.
 Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
 theorem blob_meta_data_default_seed_panics
     (hmap : MetaMapSeedPanicSpec database.BlobMetaEntry)

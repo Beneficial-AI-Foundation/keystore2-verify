@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeyType.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::KeyType}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::KeyType}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -28,7 +34,9 @@ end keystore2.database.KeyType.Insts.CoreCloneClone
 namespace keystore2.database.KeyType.Insts.CoreCmpPartialEqKeyType
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyType> for keystore2::database::KeyType}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyType> for
+keystore2::database::KeyType}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two values are the same
 variant. -/
@@ -45,7 +53,8 @@ namespace keystore2.database.KeyType.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyType}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyType}::cmp`**
 
 exact: `cmp` never fails. It compares the position of the variants: `Client` is smaller
 than `Super`. -/
@@ -65,7 +74,9 @@ namespace keystore2.database.KeyType.Insts.CoreCmpPartialOrdKeyType
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyType> for keystore2::database::KeyType}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyType> for
+keystore2::database::KeyType}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]

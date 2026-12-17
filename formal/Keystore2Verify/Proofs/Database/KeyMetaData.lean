@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.KeyMetaEntry
@@ -17,7 +22,9 @@ namespace keystore2.database.KeyMetaData.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::KeyMetaData}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for
+keystore2::database::KeyMetaData}::default`**
 
 conditional: `default` never fails and returns an empty map. Hypothesis: `HashMapDefaultSpec`
 for the view `view`.
@@ -47,7 +54,9 @@ private lemma keyMetaEntry_eq_iff (a b : database.KeyMetaEntry) :
   Keystore2Verify.SpecStyle.spec_iff_ok.mp
     (database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry.eq_spec a b)
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaData> for keystore2::database::KeyMetaData}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaData> for
+keystore2::database::KeyMetaData}::eq`**
 
 conditional: `eq` never fails. It returns `true` exactly when both maps have the same numbers,
 with equal entries under each. Hypothesis: `HashMapEqSpec` for the view `view` and the derived
@@ -155,7 +164,8 @@ theorem creation_date_spec (self : database.KeyMetaData)
   | none => step*
   | some e => cases e <;> step*
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_expiration_date`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeyMetaData}::attestation_expiration_date`**
 
 conditional: `attestation_expiration_date` never fails. It returns `Some v` exactly when the number
 1 holds the entry `AttestationExpirationDate v`, and `None` otherwise (no entry, or an entry of
@@ -175,7 +185,8 @@ theorem attestation_expiration_date_spec (self : database.KeyMetaData)
   | none => step*
   | some e => cases e <;> step*
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_maced_public_key`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeyMetaData}::attestation_maced_public_key`**
 
 conditional: `attestation_maced_public_key` never fails. It returns `Some v` exactly when the number
 2 holds the entry `AttestationMacedPublicKey v`, and `None` otherwise (no entry, or an entry of
@@ -195,7 +206,8 @@ theorem attestation_maced_public_key_spec (self : database.KeyMetaData)
   | none => step*
   | some e => cases e <;> step*
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaData}::attestation_raw_pub_key`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeyMetaData}::attestation_raw_pub_key`**
 
 conditional: `attestation_raw_pub_key` never fails. It returns `Some v` exactly when the number 3
 holds the entry `AttestationRawPubKey v`, and `None` otherwise (no entry, or an entry of another
@@ -239,7 +251,8 @@ open Keystore2Verify.Externals
 open database.KeyMetaData.Insts
 open CoreDefaultDefault renaming default → keyMetaDataDefault
 
-/-- conditional: entropy failure while initializing the metadata map propagates through the derived default.
+/-- conditional: entropy failure while initializing the metadata map propagates through the
+derived default.
 Intent: database.rs:139-162, 210-238, 708 and std/src/hash/random.rs. -/
 theorem key_meta_data_default_seed_panics
     (hmap : MetaMapSeedPanicSpec database.KeyMetaEntry)

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,7 +19,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.Uuid.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::Uuid}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::Uuid}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -29,7 +35,8 @@ end keystore2.database.Uuid.Insts.CoreCloneClone
 namespace keystore2.database.Uuid.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::Uuid}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::Uuid}::default`**
 
 exact: `default` never fails and returns the 16 zero bytes. -/
 @[step]
@@ -45,7 +52,9 @@ end keystore2.database.Uuid.Insts.CoreDefaultDefault
 namespace keystore2.database.Uuid.Insts.CoreCmpPartialEqUuid
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::Uuid> for keystore2::database::Uuid}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::Uuid> for
+keystore2::database::Uuid}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the 16 bytes are equal. -/
 @[step]
@@ -70,7 +79,8 @@ namespace keystore2.database.Uuid.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::Uuid}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::Uuid}::cmp`**
 
 conditional: `cmp` returns the lexicographic order of the 16 bytes. Because `[u8; 16]` `Ord::cmp`
 is left opaque by extraction, the lexicographic ordering comes directly from its contract
@@ -89,7 +99,9 @@ namespace keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::Uuid> for keystore2::database::Uuid}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::Uuid> for
+keystore2::database::Uuid}::partial_cmp`**
 
 conditional: `partial_cmp` returns `Some` of the lexicographic order of the 16 bytes.
 Hypothesis: `ArrayU8Cmp16Spec`. -/
@@ -105,7 +117,9 @@ end keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
 namespace keystore2.database.Uuid.Insts.CoreOpsDerefDerefArrayU816
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::ops::deref::Deref<[u8; 16usize]> for keystore2::database::Uuid}::deref`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::ops::deref::Deref<[u8; 16usize]> for
+keystore2::database::Uuid}::deref`**
 
 exact: `deref` never fails and returns the 16 bytes. -/
 @[step]
@@ -150,7 +164,10 @@ private lemma ofDigits_toLEBytes : ∀ (k : Nat) (b : BitVec (8 * k)),
     simp only [Nat.cast_id]
     omega
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::From<android_hardware_security_keymint::aidl::android::hardware::security::keymint::SecurityLevel::SecurityLevel> for keystore2::database::Uuid}::from`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::From<android_hardware_security_keymint::aidl::android::
+hardware::security::keymint::SecurityLevel::SecurityLevel> for
+keystore2::database::Uuid}::from`**
 
 exact: `Uuid::from(SecurityLevel)` never fails. It returns 16 bytes that hold the level, taken
 as a 128-bit number modulo 2^128 (a negative level is sign-extended), most significant byte

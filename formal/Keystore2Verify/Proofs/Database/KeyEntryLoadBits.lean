@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,7 +19,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::KeyEntryLoadBits}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::KeyEntryLoadBits}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -29,7 +35,9 @@ end keystore2.database.KeyEntryLoadBits.Insts.CoreCloneClone
 namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialEqKeyEntryLoadBits
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyEntryLoadBits> for keystore2::database::KeyEntryLoadBits}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyEntryLoadBits> for
+keystore2::database::KeyEntryLoadBits}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two numbers are equal. -/
 @[step]
@@ -44,7 +52,8 @@ end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialEqKeyEntryLoadBits
 namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyEntryLoadBits}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyEntryLoadBits}::cmp`**
 
 exact: `cmp` never fails. It compares the two `u32` numbers. -/
 @[step]
@@ -59,7 +68,9 @@ end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpOrd
 namespace keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialOrdKeyEntryLoadBits
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyEntryLoadBits> for keystore2::database::KeyEntryLoadBits}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::KeyEntryLoadBits> for
+keystore2::database::KeyEntryLoadBits}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]
@@ -113,9 +124,9 @@ theorem key_entry_load_bits_constants :
     loadBitsKm database.KeyEntryLoadBits.PUBLIC = ok false ∧
     loadBitsPublic database.KeyEntryLoadBits.BOTH = ok true ∧
     loadBitsKm database.KeyEntryLoadBits.BOTH = ok true := by
-  simp [loadBitsPublic, loadBitsKm, database.KeyEntryLoadBits.NONE,
+  simp only [loadBitsPublic, loadBitsKm, database.KeyEntryLoadBits.NONE,
     database.KeyEntryLoadBits.KM, database.KeyEntryLoadBits.PUBLIC,
-    database.KeyEntryLoadBits.BOTH, lift]
+    database.KeyEntryLoadBits.BOTH, lift, bind_ok, ok.injEq]
   decide
 
 end Keystore2Verify.Database

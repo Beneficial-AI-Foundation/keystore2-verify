@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -32,7 +37,7 @@ theorem db_tag_spec (self : database.BlobMetaEntry) :
       result.val = blobMetaEntryRank self ⦄ := by
   unfold db_tag
   cases self <;>
-    simp [database.BlobMetaData.EncryptedBy, database.BlobMetaData.Salt,
+    simp only [database.BlobMetaData.EncryptedBy, database.BlobMetaData.Salt,
       database.BlobMetaData.Iv, database.BlobMetaData.AeadTag,
       database.BlobMetaData.KmUuid, database.BlobMetaData.PublicKey,
       database.BlobMetaData.MaxBootLevel, blobMetaEntryRank] <;>
@@ -156,7 +161,8 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
         match result with
         | .Ok entry => ∃ bs v, sqlColumn cell vref data = some (.blob bs) ∧
             entry = f v ∧ v.val = bs
-        | .Err e => root e = ErrRoot.other ∧ ∀ bs, sqlColumn cell vref data ≠ some (.blob bs) ⦄ := by
+        | .Err e =>
+          root e = ErrRoot.other ∧ ∀ bs, sqlColumn cell vref data ≠ some (.blob bs) ⦄ := by
   cases hcell : cell data.2 data.1 with
   | none =>
     have hcol : sqlColumn cell vref data = none := by simp [sqlColumn, hcell]
@@ -315,8 +321,8 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       have hni : ∀ i, sqlColumn cell vref data ≠ some (.integer i) := by simp [hcol]
       have hrej : BlobMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨htag, hnn, hni⟩
       obtain ⟨eSql, heSql, hw, hroot⟩ := (hrow data.2 data.1).1 hcell
-      have hget : database.utils.SqlField.get database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql
-          data = ok (.Err eSql) := by
+      have hget : database.utils.SqlField.get
+          database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
       have hctx' := with_context_err_spec hw hroot
@@ -345,7 +351,12 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
         step; subst r_post
         step; subst r1_post
         step; subst cf_post
-        simp [sqlColumn, hcell, hv]; decide
+        simp only [sqlColumn, hcell, Option.map_some, hv, true_and, Option.some.injEq,
+          reduceCtorEq, false_and, exists_const, or_false, ↓existsAndEq, and_true, imp_false,
+          IScalar.neq_to_neq_val, IScalar.ofInt_val_eq, Array.property,
+          UScalar.ofNatCore_val_eq, ne_eq, not_true_eq_false, not_false_eq_true, implies_true,
+          IsEmpty.forall_iff, and_self, WP.spec_ok]
+        decide
       | integer i =>
         have hcr := ((hfrom hne).2 v).2.1 i hv
         have hget : database.utils.SqlField.get
@@ -359,7 +370,13 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
         step; subst r_post
         step; subst r1_post
         step; subst cf_post
-        simp [sqlColumn, hcell, hv]; decide
+        simp only [sqlColumn, hcell, Option.map_some, hv, Option.some.injEq, reduceCtorEq,
+          false_and, ExternalsMore.SqlValue.integer.injEq, exists_eq_left', false_or,
+          ↓existsAndEq, and_true, exists_const, imp_false, IScalar.neq_to_neq_val,
+          IScalar.ofInt_val_eq, Array.property, UScalar.ofNatCore_val_eq, true_and,
+          exists_and_left, ne_eq, not_false_eq_true, implies_true, IsEmpty.forall_iff,
+          forall_eq', WP.spec_ok, and_false]
+        decide
       | real | text _ | blob _ =>
         have hnn : sqlColumn cell vref data ≠ some .null := by simp [sqlColumn, hcell, hv]
         have hni : ∀ i, sqlColumn cell vref data ≠ some (.integer i) := by
@@ -478,10 +495,18 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           step; subst r_post
           step; subst r1_post
           step; subst cf_post
-          simp [sqlColumn, hcell, hv, hlen, huval]; decide
+          simp only [sqlColumn, hcell, Option.map_some, hv, Option.some.injEq, reduceCtorEq,
+            false_and, exists_const, or_self, imp_false, IScalar.neq_to_neq_val,
+            IScalar.ofInt_val_eq, ↓existsAndEq, ExternalsMore.SqlValue.blob.injEq, and_true,
+            Array.property, UScalar.ofNatCore_val_eq, true_and, ne_eq, not_false_eq_true,
+            implies_true, and_self, forall_eq', not_or, hlen, not_true_eq_false,
+            IsEmpty.forall_iff, and_assoc, WP.spec_ok, and_false, KmUuid.injEq,
+            exists_eq_right', huval]
+          decide
         · have hnob : ∀ bs', sqlColumn cell vref data = some (.blob bs') → bs'.length ≠ 16 := by
             intro bs' hbs'
-            simp [sqlColumn, hcell, hv] at hbs'
+            simp only [sqlColumn, hcell, Option.map_some, hv, Option.some.injEq,
+              ExternalsMore.SqlValue.blob.injEq] at hbs'
             subst hbs'; exact hlen
           obtain ⟨fe, hfe, hfsk⟩ := ((hfrom hne).2.2 v).2.1 bs hv hlen
           obtain ⟨eSql, heSql, hw, hroot⟩ :=
@@ -589,12 +614,19 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           step; subst r_post
           step; subst r1_post
           step; subst cf_post
-          simp [sqlColumn, hcell, hv, hrange.1, hrange.2, hxval]; decide
+          simp only [sqlColumn, hcell, Option.map_some, hv, Option.some.injEq, reduceCtorEq,
+            false_and, ExternalsMore.SqlValue.integer.injEq, exists_eq_left', false_or,
+            ↓existsAndEq, and_true, exists_const, imp_false, IScalar.neq_to_neq_val,
+            IScalar.ofInt_val_eq, Array.property, UScalar.ofNatCore_val_eq, true_and,
+            exists_and_left, hrange.1, hrange.2, ne_eq, not_false_eq_true, implies_true,
+            IsEmpty.forall_iff, forall_eq', WP.spec_ok, MaxBootLevel.injEq, hxval]
+          decide
         · have hout : i.val < Std.I32.min ∨ Std.I32.max < i.val := by omega
           have hnoi : ∀ i' : Std.I64, sqlColumn cell vref data = some (.integer i') →
               i'.val < Std.I32.min ∨ Std.I32.max < i'.val := by
             intro i' hi'
-            simp [sqlColumn, hcell, hv] at hi'
+            simp only [sqlColumn, hcell, Option.map_some, hv, Option.some.injEq,
+              ExternalsMore.SqlValue.integer.injEq] at hi'
             subst hi'; exact hout
           obtain ⟨fe, hfe, hfsk⟩ := (hfrom hne v).2.1 i hv hout
           obtain ⟨eSql, heSql, hw, hroot⟩ :=
@@ -712,7 +744,9 @@ private lemma vec_u8_eq_spec (a b : alloc.vec.Vec Std.U8) :
   · simp only [hlen, ↓reduceIte, WP.spec_ok, Bool.false_eq_true, false_iff]
     intro h; subst h; exact hlen rfl
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaEntry> for keystore2::database::BlobMetaEntry}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaEntry> for
+keystore2::database::BlobMetaEntry}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
 with equal payloads. -/
@@ -736,7 +770,8 @@ namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobMetaEntry}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::BlobMetaEntry}::cmp`**
 
 conditional: `cmp` never fails. It returns the order of the variants, and for equal variants the
 order of the payloads (numbers as signed numbers, byte sequences lexicographically). When the two
@@ -789,7 +824,9 @@ namespace keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialOrdBlobMetaEntry
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobMetaEntry> for keystore2::database::BlobMetaEntry}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BlobMetaEntry> for
+keystore2::database::BlobMetaEntry}::partial_cmp`**
 
 conditional: `partial_cmp` never fails and returns `Some` of the derived order of the two
 entries: the variants first, then the payloads. Hypotheses, as for `cmp`, each only for two

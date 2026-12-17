@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -40,10 +45,10 @@ when `key_id` is not in the set behind `g`, and `None` when it is. One read of t
 (idealisation I3). Hypotheses: `KeySetDerefMutSpec held` (the guard gives the set `held g`),
 `KeySetInsertSpec elems`, `lock` returns `ok (Ok g)`, and, when `key_id` is not in the set, the
 set has fewer than `usize::MAX` ids (a set never holds more; the insertion assumption is stated
-below that size). The pre-condition on `lock` leaves out a poisoned mutex: `lock().unwrap()` panics only if the
-private `Mutex<HashSet<i64>>` is poisoned, which is unreachable under I5, because every operation
-under the lock is a `HashSet<i64>` operation or `Condvar::wait`, and `KeyIdGuard` drops the guard
-before returning.
+below that size). The pre-condition on `lock` leaves out a poisoned mutex: `lock().unwrap()` panics
+only if the private `Mutex<HashSet<i64>>` is poisoned, which is unreachable under I5, because every
+operation under the lock is a `HashSet<i64>` operation or `Condvar::wait`, and `KeyIdGuard` drops
+the guard before returning.
 Intent: doc comment database.rs:608-611 (if the id is not taken, `try_get` returns a guard for
 it; if it is already taken, `try_get` returns `None` immediately). -/
 @[step]

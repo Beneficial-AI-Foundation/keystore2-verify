@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.BootTime
@@ -18,7 +23,8 @@ namespace keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database Keystore2Verify.Externals
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::AuthTokenEntry}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::AuthTokenEntry}::clone`**
 
 conditional: `clone` never fails and returns an equal entry. Hypothesis:
 `HardwareAuthTokenCloneSpec` (the `BootTime` clone is a copy). -/
@@ -33,7 +39,8 @@ theorem clone_spec (self : database.AuthTokenEntry) (h : HardwareAuthTokenCloneS
 
 end keystore2.database.AuthTokenEntry.Insts.CoreCloneClone
 
-namespace keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+namespace keystore2.database.AuthTokenEntry.satisfies.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
 open Aeneas Aeneas.Std Result
 
 open database.AuthTokenEntry.satisfies.closure.Insts
@@ -56,7 +63,11 @@ private theorem call_mut_spec (c : database.AuthTokenEntry.satisfies.closure)
     subst hi2
     exact Bool.eq_iff_iff.mpr (by simp only [bne_iff_ne, decide_eq_true_eq, or_true, true_and])
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{impl core::ops::function::FnOnce<(&'_0 keystore2::utils::SecureUserId,), bool> for keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{closure}<'_0, '_1, '_2>}::call_once`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{impl
+core::ops::function::FnOnce<(&'_0 keystore2::utils::SecureUserId,), bool> for
+keystore2::database::{keystore2::database::AuthTokenEntry}::satisfies::{closure}<'_0, '_1,
+'_2>}::call_once`**
 
 exact: the predicate, with the captured entry `c.1` and authenticator type `c.2`, accepts either
 matching SID when the authenticator types overlap.
@@ -71,7 +82,8 @@ theorem call_once_spec (c : database.AuthTokenEntry.satisfies.closure)
   step with call_mut_spec c sui
   simp_all only
 
-end keystore2.database.AuthTokenEntry.satisfies.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+end CoreOpsFunctionFnOnceTupleShared0SecureUserIdBool
+end keystore2.database.AuthTokenEntry.satisfies.closure.Insts
 
 namespace keystore2.database.AuthTokenEntry
 open Aeneas Aeneas.Std Result
@@ -119,7 +131,8 @@ theorem satisfies_spec (self : database.AuthTokenEntry) (user_sids : Slice utils
   rw [hb, List.drop_zero, List.any_eq_true]
   simp only [decide_eq_true_eq]
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::AuthTokenEntry}::take_auth_token`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::AuthTokenEntry}::take_auth_token`**
 
 exact: `take_auth_token` never fails and returns the token. -/
 @[step]

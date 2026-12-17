@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -16,7 +21,8 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.BootTime.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::BootTime}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::BootTime}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
@@ -31,7 +37,8 @@ end keystore2.database.BootTime.Insts.CoreCloneClone
 namespace keystore2.database.BootTime.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::BootTime}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::BootTime}::default`**
 
 exact: `default` never fails and returns 0. -/
 @[step]
@@ -47,7 +54,9 @@ end keystore2.database.BootTime.Insts.CoreDefaultDefault
 namespace keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BootTime> for keystore2::database::BootTime}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BootTime> for
+keystore2::database::BootTime}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two millisecond counts are
 equal. -/
@@ -63,7 +72,8 @@ end keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
 namespace keystore2.database.BootTime.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BootTime}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::BootTime}::cmp`**
 
 exact: `cmp` never fails. It compares the two millisecond counts as signed numbers. -/
 @[step]
@@ -78,7 +88,9 @@ end keystore2.database.BootTime.Insts.CoreCmpOrd
 namespace keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BootTime> for keystore2::database::BootTime}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BootTime> for
+keystore2::database::BootTime}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,9 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::From<std::time::SystemTimeError> for keystore2::database::DateTimeError}::from`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::From<std::time::SystemTimeError> for
+keystore2::database::DateTimeError}::from`**
 
 exact: `From<SystemTimeError>` never fails and wraps the error in `SystemTimeError`. -/
 @[step]
@@ -28,7 +35,9 @@ end keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
 namespace keystore2.database.DateTimeError.Insts.CoreConvertFromTryFromIntError
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::convert::From<core::num::error::TryFromIntError> for keystore2::database::DateTimeError}::from`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::convert::From<core::num::error::TryFromIntError> for
+keystore2::database::DateTimeError}::from`**
 
 exact: `From<TryFromIntError>` never fails and returns a `TypeConversion` error.
 `TryFromIntError` is a zero-sized error in Rust (a struct around `()`), and Aeneas models it as

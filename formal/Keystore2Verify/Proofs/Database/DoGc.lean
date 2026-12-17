@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,7 +20,9 @@ namespace keystore2.core.result.ResultTError.Insts.Keystore2DatabaseDoGc
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals
 
-/-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::do_gc`**
+/-- **Spec theorem for
+`keystore2::database::{impl keystore2::database::DoGc<T> for
+core::result::Result<T, anyhow::Error>}::do_gc`**
 
 exact: `do_gc` never fails. It pairs the flag with the value of an `Ok`. An `Err` stays an
 `Err` with the same root cause (`root`, the classifier of `anyhow::Error`). -/
@@ -34,7 +41,9 @@ theorem do_gc_spec {T : Type} (self : core.result.Result T anyhow.Error) (need_g
   · step*
   · step*
 
-/-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::no_gc`**
+/-- **Spec theorem for
+`keystore2::database::{impl keystore2::database::DoGc<T> for
+core::result::Result<T, anyhow::Error>}::no_gc`**
 
 exact: `no_gc` never fails. It pairs `false` with the value of an `Ok`. An `Err` stays an
 `Err` with the same root cause (`root`). -/
@@ -49,7 +58,9 @@ theorem no_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
   step with do_gc_spec self false root
   exact result_post
 
-/-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::need_gc`**
+/-- **Spec theorem for
+`keystore2::database::{impl keystore2::database::DoGc<T> for
+core::result::Result<T, anyhow::Error>}::need_gc`**
 
 exact: `need_gc` never fails. It pairs `true` with the value of an `Ok`. An `Err` stays an
 `Err` with the same root cause (`root`). -/
