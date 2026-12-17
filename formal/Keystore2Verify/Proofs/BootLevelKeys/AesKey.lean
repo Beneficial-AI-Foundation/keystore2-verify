@@ -1,6 +1,8 @@
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.ExpandKey
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -111,3 +113,69 @@ theorem BootLevelKeyCache_aes_key_fail_get_hkdf_key
 
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
+open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
+  deref → zvecDeref
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`**
+
+Derives the 32-byte AES-256-GCM key for `boot_level` by delegating to `expand_key` with
+`AES_256_KEY_LENGTH` and `HKDF_AES` (`h_exp`), leaving the cache equal to `self1`. On `Ok none`,
+returns `Ok none`; on `Ok (some z)`, returns `Ok (some z)` where `z` has length 32 bytes under
+`KeystoreCryptoHkdfExpandSpec` (`h_hkdf`) and `ContextCryptoSpec` (`h_cc`); on `Err e`, wraps `e`
+preserving `root e` via `ContextKeySpec` (`h_ctx`).
+Intent: boot_level_keys.rs:286-289. -/
+@[step]
+theorem aes_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_ctx : ContextKeySpec walks root)
+    (h_cc : ContextCryptoSpec root)
+    (h_hkdf : KeystoreCryptoHkdfExpandSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self self1 : BootLevelKeyCache)
+    (boot_level : BootLevel)
+    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
+    (h_exp : expand_key self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES =
+      ok (r0, self1))
+    (h_err : ∀ e, r0 = .Err e → walks e) :
+    aes_key self boot_level
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
+          BootLevelKeyCache) =>
+      result.2 = self1 ∧
+      match r0 with
+      | .Ok none => result.1 = .Ok none
+      | .Ok (some z) =>
+        result.1 = .Ok (some z) ∧
+        ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32
+      | .Err e =>
+        ∃ e', result.1 = .Err e' ∧ root e' = root e ⦄ := by
+  unfold aes_key
+  step with of_eq_ok h_exp as ⟨r, s1, hr, hs1⟩
+  subst hr
+  subst hs1
+  step*
+  cases r with
+  | Ok o =>
+    have hctx_ok := h_ctx.1 (Or.inl rfl) o s1
+    step with of_eq_ok hctx_ok as ⟨r1, hr1⟩
+    subst hr1
+    cases o with
+    | none => step*
+    | some z =>
+      step*
+      obtain ⟨sl, hsl, hlen⟩ := BootLevelKeyCache_expand_key_len root h_hkdf h_cc self _
+        boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES z h_exp
+      refine ⟨sl, hsl, ?_⟩
+      rw [keystore2_crypto.AES_256_KEY_LENGTH] at hlen
+      exact hlen
+  | Err e =>
+    obtain ⟨e', he', hroot⟩ := h_ctx.2 e s1 (h_err e rfl)
+    step with of_eq_ok he' as ⟨r1, hr1⟩
+    subst hr1
+    step*
+
+end keystore2.boot_level_keys.BootLevelKeyCache

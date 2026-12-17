@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.BootLevelKeys
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -27,3 +29,27 @@ theorem BootLevelKeyCache_finish_ok (view : View)
   exact ⟨{ s with cache := q }, by simp [BootLevelKeyCache.finish, hq], rfl, hv⟩
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::finish`**
+
+Clears all cached keys while preserving `self.current`, making no boot levels accessible
+afterward. The empty queue comes from the external `VecDeque::clear` contract (`h_clear`).
+Intent: boot_level_keys.rs:268-270. -/
+@[step]
+theorem finish_spec (view : View)
+    (h_clear : ZVecQueueClearSpec view)
+    (self : BootLevelKeyCache) :
+    finish self ⦃ (result : BootLevelKeyCache) =>
+      result.current = self.current ∧
+      view result.cache = [] ⦄ := by
+  obtain ⟨q, hq, hv⟩ := h_clear self.cache
+  unfold finish
+  step with of_eq_ok hq as ⟨vd, hvd⟩
+  subst hvd
+  step*
+
+end keystore2.boot_level_keys.BootLevelKeyCache

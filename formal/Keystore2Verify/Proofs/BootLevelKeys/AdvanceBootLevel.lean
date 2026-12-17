@@ -1,6 +1,8 @@
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.LevelAccessible
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -223,3 +225,123 @@ theorem BootLevelKeyCache_advance_boot_level_fail_get_hkdf_key
 
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::advance_boot_level`**
+
+Advances the cache to `new_boot_level` if it is accessible (`self.current.val ≤ new_boot_level.val`
+and `view self.cache ≠ []`). If inaccessible, logs an error and returns `Ok ()` with `self`
+unchanged. If accessible, calls untranslated `BootLevelKeyCache::get_hkdf_key` (`h_get`): on `Ok`,
+sets `current` to `new_boot_level` and drops the prefix `new_boot_level - self1.current` from
+`self1.cache` via `VecDeque::split_off` (`h_split`); on `Err e`, returns `self1` and wraps `e`
+preserving `root e` via `ContextKeySpec` (`h_ctx`). Logging uses `LogMaxLevelSpec`,
+`LogLevelPartialCmpSpec`, `LogLocSpec`, `LogPrivateApiLogSpec`, and `ZVecQueueLenSpec`.
+Intent: boot_level_keys.rs:241-264. -/
+@[step]
+theorem advance_boot_level_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_empty : ZVecQueueIsEmptySpec view)
+    (h_len : ZVecQueueLenSpec view)
+    (h_split : ZVecQueueSplitOffSpec view)
+    (h_max : LogMaxLevelSpec) (h_cmp : LogLevelPartialCmpSpec)
+    (h_loc : LogLocSpec) (h_log : LogPrivateApiLogSpec)
+    (h_ctx : ContextKeySpec walks root)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self self1 : BootLevelKeyCache)
+    (new_boot_level : BootLevel)
+    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
+    (h_get : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      get_hkdf_key self new_boot_level = ok (r0, self1))
+    (h_ok : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      ∀ o, r0 = .Ok o →
+        self1.current.val ≤ new_boot_level.val ∧
+        new_boot_level.val - self1.current.val ≤ (view self1.cache).length)
+    (h_err : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      ∀ e, r0 = .Err e → walks e) :
+    advance_boot_level self new_boot_level
+      ⦃ (result : core.result.Result Unit anyhow.Error × BootLevelKeyCache) =>
+      (¬ (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok (), self)) ∧
+      (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ [] →
+        match r0 with
+        | .Ok _ =>
+          result.1 = .Ok () ∧
+          result.2.current = new_boot_level ∧
+          view result.2.cache = (view self1.cache).drop (new_boot_level.val - self1.current.val)
+        | .Err e =>
+          result.2 = self1 ∧
+          ∃ e', result.1 = .Err e' ∧ root e' = root e) ⦄ := by
+  obtain ⟨b_acc, hb_acc, hacc_iff⟩ :=
+    BootLevelKeyCache_level_accessible_iff view h_empty self new_boot_level
+  unfold advance_boot_level
+  step with of_eq_ok hb_acc as ⟨b, hb⟩
+  subst hb
+  split
+  · rename_i htrue
+    obtain ⟨hle_self, hne⟩ := hacc_iff.mp htrue
+    have hget := h_get hle_self hne
+    step with of_eq_ok hget as ⟨r, cache1, hr, hs1⟩
+    subst hr
+    subst hs1
+    step*
+    cases r with
+    | Ok o =>
+      obtain ⟨hle, hbound⟩ := h_ok hle_self hne o rfl
+      have hctx_ok := h_ctx.1 (Or.inl rfl) o s1
+      step with of_eq_ok hctx_ok as ⟨r1, hr1⟩
+      subst hr1
+      have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Ok o :
+          core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =
+          ok (.Continue o) := rfl
+      step with of_eq_ok hbr as ⟨cf, hcf⟩
+      subst hcf
+      step with (of_eq_ok (by
+        show UScalar.sub new_boot_level cache1.current =
+          ok ⟨BitVec.ofNat _ (new_boot_level.val - cache1.current.val)⟩
+        simp only [UScalar.sub, not_lt.2 hle, ↓reduceIte])) as ⟨i1, hi1⟩
+      have hi1_val : i1.val = new_boot_level.val - cache1.current.val := by
+        rw [hi1]
+        have hb := new_boot_level.hBounds
+        simp only [UScalar.val, BitVec.toNat_ofNat]
+        exact Nat.mod_eq_of_lt (by simp only [UScalar.val] at hb ⊢; omega)
+      obtain ⟨vd, hd, hsp, hvd, -⟩ := h_split.2 cache1.cache i1 (by omega)
+      step with of_eq_ok hsp as ⟨vd', hd', hvd', _⟩
+      subst hvd'
+      step*
+    | Err e =>
+      have hwe := h_err hle_self hne e rfl
+      obtain ⟨e', he', hroot⟩ := h_ctx.2 e s1 hwe
+      step with of_eq_ok he' as ⟨r1, hr1⟩
+      subst hr1
+      have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+          core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =
+          ok (.Break (.Err e')) := rfl
+      step with of_eq_ok hbr as ⟨cf, hcf⟩
+      subst hcf
+      have hfr : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame anyhow.Error) (.Err e') = ok (.Err e') := by
+        simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from, bind_tc_ok]
+      step with of_eq_ok hfr as ⟨r2, hr2⟩
+      subst hr2
+      step*
+  · rename_i hfalse
+    have hnot : ¬ (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []) :=
+      fun h => hfalse (hacc_iff.mpr h)
+    obtain ⟨n, hn, -⟩ := h_len self.cache
+    step with le_level_spec h_cmp as ⟨b1⟩
+    split
+    · step with max_level_spec h_max as ⟨lf⟩
+      step with le_level_spec h_cmp as ⟨b2⟩
+      split
+      · step with of_eq_ok hn as ⟨i, _⟩
+        step*
+      · step*
+    · step*
+
+end keystore2.boot_level_keys.BootLevelKeyCache

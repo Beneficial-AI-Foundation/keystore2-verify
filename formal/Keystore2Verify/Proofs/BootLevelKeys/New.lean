@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.BootLevelKeys
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -37,3 +39,37 @@ theorem BootLevelKeyCache_new_ok (view : View)
   · simpa [hv] using hv'
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
+open keystore2.alloc.collections.vec_deque
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::new`**
+
+Creates a cache initialized at boot level `0` whose queue contains exactly `[level_zero_key]`.
+The queue contents come from the external `VecDeque::new` (`h_new`) and `VecDeque::push_back`
+(`h_push`) contracts over the queue view `view`.
+Intent: boot_level_keys.rs:201-205. -/
+@[step]
+theorem new_spec (view : View)
+    (h_new : ZVecQueueNewSpec view)
+    (h_push : ZVecQueuePushBackSpec view)
+    (level_zero_key : keystore2_crypto.zvec.ZVec) :
+    new level_zero_key ⦃ (result : BootLevelKeyCache) =>
+      result.current.val = 0 ∧
+      view result.cache = [level_zero_key] ⦄ := by
+  obtain ⟨q, hq, hv⟩ := h_new
+  have hb : (view q).length < queueBound := by
+    rw [hv]
+    simp only [List.length_nil, queueBound]
+    scalar_tac
+  obtain ⟨q', hq', hv'⟩ := h_push q level_zero_key hb
+  unfold new
+  step with of_eq_ok hq as ⟨c, hc⟩
+  subst hc
+  step with of_eq_ok hq' as ⟨c1, hc1⟩
+  subst hc1
+  step*
+
+end keystore2.boot_level_keys.BootLevelKeyCache
