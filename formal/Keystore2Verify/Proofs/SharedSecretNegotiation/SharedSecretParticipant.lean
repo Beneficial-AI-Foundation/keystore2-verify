@@ -34,9 +34,10 @@ theorem clone_spec (self : SharedSecretParticipant)
   cases self with
   | Aidl a =>
     have h := hs a rfl a
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Aidl a) ?_ rfl
     unfold clone
-    simp [h]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨x, hx⟩
+    subst hx
+    rfl
   | Hidl b p =>
     refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Hidl b p) ?_ rfl
     unfold clone
@@ -69,7 +70,10 @@ theorem eq_spec (self other : SharedSecretParticipant)
     cases other with
     | Aidl c =>
       have h := hs a c rfl rfl a c
-      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, h]
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨x, hx⟩
+      subst hx
+      simp
     | Hidl c q => simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
   | Hidl b p =>
     cases other with
@@ -82,9 +86,11 @@ theorem eq_spec (self other : SharedSecretParticipant)
           core.cmp.impls.PartialEqBool.eq, hpe, core.cmp.PartialEqUsize, Prod.ext_iff]
         by_cases h1 : p.1 = q.1
         · simp only [h1, ↓reduceIte]
-          exact Keystore2Verify.SpecStyle.spec_of_ok rfl (by simp)
+          rw [WP.spec_ok]
+          simp
         · simp only [h1, ↓reduceIte]
-          exact Keystore2Verify.SpecStyle.spec_of_ok rfl (by simp)
+          rw [WP.spec_ok]
+          simp
       · simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
           core.cmp.impls.PartialEqBool.eq, hbc]
 
@@ -122,8 +128,10 @@ theorem cmp_spec (self other : SharedSecretParticipant)
     cases other with
     | Aidl c =>
       have h := hs a c rfl rfl a c
-      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift, h,
-        participantOrd]
+      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨x, hx⟩
+      subst hx
+      simp [participantOrd]
     | Hidl c q =>
       simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
         participantOrd, hlt]
@@ -143,7 +151,9 @@ theorem cmp_spec (self other : SharedSecretParticipant)
       | eq =>
         have hbc' : b = c := compare_eq_iff_eq.1 hc
         subst hbc'
-        exact Keystore2Verify.SpecStyle.spec_of_ok (hp b p q rfl rfl p q) rfl
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hp b p q rfl rfl p q) as ⟨y, hy⟩
+        subst hy
+        rfl
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpOrd
 
@@ -162,9 +172,10 @@ theorem partial_cmp_spec (self other : SharedSecretParticipant)
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
   obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 h
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := some o) ?_ ⟨o, ho, rfl⟩
   unfold partial_cmp
-  simp [ho]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ho as ⟨x, hx⟩
+  subst hx
+  exact ⟨x, ho, rfl⟩
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
 
