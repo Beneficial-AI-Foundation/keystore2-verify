@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -12,11 +17,19 @@ The key descriptor of an internal key and the key lookup by descriptor.
 Source: "keystore2/src/raw_device.rs"
 -/
 
-namespace keystore2.raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+namespace keystore2.raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
+namespace CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 open Aeneas Aeneas.Std Result
 open android_system_keystore2.aidl.android.system.keystore2
 
-/-- **Spec theorem for `keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc::{impl core::ops::function::FnOnce<(&'_0 android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor, core::option::Option<keystore2::permission::KeyPermSet>), core::result::Result<(), anyhow::Error>> for keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc::{closure}}::call_once`**
+/-- **Spec theorem for
+`keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc::{impl
+core::ops::function::FnOnce<(&'_0
+android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor,
+core::option::Option<keystore2::permission::KeyPermSet>),
+core::result::Result<(), anyhow::Error>> for
+keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc::{closure}}::
+call_once`**
 
 exact: The internal lookup callback grants the database load for every descriptor and grant set.
 Intent: raw_device.rs:150-157. -/
@@ -26,11 +39,13 @@ theorem call_once_spec (c : raw_device.KeyMintDevice.lookup_from_desc.closure)
     call_once c (key, grants) ⦃ (result : core.result.Result Unit anyhow.Error) =>
       result = .Ok () ⦄ := by
   unfold call_once
-  unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnMutPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_mut
-  unfold raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
+  open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts in
+  unfold CoreOpsFunctionFnMutPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_mut
+    CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
   step*
 
-end keystore2.raw_device.KeyMintDevice.lookup_from_desc.closure.Insts.CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+end CoreOpsFunctionFnOncePairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+end keystore2.raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
 
 namespace keystore2.raw_device.KeyMintDevice
 open Aeneas Aeneas.Std Result
@@ -40,7 +55,8 @@ open lookup_from_desc.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-/-- **Spec theorem for `keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::internal_descriptor`**
+/-- **Spec theorem for
+`keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::internal_descriptor`**
 
 conditional: `internal_descriptor alias` returns the key descriptor with the domain `APP` (0),
 the namespace `AID_KEYSTORE` (1017, the uid of keystore), the alias `alias` and no blob.
@@ -61,7 +77,8 @@ theorem internal_descriptor_spec (h : ExternalsMore.DomainAppAidKeystoreSpec) (�
   subst_vars
   rfl
 
-/-- **Spec theorem for `keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc`**
+/-- **Spec theorem for
+`keystore2::raw_device::{keystore2::raw_device::KeyMintDevice}::lookup_from_desc`**
 
 boundary(AID_KEYSTORE): the statement pins the value `k` of the external constant
 `rustutils::android::users::AID_KEYSTORE` (utils.rs:553), which the translation keeps opaque
