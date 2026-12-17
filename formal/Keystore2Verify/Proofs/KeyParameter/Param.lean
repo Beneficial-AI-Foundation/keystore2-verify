@@ -47,8 +47,12 @@ theorem key_parameter_value_spec (self : key_parameter.KeyParameter) :
 
 `into_key_parameter` converts the value of the parameter and drops the security level: the result
 is the KeyMint parameter with the tag of the value (`tagNum`) and its union arm (`kmArm`).
-Hypothesis: the contract for the conversion `From<KeyParameterValue>` for the KeyMint
-`KeyParameter`, which the extraction leaves opaque.
+Because the macro-generated `From<KeyParameterValue> for KmKeyParameter` conversion is left opaque
+by extraction, the converted `tag`/`value` result comes directly from its contract
+(`KmParamFromValueContract`); the extracted `into_key_parameter` only forwards `self.value` to that
+conversion and drops `self.security_level`.
+Hypothesis: the contract `KmParamFromValueContract` for opaque
+`From<KeyParameterValue> for KmKeyParameter`.
 Intent: the doc comment key_parameter.rs:1105 (the KeyMint wire type of the parameter) and the
 expansion of the conversion documented at key_parameter.rs:557-570; the tests
 `test_convert_to_wire_*` (key_parameter/wire_tests.rs:26-78). -/
@@ -65,7 +69,11 @@ theorem into_key_parameter_spec (self : key_parameter.KeyParameter)
 
 `into_authorization` returns the authorization with the security level of the parameter and the
 converted value: the KeyMint parameter with the tag of the value (`tagNum`) and its union arm
-(`kmArm`). Hypothesis: the contract for the conversion.
+(`kmArm`). Because `From<KeyParameterValue> for KmKeyParameter` is left opaque by extraction, the
+converted `keyParameter` field comes directly from its contract (`KmParamFromValueContract`), while
+the extracted `into_authorization` proves the pairing with `self.security_level`.
+Hypothesis: `KmParamFromValueContract`, the contract for opaque
+`From<KeyParameterValue> for KmKeyParameter`.
 Intent: the doc comment key_parameter.rs:1110-1112 (an internal parameter becomes the
 `Authorization` wire type with its security level) and key_parameter.rs:557-570. -/
 @[step]
