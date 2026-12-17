@@ -45,31 +45,3 @@ recall partial_cmp_spec (self other : SharedSecretParticipant)
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
-
-namespace Keystore2Verify.SharedSecretNegotiation
-
-section SharedSecretParticipant
-open Aeneas Aeneas.Std Result keystore2
-open shared_secret_negotiation
-open Keystore2Verify.LegacyImporter
-open SharedSecretParticipant.Insts
-
-recall participant_eq_aidl (s t : String) :
-    CoreCmpPartialEqSharedSecretParticipant.eq (.Aidl s) (.Aidl t) =
-      alloc.string.String.Insts.CoreCmpPartialEqString.eq s t
-
-recall participant_eq_hidl_pair (b : Bool) (p q : Std.Usize × Std.Usize) :
-    CoreCmpPartialEqSharedSecretParticipant.eq (.Hidl b p) (.Hidl b q) =
-      Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize p q
-
-recall participant_cmp_aidl (s t : String) :
-    CoreCmpOrd.cmp (.Aidl s) (.Aidl t) = alloc.string.String.Insts.CoreCmpOrd.cmp s t
-
-recall participant_cmp_hidl_pair (b c : Bool) (p q : Std.Usize × Std.Usize)
-    (h : Bool.Insts.CoreCmpOrd.cmp b c = ok Ordering.eq) :
-    CoreCmpOrd.cmp (.Hidl b p) (.Hidl c q) =
-      Pair.Insts.CoreCmpOrd.cmp core.cmp.OrdUsize core.cmp.OrdUsize p q
-
-end SharedSecretParticipant
-
-end Keystore2Verify.SharedSecretNegotiation
