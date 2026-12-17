@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.SwKeyblob.TagType
 import Keystore2Verify.Proofs.SwKeyblob.AddDerLen
 import Keystore2Verify.Proofs.SwKeyblob.Pkcs8WrapNistKey
@@ -11,6 +16,12 @@ import Keystore2Verify.Proofs.SwKeyblob.ConsumeBlob
 import Keystore2Verify.Proofs.SwKeyblob.ComputeHmac
 import Keystore2Verify.Proofs.SwKeyblob.NewFromSerialized
 import Keystore2Verify.Proofs.SwKeyblob.ExportKey
+
+/-!
+# Exported statements for `SwKeyblob`
+
+The statements of `Proofs/SwKeyblob/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2

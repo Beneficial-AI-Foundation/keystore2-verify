@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SwKeyblob
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobExportBody
 import Keystore2Verify.Proofs.SwKeyblob.Pkcs8WrapNistKey
@@ -5,18 +10,18 @@ import Keystore2Verify.Proofs.Lemmas.SwKeyblobExportWrap
 import Keystore2Verify.Proofs.SwKeyblob.NewFromSerialized
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
+/-! The forward statements fix outcomes of the calls that `export_key` makes and say what it
+returns. The success inverses instead start from the returned value. `ParsesTo` is the call of
+`new_from_serialized`, `comb` is the hardware enforced parameters followed by the software enforced
+ones, and the tag lookups are `get_tag_value` on `comb`. Its existence witnesses model capacity, not
+Rust byte capacity or allocation success. Outcomes of opaque calls are explicit hypotheses in the
+forward statements and recovered witnesses in the inverses. -/
+
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open alloc.vec
-
-/-! The forward statements fix outcomes of the calls that `export_key` makes and say what it
-returns. The success inverses instead start from the returned value. `ParsesTo` is the call of `new_from_serialized`, `comb` is the hardware
-enforced parameters followed by the software enforced ones, and the tag lookups are
-`get_tag_value` on `comb`. Its existence witnesses model capacity, not Rust byte capacity or
-allocation success. Outcomes of opaque calls are explicit hypotheses in the forward statements
-and recovered witnesses in the inverses. -/
 
 /-- conditional: if `export_key` returns `Ok`, the blob passed the MAC check. There is a hidden
 input `hidden`, the outcome of `hidden_params` on `params` (`HiddenOf`), such that the blob has at
@@ -125,7 +130,6 @@ theorem export_key_err_no_algorithm (root : anyhow.Error → ErrRoot) (hspecs : 
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 
-set_option maxHeartbeats 1000000 in
 /-- conditional: if the returned `ALGORITHM` value is not `Algorithm` of AES, triple DES, HMAC, RSA
 or EC (ML-DSA, any other integer, or a value of another kind), `export_key` returns an error whose
 root cause is `INVALID_KEY_BLOB`. Hypotheses: as for `export_key_err_no_algorithm`, with
@@ -147,6 +151,9 @@ theorem export_key_err_algorithm (root : anyhow.Error → ErrRoot) (hspecs : Blo
   obtain ⟨e1, he1, hr1⟩ := hctx e0 s0
   refine ⟨e1, ?_, by unfold IsBlobErr; rw [hr1, hr0]⟩
   unfold sw_keyblob.export_key
+  simp only [lift, core.result.Result.Insts.CoreOpsTry.branch, core.option.Option.ok_or_else,
+    ite_self, arg_new_debug_eq, args_new_eq, bind_ok, Std.bind_assoc, hh, hn, hex, hcs, hget,
+    uncurry_apply_pair]
   cases v with
   | Algorithm a =>
     have n32 : a ≠ 32#i32 := fun h => hv ⟨a, rfl, Or.inl (Or.inl h)⟩
@@ -154,15 +161,13 @@ theorem export_key_err_algorithm (root : anyhow.Error → ErrRoot) (hspecs : Blo
     have n128 : a ≠ 128#i32 := fun h => hv ⟨a, rfl, Or.inl (Or.inr (Or.inr h))⟩
     have n1 : a ≠ 1#i32 := fun h => hv ⟨a, rfl, Or.inr (Or.inl h)⟩
     have n3 : a ≠ 3#i32 := fun h => hv ⟨a, rfl, Or.inr (Or.inr h)⟩
-    simp [lift, hh, hn, hex, hcs, hget, core.result.Result.Insts.CoreOpsTry.branch,
-      core.option.Option.ok_or_else]
+    dsimp only
     split <;> first
       | (simp [he0, hs0, core.hint.must_use, he1]; done)
       | exact absurd rfl n32 | exact absurd rfl n33 | exact absurd rfl n128
       | exact absurd rfl n1 | exact absurd rfl n3
   | _ =>
-    simp [lift, hh, hn, hex, hcs, hget, core.result.Result.Insts.CoreOpsTry.branch,
-      core.option.Option.ok_or_else, he0, hs0, core.hint.must_use, he1]
+    simp [he0, hs0, core.hint.must_use, he1]
 
 /-- conditional: for an AES, triple DES or HMAC key, `export_key` returns `Ok` of the format
 `RAW`, the key material of the blob without change, and the two parameter lists joined (hardware
@@ -182,8 +187,9 @@ theorem export_key_ok_raw (hclone : KeyParameterCloneSpec) (data : Slice Std.U8)
   obtain ⟨cs, hex, hcs⟩ := ek_comb hclone kb comb hcomb
   refine ⟨cs, ?_, by rw [← hcs]; simp [Vec.deref]⟩
   unfold sw_keyblob.export_key
-  simp [lift, hh, hn, hex, hcs, hget, core.result.Result.Insts.CoreOpsTry.branch,
-    core.option.Option.ok_or_else]
+  simp only [lift, core.result.Result.Insts.CoreOpsTry.branch, core.option.Option.ok_or_else,
+    ite_self, arg_new_debug_eq, args_new_eq, bind_ok, Std.bind_assoc, hh, hn, hex, hcs, hget,
+    uncurry_apply_pair]
   rcases ha with rfl | rfl | rfl <;>
     simp [algAES, algTripleDes, algHMAC, KeyFormat.KeyFormat.RAW, I32.ofInt, IScalar.ofInt,
       IScalar.ofIntCore]
@@ -272,9 +278,12 @@ theorem export_key_err_curve (root : anyhow.Error → ErrRoot) (hspecs : BlobErr
       hcv ⟨c, rfl, Or.inr ⟨_, Or.inr (Or.inr (Or.inl ⟨by simp [h, EcCurve.EcCurve.P_384], rfl⟩))⟩⟩
     have n3 : c ≠ 3#i32 := fun h =>
       hcv ⟨c, rfl, Or.inr ⟨_, Or.inr (Or.inr (Or.inr ⟨by simp [h, EcCurve.EcCurve.P_521], rfl⟩))⟩⟩
-    simp [lift, hh, hn, hex, hcs, hget, hcurve, core.result.Result.Insts.CoreOpsTry.branch,
-      core.option.Option.ok_or_else, algEC, KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt,
-      IScalar.ofIntCore]
+    simp only [lift, core.result.Result.Insts.CoreOpsTry.branch, core.option.Option.ok_or_else,
+      ite_self, arg_new_debug_eq, args_new_eq, bind_ok, Std.bind_assoc, KeyFormat.KeyFormat.PKCS8,
+      I32.ofInt, IScalar.ofInt, IScalar.ofIntCore, IScalarTy.I32_numBits_eq, Nat.reducePow,
+      Int.reducePow, Int.reduceMod, Int.toNat_one, Fin.mk_one, Fin.isValue,
+      BitVec.reduceBitVecOfFin, hh, hn, hex, hcs, hget, algEC, Int.reduceToNat, Fin.reduceFinMk,
+      hcurve, uncurry_apply_pair]
     split <;> first
       | (simp [he0, hs0, core.hint.must_use, he1]; done)
       | exact absurd rfl n4 | exact absurd rfl n0 | exact absurd rfl n1 | exact absurd rfl n2
@@ -412,7 +421,6 @@ theorem export_key_err_nist_body_len (root : anyhow.Error → ErrRoot)
        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
        core.convert.FromSame.from])
 
-set_option maxHeartbeats 400000 in
 /-- Recover the parse and the actual tag lookups from the returned triple. NIST wrapping
 specifies bytes constructed by this function, not whether an ASN.1 decoder accepts them. -/
 theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice Std.U8)
@@ -458,19 +466,20 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
   subst hr hd
   have h := h0
   unfold sw_keyblob.export_key at h
-  simp [lift, hh, hn, hex, core.result.Result.Insts.CoreOpsTry.branch] at h
+  simp only [lift, core.result.Result.Insts.CoreOpsTry.branch, arg_new_debug_eq, args_new_eq,
+    bind_ok, hh, hn, hex] at h
   cases hg : sw_keyblob.get_tag_value (Vec.deref cs0) Tag.Tag.ALGORITHM with
   | vis i k => simp [hg] at h
   | div => simp [hg] at h
   | ret o =>
     cases o with
     | none =>
-      simp [hg, core.option.Option.ok_or_else,
+      simp only [hg, core.option.Option.ok_or_else,
         sw_keyblob.export_key.closure.Insts.CoreOpsFunctionFnOnceTupleError.call_once,
-        core.hint.must_use,
+        core.hint.must_use, bind_ok, Std.bind_assoc, ite_self,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from] at h
-      exact absurd h (by repeat (apply bind_ne_ok; intro _); simp)
+        core.convert.FromSame.from, bind_tc_ok, uncurry_apply_pair] at h
+      exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp)
     | some v =>
       cases v with
       | Algorithm a =>
@@ -478,7 +487,7 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
         · obtain ⟨c, hc, hcv⟩ := export_key_ok_raw hclone data params kb hp' (Vec.deref cs0) hcomb
             a hg hRaw
           rw [hc] at h0
-          simp at h0
+          simp only [ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h0
           obtain ⟨rfl, rfl, rfl⟩ := h0
           have hd : Vec.deref c = Vec.deref cs0 := by
             apply Slice.ext; simp [Vec.deref, hcv]
@@ -496,13 +505,16 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
             | ret o2 =>
               cases o2 with
               | none =>
-                simp [hg, hg2, core.option.Option.ok_or_else, algEC, KeyFormat.KeyFormat.PKCS8,
-                  I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                simp only [hg, algEC, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                  IScalarTy.I32_numBits_eq, Nat.reducePow, Int.reducePow, Int.reduceMod,
+                  Int.reduceToNat, Fin.reduceFinMk, BitVec.reduceBitVecOfFin,
+                  core.option.Option.ok_or_else, ite_self, core.hint.must_use, bind_ok, hg2,
                   sw_keyblob.export_key.closure_1.Insts.CoreOpsFunctionFnOnceTupleError.call_once,
-                  core.hint.must_use,
+                  Std.bind_assoc,
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                  core.convert.FromSame.from] at h
-                exact absurd h (by repeat (apply bind_ne_ok; intro _); simp)
+                  core.convert.FromSame.from, bind_tc_ok, uncurry_apply_pair,
+                  KeyFormat.KeyFormat.PKCS8, Int.toNat_one, Fin.mk_one, Fin.isValue] at h
+                exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp)
               | some cv =>
                 cases cv with
                 | EcCurve c =>
@@ -511,7 +523,7 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
                     obtain ⟨c', hc', hcv⟩ := export_key_ok_curve25519 hclone data params kb hp'
                       (Vec.deref cs0) hcomb hg hg2
                     rw [hc'] at h0
-                    simp at h0
+                    simp only [ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at h0
                     obtain ⟨rfl, rfl, rfl⟩ := h0
                     have hd : Vec.deref c' = Vec.deref cs0 := by
                       apply Slice.ext; simp [Vec.deref, hcv]
@@ -521,16 +533,21 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
                     · obtain ⟨alg, hc⟩ := hN
                       have hc0 := hc
                       rcases hc0 with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-                      · simp [hg, hg2, core.option.Option.ok_or_else, algEC,
-                          KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
-                          EcCurve.EcCurve.P_224, EcCurve.EcCurve.P_256,
-                          EcCurve.EcCurve.P_384, EcCurve.EcCurve.P_521] at h
+                      · simp only [hg, algEC, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                          IScalarTy.I32_numBits_eq, Nat.reducePow, Int.reducePow, Int.reduceMod,
+                          Int.reduceToNat, Fin.reduceFinMk, BitVec.reduceBitVecOfFin,
+                          core.option.Option.ok_or_else, ite_self, hg2, EcCurve.EcCurve.P_224,
+                          EuclideanDomain.zero_mod, Int.toNat_zero, Fin.zero_eta, Fin.isValue,
+                          EcCurve.EcCurve.P_256, Int.toNat_one, Fin.mk_one, EcCurve.EcCurve.P_384,
+                          EcCurve.EcCurve.P_521, Std.bind_assoc, bind_ok, uncurry_apply_pair,
+                          KeyFormat.KeyFormat.PKCS8] at h
                         obtain ⟨r3, hw, h'⟩ := bind_eq_ok_inv _ _ _ h
                         cases r3 with
                         | Err e =>
                           simp [from_residual_err] at h'
                         | Ok w =>
-                          simp at h'
+                          simp only [bind_ok, ok.injEq, core.result.Result.Ok.injEq,
+                            Prod.mk.injEq] at h'
                           obtain ⟨hf, rfl, rfl⟩ := h'
                           have hwb : wrapBody alg (Vec.deref kb.key_material) = ok (.Ok w) := by
                             rw [← wrap_eq_body (Vec.deref kb.key_material) _ alg hc]
@@ -542,15 +559,18 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
                           obtain ⟨out0, hout0, hnum⟩ :=
                             pkcs8_wrap_nist_key_ok (Vec.deref kb.key_material) _ alg hc hbody
                           rw [hw'] at hout0
-                          simp at hout0
+                          simp only [ok.injEq, core.result.Result.Ok.injEq] at hout0
                           subst hout0
                           refine ⟨hcomb, Or.inr ⟨hg, ?_, _, hg2, Or.inr ⟨alg, hc, hw', ?_⟩⟩⟩
                           · simpa [KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt,
                               IScalar.ofIntCore] using hf.symm
                           · simpa [Vec.deref] using hnum
-                    · simp [hg, hg2, core.option.Option.ok_or_else, algEC,
-                        KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt,
-                        IScalar.ofIntCore] at h
+                    · simp only [hg, algEC, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                        IScalarTy.I32_numBits_eq, Nat.reducePow, Int.reducePow, Int.reduceMod,
+                        Int.reduceToNat, Fin.reduceFinMk, BitVec.reduceBitVecOfFin,
+                        core.option.Option.ok_or_else, ite_self, hg2, Std.bind_assoc, bind_ok,
+                        uncurry_apply_pair, KeyFormat.KeyFormat.PKCS8, Int.toNat_one, Fin.mk_one,
+                        Fin.isValue] at h
                       have n0 : c ≠ 0#i32 :=
                         fun h => hN ⟨_, Or.inl ⟨by simp [h, EcCurve.EcCurve.P_224], rfl⟩⟩
                       have n1 : c ≠ 1#i32 :=
@@ -564,29 +584,38 @@ theorem export_key_ok_of_result (hclone : KeyParameterCloneSpec) (data : Slice S
                         | exact absurd rfl n0 | exact absurd rfl n1 | exact absurd rfl n2
                         | exact absurd rfl n3
                         | (exfalso; revert h
-                           simp [core.hint.must_use]
+                           simp only [core.hint.must_use, bind_ok, imp_false]
                            intro h
-                           exact absurd h (by repeat (apply bind_ne_ok; intro _); simp))
+                           exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp))
                 | _ =>
-                  simp [hg, hg2, core.option.Option.ok_or_else, algEC, KeyFormat.KeyFormat.PKCS8,
-                    I32.ofInt, IScalar.ofInt, IScalar.ofIntCore, core.hint.must_use] at h
-                  all_goals exact absurd h (by repeat (apply bind_ne_ok; intro _); simp)
+                  simp only [hg, algEC, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                    IScalarTy.I32_numBits_eq, Nat.reducePow, Int.reducePow, Int.reduceMod,
+                    Int.reduceToNat, Fin.reduceFinMk, BitVec.reduceBitVecOfFin,
+                    core.option.Option.ok_or_else, ite_self, core.hint.must_use, bind_ok, hg2,
+                    Std.bind_assoc, uncurry_apply_pair, KeyFormat.KeyFormat.PKCS8, Int.toNat_one,
+                    Fin.mk_one, Fin.isValue] at h
+                  all_goals exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp)
           · have n32 : a ≠ 32#i32 := fun h => hRaw (Or.inl h)
             have n33 : a ≠ 33#i32 := fun h => hRaw (Or.inr (Or.inl h))
             have n128 : a ≠ 128#i32 := fun h => hRaw (Or.inr (Or.inr h))
             have n3 : a ≠ 3#i32 := hEC
-            simp [hg, core.option.Option.ok_or_else] at h
+            simp only [hg, core.option.Option.ok_or_else, ite_self, Std.bind_assoc, bind_ok,
+              uncurry_apply_pair] at h
             split at h <;> first
               | exact absurd (Or.inl rfl) hRaw | exact absurd (Or.inr (Or.inl rfl)) hRaw
               | exact absurd (Or.inr (Or.inr rfl)) hRaw | exact absurd rfl hEC
               | (exfalso; revert h
-                 simp [core.hint.must_use, KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt,
-                   IScalar.ofIntCore]
+                 simp only [KeyFormat.KeyFormat.PKCS8, I32.ofInt, IScalar.ofInt, IScalar.ofIntCore,
+                   IScalarTy.I32_numBits_eq, Nat.reducePow, Int.reducePow, Int.reduceMod,
+                   Int.toNat_one, Fin.mk_one, Fin.isValue, BitVec.reduceBitVecOfFin,
+                   IScalar.mk.injEq, BitVec.reduceEq, imp_self, core.hint.must_use, bind_ok,
+                   imp_false]
                  intro h
-                 exact absurd h (by repeat (apply bind_ne_ok; intro _); simp))
+                 exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp))
       | _ =>
-        simp [hg, core.option.Option.ok_or_else, core.hint.must_use] at h
-        all_goals exact absurd h (by repeat (apply bind_ne_ok; intro _); simp)
+        simp only [hg, core.option.Option.ok_or_else, ite_self, core.hint.must_use, bind_ok,
+          Std.bind_assoc, uncurry_apply_pair] at h
+        all_goals exact absurd h (by (repeat (apply bind_ne_ok; intro _)); simp)
 
 end Keystore2Verify.SwKeyblob
 
@@ -734,7 +763,7 @@ theorem export_key_spec (data : Slice Std.U8) (params : Slice KeyParam)
               cs.val = comb.val) ∧
           (0xffff < (pkcs8Body (nums alg.val) (nums kb.key_material.val)).length →
             ∃ e, result = .Err e ∧ IsBlobErr root e))))
-  show export_key data params ⦃ Post ⦄
+  change export_key data params ⦃ Post ⦄
   obtain ⟨r_kb, hp_all⟩ := h_parse
   obtain ⟨hidden, ⟨rots, hv, hrots, hhid, hhid_eq⟩, hnfs⟩ := hp_all
   have hp_this : ParsesTo data params (ok r_kb) :=

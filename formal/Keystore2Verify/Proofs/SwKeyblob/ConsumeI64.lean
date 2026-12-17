@@ -1,5 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobReaders
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::sw_keyblob::consume_i64`
+
+Specifications for parsing a little-endian `i64` from a keyblob.
+
+Source: "keystore2/src/sw_keyblob.rs"
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -36,11 +49,14 @@ theorem consume_i64_ok (hsize : SizeOfSpec Std.I64 8) (hfrom : CoreNumI64FromNeB
   rw [show sw_keyblob.consume_i64.LEN = ok n from by
     unfold sw_keyblob.consume_i64.LEN; exact hn]
   have hlt : ¬ data.val.length < 8 := by omega
-  simp [hlt, h, core.slice.index.SliceIndexRangeToUsizeSlice.index,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index, hn4,
-    core.array.TryFromArrayCopySlice.try_from]
+  simp only [UScalar.lt_equiv, Usize.ofNatCore_val_eq, arg_new_display_eq, args_new_eq, bind_ok,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, core.slice.index.SliceIndexRangeToUsizeSlice.index,
+    Slice.length, List.slice_zero_j, core.array.TryFromArrayCopySlice.try_from,
+    UScalar.ofNatCore_val_eq, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+    core.slice.index.SliceIndexRangeFromUsizeSlice.index, hn4, hlt, ↓reduceIte, h, Slice.from_val,
+    List.length_take, inf_of_le_left, ↓reduceDIte]
   have hl : (data.val.take 8).length = 8 := by simp; omega
-  simp [core.result.Result.unwrap]
+  simp only [core.result.Result.unwrap, bind_ok]
   obtain ⟨x, hx, hbv⟩ := hfrom (Array.from (List.take 8 data.val) (by simpa using hl))
   refine ⟨x, data.drop n, by simp [hx], ?_, by simp [hn4]⟩
   have h1 := congrArg BitVec.toNat hbv

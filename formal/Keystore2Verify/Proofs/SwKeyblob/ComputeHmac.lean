@@ -1,13 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobParseHmac
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-! Equations involving `data ++ hd` use the Aeneas vector capacity. A slice witnessing that
+concatenation need not fit Rust's `isize::MAX` byte bound or be allocatable on a device. -/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-
-/-! Equations involving `data ++ hd` use the Aeneas vector capacity. A slice witnessing that
-concatenation need not fit Rust's `isize::MAX` byte bound or be allocatable on a device. -/
 
 /-- The slice of a vector that holds the bytes `msg`. -/
 private theorem deref_eq_of_val (c : alloc.vec.Vec Std.U8) (msg : Slice Std.U8)
@@ -122,13 +127,14 @@ theorem compute_hmac_ok_of_result (htrunc : AllocVecTruncateSpec) (data : Slice 
             obtain ⟨t', ht', htv⟩ := compute_hmac_ok htrunc data hidden hd tag
               (alloc.vec.Vec.deref c) hs (by simp [alloc.vec.Vec.deref, hcv]) hr
             rw [ht'] at h
-            simp at h
+            simp only [ok.injEq, core.result.Result.Ok.injEq] at h
             subst h
             exact ⟨tag, hs, by simp [alloc.vec.Vec.deref, hcv], hr, htv⟩
           | Err e =>
             unfold sw_keyblob.KeyBlob.compute_hmac at h
-            simp [hs, hv, hc, hr, core.result.Result.Insts.CoreOpsTry.branch,
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
+            simp only [hs, core.result.Result.Insts.CoreOpsTry.branch, hv,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+              bind_ok, core.convert.FromSame.from, bind_tc_ok, hc, hr] at h
             revert h
             cases anyhow.Error.Insts.CoreConvertFrom.from
               keystore2_crypto.error.Error.Insts.CoreErrorError e <;> simp

@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobReaders
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeU32
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::sw_keyblob::consume_blob`
+
+Specifications for parsing a length-prefixed byte slice from a keyblob.
+
+Source: "keystore2/src/sw_keyblob.rs"
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -127,8 +140,14 @@ theorem consume_blob_ok (hsize : SizeOfSpec Std.U32 4) (hfrom : CoreNumU32FromNe
   obtain ⟨v, hv, hvv⟩ := to_vec_u8 (Slice.from (List.slice next.val z.val blob.val)
     (by have := Slice.length_ineq blob; simp [List.slice]; omega))
   unfold sw_keyblob.consume_blob
-  simp [hx, hy, core.result.Result.Insts.CoreOpsTry.branch, lift, hyeq, hyn, hz, hle,
-    core.slice.index.SliceIndexRangeUsizeSlice.index, hle1, hle2, hv]
+  simp only [hx, core.result.Result.Insts.CoreOpsTry.branch, lift, bne_iff_ne, ne_eq,
+    UScalar.neq_to_neq_val, arg_new_display_eq, args_new_eq, bind_ok, gt_iff_lt, UScalar.lt_equiv,
+    Usize.ofNatCore_val_eq, Slice.index_SliceIndexRangeUsizeSliceInst,
+    core.slice.index.SliceIndexRangeUsizeSlice.index, UScalar.le_equiv, Slice.length, ite_not,
+    UScalarTy.U32_numBits_eq, UScalarTy.Usize_numBits_eq, System.Platform.le_numBits,
+    UScalar.cast_val_mod_pow_greater_numBits_eq, uncurry_apply_pair, hy, hyeq, ↓reduceIte, hyn, hz,
+    hle, hle1, hle2, and_self, hv, ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq, and_assoc,
+    exists_and_left, ↓existsAndEq, true_and, exists_eq_left']
   refine ⟨?_, ?_⟩
   · simp [hvv, List.slice, hzv, hxv]
   · simp [hzv, hxv, hd2']

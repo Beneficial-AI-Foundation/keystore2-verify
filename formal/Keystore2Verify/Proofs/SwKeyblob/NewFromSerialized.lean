@@ -1,8 +1,21 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobParseNew
 import Keystore2Verify.Proofs.SwKeyblob.ComputeHmac
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeU8
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeVec
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeyBlob::new_from_serialized`
+
+Specifications for deserializing and authenticating a software keyblob.
+
+Source: "keystore2/src/sw_keyblob.rs"
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -377,15 +390,20 @@ theorem new_from_serialized_ok_mac (hsize : SizeOfSpec Std.U32 4) (hne : Shared0
     have key : ∀ pf, Slice.from (List.take z.val data.val) pf = s :=
       fun pf => Slice.ext _ _ (by simp [hs, hzv])
     unfold sw_keyblob.KeyBlob.new_from_serialized at h
-    simp [hn, hn', mac_len_eq, h12, h13, h21, hlt, hz, hzle, key,
-      core.slice.index.SliceIndexRangeFromUsizeSlice.index,
-      core.slice.index.SliceIndexRangeToUsizeSlice.index] at h
+    simp only [hn, hn', mac_len_eq, UScalar.lt_equiv, Usize.ofNatCore_val_eq, arg_new_display_eq,
+      args_new_eq, bind_ok, hz, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+      core.slice.index.SliceIndexRangeFromUsizeSlice.index, Slice.length,
+      Slice.index_SliceIndexRangeToUsizeSliceInst,
+      core.slice.index.SliceIndexRangeToUsizeSlice.index, List.slice_zero_j, bne_iff_ne, ne_eq,
+      UScalar.neq_to_neq_val, UScalar.ofNatCore_val_eq, core.slice.Slice.is_empty,
+      List.length_eq_zero_iff, decide_eq_true_eq, ite_not, hzle, ↓reduceIte, key, h12, h13, h21,
+      hlt] at h
     rcases result_trichotomy (sw_keyblob.KeyBlob.compute_hmac s hidden) with
       ⟨r, hr⟩ | ⟨x, hr⟩ | hr
     · cases r with
       | Ok m =>
         rw [hr] at h
-        simp [core.result.Result.Insts.CoreOpsTry.branch] at h
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at h
         obtain ⟨b, hb, hbiff⟩ := hne (data.drop z) m
         rw [hb] at h
         by_cases hbt : b = true
@@ -428,16 +446,20 @@ private theorem nfs_pastkey_of_ok (hsize : SizeOfSpec Std.U32 4) (hne : Shared0S
   obtain ⟨data1, hc8, hd1⟩ := consume_u8_ok hfirst data v rest hr
   have hd1' : data1.val = data.val.drop 1 := by rw [hd1, hr]; rfl
   unfold sw_keyblob.KeyBlob.new_from_serialized at h
-  simp [hn, mac_len_eq, h12, h13, h21, hlt, hz, hzle, key, hmc, hb, hc8,
-    core.result.Result.Insts.CoreOpsTry.branch,
+  simp only [hn, mac_len_eq, UScalar.lt_equiv, Usize.ofNatCore_val_eq, arg_new_display_eq,
+    args_new_eq, bind_ok, hz, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+    core.slice.index.SliceIndexRangeFromUsizeSlice.index, Slice.length,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, core.slice.index.SliceIndexRangeToUsizeSlice.index,
+    List.slice_zero_j, core.result.Result.Insts.CoreOpsTry.branch, hc8, bne_iff_ne, ne_eq,
+    UScalar.neq_to_neq_val, UScalar.ofNatCore_val_eq, core.slice.Slice.is_empty,
+    List.length_eq_zero_iff, decide_eq_true_eq,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index] at h
+    core.convert.FromSame.from, bind_tc_ok, ite_not, uncurry_apply_pair, hzle, ↓reduceIte, key, hmc,
+    hb, Bool.false_eq_true, h12, h13, h21, hlt] at h
   by_cases hv : v.val = 0
   · have hv0 : v = 0#u8 := UScalar.eq_of_val_eq (by simpa using hv)
     subst hv0
-    simp [key_blob_version_eq] at h
+    simp only [UScalar.ofNatCore_val_eq, key_blob_version_eq, ↓reduceIte] at h
     rcases result_trichotomy (sw_keyblob.consume_vec data1) with
       ⟨⟨r2, d2⟩, hcv⟩ | ⟨x, hcv⟩ | hcv
     · cases r2 with
@@ -477,28 +499,33 @@ theorem new_from_serialized_ok_layout_of_result (hsize : SizeOfSpec Std.U32 4)
   have hlt : ¬ (data.val.length < 21) := by
     have := hpast.1.1; unfold minBlobLen at this; omega
   unfold sw_keyblob.KeyBlob.new_from_serialized at h
-  simp [hn, mac_len_eq, h12, h13, h21, hlt, hz, hzle, key, hmc, hb, hc8, key_blob_version_eq,
-    hcv, core.result.Result.Insts.CoreOpsTry.branch,
+  simp only [hn, mac_len_eq, UScalar.lt_equiv, Usize.ofNatCore_val_eq, arg_new_display_eq,
+    args_new_eq, bind_ok, hz, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+    core.slice.index.SliceIndexRangeFromUsizeSlice.index, Slice.length,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, core.slice.index.SliceIndexRangeToUsizeSlice.index,
+    List.slice_zero_j, core.result.Result.Insts.CoreOpsTry.branch, hc8, key_blob_version_eq,
+    bne_iff_ne, ne_eq, UScalar.neq_to_neq_val, UScalar.ofNatCore_val_eq, core.slice.Slice.is_empty,
+    List.length_eq_zero_iff, decide_eq_true_eq,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from,
-    core.slice.index.SliceIndexRangeFromUsizeSlice.index,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index] at h
+    core.convert.FromSame.from, bind_tc_ok, ite_not, uncurry_apply_pair, hcv, ↓reduceIte, hzle, key,
+    hmc, hb, Bool.false_eq_true, h12, h13, h21, hlt] at h
   refine ⟨hpast, ?_⟩
   rcases result_trichotomy (sw_keyblob.deserialize_params data2) with
     ⟨⟨r3, d3⟩, h3⟩ | ⟨x, h3⟩ | h3
   · cases r3 with
     | Ok hw =>
       rw [h3] at h
-      simp at h
+      simp only [bind_ok, uncurry_apply_pair] at h
       rcases result_trichotomy (sw_keyblob.deserialize_params d3) with
         ⟨⟨r4, d4⟩, h4⟩ | ⟨x, h4⟩ | h4
       · cases r4 with
         | Ok sw =>
           rw [h4] at h
-          simp at h
+          simp only [bind_ok, uncurry_apply_pair] at h
           by_cases h8 : 8 ≤ d4.val.length
           · by_cases hle : d4.val.length ≤ 8
-            · simp [h8, hle] at h
+            · simp only [h8, ↓reduceIte, bind_ok, Slice.getElem!_val_drop, UScalar.ofNatCore_val_eq,
+                hle, List.drop_of_length_le, ok.injEq, core.result.Result.Ok.injEq] at h
               subst h
               exact ⟨hvv, data2, d3, d4, hd2, h3, h4, by omega⟩
             · exfalso
@@ -513,7 +540,7 @@ theorem new_from_serialized_ok_layout_of_result (hsize : SizeOfSpec Std.U32 4)
         simp at h
     | Err e =>
       rw [h3] at h
-      simp at h
+      simp only [bind_ok, uncurry_apply_pair, ok.injEq, reduceCtorEq] at h
   · rw [h3] at h
     simp at h
   · rw [h3] at h
