@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.DateTime
 import Keystore2Verify.Proofs.DatabaseUtils.SqlField
 
@@ -18,19 +19,7 @@ namespace keystore2.database.KeyMetaEntry
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Database Keystore2Verify.Externals
 
-private lemma i64_add_eq (a b c : Std.I64) (h : a.val + b.val = c.val) : a + b = ok c := by
-  have hs : (a + b) ⦃ r => r = c ⦄ := by
-    step
-    apply IScalar.val_eq_imp
-    omega
-  cases h_eq : a + b with
-  | ret r =>
-    rw [h_eq, WP.spec_ok] at hs
-    rw [hs]
-  | vis _ _ => simp [h_eq] at hs
-  | div => simp [h_eq] at hs
-
-private lemma sqlField_get_dateTime (data : database.utils.SqlField)
+private lemma sqlField_get_dateTime_spec (data : database.utils.SqlField)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
@@ -43,50 +32,50 @@ private lemma sqlField_get_dateTime (data : database.utils.SqlField)
     (hfs : sqlColumn cell vref data ≠ none → DateTimeFromSqlContract vref fsk)
     (hname : ∀ c, sqlColumn cell vref data = some c →
       ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) → ∃ i, c = .integer i) :
-    (∃ i, sqlColumn cell vref data = some (.integer i) ∧
-      database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok i)) ∨
-    ((∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∧
-      ∃ e, database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) := by
+    database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data
+      ⦃ (r : core.result.Result database.DateTime rusqlite.error.Error) =>
+        match r with
+        | .Ok i =>
+          database.utils.SqlField.get database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql data =
+            ok (.Ok i) ∧ sqlColumn cell vref data = some (.integer i)
+        | .Err e =>
+          (∀ i, sqlColumn cell vref data ≠ some (.integer i)) ∧
+          walksSql e ∧ rootSql e = ErrRoot.other ⦄ := by
   rcases data with ⟨idx, row⟩
   have hcell := hrow row idx
   cases hc : cell row idx with
   | none =>
-    right
-    refine ⟨?_, ?_⟩
-    · intro i hi
-      simp [sqlColumn, hc] at hi
-    · obtain ⟨e, he, hw, hr⟩ := hcell.1 hc
-      exact ⟨e, by simp [database.utils.SqlField.get, he], hw, hr⟩
+    obtain ⟨e, he, hw, hr⟩ := hcell.1 hc
+    have hget : database.utils.SqlField.get
+        database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Err e) := he
+    exact Keystore2Verify.SpecStyle.spec_of_ok hget
+      ⟨fun i hi => by simp only [sqlColumn, hc, Option.map_none, reduceCtorEq] at hi, hw, hr⟩
   | some v =>
     have hcol : sqlColumn cell vref (idx, row) = some (vref v) := by
-      simp [sqlColumn, hc]
-    have hdt := (hfs (by simp [hcol])).2 v
+      simp only [sqlColumn, hc, Option.map_some]
+    have hdt := (hfs (by simp only [hcol, ne_eq, reduceCtorEq, not_false_eq_true])).2 v
     cases hv : vref v with
     | integer i =>
-      left
-      refine ⟨i, by simp [hcol, hv], ?_⟩
-      have hcr := hdt.1 i hv
-      have hget := (hcell.2 v hc).1 i hcr
-      simp [database.utils.SqlField.get, hget]
+      have hget : database.utils.SqlField.get
+          database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Ok i) :=
+        (hcell.2 v hc).1 i (hdt.1 i hv)
+      exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hget, by simp only [hcol, hv]⟩
     | null | real | text _ | blob _ =>
-      right
       have hnot : ∀ i, sqlColumn cell vref (idx, row) ≠ some (.integer i) := by
-        intro i hi
-        simp [hcol, hv] at hi
-      refine ⟨hnot, ?_⟩
+        intro i hi; simp only [hcol, hv, Option.some.injEq, reduceCtorEq] at hi
       have hno : ¬ ∃ i, vref v = .integer i := by
-        rintro ⟨i, hi⟩; simp [hv] at hi
+        rintro ⟨i, hi⟩; simp only [hv, reduceCtorEq] at hi
       obtain ⟨fe, hfe, hkind⟩ := hdt.2 hno
       have hutf8 : ExternalsMore.Utf8Ok (colName row idx) := by
         by_contra hbad
         obtain ⟨i, hi⟩ := hname (vref v) hcol hbad
         exact hno ⟨i, hi⟩
       obtain ⟨e, he, hw, hr⟩ := (hcell.2 v hc).2.1 fe hfe hkind hutf8
-      exact ⟨e, by simp [database.utils.SqlField.get, he], hw, hr⟩
+      have hget : database.utils.SqlField.get
+          database.DateTime.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Err e) := he
+      exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hnot, hw, hr⟩
 
-private lemma sqlField_get_vecU8 (data : database.utils.SqlField)
+private lemma sqlField_get_vecU8_spec (data : database.utils.SqlField)
     (cell : ExternalsMore.RowCells)
     (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
     (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
@@ -99,47 +88,108 @@ private lemma sqlField_get_vecU8 (data : database.utils.SqlField)
     (hfs : sqlColumn cell vref data ≠ none → ExternalsMore.VecU8FromSqlSpec vref fsk)
     (hname : ∀ c, sqlColumn cell vref data = some c →
       ¬ ExternalsMore.Utf8Ok (colName data.2 data.1) → ∃ bs, c = .blob bs) :
-    (∃ bs x, sqlColumn cell vref data = some (.blob bs) ∧ x.val = bs ∧
-      database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Ok x)) ∨
-    ((∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∧
-      ∃ e, database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
-        ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) := by
+    database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data
+      ⦃ (r : core.result.Result (alloc.vec.Vec Std.U8) rusqlite.error.Error) =>
+        match r with
+        | .Ok x =>
+          database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql data =
+            ok (.Ok x) ∧ ∃ bs, sqlColumn cell vref data = some (.blob bs) ∧ x.val = bs
+        | .Err e =>
+          (∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ∧
+          walksSql e ∧ rootSql e = ErrRoot.other ⦄ := by
   rcases data with ⟨idx, row⟩
   have hcell := hrow row idx
   cases hc : cell row idx with
   | none =>
-    right
-    refine ⟨?_, ?_⟩
-    · intro bs hbs
-      simp [sqlColumn, hc] at hbs
-    · obtain ⟨e, he, hw, hr⟩ := hcell.1 hc
-      exact ⟨e, by simp [database.utils.SqlField.get, he], hw, hr⟩
+    obtain ⟨e, he, hw, hr⟩ := hcell.1 hc
+    have hget : database.utils.SqlField.get
+        alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Err e) := he
+    exact Keystore2Verify.SpecStyle.spec_of_ok hget
+      ⟨fun bs hbs => by simp only [sqlColumn, hc, Option.map_none, reduceCtorEq] at hbs, hw, hr⟩
   | some v =>
     have hcol : sqlColumn cell vref (idx, row) = some (vref v) := by
-      simp [sqlColumn, hc]
-    have hvec := hfs (by simp [hcol]) v
+      simp only [sqlColumn, hc, Option.map_some]
+    have hvec := hfs (by simp only [hcol, ne_eq, reduceCtorEq, not_false_eq_true]) v
     cases hv : vref v with
     | blob bs =>
-      left
       obtain ⟨x, hcr, hxval⟩ := hvec.1 bs hv
-      have hget := (hcell.2 v hc).1 x hcr
-      exact ⟨bs, x, by simp [hcol, hv], hxval, by simp [database.utils.SqlField.get, hget]⟩
+      have hget : database.utils.SqlField.get
+          alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Ok x) :=
+        (hcell.2 v hc).1 x hcr
+      exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hget, bs, by simp only [hcol, hv], hxval⟩
     | null | integer _ | real | text _ =>
-      right
       have hnot : ∀ bs, sqlColumn cell vref (idx, row) ≠ some (.blob bs) := by
-        intro bs hbs
-        simp [hcol, hv] at hbs
-      refine ⟨hnot, ?_⟩
+        intro bs hbs; simp only [hcol, hv, Option.some.injEq, reduceCtorEq] at hbs
       have hno : ¬ ∃ bs, vref v = .blob bs := by
-        rintro ⟨bs, hbs⟩; simp [hv] at hbs
+        rintro ⟨bs, hbs⟩; simp only [hv, reduceCtorEq] at hbs
       obtain ⟨fe, hfe, hkind⟩ := hvec.2 hno
       have hutf8 : ExternalsMore.Utf8Ok (colName row idx) := by
         by_contra hbad
         obtain ⟨bs, hbs⟩ := hname (vref v) hcol hbad
         exact hno ⟨bs, hbs⟩
       obtain ⟨e, he, hw, hr⟩ := (hcell.2 v hc).2.1 fe hfe hkind hutf8
-      exact ⟨e, by simp [database.utils.SqlField.get, he], hw, hr⟩
+      have hget : database.utils.SqlField.get
+          alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Err e) := he
+      exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hnot, hw, hr⟩
+
+@[local step]
+private theorem result_branch_ok_spec {T E : Type} (v : T) :
+    core.result.Result.Insts.CoreOpsTry.branch (.Ok v : core.result.Result T E)
+      ⦃ cf => cf = .Continue v ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+
+@[local step]
+private theorem result_branch_err_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry.branch (.Err e : core.result.Result T E)
+      ⦃ cf => cf = .Break (.Err e) ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+
+@[local step]
+private theorem from_residual_same_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
+      (core.convert.FromSame E) (.Err e) ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
+  unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+    core.convert.FromSame core.convert.FromSame.from
+  step*
+
+@[local step]
+private theorem adhoc_kind_default_spec {T : Type} (x : T) :
+    anyhow.kind.AdhocKind.anyhow_kind.default x ⦃ _ => True ⦄ := by
+  unfold anyhow.kind.AdhocKind.anyhow_kind.default
+  step*
+
+@[local step]
+private theorem adhoc_new_spec {root : anyhow.Error → ErrRoot} (h : AnyhowAdhocNewSpec root)
+    (a : anyhow.kind.Adhoc) (s : String) :
+    anyhow.kind.Adhoc.new alloc.string.String.Insts.CoreFmtDisplay
+      alloc.string.String.Insts.CoreFmtDebug a s ⦃ (e : anyhow.Error) =>
+        root e = ErrRoot.other ⦄ := by
+  obtain ⟨e, he, hroot⟩ := h a s
+  exact Keystore2Verify.SpecStyle.spec_of_ok he hroot
+
+private theorem with_context_ok_spec {T : Type} {inst : rusqlite.types.from_sql.FromSql T}
+    {field : MetadataMessage} {data : database.utils.SqlField} {v : T}
+    (hok : MetadataContextKeepsOk inst field data)
+    (hget : database.utils.SqlField.get inst data = ok (.Ok v)) :
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Ok v) ()
+      ⦃ (r : core.result.Result T anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hok v hget)
+
+private theorem with_context_err_spec {T : Type} {walksSql : rusqlite.error.Error → Prop}
+    {rootSql : rusqlite.error.Error → ErrRoot} {root : anyhow.Error → ErrRoot}
+    {field : MetadataMessage} {e0 : rusqlite.error.Error}
+    (hctx : RusqliteWithContextAssumption (T := T) walksSql rootSql root field)
+    (hw0 : walksSql e0) (hmsg : field.inst.call_once () () ⦃ _ => True ⦄) :
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Err e0) ()
+      ⦃ (r : core.result.Result T anyhow.Error) =>
+        ∃ e, r = .Err e ∧ root e = rootSql e0 ⦄ := by
+  obtain ⟨s, hs, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hmsg
+  obtain ⟨e, he, hroot⟩ := hctx.2 e0 s hw0 hs
+  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, hroot⟩
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaEntry}::db_tag`**
 
@@ -150,26 +200,23 @@ declaration: `CreationDate` 0, `AttestationExpirationDate` 1, `AttestationMacedP
 theorem db_tag_spec (self : database.KeyMetaEntry) :
     db_tag self ⦃ (result : Std.I64) =>
       result.val = keyMetaEntryRank self ⦄ := by
-  have h1 : database.KeyMetaData.AttestationExpirationDate = ok 1#i64 := by
-    unfold database.KeyMetaData.AttestationExpirationDate
-    exact i64_add_eq 0#i64 1#i64 1#i64 (by decide)
-  have h2 : database.KeyMetaData.AttestationMacedPublicKey = ok 2#i64 := by
-    unfold database.KeyMetaData.AttestationMacedPublicKey
-    rw [i64_add_eq 0#i64 1#i64 1#i64 (by decide), bind_ok]
-    exact i64_add_eq 1#i64 1#i64 2#i64 (by decide)
-  have h3 : database.KeyMetaData.AttestationRawPubKey = ok 3#i64 := by
-    unfold database.KeyMetaData.AttestationRawPubKey
-    rw [i64_add_eq 0#i64 1#i64 1#i64 (by decide), bind_ok,
-        i64_add_eq 1#i64 1#i64 2#i64 (by decide), bind_ok]
-    exact i64_add_eq 2#i64 1#i64 3#i64 (by decide)
-  have h4 : database.KeyMetaData.Sec1PublicKey = ok 4#i64 := by
-    unfold database.KeyMetaData.Sec1PublicKey
-    rw [i64_add_eq 0#i64 1#i64 1#i64 (by decide), bind_ok,
-        i64_add_eq 1#i64 1#i64 2#i64 (by decide), bind_ok,
-        i64_add_eq 2#i64 1#i64 3#i64 (by decide), bind_ok]
-    exact i64_add_eq 3#i64 1#i64 4#i64 (by decide)
-  cases self <;>
-    simp [db_tag, database.KeyMetaData.CreationDate, h1, h2, h3, h4, keyMetaEntryRank]
+  unfold db_tag
+  split
+  · unfold database.KeyMetaData.CreationDate
+    step*
+    rfl
+  · unfold database.KeyMetaData.AttestationExpirationDate
+    step*
+    simp only [keyMetaEntryRank]; omega
+  · unfold database.KeyMetaData.AttestationMacedPublicKey
+    step*
+    simp only [keyMetaEntryRank]; omega
+  · unfold database.KeyMetaData.AttestationRawPubKey
+    step*
+    simp only [keyMetaEntryRank]; omega
+  · unfold database.KeyMetaData.Sec1PublicKey
+    step*
+    simp only [keyMetaEntryRank]; omega
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaEntry}::new_from_sql`**
 
@@ -243,116 +290,165 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             ∀ bs, sqlColumn cell vref data ≠ some (.blob bs)) ⦄ := by
   unfold new_from_sql
   split
-  · rcases sqlField_get_dateTime data cell vref fsk colName walksSql rootSql
+  · step with sqlField_get_dateTime_spec data cell vref fsk colName walksSql rootSql
         (hread.1 (Or.inl rfl)) (fun hne => hread.2.2.1 (Or.inl rfl) hne)
-        (fun c hc hu => (hname c hc hu).1 (Or.inl rfl)) with
-      ⟨i, hcol, hget⟩ | ⟨hnot, e0, hget, hw0, hr0⟩
-    · have hok := hctx.1 rfl i hget
-      dsimp [MetadataMessage.inst] at hok
-      simp [hget, hok, core.result.Result.Insts.CoreOpsTry.branch, hcol]
-      decide
-    · have hrej : KeyMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨Or.inl rfl, hnot⟩
-      obtain ⟨a, ha⟩ := hfmt.1 hrej
-        (toStr "In KeyMetaEntry::new_from_sql: Unable to get CreationDate.")
-      obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inl hrej) a
-      have hmsg : MetadataMessage.creationDate.inst.call_once () () = ok s := by
-        simp [MetadataMessage.inst,
-          new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once,
-          ha, hs, core.hint.must_use]
-      obtain ⟨e, he, hroot⟩ := (hctx.2.2.2.2.2.1 rfl hnot).2 e0 s hw0 hmsg
-      dsimp [MetadataMessage.inst] at he
-      simp [hget, he, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hroot, hr0]
-      exact ⟨fun _ => hnot, by intro h; rcases h with h | h | h <;> cases h⟩
-  · rcases sqlField_get_dateTime data cell vref fsk colName walksSql rootSql
+        (fun c hc hu => (hname c hc hu).1 (Or.inl rfl)) as ⟨r, hr⟩
+    cases r with
+    | Ok i =>
+      have hw := with_context_ok_spec (hctx.1 rfl) hr.1
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, hr1⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      exact ⟨by decide, by decide, fun _ => ⟨i, hr.2, rfl⟩,
+        fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+    | Err e0 =>
+      have hrej : KeyMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨Or.inl rfl, hr.1⟩
+      have hmsg : MetadataMessage.creationDate.inst.call_once () () ⦃ _ => True ⦄ := by
+        have := hfmt.1 hrej; have := hfmt.2.1 (Or.inl hrej)
+        dsimp only [MetadataMessage.inst]
+        unfold new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+        step*
+      have hw := with_context_err_spec (hctx.2.2.2.2.2.1 rfl hr.1) hr.2.1 hmsg
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, e, hr1, he⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      subst result_post
+      exact ⟨he.trans hr.2.2, fun _ => hr.1, by rintro (h | h | h) <;> cases h⟩
+  · step with sqlField_get_dateTime_spec data cell vref fsk colName walksSql rootSql
         (hread.1 (Or.inr rfl)) (fun hne => hread.2.2.1 (Or.inr rfl) hne)
-        (fun c hc hu => (hname c hc hu).1 (Or.inr rfl)) with
-      ⟨i, hcol, hget⟩ | ⟨hnot, e0, hget, hw0, hr0⟩
-    · have hok := hctx.2.1 rfl i hget
-      dsimp [MetadataMessage.inst] at hok
-      simp [hget, hok, core.result.Result.Insts.CoreOpsTry.branch, hcol]
-      decide
-    · have hrej : KeyMetaColumnRejected cell vref 1#i64 data := Or.inl ⟨Or.inr rfl, hnot⟩
-      obtain ⟨a, ha⟩ := hfmt.1 hrej
-        (toStr "In KeyMetaEntry::new_from_sql: Unable to get AttestationExpirationDate.")
-      obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inl hrej) a
-      have hmsg : MetadataMessage.attestationExpirationDate.inst.call_once () () = ok s := by
-        simp [MetadataMessage.inst,
-          new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once,
-          ha, hs, core.hint.must_use]
-      obtain ⟨e, he, hroot⟩ := (hctx.2.2.2.2.2.2.1 rfl hnot).2 e0 s hw0 hmsg
-      dsimp [MetadataMessage.inst] at he
-      simp [hget, he, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hroot, hr0]
-      exact ⟨fun _ => hnot, by intro h; rcases h with h | h | h <;> cases h⟩
-  · rcases sqlField_get_vecU8 data cell vref fsk colName walksSql rootSql
+        (fun c hc hu => (hname c hc hu).1 (Or.inr rfl)) as ⟨r, hr⟩
+    cases r with
+    | Ok i =>
+      have hw := with_context_ok_spec (hctx.2.1 rfl) hr.1
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, hr1⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      exact ⟨by decide, by decide, fun h => absurd h (by decide),
+        fun _ => ⟨i, hr.2, rfl⟩, fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+    | Err e0 =>
+      have hrej : KeyMetaColumnRejected cell vref 1#i64 data := Or.inl ⟨Or.inr rfl, hr.1⟩
+      have hmsg : MetadataMessage.attestationExpirationDate.inst.call_once () ()
+          ⦃ _ => True ⦄ := by
+        have := hfmt.1 hrej; have := hfmt.2.1 (Or.inl hrej)
+        dsimp only [MetadataMessage.inst]
+        unfold new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+        step*
+      have hw := with_context_err_spec (hctx.2.2.2.2.2.2.1 rfl hr.1) hr.2.1 hmsg
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, e, hr1, he⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      subst result_post
+      exact ⟨he.trans hr.2.2, fun _ => hr.1, by rintro (h | h | h) <;> cases h⟩
+  · step with sqlField_get_vecU8_spec data cell vref fsk colName walksSql rootSql
         (hread.2.1 (Or.inl rfl)) (fun hne => hread.2.2.2 (Or.inl rfl) hne)
-        (fun c hc hu => (hname c hc hu).2 (Or.inl rfl)) with
-      ⟨bs, x, hcol, hxval, hget⟩ | ⟨hnot, e0, hget, hw0, hr0⟩
-    · have hok := hctx.2.2.1 rfl x hget
-      dsimp [MetadataMessage.inst] at hok
-      simp [hget, hok, core.result.Result.Insts.CoreOpsTry.branch, hcol, hxval]
-      decide
-    · have hrej : KeyMetaColumnRejected cell vref 2#i64 data := Or.inr ⟨Or.inl rfl, hnot⟩
-      obtain ⟨a, ha⟩ := hfmt.1 hrej
-        (toStr "In KeyMetaEntry::new_from_sql: Unable to get AttestationMacedPublicKey.")
-      obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inl hrej) a
-      have hmsg : MetadataMessage.attestationMacedPublicKey.inst.call_once () () = ok s := by
-        simp [MetadataMessage.inst,
-          new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once,
-          ha, hs, core.hint.must_use]
-      obtain ⟨e, he, hroot⟩ := (hctx.2.2.2.2.2.2.2.1 rfl hnot).2 e0 s hw0 hmsg
-      dsimp [MetadataMessage.inst] at he
-      simp [hget, he, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hroot, hr0]
-      exact ⟨(by intro h; rcases h with h | h <;> cases h), fun _ => hnot⟩
-  · rcases sqlField_get_vecU8 data cell vref fsk colName walksSql rootSql
+        (fun c hc hu => (hname c hc hu).2 (Or.inl rfl)) as ⟨r, hr⟩
+    cases r with
+    | Ok x =>
+      have hw := with_context_ok_spec (hctx.2.2.1 rfl) hr.1
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, hr1⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      exact ⟨by decide, by decide, fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun _ => ⟨x.val, x, hr.2, rfl, rfl⟩,
+        fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+    | Err e0 =>
+      have hrej : KeyMetaColumnRejected cell vref 2#i64 data := Or.inr ⟨Or.inl rfl, hr.1⟩
+      have hmsg : MetadataMessage.attestationMacedPublicKey.inst.call_once () ()
+          ⦃ _ => True ⦄ := by
+        have := hfmt.1 hrej; have := hfmt.2.1 (Or.inl hrej)
+        dsimp only [MetadataMessage.inst]
+        unfold new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+        step*
+      have hw := with_context_err_spec (hctx.2.2.2.2.2.2.2.1 rfl hr.1) hr.2.1 hmsg
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, e, hr1, he⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      subst result_post
+      exact ⟨he.trans hr.2.2, fun h => absurd h (by decide), fun _ => hr.1⟩
+  · step with sqlField_get_vecU8_spec data cell vref fsk colName walksSql rootSql
         (hread.2.1 (Or.inr (Or.inl rfl))) (fun hne => hread.2.2.2 (Or.inr (Or.inl rfl)) hne)
-        (fun c hc hu => (hname c hc hu).2 (Or.inr (Or.inl rfl))) with
-      ⟨bs, x, hcol, hxval, hget⟩ | ⟨hnot, e0, hget, hw0, hr0⟩
-    · have hok := hctx.2.2.2.1 rfl x hget
-      dsimp [MetadataMessage.inst] at hok
-      simp [hget, hok, core.result.Result.Insts.CoreOpsTry.branch, hcol, hxval]
-      decide
-    · have hrej : KeyMetaColumnRejected cell vref 3#i64 data := Or.inr ⟨Or.inr (Or.inl rfl), hnot⟩
-      obtain ⟨a, ha⟩ := hfmt.1 hrej
-        (toStr "In KeyMetaEntry::new_from_sql: Unable to get AttestationRawPubKey.")
-      obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inl hrej) a
-      have hmsg : MetadataMessage.attestationRawPubKey.inst.call_once () () = ok s := by
-        simp [MetadataMessage.inst,
-          new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once,
-          ha, hs, core.hint.must_use]
-      obtain ⟨e, he, hroot⟩ := (hctx.2.2.2.2.2.2.2.2.1 rfl hnot).2 e0 s hw0 hmsg
-      dsimp [MetadataMessage.inst] at he
-      simp [hget, he, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hroot, hr0]
-      exact ⟨(by intro h; rcases h with h | h <;> cases h), fun _ => hnot⟩
-  · rcases sqlField_get_vecU8 data cell vref fsk colName walksSql rootSql
+        (fun c hc hu => (hname c hc hu).2 (Or.inr (Or.inl rfl))) as ⟨r, hr⟩
+    cases r with
+    | Ok x =>
+      have hw := with_context_ok_spec (hctx.2.2.2.1 rfl) hr.1
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, hr1⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      exact ⟨by decide, by decide, fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun _ => ⟨x.val, x, hr.2, rfl, rfl⟩, fun h => absurd h (by decide)⟩
+    | Err e0 =>
+      have hrej : KeyMetaColumnRejected cell vref 3#i64 data :=
+        Or.inr ⟨Or.inr (Or.inl rfl), hr.1⟩
+      have hmsg : MetadataMessage.attestationRawPubKey.inst.call_once () () ⦃ _ => True ⦄ := by
+        have := hfmt.1 hrej; have := hfmt.2.1 (Or.inl hrej)
+        dsimp only [MetadataMessage.inst]
+        unfold new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+        step*
+      have hw := with_context_err_spec (hctx.2.2.2.2.2.2.2.2.1 rfl hr.1) hr.2.1 hmsg
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, e, hr1, he⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      subst result_post
+      exact ⟨he.trans hr.2.2, fun h => absurd h (by decide), fun _ => hr.1⟩
+  · step with sqlField_get_vecU8_spec data cell vref fsk colName walksSql rootSql
         (hread.2.1 (Or.inr (Or.inr rfl))) (fun hne => hread.2.2.2 (Or.inr (Or.inr rfl)) hne)
-        (fun c hc hu => (hname c hc hu).2 (Or.inr (Or.inr rfl))) with
-      ⟨bs, x, hcol, hxval, hget⟩ | ⟨hnot, e0, hget, hw0, hr0⟩
-    · have hok := hctx.2.2.2.2.1 rfl x hget
-      dsimp [MetadataMessage.inst] at hok
-      simp [hget, hok, core.result.Result.Insts.CoreOpsTry.branch, hcol, hxval]
-      decide
-    · have hrej : KeyMetaColumnRejected cell vref 4#i64 data := Or.inr ⟨Or.inr (Or.inr rfl), hnot⟩
-      obtain ⟨a, ha⟩ := hfmt.1 hrej
-        (toStr "In KeyMetaEntry::new_from_sql: Unable to get Sec1PublicKey.")
-      obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inl hrej) a
-      have hmsg : MetadataMessage.sec1PublicKey.inst.call_once () () = ok s := by
-        simp [MetadataMessage.inst,
-          new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once,
-          ha, hs, core.hint.must_use]
-      obtain ⟨e, he, hroot⟩ := (hctx.2.2.2.2.2.2.2.2.2 rfl hnot).2 e0 s hw0 hmsg
-      dsimp [MetadataMessage.inst] at he
-      simp [hget, he, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hroot, hr0]
-      exact ⟨(by intro h; rcases h with h | h <;> cases h), fun _ => hnot⟩
+        (fun c hc hu => (hname c hc hu).2 (Or.inr (Or.inr rfl))) as ⟨r, hr⟩
+    cases r with
+    | Ok x =>
+      have hw := with_context_ok_spec (hctx.2.2.2.2.1 rfl) hr.1
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, hr1⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      exact ⟨by decide, by decide, fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun _ => ⟨x.val, x, hr.2, rfl, rfl⟩⟩
+    | Err e0 =>
+      have hrej : KeyMetaColumnRejected cell vref 4#i64 data :=
+        Or.inr ⟨Or.inr (Or.inr rfl), hr.1⟩
+      have hmsg : MetadataMessage.sec1PublicKey.inst.call_once () () ⦃ _ => True ⦄ := by
+        have := hfmt.1 hrej; have := hfmt.2.1 (Or.inl hrej)
+        dsimp only [MetadataMessage.inst]
+        unfold new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+        step*
+      have hw := with_context_err_spec (hctx.2.2.2.2.2.2.2.2.2 rfl hr.1) hr.2.1 hmsg
+      dsimp only [MetadataMessage.inst] at hw
+      step with hw as ⟨r1, e, hr1, he⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      subst result_post
+      exact ⟨he.trans hr.2.2, fun h => absurd h (by decide), fun _ => hr.1⟩
   · next h0 h1 h2 h3 h4 =>
     have hout : db_tag.val < 0 ∨ 4 < db_tag.val := by
       have hne0 : db_tag.val ≠ 0 := fun h => h0 (by apply IScalar.val_eq_imp; exact h)
@@ -361,14 +457,12 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       have hne3 : db_tag.val ≠ 3 := fun h => h3 (by apply IScalar.val_eq_imp; exact h)
       have hne4 : db_tag.val ≠ 4 := fun h => h4 (by apply IScalar.val_eq_imp; exact h)
       omega
-    obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inr hout) ()
-    obtain ⟨e, he, hroot⟩ := hfmt.2.2.1 hout () s
-    have hmu := hfmt.2.2.2 hout e
-    simp [core.fmt.rt.Argument.new_display, core.fmt.Arguments.new, core.hint.must_use,
-      anyhow.kind.AdhocKind.anyhow_kind.default]
-    erw [bind_ok, bind_ok]
-    simp [hs, he, hmu, hroot]
-    refine ⟨?_, ?_⟩
+    have := hfmt.2.1 (Or.inr hout)
+    have := hfmt.2.2.1 hout
+    have := hfmt.2.2.2 hout
+    step*
+    subst e_post
+    refine ⟨‹_›, ?_, ?_⟩
     · rintro (rfl | rfl) <;> [exact absurd rfl h0; exact absurd rfl h1]
     · rintro (rfl | rfl | rfl) <;>
         [exact absurd rfl h2; exact absurd rfl h3; exact absurd rfl h4]
@@ -405,6 +499,12 @@ private lemma vecU8_eq_decide (a b : alloc.vec.Vec Std.U8) :
     have hne : a ≠ b := fun h => hlen (by rw [h])
     simp [hne]
 
+@[local step]
+private theorem vecU8_eq_spec (a b : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 a b
+      ⦃ (r : Bool) => r = true ↔ a = b ⦄ := by
+  rw [vecU8_eq_decide a b, WP.spec_ok, decide_eq_true_eq]
+
 /-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::KeyMetaEntry> for keystore2::database::KeyMetaEntry}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
@@ -413,15 +513,30 @@ with equal payloads. -/
 theorem eq_spec (self other : database.KeyMetaEntry) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
+  unfold eq
   cases self <;> cases other <;>
-    simp [eq, database.KeyMetaEntry.read_discriminant,
-      database.DateTime.Insts.CoreCmpPartialEqDateTime.eq, vecU8_eq_decide]
+    (simp only [database.KeyMetaEntry.read_discriminant]; step*
+     try simp only [result_post, database.KeyMetaEntry.CreationDate.injEq,
+       database.KeyMetaEntry.AttestationExpirationDate.injEq])
 
 end keystore2.database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry
 
 namespace keystore2.database.KeyMetaEntry.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Database
+
+@[local step]
+private theorem vecU8_cmp_spec (h : VecU8CmpSpec) (a b : alloc.vec.Vec Std.U8) :
+    alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global core.cmp.OrdU8 a b
+      ⦃ (o : Ordering) => o = lexCmp a.val b.val ⦄ := by
+  obtain ⟨o, ho, hval⟩ := h a b
+  exact Keystore2Verify.SpecStyle.spec_of_ok ho hval
+
+@[local step]
+private theorem lift_ord_isize_cmp_spec (a b : Std.Isize) :
+    lift (core.cmp.impls.OrdIsize.cmp a b)
+      ⦃ (o : Ordering) => o = compare a.val b.val ⦄ := by
+  simp only [lift, core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq, WP.spec_ok]
 
 /-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::KeyMetaEntry}::cmp`**
 
@@ -438,49 +553,15 @@ theorem cmp_spec (self other : database.KeyMetaEntry)
       VecU8CmpSpec) :
     cmp self other ⦃ (result : Ordering) =>
       result = keyMetaEntryCmp self other ⦄ := by
-  cases self with
-  | CreationDate x =>
-    cases other <;>
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, keyMetaEntryRank,
-        database.DateTime.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI64.cmp,
-        compare, compareOfLessAndEq]
-  | AttestationExpirationDate x =>
-    cases other <;>
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, keyMetaEntryRank,
-        database.DateTime.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI64.cmp,
-        compare, compareOfLessAndEq]
-  | AttestationMacedPublicKey x =>
-    cases other with
-    | AttestationMacedPublicKey y =>
-      obtain ⟨o, ho, rfl⟩ := h rfl (by simp [keyMetaEntryRank]) x y
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, ho]
-    | _ =>
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, keyMetaEntryRank,
-        compare, compareOfLessAndEq]
-  | AttestationRawPubKey x =>
-    cases other with
-    | AttestationRawPubKey y =>
-      obtain ⟨o, ho, rfl⟩ := h rfl (by simp [keyMetaEntryRank]) x y
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, ho]
-    | _ =>
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, keyMetaEntryRank,
-        compare, compareOfLessAndEq]
-  | Sec1PublicKey x =>
-    cases other with
-    | Sec1PublicKey y =>
-      obtain ⟨o, ho, rfl⟩ := h rfl (by simp [keyMetaEntryRank]) x y
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, ho]
-    | _ =>
-      simp [cmp, database.KeyMetaEntry.read_discriminant, lift,
-        core.cmp.impls.OrdIsize.cmp, keyMetaEntryCmp, keyMetaEntryRank,
-        compare, compareOfLessAndEq]
+  unfold cmp
+  cases self <;> cases other <;> (
+    simp only [database.KeyMetaEntry.read_discriminant]
+    step as ⟨o, ho⟩
+    subst ho
+    simp only [compare, compareOfLessAndEq, keyMetaEntryCmp, keyMetaEntryRank]
+    try (have := h rfl (by simp only [keyMetaEntryRank]; decide))
+    step*
+    try simp only [result_post, compare, compareOfLessAndEq])
 
 end keystore2.database.KeyMetaEntry.Insts.CoreCmpOrd
 

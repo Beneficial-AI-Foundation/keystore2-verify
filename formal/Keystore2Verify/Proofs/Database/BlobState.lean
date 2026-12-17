@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `BlobState`
@@ -20,7 +21,7 @@ theorem clone_spec (self : database.BlobState) :
     clone self ⦃ (result : database.BlobState) =>
       result = self ⦄ := by
   unfold clone
-  simp
+  step*
 
 end keystore2.database.BlobState.Insts.CoreCloneClone
 
@@ -35,7 +36,7 @@ theorem default_spec :
     default ⦃ (result : database.BlobState) =>
       result = database.BlobState.Current ⦄ := by
   unfold default
-  simp
+  step*
 
 end keystore2.database.BlobState.Insts.CoreDefaultDefault
 
@@ -50,8 +51,8 @@ variant. -/
 theorem eq_spec (self other : database.BlobState) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  unfold eq
-  cases self <;> cases other <;> simp [read_discriminant]
+  unfold eq read_discriminant
+  cases self <;> cases other <;> step*
 
 end keystore2.database.BlobState.Insts.CoreCmpPartialEqBlobState
 
@@ -67,10 +68,12 @@ than `Superseded`, which is smaller than `Orphaned`. -/
 theorem cmp_spec (self other : database.BlobState) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare (blobStateRank self) (blobStateRank other) ⦄ := by
-  unfold cmp
+  have h0 : (0#isize).val = 0 := by scalar_tac
+  have h1 : (1#isize).val = 1 := by scalar_tac
+  have h2 : (2#isize).val = 2 := by scalar_tac
+  unfold cmp read_discriminant core.cmp.impls.OrdIsize.cmp
   cases self <;> cases other <;>
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, blobStateRank, compare,
-      compareOfLessAndEq]
+    (simp only [h0, h1, h2, blobStateRank, compare, compareOfLessAndEq]; step*)
 
 end keystore2.database.BlobState.Insts.CoreCmpOrd
 
@@ -85,9 +88,7 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.BlobState) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare (blobStateRank self) (blobStateRank other)) ⦄ := by
-  unfold partial_cmp CoreCmpOrd.cmp
-  cases self <;> cases other <;>
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, blobStateRank, compare,
-      compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.BlobState.Insts.CoreCmpPartialOrdBlobState

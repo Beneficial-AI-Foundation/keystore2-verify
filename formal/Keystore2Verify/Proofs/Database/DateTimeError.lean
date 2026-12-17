@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `DateTimeError`
@@ -20,7 +21,7 @@ theorem from_spec (source : std.time.SystemTimeError) :
     «from» source ⦃ (result : database.DateTimeError) =>
       result = .SystemTimeError source ⦄ := by
   unfold «from»
-  simp
+  step*
 
 end keystore2.database.DateTimeError.Insts.CoreConvertFromSystemTimeError
 
@@ -40,6 +41,7 @@ theorem from_spec (source : core.num.error.TryFromIntError) :
     «from» source ⦃ (result : database.DateTimeError) =>
       ∃ e, result = .TypeConversion e ⦄ := by
   unfold «from»
-  simp
+  step*
+  exact ⟨(), trivial⟩
 
 end keystore2.database.DateTimeError.Insts.CoreConvertFromTryFromIntError

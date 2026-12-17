@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `KeyLifeCycle`
@@ -19,7 +20,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.KeyLifeCycle) :
     clone self ⦃ (result : database.KeyLifeCycle) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCloneClone
 
@@ -34,7 +36,8 @@ variant. -/
 theorem eq_spec (self other : database.KeyLifeCycle) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  cases self <;> cases other <;> simp [eq, database.KeyLifeCycle.read_discriminant]
+  unfold eq database.KeyLifeCycle.read_discriminant
+  cases self <;> cases other <;> step*
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialEqKeyLifeCycle
 
@@ -50,9 +53,12 @@ than `Live`, which is smaller than `Unreferenced`. -/
 theorem cmp_spec (self other : database.KeyLifeCycle) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare (keyLifeCycleRank self) (keyLifeCycleRank other) ⦄ := by
+  have h0 : (0#isize).val = 0 := by scalar_tac
+  have h1 : (1#isize).val = 1 := by scalar_tac
+  have h2 : (2#isize).val = 2 := by scalar_tac
+  unfold cmp database.KeyLifeCycle.read_discriminant core.cmp.impls.OrdIsize.cmp
   cases self <;> cases other <;>
-    simp [cmp, database.KeyLifeCycle.read_discriminant, keyLifeCycleRank,
-      core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+    (simp only [h0, h1, h2, keyLifeCycleRank, compare, compareOfLessAndEq]; step*)
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpOrd
 
@@ -67,8 +73,7 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.KeyLifeCycle) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare (keyLifeCycleRank self) (keyLifeCycleRank other)) ⦄ := by
-  cases self <;> cases other <;>
-    simp [partial_cmp, CoreCmpOrd.cmp, database.KeyLifeCycle.read_discriminant, keyLifeCycleRank,
-      core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.KeyLifeCycle.Insts.CoreCmpPartialOrdKeyLifeCycle

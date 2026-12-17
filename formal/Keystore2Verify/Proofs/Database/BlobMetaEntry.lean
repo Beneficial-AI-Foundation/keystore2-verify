@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.EncryptedBy
 import Keystore2Verify.Proofs.Database.Uuid
 import Keystore2Verify.Proofs.DatabaseUtils.SqlField
@@ -37,88 +38,87 @@ theorem db_tag_spec (self : database.BlobMetaEntry) :
       database.BlobMetaData.MaxBootLevel, blobMetaEntryRank] <;>
     step*
 
+@[local step]
+private lemma from_residual_same_err_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) (.Err e) ⦃ (res : core.result.Result T E) => res = .Err e ⦄ := by
+  unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+  dsimp only [core.convert.FromSame]
+  step*
+
+@[local step]
+private lemma adhoc_kind_default_spec {T : Type} (x : T) :
+    anyhow.kind.AdhocKind.anyhow_kind.default x ⦃ _ => True ⦄ := by
+  unfold anyhow.kind.AdhocKind.anyhow_kind.default
+  step*
+
 private lemma meta_msg_ok (hfs : CoreFmtArgumentsFromStrNonconstSpec)
     (hfmt : AllocFmtFormatSpec) (field : MetadataMessage) :
     ∃ s, field.inst.call_once () () = ok s := by
   have hstep : ∀ (t : Str),
-      ∃ s, (do
+      (do
         let a ← core.fmt.Arguments.from_str_nonconst t
         let s ← alloc.fmt.format a
-        core.hint.must_use s) = ok s := fun t => by
-    obtain ⟨a, ha⟩ := hfs t
-    obtain ⟨s, hs⟩ := hfmt a
-    exact ⟨s, by simp [ha, hs, core.hint.must_use]⟩
-  cases field <;>
-  · dsimp only [MetadataMessage.inst]
-    first
-    | unfold database.KeyMetaEntry.new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.KeyMetaEntry.new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.KeyMetaEntry.new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.KeyMetaEntry.new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.KeyMetaEntry.new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_5.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    | unfold database.BlobMetaEntry.new_from_sql.closure_6.Insts.CoreOpsFunctionFnOnceTupleString.call_once
-    exact hstep _
+        core.hint.must_use s) ⦃ _ => True ⦄ := fun t => by
+    step*
+  have hspec : field.inst.call_once () () ⦃ _ => True ⦄ := by
+    cases field <;>
+    · dsimp only [MetadataMessage.inst]
+      first
+      | unfold
+          KeyMetaEntry.new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          KeyMetaEntry.new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          KeyMetaEntry.new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          KeyMetaEntry.new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          KeyMetaEntry.new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_1.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_2.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_3.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_4.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_5.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      | unfold
+          new_from_sql.closure_6.Insts.CoreOpsFunctionFnOnceTupleString.call_once
+      exact hstep _
+  obtain ⟨s, hs, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hspec
+  exact ⟨s, hs⟩
 
-private lemma branch_ok {T : Type} {f : T → database.BlobMetaEntry} {v : T}
+private lemma with_context_ok_spec {T : Type} {v : T}
     {inst : rusqlite.types.from_sql.FromSql T} {field : MetadataMessage}
     {data : database.utils.SqlField}
     (hget : database.utils.SqlField.get inst data = ok (.Ok v))
     (hkeeps : MetadataContextKeepsOk inst field data) :
-    (do
-      let r ← database.utils.SqlField.get inst data
-      let r1 ← core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay field.inst r ()
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        ok (core.result.Result.Ok (f val))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          database.BlobMetaEntry (core.convert.FromSame anyhow.Error) residual) =
-      ok (.Ok (f v)) := by
-  have hctx := hkeeps v hget
-  simp only [hget, bind_ok]
-  erw [hctx]
-  simp [core.result.Result.Insts.CoreOpsTry.branch]
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Ok v) ()
+      ⦃ r => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hkeeps v hget)
 
-private lemma branch_err {T : Type} {f : T → database.BlobMetaEntry}
-    {inst : rusqlite.types.from_sql.FromSql T} {field : MetadataMessage}
-    {data : database.utils.SqlField}
+private lemma with_context_err_spec {T : Type} {field : MetadataMessage}
     {walksSql : rusqlite.error.Error → Prop} {rootSql : rusqlite.error.Error → ErrRoot}
     {root : anyhow.Error → ErrRoot} {eSql : rusqlite.error.Error}
-    (hget : database.utils.SqlField.get inst data = ok (.Err eSql))
     (hw : walksSql eSql) (hroot : rootSql eSql = ErrRoot.other)
     (hctx : RusqliteWithContextAssumption (T := T) walksSql rootSql root field)
     (hfs : CoreFmtArgumentsFromStrNonconstSpec) (hfmt : AllocFmtFormatSpec) :
-    ∃ e, (do
-      let r ← database.utils.SqlField.get inst data
-      let r1 ← core.result.Result.Insts.AnyhowContext.with_context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        alloc.string.String.Insts.CoreFmtDisplay field.inst r ()
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        ok (core.result.Result.Ok (f val))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          database.BlobMetaEntry (core.convert.FromSame anyhow.Error) residual) =
-      ok (.Err e) ∧ root e = ErrRoot.other := by
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst
+      (.Err eSql : core.result.Result T rusqlite.error.Error) ()
+      ⦃ (r : core.result.Result T anyhow.Error) =>
+        ∃ e, r = .Err e ∧ root e = ErrRoot.other ⦄ := by
   obtain ⟨msg, hmsg⟩ := meta_msg_ok hfs hfmt field
   obtain ⟨e, he, hre⟩ := hctx.2 eSql msg hw hmsg
-  dsimp only at he
-  refine ⟨e, ?_, by rw [hre, hroot]⟩
-  simp only [hget, bind_ok]
-  erw [he]
-  simp [core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, by rw [hre, hroot]⟩
 
 private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntry}
     {field : MetadataMessage} {cell : ExternalsMore.RowCells}
@@ -165,14 +165,14 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
     have hget : database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
         data = ok (.Err eSql) := by
       unfold database.utils.SqlField.get; exact heSql
-    obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfs hnob) (hfmt hnob) field
-    obtain ⟨e, he, hre⟩ := (hctx hnob).2 eSql msg hw hmsg
-    dsimp only at he
-    simp only [hget, bind_ok]
-    erw [he]
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, hre, hroot, hnob]
+    have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+    have hctx' := with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
+    step; subst r_post
+    step; subst r1_post
+    step; subst cf_post
+    step
+    subst result_post
+    exact ⟨‹_›, hnob⟩
   | some v =>
     have hne : sqlColumn cell vref data ≠ none := by simp [sqlColumn, hcell]
     cases hv : vref v with
@@ -182,10 +182,12 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
           data = ok (.Ok x) := by
         unfold database.utils.SqlField.get
         exact ((hrow data.2 data.1).2 v hcell).1 x hx
-      have hwc := hkeeps x hget
-      simp only [hget, bind_ok]
-      erw [hwc]
-      simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+      have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+      have hctx' := with_context_ok_spec hget hkeeps
+      step; subst r_post
+      step; subst r1_post
+      step; subst cf_post
+      simp only [WP.spec_ok]
       exact ⟨bs, x, by simp [sqlColumn, hcell, hv], rfl, hxval⟩
     | null | integer _ | real | text _ =>
       have hnob' : ¬ ∃ bs, vref v = .blob bs := by simp [hv]
@@ -201,14 +203,14 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
       have hget : database.utils.SqlField.get alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql
           data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
-      obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfs hnob) (hfmt hnob) field
-      obtain ⟨e, he, hre⟩ := (hctx hnob).2 eSql msg hw hmsg
-      dsimp only at he
-      simp only [hget, bind_ok]
-      erw [he]
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hre, hroot, hnob]
+      have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+      have hctx' := with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
+      step; subst r_post
+      step; subst r1_post
+      step; subst cf_post
+      step
+      subst result_post
+      exact ⟨‹_›, hnob⟩
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BlobMetaEntry}::new_from_sql`**
 
@@ -311,22 +313,22 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       have hcol : sqlColumn cell vref data = none := by simp [sqlColumn, hcell]
       have hnn : sqlColumn cell vref data ≠ some .null := by simp [hcol]
       have hni : ∀ i, sqlColumn cell vref data ≠ some (.integer i) := by simp [hcol]
-      have hrej : BlobMetaColumnRejected cell vref 0#i64 data :=
-        Or.inl ⟨htag, hnn, hni⟩
+      have hrej : BlobMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨htag, hnn, hni⟩
       obtain ⟨eSql, heSql, hw, hroot⟩ := (hrow data.2 data.1).1 hcell
       have hget : database.utils.SqlField.get database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql
           data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
-      obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .encryptedBy
-      obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.1 htag hnn hni).2 eSql msg hw hmsg
-      dsimp only at he
-      simp only [hget, bind_ok]
-      erw [he]
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hre, hroot, hnn, hni]
-      repeat' apply And.intro
-      all_goals first | (rintro (h | h | h | h) <;> cases h)
+      have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+      have hctx' := with_context_err_spec hw hroot
+        (hctx.2.2.2.2.2.2.2.1 htag hnn hni) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+      dsimp only [MetadataMessage.inst] at hctx'
+      step; subst r_post
+      step; subst r1_post
+      step; subst cf_post
+      step
+      subst result_post
+      exact ⟨‹_›, fun _ => ⟨hnn, hni⟩, (fun h => by rcases h with h | h | h | h <;> cases h),
+        (fun h => by cases h), (fun h => by cases h)⟩
     | some v =>
       have hne : sqlColumn cell vref data ≠ none := by simp [sqlColumn, hcell]
       cases hv : vref v with
@@ -337,10 +339,13 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             ok (.Ok .Password) := by
           unfold database.utils.SqlField.get
           exact ((hrow data.2 data.1).2 v hcell).1 .Password hcr
-        have hwc := hkeeps .Password hget
-        simp only [hget, bind_ok]
-        erw [hwc]
-        simp [core.result.Result.Insts.CoreOpsTry.branch, sqlColumn, hcell, hv]; decide
+        have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+        have hctx' := with_context_ok_spec hget hkeeps
+        dsimp only [MetadataMessage.inst] at hctx'
+        step; subst r_post
+        step; subst r1_post
+        step; subst cf_post
+        simp [sqlColumn, hcell, hv]; decide
       | integer i =>
         have hcr := ((hfrom hne).2 v).2.1 i hv
         have hget : database.utils.SqlField.get
@@ -348,10 +353,13 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             ok (.Ok (.KeyId i)) := by
           unfold database.utils.SqlField.get
           exact ((hrow data.2 data.1).2 v hcell).1 (.KeyId i) hcr
-        have hwc := hkeeps (.KeyId i) hget
-        simp only [hget, bind_ok]
-        erw [hwc]
-        simp [core.result.Result.Insts.CoreOpsTry.branch, sqlColumn, hcell, hv]; decide
+        have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+        have hctx' := with_context_ok_spec hget hkeeps
+        dsimp only [MetadataMessage.inst] at hctx'
+        step; subst r_post
+        step; subst r1_post
+        step; subst cf_post
+        simp [sqlColumn, hcell, hv]; decide
       | real | text _ | blob _ =>
         have hnn : sqlColumn cell vref data ≠ some .null := by simp [sqlColumn, hcell, hv]
         have hni : ∀ i, sqlColumn cell vref data ≠ some (.integer i) := by
@@ -366,94 +374,67 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
         have hget : database.utils.SqlField.get
             database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql data = ok (.Err eSql) := by
           unfold database.utils.SqlField.get; exact heSql
-        have hrej : BlobMetaColumnRejected cell vref 0#i64 data :=
-          Or.inl ⟨htag, hnn, hni⟩
-        obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .encryptedBy
-        obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.1 htag hnn hni).2 eSql msg hw hmsg
-        dsimp only at he
-        simp only [hget, bind_ok]
-        erw [he]
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from, hre, hroot, hnn, hni]
-        repeat' apply And.intro
-        all_goals first | (rintro (h | h | h | h) <;> cases h)
+        have hrej : BlobMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨htag, hnn, hni⟩
+        have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+        have hctx' := with_context_err_spec hw hroot
+          (hctx.2.2.2.2.2.2.2.1 htag hnn hni) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+        dsimp only [MetadataMessage.inst] at hctx'
+        step; subst r_post
+        step; subst r1_post
+        step; subst cf_post
+        step
+        subst result_post
+        exact ⟨‹_›, fun _ => ⟨hnn, hni⟩, (fun h => by rcases h with h | h | h | h <;> cases h),
+          (fun h => by cases h), (fun h => by cases h)⟩
   · -- tag 1: Salt
     have htag : (1#i64 : Std.I64) = 1#i64 := rfl
-    have hv := vec_tag_branch (f := .Salt) (field := .salt)
+    refine WP.spec_mono (vec_tag_branch (f := .Salt) (field := .salt)
       (hread.2.1 (Or.inl htag)) (hread.2.2.2.2.2.1 (Or.inl htag)) (hctx.2.1 htag)
       (hctx.2.2.2.2.2.2.2.2.1 htag)
       (fun h => hfmt.1 (Or.inr (Or.inl ⟨Or.inl htag, h⟩)))
       (fun h => hfmt.2.1 (Or.inl (Or.inr (Or.inl ⟨Or.inl htag, h⟩))))
-      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inl htag))
-    refine WP.spec_mono hv ?_
+      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inl htag))) ?_
     rintro (entry | e) h
     · obtain ⟨bs, v, hcol, rfl, hval⟩ := h
-      refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro _; exact ⟨bs, v, hcol, rfl, hval⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨by decide, by decide, (fun h => by cases h), fun _ => ⟨bs, v, hcol, rfl, hval⟩,
+        (fun h => by cases h), (fun h => by cases h), (fun h => by cases h),
+        (fun h => by cases h), (fun h => by cases h)⟩
     · obtain ⟨hre, hnob⟩ := h
-      refine ⟨hre, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro _; exact hnob
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨hre, (fun h => by cases h), fun _ => hnob, (fun h => by cases h),
+        (fun h => by cases h)⟩
   · -- tag 2: Iv
     have htag : (2#i64 : Std.I64) = 2#i64 := rfl
-    have hv := vec_tag_branch (f := .Iv) (field := .iv)
+    refine WP.spec_mono (vec_tag_branch (f := .Iv) (field := .iv)
       (hread.2.1 (Or.inr (Or.inl htag))) (hread.2.2.2.2.2.1 (Or.inr (Or.inl htag)))
       (hctx.2.2.1 htag) (hctx.2.2.2.2.2.2.2.2.2.1 htag)
       (fun h => hfmt.1 (Or.inr (Or.inl ⟨Or.inr (Or.inl htag), h⟩)))
       (fun h => hfmt.2.1 (Or.inl (Or.inr (Or.inl ⟨Or.inr (Or.inl htag), h⟩))))
-      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inl htag)))
-    refine WP.spec_mono hv ?_
+      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inl htag)))) ?_
     rintro (entry | e) h
     · obtain ⟨bs, v, hcol, rfl, hval⟩ := h
-      refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro _; exact ⟨bs, v, hcol, rfl, hval⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨by decide, by decide, (fun h => by cases h), (fun h => by cases h),
+        fun _ => ⟨bs, v, hcol, rfl, hval⟩, (fun h => by cases h), (fun h => by cases h),
+        (fun h => by cases h), (fun h => by cases h)⟩
     · obtain ⟨hre, hnob⟩ := h
-      refine ⟨hre, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro _; exact hnob
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨hre, (fun h => by cases h), fun _ => hnob, (fun h => by cases h),
+        (fun h => by cases h)⟩
   · -- tag 3: AeadTag
     have htag : (3#i64 : Std.I64) = 3#i64 := rfl
-    have hv := vec_tag_branch (f := .AeadTag) (field := .aeadTag)
+    refine WP.spec_mono (vec_tag_branch (f := .AeadTag) (field := .aeadTag)
       (hread.2.1 (Or.inr (Or.inr (Or.inl htag))))
       (hread.2.2.2.2.2.1 (Or.inr (Or.inr (Or.inl htag))))
       (hctx.2.2.2.1 htag) (hctx.2.2.2.2.2.2.2.2.2.2.1 htag)
       (fun h => hfmt.1 (Or.inr (Or.inl ⟨Or.inr (Or.inr (Or.inl htag)), h⟩)))
       (fun h => hfmt.2.1 (Or.inl (Or.inr (Or.inl ⟨Or.inr (Or.inr (Or.inl htag)), h⟩))))
-      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inr (Or.inl htag))))
-    refine WP.spec_mono hv ?_
+      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inr (Or.inl htag))))) ?_
     rintro (entry | e) h
     · obtain ⟨bs, v, hcol, rfl, hval⟩ := h
-      refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro _; exact ⟨bs, v, hcol, rfl, hval⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨by decide, by decide, (fun h => by cases h), (fun h => by cases h),
+        (fun h => by cases h), fun _ => ⟨bs, v, hcol, rfl, hval⟩, (fun h => by cases h),
+        (fun h => by cases h), (fun h => by cases h)⟩
     · obtain ⟨hre, hnob⟩ := h
-      refine ⟨hre, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro _; exact hnob
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨hre, (fun h => by cases h), fun _ => hnob, (fun h => by cases h),
+        (fun h => by cases h)⟩
   · -- tag 4: KmUuid
     have htag : (4#i64 : Std.I64) = 4#i64 := rfl
     have hrow := hread.2.2.1 htag
@@ -470,16 +451,17 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       have hget : database.utils.SqlField.get database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql
           data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
-      obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .kmUuid
-      obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob).2 eSql msg hw hmsg
-      dsimp only at he
-      simp only [hget, bind_ok]
-      erw [he]
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hre, hroot]
-      repeat' apply And.intro
-      all_goals first | (intro _; exact hnob) | (rintro (h | h | h | h) <;> cases h)
+      have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+      have hctx' := with_context_err_spec hw hroot
+        (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+      dsimp only [MetadataMessage.inst] at hctx'
+      step; subst r_post
+      step; subst r1_post
+      step; subst cf_post
+      step
+      subst result_post
+      exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+        fun _ => hnob, (fun h => by cases h)⟩
     | some v =>
       have hne : sqlColumn cell vref data ≠ none := by simp [sqlColumn, hcell]
       cases hv : vref v with
@@ -490,11 +472,13 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
               database.Uuid.Insts.RusqliteTypesFrom_sqlFromSql data = ok (.Ok u) := by
             unfold database.utils.SqlField.get
             exact ((hrow data.2 data.1).2 v hcell).1 u hu
-          have hwc := hkeeps u hget
-          simp only [hget, bind_ok]
-          erw [hwc]
-          simp [core.result.Result.Insts.CoreOpsTry.branch, sqlColumn, hcell, hv, hlen, huval]
-          decide
+          have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+          have hctx' := with_context_ok_spec hget hkeeps
+          dsimp only [MetadataMessage.inst] at hctx'
+          step; subst r_post
+          step; subst r1_post
+          step; subst cf_post
+          simp [sqlColumn, hcell, hv, hlen, huval]; decide
         · have hnob : ∀ bs', sqlColumn cell vref data = some (.blob bs') → bs'.length ≠ 16 := by
             intro bs' hbs'
             simp [sqlColumn, hcell, hv] at hbs'
@@ -507,16 +491,17 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             unfold database.utils.SqlField.get; exact heSql
           have hrej : BlobMetaColumnRejected cell vref 4#i64 data :=
             Or.inr (Or.inr (Or.inl ⟨htag, hnob⟩))
-          obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .kmUuid
-          obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob).2 eSql msg hw hmsg
-          dsimp only at he
-          simp only [hget, bind_ok]
-          erw [he]
-          simp [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from, hre, hroot]
-          repeat' apply And.intro
-          all_goals first | (intro _; exact hnob) | (rintro (h | h | h | h) <;> cases h)
+          have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+          have hctx' := with_context_err_spec hw hroot
+            (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+          dsimp only [MetadataMessage.inst] at hctx'
+          step; subst r_post
+          step; subst r1_post
+          step; subst cf_post
+          step
+          subst result_post
+          exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+            fun _ => hnob, (fun h => by cases h)⟩
       | null | integer _ | real | text _ =>
         have hnob' : ¬ ∃ bs, vref v = .blob bs := by simp [hv]
         have hnob : ∀ bs, sqlColumn cell vref data = some (.blob bs) → bs.length ≠ 16 := by
@@ -533,42 +518,34 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           unfold database.utils.SqlField.get; exact heSql
         have hrej : BlobMetaColumnRejected cell vref 4#i64 data :=
           Or.inr (Or.inr (Or.inl ⟨htag, hnob⟩))
-        obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .kmUuid
-        obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob).2 eSql msg hw hmsg
-        dsimp only at he
-        simp only [hget, bind_ok]
-        erw [he]
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from, hre, hroot]
-        repeat' apply And.intro
-        all_goals first | (intro _; exact hnob) | (rintro (h | h | h | h) <;> cases h)
+        have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+        have hctx' := with_context_err_spec hw hroot
+          (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+        dsimp only [MetadataMessage.inst] at hctx'
+        step; subst r_post
+        step; subst r1_post
+        step; subst cf_post
+        step
+        subst result_post
+        exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+          fun _ => hnob, (fun h => by cases h)⟩
   · -- tag 5: PublicKey
     have htag : (5#i64 : Std.I64) = 5#i64 := rfl
-    have hv := vec_tag_branch (f := .PublicKey) (field := .publicKey)
+    refine WP.spec_mono (vec_tag_branch (f := .PublicKey) (field := .publicKey)
       (hread.2.1 (Or.inr (Or.inr (Or.inr htag))))
       (hread.2.2.2.2.2.1 (Or.inr (Or.inr (Or.inr htag))))
       (hctx.2.2.2.2.2.1 htag) (hctx.2.2.2.2.2.2.2.2.2.2.2.2.1 htag)
       (fun h => hfmt.1 (Or.inr (Or.inl ⟨Or.inr (Or.inr (Or.inr htag)), h⟩)))
       (fun h => hfmt.2.1 (Or.inl (Or.inr (Or.inl ⟨Or.inr (Or.inr (Or.inr htag)), h⟩))))
-      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inr (Or.inr (Or.inr htag)))))
-    refine WP.spec_mono hv ?_
+      (fun c hc hnu => (hname c hc hnu).2.1 (Or.inr (Or.inr (Or.inr (Or.inr htag)))))) ?_
     rintro (entry | e) h
     · obtain ⟨bs, v, hcol, rfl, hval⟩ := h
-      refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro h; cases h
-      · intro _; exact ⟨bs, v, hcol, rfl, hval⟩
-      · intro h; cases h
+      exact ⟨by decide, by decide, (fun h => by cases h), (fun h => by cases h),
+        (fun h => by cases h), (fun h => by cases h), (fun h => by cases h),
+        fun _ => ⟨bs, v, hcol, rfl, hval⟩, (fun h => by cases h)⟩
     · obtain ⟨hre, hnob⟩ := h
-      refine ⟨hre, ?_, ?_, ?_, ?_⟩
-      · intro h; cases h
-      · intro _; exact hnob
-      · intro h; cases h
-      · intro h; cases h
+      exact ⟨hre, (fun h => by cases h), fun _ => hnob, (fun h => by cases h),
+        (fun h => by cases h)⟩
   · -- tag 6: MaxBootLevel
     have htag : (6#i64 : Std.I64) = 6#i64 := rfl
     have hrow := hread.2.2.2.1 htag
@@ -585,16 +562,17 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       have hget : database.utils.SqlField.get I32.Insts.RusqliteTypesFrom_sqlFromSql data =
           ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
-      obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .maxBootLevel
-      obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi).2 eSql msg hw hmsg
-      dsimp only at he
-      simp only [hget, bind_ok]
-      erw [he]
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from, hre, hroot]
-      repeat' apply And.intro
-      all_goals first | (intro _; exact hnoi) | (rintro (h | h | h | h) <;> cases h)
+      have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+      have hctx' := with_context_err_spec hw hroot
+        (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+      dsimp only [MetadataMessage.inst] at hctx'
+      step; subst r_post
+      step; subst r1_post
+      step; subst cf_post
+      step
+      subst result_post
+      exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+        (fun h => by cases h), fun _ => hnoi⟩
     | some v =>
       have hne : sqlColumn cell vref data ≠ none := by simp [sqlColumn, hcell]
       cases hv : vref v with
@@ -605,11 +583,13 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
               ok (.Ok x) := by
             unfold database.utils.SqlField.get
             exact ((hrow data.2 data.1).2 v hcell).1 x hx
-          have hwc := hkeeps x hget
-          simp only [hget, bind_ok]
-          erw [hwc]
-          simp [core.result.Result.Insts.CoreOpsTry.branch, sqlColumn, hcell, hv, hrange.1,
-            hrange.2, hxval]; decide
+          have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+          have hctx' := with_context_ok_spec hget hkeeps
+          dsimp only [MetadataMessage.inst] at hctx'
+          step; subst r_post
+          step; subst r1_post
+          step; subst cf_post
+          simp [sqlColumn, hcell, hv, hrange.1, hrange.2, hxval]; decide
         · have hout : i.val < Std.I32.min ∨ Std.I32.max < i.val := by omega
           have hnoi : ∀ i' : Std.I64, sqlColumn cell vref data = some (.integer i') →
               i'.val < Std.I32.min ∨ Std.I32.max < i'.val := by
@@ -624,16 +604,17 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             unfold database.utils.SqlField.get; exact heSql
           have hrej : BlobMetaColumnRejected cell vref 6#i64 data :=
             Or.inr (Or.inr (Or.inr ⟨htag, hnoi⟩))
-          obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .maxBootLevel
-          obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi).2 eSql msg hw hmsg
-          dsimp only at he
-          simp only [hget, bind_ok]
-          erw [he]
-          simp [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from, hre, hroot]
-          repeat' apply And.intro
-          all_goals first | (intro _; exact hnoi) | (rintro (h | h | h | h) <;> cases h)
+          have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+          have hctx' := with_context_err_spec hw hroot
+            (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+          dsimp only [MetadataMessage.inst] at hctx'
+          step; subst r_post
+          step; subst r1_post
+          step; subst cf_post
+          step
+          subst result_post
+          exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+            (fun h => by cases h), fun _ => hnoi⟩
       | null | real | text _ | blob _ =>
         have hnoi' : ¬ ∃ i, vref v = .integer i := by simp [hv]
         have hnoi : ∀ i : Std.I64, sqlColumn cell vref data = some (.integer i) →
@@ -649,16 +630,17 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           unfold database.utils.SqlField.get; exact heSql
         have hrej : BlobMetaColumnRejected cell vref 6#i64 data :=
           Or.inr (Or.inr (Or.inr ⟨htag, hnoi⟩))
-        obtain ⟨msg, hmsg⟩ := meta_msg_ok (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej)) .maxBootLevel
-        obtain ⟨e, he, hre⟩ := (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi).2 eSql msg hw hmsg
-        dsimp only at he
-        simp only [hget, bind_ok]
-        erw [he]
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from, hre, hroot]
-        repeat' apply And.intro
-        all_goals first | (intro _; exact hnoi) | (rintro (h | h | h | h) <;> cases h)
+        have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
+        have hctx' := with_context_err_spec hw hroot
+          (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
+        dsimp only [MetadataMessage.inst] at hctx'
+        step; subst r_post
+        step; subst r1_post
+        step; subst cf_post
+        step
+        subst result_post
+        exact ⟨‹_›, (fun h => by cases h), (fun h => by rcases h with h | h | h | h <;> cases h),
+          (fun h => by cases h), fun _ => hnoi⟩
   · -- unknown tag
     rename_i h0 h1 h2 h3 h4 h5 h6
     have h0' : db_tag ≠ 0#i64 := h0
@@ -681,20 +663,22 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
       · exact h4' (Std.IScalar.val_eq_imp _ _ hv)
       · exact h5' (Std.IScalar.val_eq_imp _ _ hv)
       · exact h6' (Std.IScalar.val_eq_imp _ _ hv)
-    have hnd : ∀ {T : Type} (i : core.fmt.Display T) (x : T),
-        core.fmt.rt.Argument.new_display i x = ok (id () : core.fmt.rt.Argument) :=
-      fun _ _ => rfl
-    have han : ∀ {N M : Usize} (x : Array U8 N) (y : Array core.fmt.rt.Argument M),
-        core.fmt.Arguments.new x y = ok (id () : core.fmt.Arguments) :=
-      fun _ _ => rfl
-    obtain ⟨s, hs⟩ := hfmt.2.1 (Or.inr hout) (id () : core.fmt.Arguments)
-    obtain ⟨e, he, hre⟩ := hfmt.2.2.1 hout () s
-    have hmu := hfmt.2.2.2 hout e
-    simp only [hnd, han, bind_ok, hs, core.hint.must_use,
-      anyhow.kind.AdhocKind.anyhow_kind.default, he, hmu, WP.spec_ok]
-    exact ⟨hre, fun h => absurd h h0',
-      fun h => by rcases h with h | h | h | h <;> first | exact absurd h h1' | exact absurd h h2' | exact absurd h h3' | exact absurd h h5',
-      fun h => absurd h h4', fun h => absurd h h6'⟩
+    have hfmt' : AllocFmtFormatSpec := hfmt.2.1 (Or.inr hout)
+    have hmu' : ExternalsMore.AnyhowMustUseSpec := hfmt.2.2.2 hout
+    have hadhoc : ∀ a s,
+        anyhow.kind.Adhoc.new alloc.string.String.Insts.CoreFmtDisplay
+          alloc.string.String.Insts.CoreFmtDebug a s
+          ⦃ (e : anyhow.Error) => root e = ErrRoot.other ⦄ := fun a s =>
+      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hfmt.2.2.1 hout a s)
+    step; step; step; step; step; step; step
+    subst e_post
+    refine ⟨‹_›, fun h => absurd h h0', ?_, fun h => absurd h h4',
+      fun h => absurd h h6'⟩
+    rintro (h | h | h | h)
+    · exact absurd h h1'
+    · exact absurd h h2'
+    · exact absurd h h3'
+    · exact absurd h h5'
 
 end keystore2.database.BlobMetaEntry
 
@@ -716,32 +700,7 @@ private lemma allM_u8_eq (l1 l2 : List Std.U8) (hlen : l1.length = l2.length) :
       · subst hab; simp [ih l2 hlen]
       · simp [hab]; rfl
 
-private lemma allM_u8_ne (l1 l2 : List Std.U8) (hlen : l1.length = l2.length) :
-    List.allM (fun (x : Std.U8 × Std.U8) => do
-        let b ← liftFun2 core.cmp.impls.PartialEqU8.ne x.1 x.2; ok (decide (¬ b = true)))
-        (List.zip l1 l2) =
-      ok (decide (l1 = l2)) := by
-  induction l1 generalizing l2 with
-  | nil => cases l2 with | nil => rfl | cons _ _ => simp at hlen
-  | cons a l1 ih =>
-    cases l2 with
-    | nil => simp at hlen
-    | cons b l2 =>
-      simp only [List.length_cons, Nat.succ.injEq] at hlen
-      simp only [List.zip_cons_cons, List.allM]
-      by_cases hab : a = b
-      · subst hab
-        have h1 : (do let b ← liftFun2 core.cmp.impls.PartialEqU8.ne a a; ok (decide (¬ b = true))) =
-            ok true := by simp [liftFun2, core.cmp.impls.PartialEqU8.ne]
-        rw [h1]
-        simp only [bind_tc_ok, List.cons.injEq, true_and]
-        exact ih l2 hlen
-      · have h1 : (do let b ← liftFun2 core.cmp.impls.PartialEqU8.ne a b; ok (decide (¬ b = true))) =
-            ok false := by simp [liftFun2, core.cmp.impls.PartialEqU8.ne, hab]
-        rw [h1]
-        simp only [bind_tc_ok, List.cons.injEq, hab, false_and, decide_false]
-        rfl
-
+@[local step]
 private lemma vec_u8_eq_spec (a b : alloc.vec.Vec Std.U8) :
     alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 a b ⦃ (r : Bool) =>
       r = true ↔ a = b ⦄ := by
@@ -753,32 +712,6 @@ private lemma vec_u8_eq_spec (a b : alloc.vec.Vec Std.U8) :
   · simp only [hlen, ↓reduceIte, WP.spec_ok, Bool.false_eq_true, false_iff]
     intro h; subst h; exact hlen rfl
 
-private lemma listN_ext {α : Type} {n : Nat} {a b : Data.ListN.ListN α n}
-    (h : a.toList = b.toList) : a = b := by
-  induction a with
-  | nil => cases b; rfl
-  | cons x xs ih =>
-    cases b with
-    | cons y ys =>
-      simp only [Data.ListN.ListN.toList, List.cons.injEq] at h
-      obtain ⟨rfl, htail⟩ := h
-      exact congrArg (Data.ListN.ListN.cons x) (ih htail)
-
-private lemma array_u8_eq_spec {N : Usize} (a b : Array Std.U8 N) :
-    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b ⦃ (r : Bool) =>
-      r = true ↔ a = b ⦄ := by
-  unfold core.array.equality.PartialEqArray.eq
-  have hlen : a.length = b.length := by simp [a.property, b.property]
-  simp only [hlen, ↓reduceIte]
-  change List.allM (fun (x : Std.U8 × Std.U8) => do
-      let b ← liftFun2 core.cmp.impls.PartialEqU8.ne x.1 x.2; ok (decide (¬ b = true)))
-      (List.zip a.val b.val) ⦃ _ ⦄
-  rw [allM_u8_ne a.val b.val hlen]
-  simp only [WP.spec_ok, decide_eq_true_eq]
-  exact ⟨fun h => by
-      cases a; cases b; congr; exact listN_ext h,
-    fun h => by rw [h]⟩
-
 /-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BlobMetaEntry> for keystore2::database::BlobMetaEntry}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two entries are the same variant
@@ -788,29 +721,14 @@ theorem eq_spec (self other : database.BlobMetaEntry) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
   unfold eq
-  cases self <;> cases other <;> try (simp [read_discriminant]; done)
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.EncryptedBy.injEq]
-    unfold database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy.eq
-    cases a <;> cases b <;>
-      simp [database.EncryptedBy.read_discriminant, core.cmp.impls.PartialEqI64.eq, lift]
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.Salt.injEq]
-    exact vec_u8_eq_spec a b
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.Iv.injEq]
-    exact vec_u8_eq_spec a b
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.AeadTag.injEq]
-    exact vec_u8_eq_spec a b
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.KmUuid.injEq]
-    unfold database.Uuid.Insts.CoreCmpPartialEqUuid.eq
-    exact array_u8_eq_spec a b
-  · rename_i a b
-    simp only [read_discriminant, ↓reduceIte, database.BlobMetaEntry.PublicKey.injEq]
-    exact vec_u8_eq_spec a b
-  · simp [read_discriminant, core.cmp.impls.PartialEqI32.eq, lift]
+  cases self <;> cases other <;>
+    simp only [read_discriminant, ↓reduceIte, reduceCtorEq, iff_false,
+      database.BlobMetaEntry.EncryptedBy.injEq, database.BlobMetaEntry.Salt.injEq,
+      database.BlobMetaEntry.Iv.injEq, database.BlobMetaEntry.AeadTag.injEq,
+      database.BlobMetaEntry.KmUuid.injEq, database.BlobMetaEntry.PublicKey.injEq,
+      database.BlobMetaEntry.MaxBootLevel.injEq] <;>
+    step*
+  simp [core.cmp.impls.PartialEqI32.eq, lift]
 
 end keystore2.database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry
 
@@ -838,31 +756,32 @@ theorem cmp_spec (self other : database.BlobMetaEntry)
       result = blobMetaEntryCmp self other ⦄ := by
   unfold cmp
   cases self <;> cases other <;>
-    try (simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, blobMetaEntryCmp,
-      blobMetaEntryRank, compare, compareOfLessAndEq]; done)
+    simp only [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, blobMetaEntryCmp,
+      blobMetaEntryRank, compare, compareOfLessAndEq] <;>
+    try (step*; done)
   · rename_i a b
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, blobMetaEntryCmp,
-      compare, compareOfLessAndEq]
-    unfold database.EncryptedBy.Insts.CoreCmpOrd.cmp
+    step*
     cases a <;> cases b <;>
-      simp [database.EncryptedBy.read_discriminant, core.cmp.impls.OrdIsize.cmp,
-        core.cmp.impls.OrdI64.cmp, lift, encryptedByRank, compare, compareOfLessAndEq]
+      simp [result_post, encryptedByCmp, encryptedByRank, compare, compareOfLessAndEq]
   · rename_i a b
-    obtain ⟨o, ho, rfl⟩ := h rfl (by simp [blobMetaEntryRank]) a b
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, ho, blobMetaEntryCmp]
+    have hv := Keystore2Verify.SpecStyle.spec_iff_ok.mpr
+      (h rfl (by simp [blobMetaEntryRank]) a b)
+    step*
   · rename_i a b
-    obtain ⟨o, ho, rfl⟩ := h rfl (by simp [blobMetaEntryRank]) a b
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, ho, blobMetaEntryCmp]
+    have hv := Keystore2Verify.SpecStyle.spec_iff_ok.mpr
+      (h rfl (by simp [blobMetaEntryRank]) a b)
+    step*
   · rename_i a b
-    obtain ⟨o, ho, rfl⟩ := h rfl (by simp [blobMetaEntryRank]) a b
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, ho, blobMetaEntryCmp]
+    have hv := Keystore2Verify.SpecStyle.spec_iff_ok.mpr
+      (h rfl (by simp [blobMetaEntryRank]) a b)
+    step*
+  · have ha := harr rfl rfl
+    step*
   · rename_i a b
-    obtain ⟨o, ho, rfl⟩ := harr rfl rfl a b
-    unfold database.Uuid.Insts.CoreCmpOrd.cmp
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, ho, blobMetaEntryCmp]
-  · rename_i a b
-    obtain ⟨o, ho, rfl⟩ := h rfl (by simp [blobMetaEntryRank]) a b
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, lift, ho, blobMetaEntryCmp]
+    have hv := Keystore2Verify.SpecStyle.spec_iff_ok.mpr
+      (h rfl (by simp [blobMetaEntryRank]) a b)
+    step*
+  · simp [core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
 
 end keystore2.database.BlobMetaEntry.Insts.CoreCmpOrd
 

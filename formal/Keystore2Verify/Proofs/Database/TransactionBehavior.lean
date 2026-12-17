@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `TransactionBehavior`
@@ -20,7 +21,8 @@ for `Deferred` and for `Immediate s`. -/
 theorem clone_spec (self : database.TransactionBehavior) :
     clone self ⦃ (result : database.TransactionBehavior) =>
       result = self ⦄ := by
-  cases self <;> simp [clone]
+  unfold clone
+  cases self <;> step*
 
 end keystore2.database.TransactionBehavior.Insts.CoreCloneClone
 
@@ -37,6 +39,7 @@ theorem from_spec (val : database.TransactionBehavior) :
     «from» val ⦃ (result : rusqlite.transaction.TransactionBehavior) =>
       (val = .Deferred → result = .Deferred) ∧
       (∀ s, val = .Immediate s → result = .Immediate) ⦄ := by
-  cases val <;> simp [«from»]
+  unfold «from»
+  cases val <;> step*
 
 end keystore2.rusqlite.transaction.TransactionBehavior.Insts.CoreConvertFromTransactionBehavior

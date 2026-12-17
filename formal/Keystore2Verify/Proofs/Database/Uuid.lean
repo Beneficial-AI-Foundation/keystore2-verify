@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `Uuid`
@@ -20,7 +21,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.Uuid) :
     clone self ⦃ (result : database.Uuid) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.database.Uuid.Insts.CoreCloneClone
 
@@ -34,7 +36,8 @@ exact: `default` never fails and returns the 16 zero bytes. -/
 theorem default_spec :
     default ⦃ (result : database.Uuid) =>
       result.val = List.replicate 16 (0#u8) ⦄ := by
-  simp [default, core.default.DefaultArray.default, Array.repeat]
+  unfold default core.default.DefaultArray.default Array.repeat
+  step*
   rfl
 
 end keystore2.database.Uuid.Insts.CoreDefaultDefault
@@ -50,11 +53,16 @@ theorem eq_spec (self other : database.Uuid) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
   have h := core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8
-    self.to_slice other.to_slice (by intro x y; simp)
-  unfold eq core.array.equality.PartialEqArray.eq
-  unfold core.slice.cmp.PartialEqSlice.eq at h
-  simp only [Array.to_slice, Slice.length, Slice.from_val, Array.length] at h ⊢
-  exact WP.spec_mono h (by intro b hb; simpa [Slice.eq_iff, Array.eq_iff] using hb)
+    self.to_slice other.to_slice (by intro x y; step*)
+  unfold eq
+  have heq : core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other =
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 self.to_slice other.to_slice := by
+    simp only [core.array.equality.PartialEqArray.eq, core.slice.cmp.PartialEqSlice.eq,
+      Array.to_slice, Slice.length, Slice.from_val, Array.length]
+  rw [heq]
+  step with h as ⟨b, hb⟩
+  simp only [Slice.eq_iff, Array.eq_iff, Array.to_slice, Slice.from_val] at hb ⊢
+  exact hb
 
 end keystore2.database.Uuid.Insts.CoreCmpPartialEqUuid
 
@@ -71,8 +79,9 @@ is left opaque by extraction, the lexicographic ordering comes directly from its
 theorem cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
     cmp self other ⦃ (result : Ordering) =>
       result = lexCmp self.val other.val ⦄ := by
-  obtain ⟨o, ho, rfl⟩ := h self other
-  simp [cmp, ho]
+  have hcmp := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h self other)
+  unfold cmp
+  step*
 
 end keystore2.database.Uuid.Insts.CoreCmpOrd
 
@@ -88,8 +97,8 @@ Hypothesis: `ArrayU8Cmp16Spec`. -/
 theorem partial_cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (lexCmp self.val other.val) ⦄ := by
-  obtain ⟨o, ho, rfl⟩ := h self other
-  simp [partial_cmp, CoreCmpOrd.cmp, ho]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.Uuid.Insts.CoreCmpPartialOrdUuid
 
@@ -103,7 +112,8 @@ exact: `deref` never fails and returns the 16 bytes. -/
 theorem deref_spec (self : database.Uuid) :
     deref self ⦃ (result : Std.Array Std.U8 16#usize) =>
       result = self ⦄ := by
-  simp [deref]
+  unfold deref
+  step*
 
 end keystore2.database.Uuid.Insts.CoreOpsDerefDerefArrayU816
 
@@ -151,9 +161,9 @@ theorem from_spec (sec_level : SecurityLevel.SecurityLevel) :
       result.val.length = 16 ∧
       (beNat result.val : Int) = sec_level.val % 2 ^ 128 ⦄ := by
   unfold «from»
-  simp only [lift, bind_ok, WP.spec_ok, core.num.U128.to_be_bytes, Array.from_val,
-    List.length_map]
-  refine ⟨by rw [BitVec.toBEBytes_length], ?_⟩
+  step*
+  refine ⟨by rw [a_post, List.length_map, BitVec.toBEBytes_length], ?_⟩
+  rw [a_post, i_post]
   simp only [beNat, Keystore2Verify.Externals.leNat, BitVec.toBEBytes,
     List.map_reverse, List.reverse_reverse, List.map_map, Function.comp_def, UScalar.val]
   have hdig := ofDigits_toLEBytes 16 (U128.bv (IScalar.hcast .U128 sec_level))

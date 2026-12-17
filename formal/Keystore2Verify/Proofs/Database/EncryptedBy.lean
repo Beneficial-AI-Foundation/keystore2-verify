@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `EncryptedBy`
@@ -20,9 +21,13 @@ exact: `eq` never fails. It returns `true` exactly when both are `Password`, or 
 theorem eq_spec (self other : database.EncryptedBy) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  unfold eq
-  cases self <;> cases other <;>
-    simp [read_discriminant, core.cmp.impls.PartialEqI64.eq, lift]
+  unfold eq read_discriminant core.cmp.impls.PartialEqI64.eq lift
+  cases self <;> cases other
+  · step*
+  · step*
+  · step*
+  · step*
+    simp only [decide_eq_true_eq, database.EncryptedBy.KeyId.injEq]
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpPartialEqEncryptedBy
 
@@ -38,10 +43,14 @@ ordered by their ids. -/
 theorem cmp_spec (self other : database.EncryptedBy) :
     cmp self other ⦃ (result : Ordering) =>
       result = encryptedByCmp self other ⦄ := by
-  unfold cmp
-  cases self <;> cases other <;>
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, core.cmp.impls.OrdI64.cmp,
-      lift, encryptedByCmp, encryptedByRank, compare, compareOfLessAndEq]
+  have h0 : (0#isize).val = 0 := by scalar_tac
+  have h1 : (1#isize).val = 1 := by scalar_tac
+  unfold cmp read_discriminant core.cmp.impls.OrdIsize.cmp core.cmp.impls.OrdI64.cmp lift
+  cases self <;> cases other
+  · simp only [h0]; step*; rfl
+  · simp only [h0, h1, show compare (0 : Int) 1 = .lt from rfl]; step*; rfl
+  · simp only [h0, h1, show compare (1 : Int) 0 = .gt from rfl]; step*; rfl
+  · simp only [h1, show compare (1 : Int) 1 = .eq from rfl]; step*; rfl
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpOrd
 
@@ -56,9 +65,7 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.EncryptedBy) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (encryptedByCmp self other) ⦄ := by
-  unfold partial_cmp CoreCmpOrd.cmp
-  cases self <;> cases other <;>
-    simp [read_discriminant, core.cmp.impls.OrdIsize.cmp, core.cmp.impls.OrdI64.cmp,
-      lift, encryptedByCmp, encryptedByRank, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.EncryptedBy.Insts.CoreCmpPartialOrdEncryptedBy

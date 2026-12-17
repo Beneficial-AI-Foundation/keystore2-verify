@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `CertificateInfo` and `BlobInfo`
@@ -23,10 +24,14 @@ certificate chain. Hypothesis: `OptionDefaultSpec` for the certificate. -/
 theorem default_spec (h : OptionDefaultSpec (alloc.vec.Vec Std.U8)) :
     default ⦃ (result : database.CertificateInfo) =>
       result = { cert := none, cert_chain := none } ⦄ := by
+  unfold OptionDefaultSpec OptionDefaultAssumption
+    Keystore2Verify.Globals.OptionDefaultAssumption at h
+  have hopt :
+      core.option.Option.Insts.CoreDefaultDefault.default
+        (T := alloc.vec.Vec Std.U8) ⦃ r => r = none ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h
   unfold default
-  have h' : core.option.Option.Insts.CoreDefaultDefault.default (alloc.vec.Vec Std.U8) = ok none :=
-    h
-  simp [h']
+  step*
 
 end keystore2.database.CertificateInfo.Insts.CoreDefaultDefault
 
@@ -42,7 +47,7 @@ theorem take_cert_spec (self : database.CertificateInfo) :
     take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
       result = (self.cert, { self with cert := none }) ⦄ := by
   unfold take_cert
-  simp [core.option.Option.take]
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::CertificateInfo}::take_cert_chain`**
 
@@ -53,7 +58,7 @@ theorem take_cert_chain_spec (self : database.CertificateInfo) :
     take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.CertificateInfo) =>
       result = (self.cert_chain, { self with cert_chain := none }) ⦄ := by
   unfold take_cert_chain
-  simp [core.option.Option.take]
+  step*
 
 end keystore2.database.CertificateInfo
 
@@ -70,6 +75,6 @@ theorem new_with_superseded_spec (blob : Slice Std.U8) (metadata : database.Blob
     new_with_superseded blob metadata superseded_blob ⦃ (result : database.BlobInfo) =>
       result = { blob := blob, metadata := metadata, superseded_blob := superseded_blob } ⦄ := by
   unfold new_with_superseded
-  simp
+  step*
 
 end keystore2.database.BlobInfo

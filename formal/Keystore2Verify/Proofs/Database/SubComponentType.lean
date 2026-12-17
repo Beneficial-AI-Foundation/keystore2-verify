@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SubComponentType`
@@ -19,7 +20,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.SubComponentType) :
     clone self ⦃ (result : database.SubComponentType) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.database.SubComponentType.Insts.CoreCloneClone
 
@@ -33,7 +35,8 @@ exact: `eq` never fails. It returns `true` exactly when the two numbers are equa
 theorem eq_spec (self other : database.SubComponentType) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  simp [eq]
+  unfold eq
+  step*
 
 end keystore2.database.SubComponentType.Insts.CoreCmpPartialEqSubComponentType
 
@@ -47,7 +50,8 @@ exact: `cmp` never fails. It compares the two `u32` numbers. -/
 theorem cmp_spec (self other : database.SubComponentType) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  simp [cmp, core.cmp.impls.OrdU32.cmp, compare, compareOfLessAndEq]
+  unfold cmp core.cmp.impls.OrdU32.cmp
+  step*
 
 end keystore2.database.SubComponentType.Insts.CoreCmpOrd
 
@@ -61,6 +65,7 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.SubComponentType) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  simp [partial_cmp, CoreCmpOrd.cmp, core.cmp.impls.OrdU32.cmp, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.SubComponentType.Insts.CoreCmpPartialOrdSubComponentType

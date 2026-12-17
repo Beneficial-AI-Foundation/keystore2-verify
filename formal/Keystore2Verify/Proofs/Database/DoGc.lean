@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `DoGc`
@@ -25,13 +26,13 @@ theorem do_gc_spec {T : Type} (self : core.result.Result T anyhow.Error) (need_g
       match result with
       | .Ok p => self = .Ok p.2 ∧ p.1 = need_gc
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
-  unfold do_gc
-  cases self with
-  | Ok v =>
-    simp [core.result.Result.map,
-      database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once]
-  | Err e =>
-    simp [core.result.Result.map]
+  unfold do_gc core.result.Result.map
+  dsimp only [database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT]
+  unfold
+    database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once
+  cases self
+  · step*
+  · step*
 
 /-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::no_gc`**
 
@@ -45,7 +46,8 @@ theorem no_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
       | .Ok p => self = .Ok p.2 ∧ p.1 = false
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
   unfold no_gc
-  exact do_gc_spec self false root
+  step with do_gc_spec self false root
+  exact result_post
 
 /-- **Spec theorem for `keystore2::database::{impl keystore2::database::DoGc<T> for core::result::Result<T, anyhow::Error>}::need_gc`**
 
@@ -59,6 +61,7 @@ theorem need_gc_spec {T : Type} (self : core.result.Result T anyhow.Error)
       | .Ok p => self = .Ok p.2 ∧ p.1 = true
       | .Err e => ∃ e', self = .Err e' ∧ root e = root e' ⦄ := by
   unfold need_gc
-  exact do_gc_spec self true root
+  step with do_gc_spec self true root
+  exact result_post
 
 end keystore2.core.result.ResultTError.Insts.Keystore2DatabaseDoGc

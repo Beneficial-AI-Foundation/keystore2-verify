@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.Uuid
 import Keystore2Verify.Proofs.Database.BlobMetaData
 import Keystore2Verify.Proofs.Database.KeyMetaData
@@ -44,15 +45,24 @@ theorem default_spec (view : MetaView database.KeyMetaEntry)
       result.parameters.val = [] ∧ (∀ k, view result.metadata.data k = none) ∧
       result.pure_cert = false ⦄ := by
   unfold OptionDefaultSpec OptionDefaultAssumption Globals.OptionDefaultAssumption at hblob hcert
-  obtain ⟨v, hv, hv_empty⟩ := hparams
-  obtain ⟨hm, hhm, hm_empty⟩ := hmap.2 hseed
+  have hoptB :
+      core.option.Option.Insts.CoreDefaultDefault.default
+        (T := alloc.vec.Vec Std.U8 × database.BlobMetaData) ⦃ r => r = none ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hblob
+  have hoptC :
+      core.option.Option.Insts.CoreDefaultDefault.default
+        (T := alloc.vec.Vec Std.U8) ⦃ r => r = none ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcert
+  have hvec :
+      alloc.vec.Vec.Insts.CoreDefaultDefault.default
+        (T := key_parameter.KeyParameter) ⦃ v => v.val = [] ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr hparams
+  have hkm := database.KeyMetaData.Insts.CoreDefaultDefault.default_spec view hmap hseed
+  have hbool : core.default.DefaultBool.default ⦃ (b : Bool) => b = false ⦄ :=
+    Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
   unfold default
-  simp [hblob, hcert, database.Uuid.Insts.CoreDefaultDefault.default,
-    core.default.DefaultArray.default, Array.repeat, hv,
-    database.KeyMetaData.Insts.CoreDefaultDefault.default, hhm,
-    core.default.DefaultBool.default, core.default.DefaultI64.default,
-    hv_empty, hm_empty]
-  exact ⟨rfl, rfl⟩
+  step*
+  exact ⟨rfl, o_post, o1_post, o1_post, u_post, v_post, kmd_post, b_post⟩
 
 end keystore2.database.KeyEntry.Insts.CoreDefaultDefault
 
@@ -66,7 +76,8 @@ exact: `id` never fails and returns the `id` field. -/
 theorem id_spec (self : database.KeyEntry) :
     id self ⦃ (result : Std.I64) =>
       result = self.id ⦄ := by
-  simp [id]
+  unfold id
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::key_blob_info`**
 
@@ -75,7 +86,8 @@ exact: `key_blob_info` never fails and returns the `key_blob_info` field. -/
 theorem key_blob_info_spec (self : database.KeyEntry) :
     key_blob_info self ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData)) =>
       result = self.key_blob_info ⦄ := by
-  simp [key_blob_info]
+  unfold key_blob_info
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::cert`**
 
@@ -84,7 +96,8 @@ exact: `cert` never fails and returns the `cert` field. -/
 theorem cert_spec (self : database.KeyEntry) :
     cert self ⦃ (result : Option (alloc.vec.Vec Std.U8)) =>
       result = self.cert ⦄ := by
-  simp [cert]
+  unfold cert
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::km_uuid`**
 
@@ -93,7 +106,8 @@ exact: `km_uuid` never fails and returns the `km_uuid` field. -/
 theorem km_uuid_spec (self : database.KeyEntry) :
     km_uuid self ⦃ (result : database.Uuid) =>
       result = self.km_uuid ⦄ := by
-  simp [km_uuid]
+  unfold km_uuid
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::metadata`**
 
@@ -102,7 +116,8 @@ exact: `metadata` never fails and returns the `metadata` field. -/
 theorem metadata_spec (self : database.KeyEntry) :
     metadata self ⦃ (result : database.KeyMetaData) =>
       result = self.metadata ⦄ := by
-  simp [metadata]
+  unfold metadata
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::pure_cert`**
 
@@ -111,7 +126,8 @@ exact: `pure_cert` never fails and returns the `pure_cert` field. -/
 theorem pure_cert_spec (self : database.KeyEntry) :
     pure_cert self ⦃ (result : Bool) =>
       result = self.pure_cert ⦄ := by
-  simp [pure_cert]
+  unfold pure_cert
+  step*
 
 end keystore2.database.KeyEntry.impl
 
@@ -127,7 +143,8 @@ theorem take_key_blob_info_spec (self : database.KeyEntry) :
     take_key_blob_info self
       ⦃ (result : Option (alloc.vec.Vec Std.U8 × database.BlobMetaData) × database.KeyEntry) =>
       result = (self.key_blob_info, { self with key_blob_info := none }) ⦄ := by
-  simp [take_key_blob_info, core.option.Option.take]
+  unfold take_key_blob_info
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::take_cert`**
 
@@ -137,7 +154,8 @@ Nothing else changes. -/
 theorem take_cert_spec (self : database.KeyEntry) :
     take_cert self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
       result = (self.cert, { self with cert := none }) ⦄ := by
-  simp [take_cert, core.option.Option.take]
+  unfold take_cert
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::take_cert_chain`**
 
@@ -147,7 +165,8 @@ its place. Nothing else changes. -/
 theorem take_cert_chain_spec (self : database.KeyEntry) :
     take_cert_chain self ⦃ (result : Option (alloc.vec.Vec Std.U8) × database.KeyEntry) =>
       result = (self.cert_chain, { self with cert_chain := none }) ⦄ := by
-  simp [take_cert_chain, core.option.Option.take]
+  unfold take_cert_chain
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::into_key_parameters`**
 
@@ -156,7 +175,8 @@ exact: `into_key_parameters` never fails and returns the `parameters` field. -/
 theorem into_key_parameters_spec (self : database.KeyEntry) :
     into_key_parameters self ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
       result = self.parameters ⦄ := by
-  simp [into_key_parameters]
+  unfold into_key_parameters
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntry}::is_attested`**
 
@@ -166,7 +186,8 @@ chain. -/
 theorem is_attested_spec (self : database.KeyEntry) :
     is_attested self ⦃ (result : Bool) =>
       result = self.cert_chain.isSome ⦄ := by
-  cases h : self.cert_chain <;> simp [is_attested, core.option.Option.is_some, h]
+  unfold is_attested
+  step*
 
 end keystore2.database.KeyEntry
 

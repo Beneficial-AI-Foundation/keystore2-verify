@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `KeyEntryLoadBits`
@@ -20,7 +21,8 @@ exact: `clone` never fails and returns its argument. -/
 theorem clone_spec (self : database.KeyEntryLoadBits) :
     clone self ⦃ (result : database.KeyEntryLoadBits) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.database.KeyEntryLoadBits.Insts.CoreCloneClone
 
@@ -34,7 +36,8 @@ exact: `eq` never fails. It returns `true` exactly when the two numbers are equa
 theorem eq_spec (self other : database.KeyEntryLoadBits) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  simp [eq]
+  unfold eq
+  step*
 
 end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialEqKeyEntryLoadBits
 
@@ -48,7 +51,8 @@ exact: `cmp` never fails. It compares the two `u32` numbers. -/
 theorem cmp_spec (self other : database.KeyEntryLoadBits) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  simp [cmp, core.cmp.impls.OrdU32.cmp, compare, compareOfLessAndEq]
+  unfold cmp core.cmp.impls.OrdU32.cmp
+  step*
 
 end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpOrd
 
@@ -62,7 +66,8 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.KeyEntryLoadBits) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  simp [partial_cmp, CoreCmpOrd.cmp, core.cmp.impls.OrdU32.cmp, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.KeyEntryLoadBits.Insts.CoreCmpPartialOrdKeyEntryLoadBits
 
@@ -76,7 +81,8 @@ exact: `load_public` never fails. It returns `true` exactly when bit 1 (value 2)
 theorem load_public_spec (self : database.KeyEntryLoadBits) :
     load_public self ⦃ (result : Bool) =>
       result = true ↔ (self &&& 2#u32) ≠ 0#u32 ⦄ := by
-  simp [load_public, PUBLIC, lift]
+  unfold load_public PUBLIC
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyEntryLoadBits}::load_km`**
 
@@ -85,7 +91,8 @@ exact: `load_km` never fails. It returns `true` exactly when bit 0 (value 1) is 
 theorem load_km_spec (self : database.KeyEntryLoadBits) :
     load_km self ⦃ (result : Bool) =>
       result = true ↔ (self &&& 1#u32) ≠ 0#u32 ⦄ := by
-  simp [load_km, KM, lift]
+  unfold load_km KM
+  step*
 
 end keystore2.database.KeyEntryLoadBits
 

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `BootTime`
@@ -23,7 +24,7 @@ theorem clone_spec (self : database.BootTime) :
     clone self ⦃ (result : database.BootTime) =>
       result = self ⦄ := by
   unfold clone
-  simp
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCloneClone
 
@@ -38,7 +39,7 @@ theorem default_spec :
     default ⦃ (result : database.BootTime) =>
       result = 0#i64 ⦄ := by
   unfold default
-  simp [core.default.DefaultI64.default]
+  step*
   rfl
 
 end keystore2.database.BootTime.Insts.CoreDefaultDefault
@@ -55,7 +56,7 @@ theorem eq_spec (self other : database.BootTime) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
   unfold eq
-  simp
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
 
@@ -70,7 +71,7 @@ theorem cmp_spec (self other : database.BootTime) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
   unfold cmp
-  simp only [WP.spec_ok, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpOrd
 
@@ -84,8 +85,8 @@ exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 theorem partial_cmp_spec (self other : database.BootTime) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  unfold partial_cmp CoreCmpOrd.cmp
-  simp only [bind_ok, WP.spec_ok, core.cmp.impls.OrdI64.cmp, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
 
@@ -108,8 +109,9 @@ monotonic clock in milliseconds). -/
 theorem now_spec (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
     now ⦃ (result : database.BootTime) =>
       result = t ⦄ := by
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h
   unfold now
-  simp [h]
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BootTime}::milliseconds`**
 
@@ -119,7 +121,7 @@ theorem milliseconds_spec (self : database.BootTime) :
     milliseconds self ⦃ (result : Std.I64) =>
       result = self ⦄ := by
   unfold milliseconds
-  simp
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BootTime}::seconds`**
 
@@ -145,23 +147,19 @@ theorem checked_sub_spec (self other : database.BootTime) :
       (self.val - other.val < Std.I64.min ∨ Std.I64.max < self.val - other.val →
         result = none) ⦄ := by
   unfold checked_sub
+  have hsub : lift (I64.checked_sub self other)
+      ⦃ (o : Option Std.I64) => o = core.num.checked_sub_IScalar self other ⦄ := by
+    simp only [lift, I64.checked_sub, WP.spec_ok]
+  step with hsub as ⟨o, ho⟩
   have hspec := I64.checked_sub_bv_spec self other
-  change (do
-    let o ← lift (core.num.checked_sub_IScalar self other)
-    core.option.Option.map P.Insts.CoreOpsFunctionFnOnceTupleI64BootTime o
-      database.BootTime.constructor) ⦃ _ ⦄
-  simp only [lift, bind_ok]
-  cases h : core.num.checked_sub_IScalar self other with
-  | none =>
-    rw [h] at hspec
-    simp only [core.option.Option.map, WP.spec_ok, reduceCtorEq, false_and, exists_false,
-      imp_false]
-    exact ⟨hspec, fun _ => trivial⟩
-  | some r =>
-    rw [h] at hspec
-    simp [core.option.Option.map, P.Insts.CoreOpsFunctionFnOnceTupleI64BootTime.call_once,
-      database.BootTime.constructor]
-    exact ⟨fun _ _ => hspec.2.2.1, by omega⟩
+  rw [← ho] at hspec
+  unfold core.option.Option.map
+  cases o with
+  | none => step*
+  | some z =>
+    dsimp only
+    unfold P.Insts.CoreOpsFunctionFnOnceTupleI64BootTime.call_once database.BootTime.constructor
+    step*
 
 end keystore2.database.BootTime
 

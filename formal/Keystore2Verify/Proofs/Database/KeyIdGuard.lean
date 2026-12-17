@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `KeyIdGuard` and `KeyIdLockDb`
@@ -20,7 +21,8 @@ exact: `id` never fails and returns the locked key id. -/
 theorem id_spec (self : database.KeyIdGuard) :
     id self ⦃ (result : Std.I64) =>
       result = self ⦄ := by
-  simp [id]
+  unfold id
+  step*
 
 end keystore2.database.KeyIdGuard
 
@@ -53,14 +55,26 @@ theorem try_get_spec (self : database.KeyIdLockDb) (key_id : Std.I64)
     try_get self key_id ⦃ (result : Option database.KeyIdGuard) =>
       (key_id ∉ elems (held g) → result = some key_id) ∧
       (key_id ∈ elems (held g) → result = none) ⦄ := by
-  obtain ⟨back, hback, _⟩ := hdm g
   have hdom : key_id ∈ elems (held g) ∨ (elems (held g)).length < Std.Usize.max := by
     by_cases hmem : key_id ∈ elems (held g)
     · exact Or.inl hmem
     · exact Or.inr (hsize hmem)
-  obtain ⟨b, s', hins_eq, hb, _⟩ := hins (held g) key_id hdom
+  have hlock_spec := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock
+  have hdm_spec : keySetDerefMut g ⦃ p => p.1 = held g ⦄ := by
+    obtain ⟨back, hback, _⟩ := hdm g
+    exact Keystore2Verify.SpecStyle.spec_of_ok hback rfl
+  have hins_spec : keySetInsert (held g) key_id ⦃ p => p.1 = true ↔ key_id ∉ elems (held g) ⦄ := by
+    obtain ⟨b, s', hins_eq, hb, _⟩ := hins (held g) key_id hdom
+    exact Keystore2Verify.SpecStyle.spec_of_ok hins_eq hb
   unfold try_get
-  simp [hlock, core.result.Result.unwrap, hback, hins_eq]
-  cases b <;> simp_all
+  step with hlock_spec as ⟨r, hr⟩
+  subst hr
+  unfold core.result.Result.unwrap
+  step with hdm_spec as ⟨s, back, hs⟩
+  subst hs
+  step with hins_spec as ⟨b, s', hb⟩
+  cases b
+  · step*
+  · step*
 
 end keystore2.database.KeyIdLockDb
