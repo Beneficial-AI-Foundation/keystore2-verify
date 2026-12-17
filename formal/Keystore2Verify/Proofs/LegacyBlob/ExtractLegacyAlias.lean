@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.LegacyBlob.DecodeAlias
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -16,7 +21,8 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::extract_legacy_alias`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::extract_legacy_alias`**
 
 conditional: if the encoded alias starts with one of the four prefixes of Keystore 1.0
 (`hasKnownPrefix`), `extract_legacy_alias` returns `None`; in the Rust source this path returns

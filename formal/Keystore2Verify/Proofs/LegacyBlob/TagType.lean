@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,7 +19,8 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::tag_type`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::tag_type`**
 
 exact: `tag_type` never fails. It keeps the top byte of the tag and clears the other 24 bits:
 the result has the bits of `tag` and `0xFF000000`. -/

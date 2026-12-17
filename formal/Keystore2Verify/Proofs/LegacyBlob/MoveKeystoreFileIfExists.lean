@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
@@ -38,7 +43,8 @@ private lemma retry_ok {F T : Type}
       | exact absurd rfl hne
       | simp
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::move_keystore_file_if_exists`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::move_keystore_file_if_exists`**
 
 boundary(std::fs::rename): the statement pins the source `src`, the destination `dest` and the
 outcome `r` of `rename`; the move of the file, which replaces the destination, is file system
@@ -46,8 +52,8 @@ state that the model does not represent.
 conditional: if the rename returns `Ok`, `move_keystore_file_if_exists` returns `Ok ()`. If it
 returns an error `e` whose kind `k` is neither `NotFound` nor `Interrupted`, it returns an error
 whose root cause is an `io::Error` (class `other`). The Rust source computes the source name first
-and then the destination name. The kind `NotFound` is covered separately by `move_keystore_file_if_exists_not_found`. Hypotheses:
-the outcomes of the two calls of
+and then the destination name. The kind `NotFound` is covered separately by
+`move_keystore_file_if_exists_not_found`. Hypotheses: the outcomes of the two calls of
 `make_filename` and of the call `fs::rename` from the source to the destination, which the retry
 loop makes; the `context` assumption for an `io::Error`; and the message assumptions. Only on the
 error path: the kind `k`, the assumption about the comparison of kinds (`IoKindEqSpec`), and the
@@ -82,7 +88,8 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
       | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄ := by
   have _ := hmk
   obtain ⟨hfmt, hfrom⟩ := hmsg
-  have hcall : move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+  open move_keystore_file_if_exists.closure.Insts in
+  have hcall : CoreOpsFunctionFnTupleResultTupleError.call
       inst (src, dest) () = ok r := hr
   unfold move_keystore_file_if_exists
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hsrc as ⟨src_path, hsp⟩
@@ -156,11 +163,13 @@ theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
     (hk : ioErrorKind e = ok ioNotFound) :
-    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l = ok (.Ok ()) := by
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
+      ok (.Ok ()) := by
   have _ := hmk
-  have hcall : move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+  open move_keystore_file_if_exists.closure.Insts in
+  have hcall : CoreOpsFunctionFnTupleResultTupleError.call
       inst (src, dest) () = ok (.Err e) := by
-    unfold move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+    unfold CoreOpsFunctionFnTupleResultTupleError.call
     exact hr
   have hret := retry_ok
     (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -183,21 +188,22 @@ private lemma blobValueOf_byte1 {bs : List Std.U8} {v : legacy_blob.BlobValue}
     (blobValueIndex v = 4 → blobByte bs 1 = 2 ∨ blobByte bs 1 = 7) ∧
     (blobValueIndex v ≠ 4 → blobByte bs 1 ∈ [1, 4, 5, 6]) := by
   cases v with
-  | Generic _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inl hv.1
-  | Characteristics _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inr (Or.inr (Or.inl hv.1))
-  | EncryptedCharacteristics _ _ _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inr (Or.inr (Or.inl hv.1))
-  | CharacteristicsCache _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inr (Or.inr (Or.inr hv.1))
+  | Generic _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
+  | Characteristics _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
+  | EncryptedCharacteristics _ _ _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
+  | CharacteristicsCache _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
   | PwEncrypted _ _ _ _ _ =>
     simp only [BlobValueOf, blobValueIndex] at hv ⊢
     refine ⟨fun _ => hv.1.imp And.left And.left, fun h => absurd rfl h⟩
-  | Encrypted _ _ _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inr (Or.inl hv.1)
-  | EncryptedGeneric _ _ _ => simp [BlobValueOf, blobValueIndex] at hv ⊢; exact Or.inl hv.1
+  | Encrypted _ _ _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
+  | EncryptedGeneric _ _ _ => simp only [BlobValueOf] at hv; simp [blobValueIndex, hv.1]
   | Decrypted _ => simp [BlobValueOf] at hv
 
+open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
 private lemma load_super_key_wrong_blob_arm (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (hvc : ValueCorruptedSpec) (hks : KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec)) :
     (do
-      let rc ← android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED
+      let rc ← VALUE_CORRUPTED
       let a1 ← core.fmt.Arguments.from_str_nonconst (toStr
         "keystore2/src/legacy_blob.rs:1335: Found wrong blob type in legacy super key blob file.")
       let s2 ← alloc.fmt.format a1
@@ -349,7 +355,8 @@ private lemma load_super_key_pw_encrypted_body
       · intro z' hz'; rw [hr] at hz'; simp at hz'
       · intro _ _; exact ⟨e', rfl, hroot_e'⟩
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
 boundary(keystore2_crypto::Password::derive_key_pbkdf2, ZVec::try_from): `load_super_key` reads
 the file `<root>/user_<user>/.masterkey` (`superKeyFileBytes`) with `read_generic_blob`, whose
@@ -755,11 +762,12 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
               · cases hbs'; exact absurd hc hcorr
               · cases hbs'; exfalso
                 rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨_, z, hz⟩
-                · cases v <;> simp [BlobValueOf, blobValueIndex] at hbv' hne4
+                · cases v <;> simp only [BlobValueOf, blobValueIndex] at hbv' hne4
                   · omega
                   · omega
                   · omega
                   · omega
+                  · exact absurd rfl hne4
                   · rw [henc] at hbv'; cases hbv'.2.1
                   · omega
                 · rw [hzc] at hz; cases hz
@@ -908,18 +916,21 @@ path is built by the external functions of `PathSpecs`, and twice its bytes are 
 `isize::MAX` bytes (idealisation I5). Where the file is read, `bs` are its bytes and its header is
 good; a super key file holds a `PwEncrypted` value: the IV, the tag and the encrypted key
 of the file, its salt, and the key size of its type (16 bytes for type 2, 32 for type 7). Bit 0 of
-the flags (`ENCRYPTED`) says whether the key is encrypted with a key derived from the password. The reader contracts and their callers require the 64-bit AArch64 extraction target
-(`h64`, EXTRACTION.md:49-52). -/
+the flags (`ENCRYPTED`) says whether the key is encrypted with a key derived from the password. The
+reader contracts and their callers require the 64-bit AArch64 extraction target (`h64`,
+EXTRACTION.md:49-52). -/
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
 boundary(keystore2_crypto::Password::derive_key_pbkdf2, keystore2_crypto::aes_gcm_decrypt): the
 statement pins the password, the salt, the key size, the encrypted key, the IV, the tag and the
 outcomes of the two calls (one call each, idealisation I3); the model computes neither PBKDF2 nor
 AES-GCM, which stand as the functions `kdf` and `gcmOpen` of the assumptions about the two
 external functions.
-dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the buffer and attempts to unlock the memory
-at the end of the branch; the model runs no destructor (idealisation I1).
+dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the
+buffer and attempts to unlock the memory at the end of the branch; the model runs no destructor
+(idealisation I1).
 conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set,
 `derive_key_pbkdf2` returns the key `key` for the salt and the key size of the file, and
 `aes_gcm_decrypt` (called with the encrypted key, the IV, the tag and the bytes `ks` of `key`, in
@@ -1051,14 +1062,16 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
   subst hcf2
   step*
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
 boundary(keystore2_crypto::Password::derive_key_pbkdf2, keystore2_crypto::aes_gcm_decrypt): the
 statement pins the password, the salt, the key size, the encrypted key, the IV, the tag and the
 outcomes of the two calls (one call each, idealisation I3); the model computes neither PBKDF2 nor
 AES-GCM, which stand as the functions `kdf` and `gcmOpen`.
-dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the buffer and attempts to unlock the memory
-while the error is returned; the model runs no destructor (idealisation I1).
+dropped effect: when the derived key `key` (a `ZVec`) drops with a nonempty buffer, it wipes the
+buffer and attempts to unlock the memory while the error is returned; the model runs no destructor
+(idealisation I1).
 conditional: if the super key file holds a `PwEncrypted` value with the bit `ENCRYPTED` set, the
 key derivation returns `key` with the bytes `ks`, and `aes_gcm_decrypt` returns an error `e`,
 `load_super_key` returns an error whose root cause is `e` (class `crypto`); `ks` is PBKDF2 (`kdf`)
@@ -1106,7 +1119,8 @@ theorem load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mes
           ∃ ze, e = .ZVec ze) ⦄ := by
   sorry
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
 boundary(keystore2_crypto::Password::derive_key_pbkdf2, keystore2_crypto::aes_gcm_decrypt): the
 statement pins the password, the salt, the key size, the encrypted key, the IV, the tag and the

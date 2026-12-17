@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,7 +19,8 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::with_retry_interrupted`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::with_retry_interrupted`**
 
 conditional: if the closure `f` returns `r`, and `r` is `Ok` or an error whose kind is not
 `Interrupted`, `with_retry_interrupted` returns `r` after that one call: `Ok v` for `Ok v`, and

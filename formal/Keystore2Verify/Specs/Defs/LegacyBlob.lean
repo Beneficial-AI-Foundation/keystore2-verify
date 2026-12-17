@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.KeyParameter
@@ -225,12 +230,14 @@ open anyhow.context.ext.StdError
 /-- The `context` assumption for a `legacy_blob::Error` (class `other`).
 Domain: `legacy_blob::Error` inputs, a `String` context; call sites: legacy_blob.rs:355, 360. -/
 abbrev LegacyErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket legacyErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root
+    (context (T := T) (Blanket legacyErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `FromUtf8Error` (class `other`).
 Domain: `FromUtf8Error` inputs, a `String` context; call sites: legacy_blob.rs:363. -/
 abbrev Utf8ErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root
+    (context (T := T) (Blanket utf8ErrorInst) StringDisplay)
 
 /-- The `context` assumption for an `io::Error` with a `String` message (record
 `ks2-ext-core-result-result-insts-anyhowcontext-context`): the shared assumption
@@ -241,7 +248,8 @@ Domain: errors in `IoFromFs` and every `T`; call sites: legacy_blob.rs:842, 995,
 1172. -/
 abbrev IoErrCtxSpec (rootIo : IoError → ErrRoot) (root : anyhow.Error → ErrRoot) (T : Type) :
     Prop :=
-  ExternalsMore.IoContextAssumption rootIo root (context (T := T) (Blanket ioErrorInst) StringDisplay)
+  ExternalsMore.IoContextAssumption rootIo root
+    (context (T := T) (Blanket ioErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `legacy_blob::Error`, seen through the finer observation
 `detail`: the root cause of the new error is that `legacy_blob::Error`.
@@ -273,15 +281,18 @@ abbrev AnyDetailCtxSpec (walks : anyhow.Error → Prop)
 
 /-- The `context` assumption for a `keystore2::error::Error` (class `ks`).
 The database statements use the same instance through `DatabaseKeystoreDb.KsErrCtxSpec`.
-Domain: `keystore2::error::Error` inputs, a `String` context; call sites: legacy_blob.rs:714, 1335. -/
+Domain: `keystore2::error::Error` inputs, a `String` context;
+call sites: legacy_blob.rs:714, 1335. -/
 abbrev KsErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextAssumption (fun x => ErrRoot.ks x) root (context (T := T) (Blanket ksErrorInst) StringDisplay)
+  ResultContextAssumption (fun x => ErrRoot.ks x) root
+    (context (T := T) (Blanket ksErrorInst) StringDisplay)
 
 /-- The `context` assumption for a `keystore2_crypto::zvec::Error` (class `other`).
 Domain: `keystore2_crypto::zvec::Error` inputs, a `String` context; call sites:
 legacy_blob.rs:1330. -/
 abbrev ZVecErrCtxSpec (root : anyhow.Error → ErrRoot) (T : Type) : Prop :=
-  ResultContextAssumption (fun _ => ErrRoot.other) root (context (T := T) (Blanket zvecErrorInst) StringDisplay)
+  ResultContextAssumption (fun _ => ErrRoot.other) root
+    (context (T := T) (Blanket zvecErrorInst) StringDisplay)
 
 end
 
@@ -326,7 +337,8 @@ def NextAssumption {I T : Type} (view : I → List T)
 `ks2-ext-core-str-iter-bytes-insts-coreitertraitsiteratoriteratoru8-next`).
 It is `NextAssumption` for the byte iterator of a string. Source: `core/src/str/iter.rs`,
 `Iterator for Bytes` (the `next` of the copied slice iterator).
-Domain: every byte iterator of a string; call sites: all translated uses (the `for` expansion at legacy_blob.rs:342). -/
+Domain: every byte iterator of a string;
+call sites: all translated uses (the `for` expansion at legacy_blob.rs:342). -/
 def BytesNextSpec (view : BytesIter → List Std.U8) : Prop :=
   NextAssumption view bytesNext
 
@@ -1146,7 +1158,8 @@ def BlobKmPlain (bs : List Std.U8) : Prop :=
   BlobHeaderOk bs ∧ blobByte bs 1 = 4 ∧ blobEncrypted bs = false
 
 /-- The header of a blob file is cut off, or its version is 3 and the file is shorter than its
-value: on the 64-bit target `new_from_stream` returns `Error::BadLen` (legacy_blob.rs:370-372, 392-397). -/
+value: on the 64-bit target `new_from_stream` returns `Error::BadLen`
+(legacy_blob.rs:370-372, 392-397). -/
 def BlobBadLen (bs : List Std.U8) : Prop :=
   bs.length < 40 ∨ (blobByte bs 0 = 3 ∧ 40 ≤ bs.length ∧ bs.length < 40 + blobLength bs)
 
@@ -1176,7 +1189,8 @@ class `other` (the `ZVec` error) when it fails; a short file gives an error of c
 gives an error with the root cause `Rc VALUE_CORRUPTED`. Each error is a chain of `context` errors
 over an error without a source (an `io::Error` of the OS, a `legacy_blob::Error`, a
 `keystore2::error::Error` or a `ZVec` error), so its cause chain can be walked (`walks`). -/
-def BlobBytesRead {Err : Type} (_h64 : System.Platform.numBits = 64) (zconv : ZVecConv) (root : Err → ErrRoot) (walks : Err → Prop)
+def BlobBytesRead {Err : Type} (_h64 : System.Platform.numBits = 64) (zconv : ZVecConv)
+    (root : Err → ErrRoot) (walks : Err → Prop)
     (bs : List Std.U8) (r : Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
   (BlobHeaderOk bs → ∀ v, BlobValueOf bs v →
     r = ok (.Ok (some { flags := bs.getD 2 0#u8, value := v }))) ∧
@@ -1205,9 +1219,9 @@ Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the 
 (legacy_blob/tests.rs:80-102, 138-145, 177-297; the last reads an unencrypted Keymaster blob as
 `Decrypted` of its value, 255-262), whose files are the vectors of
 legacy_blob/test_utils/legacy_blob_test_vectors.rs.
-Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return (`file` gives `some`), the final outcome of
-`File::open`; call sites: legacy_blob.rs:698 (`read_characteristics_file`), 1316
-(`load_super_key`) (through `ReadGenericBlobContract`). -/
+Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return (`file` gives
+`some`), the final outcome of `File::open`; call sites: legacy_blob.rs:698
+(`read_characteristics_file`), 1316 (`load_super_key`) (through `ReadGenericBlobContract`). -/
 def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
     (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
@@ -1223,10 +1237,11 @@ def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
 `ReadGenericBlobAssumption` at the opaque function.
 Intent: legacy_blob.rs:268-279, 366-471, 778-788 and the tests `read_golden_key_blob_test`,
 `read_golden_key_blob_too_short_test`, `test_legacy_blobs`.
-Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, the final outcome of `File::open`; call sites:
-legacy_blob.rs:698, 1316 (the calls in `read_km_blob_file` and `load_by_uid_alias` are in
-functions the translation keeps opaque). -/
-def ReadGenericBlobContract (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
+Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, the final
+outcome of `File::open`; call sites: legacy_blob.rs:698, 1316 (the calls in `read_km_blob_file` and
+`load_by_uid_alias` are in functions the translation keeps opaque). -/
+def ReadGenericBlobContract (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) : Prop :=
   ReadGenericBlobAssumption h64 pview file zconv root walks
@@ -1313,10 +1328,10 @@ is only called if the to-be-read blob is encrypted", and the arguments of the ca
 (485-511), and the tests `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that
 must not be called) and `read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the
 callback for an `Encrypted` blob, and its plaintext as `Decrypted`).
-Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, closures whose drop returns (`drops`) where the
-closure is dropped unused, closure errors whose cause chain can be walked, the final outcome of
-`File::open`; call sites: legacy_blob.rs:820 (`read_legacy_keystore_entry`, through
-`ReadGenericBlobDecryptWithContract`). -/
+Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, closures
+whose drop returns (`drops`) where the closure is dropped unused, closure errors whose cause chain
+can be walked, the final outcome of `File::open`; call sites: legacy_blob.rs:820
+(`read_legacy_keystore_entry`, through `ReadGenericBlobDecryptWithContract`). -/
 def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.numBits = 64)
     (inst : FnOnceTrait F ((Slice Std.U8) × (Slice Std.U8) × (Slice Std.U8) ×
       (Option (Slice Std.U8)) × (Option Std.Usize))
@@ -1441,13 +1456,15 @@ Domain: the 64-bit AArch64 extraction target, the closure of legacykeystore/lib.
 and reading return, closures whose drop returns where the closure is dropped unused, closure errors
 whose cause chain can be walked, the final outcome of `File::open`; call sites:
 legacy_blob.rs:820. -/
-def ReadGenericBlobDecryptWithContract (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
+def ReadGenericBlobDecryptWithContract (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option FileRead) (root : anyhow.Error → ErrRoot)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
     (drops : utils.AppUid → Prop) (zconv : ZVecConv)
     (called : DecryptFn utils.AppUid → std.path.Path → utils.AppUid → Bool) : Prop :=
   ∀ inst : DecryptFn utils.AppUid, EntryDecryptClosure root detail walks inst →
-    ReadGenericBlobDecryptWithAssumption h64 inst pview file root detail walks drops zconv (called inst)
+    ReadGenericBlobDecryptWithAssumption h64 inst pview file root detail walks drops zconv
+      (called inst)
       (legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with inst)
 
 /-! ## Decryption with the super key -/
@@ -1582,7 +1599,8 @@ def frameParams (bs : List Std.U8) : ParamFraming :=
   if bs.length < 4 then .short else
   if (bs.drop 4).length < le32 bs then .corrupted 4 else
   if (bs.drop (4 + le32 bs)).length < 8 then .short else
-  if (bs.drop (12 + le32 bs)).length < le32 (bs.drop (8 + le32 bs)) then .corrupted (12 + le32 bs) else
+  if (bs.drop (12 + le32 bs)).length < le32 (bs.drop (8 + le32 bs)) then
+    .corrupted (12 + le32 bs) else
   .ok { indirect := (bs.drop 4).take (le32 bs), count := le32 (bs.drop (4 + le32 bs)),
         elements := (bs.drop (12 + le32 bs)).take (le32 (bs.drop (8 + le32 bs))),
         rest := (bs.drop (12 + le32 bs)).drop (le32 (bs.drop (8 + le32 bs))) }
@@ -1804,8 +1822,9 @@ def PasswordBytes (pw : keystore2_crypto.Password) (b : List Std.U8) : Prop :=
 the password, the salt and the length give the derived bytes): when the call returns `Ok z`, the
 slice view of `z` has exactly the requested number of bytes, and they are `kdf` of the bytes of the
 password, the salt and the length. The function checks the salt first and the key length second,
-returning `InvalidSaltLength` or `InvalidKeyLength` at the first failed check. For a salt of 16 bytes and a length of 16 or 32, an error is a
-`ZVec` error (the `mlock` of the new key fails). Nothing is said when the call panics.
+returning `InvalidSaltLength` or `InvalidKeyLength` at the first failed check. For a salt of 16
+bytes and a length of 16 or 32, an error is a `ZVec` error (the `mlock` of the new key fails).
+Nothing is said when the call panics.
 `kdf` stands for PBKDF2 with HMAC-SHA1 for a 16-byte key and HMAC-SHA256 otherwise, and 8192
 iterations; the model does not compute it.
 Domain: every password, salt and size; call sites: legacy_blob.rs:1323 (through
@@ -1901,10 +1920,9 @@ The translation declares the constants of the AIDL enums as `Result` values. The
 code defines each one as a fixed number; the assumptions below give it. -/
 
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
-/-- Assumption about an external constant: `ResponseCode::VALUE_CORRUPTED` of
-`android.system.keystore2` (record
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-value-corrupted`)
-is 8. It is `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
+/-- Assumption about an external constant: `ResponseCode::VALUE_CORRUPTED` of the
+`android.system.keystore2` AIDL enum is 8. It is `ExternalsMore.AidlConstAssumption` at the
+extracted constant. Source:
 fvs-harness/aidl-src/android.system.keystore2-V6/android/system/keystore2/ResponseCode.aidl:43 and
 the stand-in fvs-harness/aidl/android_system_keystore2/src/lib.rs:307.
 Domain: the one constant; call sites: all translated uses (not restricted). -/
@@ -1912,10 +1930,9 @@ def ValueCorruptedSpec : Prop :=
   ExternalsMore.AidlConstAssumption VALUE_CORRUPTED 8#i32
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel in
-/-- Assumption about an external constant: `SecurityLevel::KEYSTORE` of KeyMint (record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-keystore`)
-is 100. It is `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
-fvs-harness/aidl-src/android.hardware.security.keymint-V5/android/hardware/security/keymint/SecurityLevel.aidl:41
+/-- Assumption about an external constant: `SecurityLevel::KEYSTORE` of the KeyMint AIDL enum is
+100. It is `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
+`SecurityLevel.aidl:41` under `fvs-harness/aidl-src/android.hardware.security.keymint-V5/`
 and the stand-in fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:486.
 Domain: the one constant; call sites: all translated uses (not restricted). -/
 def KeystoreSecurityLevelSpec : Prop :=

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
@@ -28,7 +33,8 @@ private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
   rcases System.Platform.numBits_eq with h | h <;>
     simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::is_empty_user`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::is_empty_user`**
 
 boundary(std::path::Path::is_dir, std::path::Path::read_dir): `is_empty_user` tests and reads the
 directory `<root>/user_<user>`, the user in decimal (`userDirBytes`). Its bytes are pinned: a

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
@@ -55,7 +60,8 @@ private lemma dot_head (t : String) (u : List Std.U8) :
   rw [utf8Bytes_append', hdot]
   simp
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_chr_filename`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_chr_filename`**
 
 conditional: if `owning_user` returns `user` for `uid`, `make_chr_filename` returns the path
 `<root>/user_<user>/.<uid>_chr_<encoded prefix_alias>` (`chrFileBytes`). The prefix and the alias

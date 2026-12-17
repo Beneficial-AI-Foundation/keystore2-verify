@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -226,7 +231,8 @@ private lemma list_user_err_arm (root : anyhow.Error → ErrRoot) (rootIo : IoEr
   step*
   exact ⟨_, ‹_›, Eq.trans ‹_› (hioroot e hfromfs).2⟩
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::list_user`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::list_user`**
 
 boundary(std::fs::read_dir): `list_user` reads the directory `<root>/user_<user>`
 (`userDirBytes`, built by `make_user_path_name`). Its bytes are pinned: the hypothesis about
@@ -303,10 +309,9 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
     have h1 := h' q hq_bytes
     rw [hrd_q] at h1
     simpa only [Std.Result.ok.injEq] using h1.symm
-  have hcall :
-      legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
-        path () = ok rd := by
-    unfold legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
+  open legacy_blob.LegacyBlobLoader.list_user.closure.Insts in
+  have hcall : CoreOpsFunctionFnTupleResultReadDirError.call path () = ok rd := by
+    unfold CoreOpsFunctionFnTupleResultReadDirError.call
     simp only [hq, bind_ok]
     exact hrd_q
   step with with_retry_interrupted_spec

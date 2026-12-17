@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Utils.AppUid
@@ -51,7 +56,8 @@ private lemma decimal_first (n : Int) :
     have h1 : toString (Int.ofNat m) = Nat.repr m := rfl
     rw [h1, Nat.toList_repr]
     obtain ⟨c, cs, h⟩ := List.exists_cons_of_ne_nil (Nat.toDigits_ne_nil (n := m) (b := 10))
-    exact ⟨c, cs, h, Or.inr (Nat.isDigit_of_mem_toDigits (b := 10) (by decide) (by decide) (by rw [h]; simp))⟩
+    exact ⟨c, cs, h, Or.inr
+      (Nat.isDigit_of_mem_toDigits (b := 10) (by decide) (by decide) (by rw [h]; simp))⟩
   | negSucc m =>
     have h1 : toString (Int.negSucc m) = "-" ++ Nat.repr (m + 1) := rfl
     rw [h1]
@@ -86,7 +92,9 @@ private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
   rcases System.Platform.numBits_eq with h | h <;>
     simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_legacy_keystore_entry_filename`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+make_legacy_keystore_entry_filename`**
 
 conditional: if the alias starts with one of the four prefixes of Keystore 1.0
 (`hasKnownPrefix`), `make_legacy_keystore_entry_filename` returns `None`; in the Rust source this

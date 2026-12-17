@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
@@ -44,7 +49,8 @@ private lemma retry_callReturns_spec {F T : Type}
         (fun e' he' => by cases he'; exact ⟨k, hk, hne⟩))
       (fun _ _ => trivial)
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
 
 boundary(std::fs::remove_file): the statement pins the paths of the super key file and of the
 directory of the user, and requires only that the removals return (`CallReturns`).

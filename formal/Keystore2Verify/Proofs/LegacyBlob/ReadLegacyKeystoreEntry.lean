@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -14,7 +19,8 @@ encrypted. The statements also cover the closure that it passes to `Option::and_
 Source: "keystore2/src/legacy_blob.rs"
 -/
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleBlobOptionVecU8
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
@@ -68,7 +74,13 @@ private lemma log_info_ignore_spec
       h5 () a
     step with Keystore2Verify.SpecStyle.of_eq_ok hlog_eq
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_legacy_keystore_entry::{impl core::ops::function::FnOnce<(keystore2::legacy_blob::Blob,), core::option::Option<alloc::vec::Vec<u8>>> for keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_legacy_keystore_entry::{closure}<F>}::call_once`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_legacy_keystore_entry::{impl
+core::ops::function::FnOnce<(keystore2::legacy_blob::Blob,),
+core::option::Option<alloc::vec::Vec<u8>>> for
+keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_legacy_keystore_entry::{closure}<F>}::call_once`**
 
 exact: the closure that `read_legacy_keystore_entry` passes to `Option::and_then` returns the
 bytes of a blob whose value is `Generic`.
@@ -107,7 +119,8 @@ theorem call_once_spec {F : Type} (inst : DecryptFn F)
     subst hr
     exact ⟨fun _ h => (by cases h), fun _ => rfl⟩
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+end CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+end keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
@@ -211,7 +224,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
         obtain ⟨d, hd⟩ := mkVec64 h64 (blobPayload bs) (by
           unfold blobPayload
           have := blobLength_le bs
-          have : ((bs.drop 40).take (blobLength bs)).length ≤ blobLength bs := List.length_take_le _ _
+          have : ((bs.drop 40).take (blobLength bs)).length ≤ blobLength bs :=
+            List.length_take_le _ _
           omega)
         obtain ⟨iv, hiv⟩ := mkVec64 h64 (blobIv bs) (by
           unfold blobIv
@@ -224,7 +238,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
         by_cases ht1 : blobByte bs 1 = 1
         · cases henc : blobEncrypted bs
           · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .Generic d, ht1, henc, hd⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .EncryptedGeneric iv tag d, ht1, henc, hiv, htag, hd⟩))
+          · exact Or.inr (Or.inr (Or.inr
+              ⟨hhdr, .EncryptedGeneric iv tag d, ht1, henc, hiv, htag, hd⟩))
         · by_cases ht2 : blobByte bs 1 = 2
           · cases hsalt : blobSalt bs with
             | none => exact Or.inr (Or.inl (Or.inr ⟨hhdr, Or.inl ⟨Or.inl ht2, hsalt⟩⟩))
@@ -245,7 +260,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
             · by_cases ht5 : blobByte bs 1 = 5
               · cases henc : blobEncrypted bs
                 · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .Characteristics d, ht5, henc, hd⟩))
-                · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .EncryptedCharacteristics iv tag d, ht5, henc, hiv, htag, hd⟩))
+                · exact Or.inr (Or.inr (Or.inr
+                    ⟨hhdr, .EncryptedCharacteristics iv tag d, ht5, henc, hiv, htag, hd⟩))
               · by_cases ht6 : blobByte bs 1 = 6
                 · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .CharacteristicsCache d, ht6, hd⟩))
                 · by_cases ht7 : blobByte bs 1 = 7
@@ -261,7 +277,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
                       obtain ⟨sv, hsv⟩ := mkVec64 h64 sl (by omega)
                       exact Or.inr (Or.inr (Or.inr ⟨hhdr, .PwEncrypted iv tag d sv 32#usize,
                         Or.inr ⟨ht7, rfl⟩, by rw [hsalt, hsv], hiv, htag, hd⟩))
-                  · exact Or.inr (Or.inl (Or.inr ⟨hhdr, Or.inr (by simp [ht1, ht2, ht4, ht5, ht6, ht7])⟩))
+                  · exact Or.inr (Or.inl (Or.inr
+                      ⟨hhdr, Or.inr (by simp [ht1, ht2, ht4, ht5, ht6, ht7])⟩))
     · exact Or.inr (Or.inl (Or.inl ⟨by omega, hver⟩))
 
 private lemma blob_value_not_corrupted {bs : List Std.U8} {v : legacy_blob.BlobValue}
@@ -441,7 +458,8 @@ private lemma entry_read_ok_some {F : Type} (inst : DecryptFn F)
   step with entryClosureInst.call_once_spec inst () blob hlog as ⟨o1, hgen, hng⟩
   exact ⟨o1, rfl, hgen, hng⟩
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_legacy_keystore_entry`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_legacy_keystore_entry`**
 
 boundary(read_generic_blob_decrypt_with, decryption callback): `read_generic_blob_decrypt_with` is
 left opaque by extraction, so the file-read, blob-header/type decoding, and decryption-callback
@@ -668,7 +686,8 @@ theorem read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
           · exact hnotin (by simp [h4])
         have hd : drops decrypt := hdrop (Or.inr (by
           intro ⟨bs', h, hhdr', hv', _⟩; cases h; exact blob_value_not_corrupted hv' hcor hhdr'))
-        have hvc' : android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED = ok 8#i32 := hvc bs rfl hcor
+        open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
+        have hvc' : VALUE_CORRUPTED = ok 8#i32 := hvc bs rfl hcor
         obtain ⟨e, hr, hroot, hwalk⟩ := ((hrgbd_drop hd).2.2 bs hfile_pp).2.1 hcor 8#i32 hvc'
         refine WP.spec_mono (entry_read_err inst self uid al decrypt p pp hp hpp hmsg root
           walks hctx e hr hwalk) fun _ ⟨e', he', hroot'⟩ => ?_
@@ -907,7 +926,8 @@ theorem read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
               Or.inr ⟨bs, rfl, Or.inl ⟨hhdr, hv_bs, Or.inr ⟨z, hcall⟩⟩⟩
             have hign : LegacyEntryIgnored inst decrypt zconv (.bytes bs)
                 (.Encrypted iv tag d) a :=
-              ⟨bs, rfl, Or.inl ⟨hhdr, hv_bs, Or.inr (Or.inr (Or.inr ⟨Or.inr rfl, ha_bs, z, hcall⟩))⟩⟩
+              ⟨bs, rfl, Or.inl
+                ⟨hhdr, hv_bs, Or.inr (Or.inr (Or.inr ⟨Or.inr rfl, ha_bs, z, hcall⟩))⟩⟩
             refine WP.spec_mono (entry_read_ok_some inst self uid al decrypt p pp hp hpp
               hmsg root walks hctx (hand hk (by rw [hv_ctor]; exact hok))
               { flags := bs.getD 2 0#u8, value := .Decrypted z } hr
@@ -964,7 +984,8 @@ theorem read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
               Or.inr ⟨bs, rfl, Or.inl ⟨hhdr, hv_bs, Or.inr ⟨z, hcall⟩⟩⟩
             have hign : LegacyEntryIgnored inst decrypt zconv (.bytes bs)
                 (.PwEncrypted iv tag d salt n) a :=
-              ⟨bs, rfl, Or.inl ⟨hhdr, hv_bs, Or.inr (Or.inr (Or.inr ⟨Or.inl rfl, ha_bs, z, hcall⟩))⟩⟩
+              ⟨bs, rfl, Or.inl
+                ⟨hhdr, hv_bs, Or.inr (Or.inr (Or.inr ⟨Or.inl rfl, ha_bs, z, hcall⟩))⟩⟩
             refine WP.spec_mono (entry_read_ok_some inst self uid al decrypt p pp hp hpp
               hmsg root walks hctx (hand hk (by rw [hv_ctor]; exact hok))
               { flags := bs.getD 2 0#u8, value := .Decrypted z } hr
@@ -1054,7 +1075,8 @@ theorem read_legacy_keystore_entry_decrypt_fails (inst : DecryptFn utils.AppUid)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → Option FileRead) (drops : utils.AppUid → Prop)
     (zconv : ZVecConv) (called : DecryptFn utils.AppUid → std.path.Path → utils.AppUid → Bool)
-    (h64 : System.Platform.numBits = 64) (hrd : ReadGenericBlobDecryptWithContract h64 pview file root detail walks drops zconv called)
+    (h64 : System.Platform.numBits = 64)
+    (hrd : ReadGenericBlobDecryptWithContract h64 pview file root detail walks drops zconv called)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
     (hpre : hasKnownPrefix al.val = false)
     (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)

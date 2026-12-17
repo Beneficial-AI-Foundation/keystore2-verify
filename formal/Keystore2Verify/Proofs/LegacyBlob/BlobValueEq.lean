@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -48,7 +53,9 @@ private theorem byteVecEq_spec (xs ys : alloc.vec.Vec Std.U8) :
   rw [byteVecEq, Aeneas.Std.WP.spec_ok]
   simp only [alloc.vec.Vec.eq_iff]
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue> for keystore2::legacy_blob::BlobValue}::eq`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue>
+for keystore2::legacy_blob::BlobValue}::eq`**
 
 exact: two values of different variants are not equal. The comparison returns `false` and
 looks at no field. Two values of the same variant other than `Decrypted` are equal exactly when
@@ -96,13 +103,21 @@ theorem eq_spec {α : Type} (self other : legacy_blob.BlobValue)
       simp_all [blobValueIndex]
     · step*
       simp_all [blobValueIndex]
-    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
     · step*
       simp_all [blobValueIndex]
     · unfold core.cmp.impls.PartialEqUsize.eq Std.lift
-      step* <;> (simp_all [blobValueIndex, UScalar.eq_equiv]; intros; subst_vars; simp_all)
-    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
-    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
+      step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex, UScalar.eq_equiv]))
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
     · rename_i a b
       have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h a b rfl rfl a b)
       step*

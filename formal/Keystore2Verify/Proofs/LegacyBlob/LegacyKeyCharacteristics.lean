@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -28,7 +33,9 @@ private lemma vecClone_spec (v : alloc.vec.Vec key_parameter.KeyParameter)
     (fun x hx => hkp (List.ne_nil_of_mem hx) x)
   rw [← s_post]
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::clone::Clone for keystore2::legacy_blob::LegacyKeyCharacteristics}::clone`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl core::clone::Clone
+for keystore2::legacy_blob::LegacyKeyCharacteristics}::clone`**
 
 conditional: if cloning a `KeyParameter` always returns an equal value, the clone of a
 `LegacyKeyCharacteristics` returns an equal value. Hypothesis: the clone of `KeyParameter`
@@ -48,7 +55,8 @@ theorem clone_spec (self : legacy_blob.LegacyKeyCharacteristics)
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone
 
-namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics
+namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
+namespace CoreCmpPartialEqLegacyKeyCharacteristics
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
@@ -103,7 +111,10 @@ private lemma vecEq_spec (a b : alloc.vec.Vec key_parameter.KeyParameter)
     intro hab
     exact hl' (by rw [hab])
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::LegacyKeyCharacteristics> for keystore2::legacy_blob::LegacyKeyCharacteristics}::eq`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl
+core::cmp::PartialEq<keystore2::legacy_blob::LegacyKeyCharacteristics>
+for keystore2::legacy_blob::LegacyKeyCharacteristics}::eq`**
 
 exact: a `Cache` and a `File` are never equal: the comparison returns `false` and looks at no
 element.
@@ -146,7 +157,8 @@ theorem eq_spec (self other : legacy_blob.LegacyKeyCharacteristics)
       step with vecEq_spec a b (hkp rfl)
       exact ⟨fun h => absurd rfl h, fun _ => ‹_›⟩
 
-end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics
+end CoreCmpPartialEqLegacyKeyCharacteristics
+end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
 
 namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
@@ -168,7 +180,9 @@ private lemma vecCmp_ok
   · push Not at hne
     exact hv hne.1 hne.2 (hc hne.1 hne.2) a b
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::Ord for keystore2::legacy_blob::LegacyKeyCharacteristics}::cmp`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl core::cmp::Ord
+for keystore2::legacy_blob::LegacyKeyCharacteristics}::cmp`**
 
 exact: a `Cache` is smaller than a `File`, and a `File` is greater than a `Cache`. The
 comparison looks at no element.
@@ -236,12 +250,16 @@ theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd
 
-namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics
+namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
+namespace CoreCmpPartialOrdLegacyKeyCharacteristics
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialOrd<keystore2::legacy_blob::LegacyKeyCharacteristics> for keystore2::legacy_blob::LegacyKeyCharacteristics}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl
+core::cmp::PartialOrd<keystore2::legacy_blob::LegacyKeyCharacteristics>
+for keystore2::legacy_blob::LegacyKeyCharacteristics}::partial_cmp`**
 
 conditional: `partial_cmp` returns `Some` of `lkcOrder c`, delegating to `CoreCmpOrd.cmp_spec` (so
 the same-variant vector order comes from the contract `VecCmpSpec c` / `hnil` for opaque
@@ -264,7 +282,8 @@ theorem partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     self other c hc hv hnil
   rw [o_post]
 
-end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics
+end CoreCmpPartialOrdLegacyKeyCharacteristics
+end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
 
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2

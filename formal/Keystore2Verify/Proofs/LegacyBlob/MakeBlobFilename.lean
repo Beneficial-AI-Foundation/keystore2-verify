@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
@@ -52,7 +57,8 @@ private lemma decimal_first (n : Int) :
     have h1 : toString (Int.ofNat m) = Nat.repr m := rfl
     rw [h1, Nat.toList_repr]
     obtain ⟨c, cs, h⟩ := List.exists_cons_of_ne_nil (Nat.toDigits_ne_nil (n := m) (b := 10))
-    exact ⟨c, cs, h, Or.inr (Nat.isDigit_of_mem_toDigits (b := 10) (by decide) (by decide) (by rw [h]; simp))⟩
+    exact ⟨c, cs, h, Or.inr
+      (Nat.isDigit_of_mem_toDigits (b := 10) (by decide) (by decide) (by rw [h]; simp))⟩
   | negSucc m =>
     have h1 : toString (Int.negSucc m) = "-" ++ Nat.repr (m + 1) := rfl
     rw [h1]
@@ -99,7 +105,8 @@ private lemma enc_len (bs : List Std.U8) : bs.length ≤ (encodeAlias bs).length
     simp only [List.length_cons]
     omega
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_blob_filename`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_blob_filename`**
 
 conditional: if `owning_user` returns `user` for `uid`, `make_blob_filename` returns the path
 `<root>/user_<user>/<uid>_<encoded prefix_alias>` (`blobFileBytes`): the prefix, `_` and the alias

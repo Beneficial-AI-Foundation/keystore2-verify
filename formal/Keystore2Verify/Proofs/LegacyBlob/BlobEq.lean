@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.LegacyBlob.BlobValueEq
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -15,7 +20,9 @@ Source: "keystore2/src/legacy_blob.rs"
 namespace keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::Blob> for keystore2::legacy_blob::Blob}::eq`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::Blob>
+for keystore2::legacy_blob::Blob}::eq`**
 
 exact: two blobs with different flags are not equal. The comparison returns `false` and
 looks at no value. Two blobs with the same flags compare as their values

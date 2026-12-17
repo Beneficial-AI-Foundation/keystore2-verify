@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -20,7 +25,8 @@ private lemma utf8Bytes_append (a b : String) :
   unfold Keystore2Verify.ExternalsMore.utf8Bytes
   simp [String.toByteArray_append]
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_user_path_name`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_user_path_name`**
 
 conditional: `make_user_path_name` never fails. It returns the path of the loader with the
 component `user_<user>` pushed, the user in decimal: its bytes are `userDirBytes` of the bytes of

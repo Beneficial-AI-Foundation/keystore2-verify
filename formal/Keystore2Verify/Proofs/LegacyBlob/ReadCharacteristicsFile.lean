@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -157,7 +162,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
         obtain ⟨d, hd⟩ := mkVec64 h64 (blobPayload bs) (by
           unfold blobPayload
           have := blobLength_le bs
-          have : ((bs.drop 40).take (blobLength bs)).length ≤ blobLength bs := List.length_take_le _ _
+          have : ((bs.drop 40).take (blobLength bs)).length ≤ blobLength bs :=
+            List.length_take_le _ _
           omega)
         obtain ⟨iv, hiv⟩ := mkVec64 h64 (blobIv bs) (by
           unfold blobIv
@@ -170,7 +176,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
         by_cases ht1 : blobByte bs 1 = 1
         · cases henc : blobEncrypted bs
           · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .Generic d, ht1, henc, hd⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .EncryptedGeneric iv tag d, ht1, henc, hiv, htag, hd⟩))
+          · exact Or.inr (Or.inr (Or.inr
+              ⟨hhdr, .EncryptedGeneric iv tag d, ht1, henc, hiv, htag, hd⟩))
         · by_cases ht2 : blobByte bs 1 = 2
           · cases hsalt : blobSalt bs with
             | none => exact Or.inr (Or.inl (Or.inr ⟨hhdr, Or.inl ⟨Or.inl ht2, hsalt⟩⟩))
@@ -191,7 +198,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
             · by_cases ht5 : blobByte bs 1 = 5
               · cases henc : blobEncrypted bs
                 · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .Characteristics d, ht5, henc, hd⟩))
-                · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .EncryptedCharacteristics iv tag d, ht5, henc, hiv, htag, hd⟩))
+                · exact Or.inr (Or.inr (Or.inr
+                    ⟨hhdr, .EncryptedCharacteristics iv tag d, ht5, henc, hiv, htag, hd⟩))
               · by_cases ht6 : blobByte bs 1 = 6
                 · exact Or.inr (Or.inr (Or.inr ⟨hhdr, .CharacteristicsCache d, ht6, hd⟩))
                 · by_cases ht7 : blobByte bs 1 = 7
@@ -207,7 +215,8 @@ private lemma classify_bytes (h64 : System.Platform.numBits = 64) (bs : List Std
                       obtain ⟨sv, hsv⟩ := mkVec64 h64 sl (by omega)
                       exact Or.inr (Or.inr (Or.inr ⟨hhdr, .PwEncrypted iv tag d sv 32#usize,
                         Or.inr ⟨ht7, rfl⟩, by rw [hsalt, hsv], hiv, htag, hd⟩))
-                  · exact Or.inr (Or.inl (Or.inr ⟨hhdr, Or.inr (by simp [ht1, ht2, ht4, ht5, ht6, ht7])⟩))
+                  · exact Or.inr (Or.inl (Or.inr
+                      ⟨hhdr, Or.inr (by simp [ht1, ht2, ht4, ht5, ht6, ht7])⟩))
     · exact Or.inr (Or.inl (Or.inl ⟨by omega, hver⟩))
 
 private lemma blob_value_not_corrupted {bs : List Std.U8} {v : legacy_blob.BlobValue}
@@ -322,7 +331,8 @@ private lemma build_sw_map (viewHw : HwMap → List key_parameter.KeyParameter)
     have hfn : ∀ a, swFnMut.call_mut () a = ok (mkKeyParameter a 100#i32, ()) := by
       intro a
       have h : SecurityLevel.KEYSTORE = ok 100#i32 := hks
-      simp [read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut,
+      open read_characteristics_file.closure_1.Insts in
+      simp [CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut,
         h, key_parameter.KeyParameter.new, mkKeyParameter]
     obtain ⟨m, hm, hvm⟩ := hmapSw val () (fun a => mkKeyParameter a 100#i32) hfn
     dsimp at hvm
@@ -795,7 +805,8 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
       have hhw_fn : ∀ x, hwFnMut.call_mut hw_sec_level x =
           ok (mkKeyParameter x hw_sec_level, hw_sec_level) := by
         intro x
-        simp [read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut,
+        open read_characteristics_file.closure.Insts in
+        simp [CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut,
           key_parameter.KeyParameter.new, mkKeyParameter]
       obtain ⟨m, hm_map, hm_view⟩ :=
         hmapHw v2 hw_sec_level (fun x => mkKeyParameter x hw_sec_level) hhw_fn
@@ -954,7 +965,8 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
             · rw [hfp2] at h1; cases h1
             · rw [hfp2] at h1; cases h1; rw [hde2] at hcor_e; cases hcor_e
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file`**
 
 boundary(read_generic_blob, decrypt_if_required, read_key_parameters, SuperKey::decrypt):
 `read_generic_blob`, `decrypt_if_required`, and `read_key_parameters` are left opaque by
@@ -1031,8 +1043,8 @@ plaintext it keeps as `Decrypted z` without taking its slice view (654-668), the
 `Ok (Blob flags (Decrypted z))` of opaque `decrypt_if_required` (`DecryptIfRequiredContract` states
 that outcome only together with the slice view).
 Where a key parameter list is read (`hchar` via `CharacteristicsDecodeContract`, `hcache` via
-`CharacteristicsCacheDecodeContract`, and in `hdec` for `EncryptedCharacteristics`): the contract for
-opaque `read_key_parameters` and the `context` assumption
+`CharacteristicsCacheDecodeContract`, and in `hdec` for `EncryptedCharacteristics`): the contract
+for opaque `read_key_parameters` and the `context` assumption
 for an `anyhow::Error`; where the list is corrupted (`frameParams` gives `corrupted`, or the
 elements give `corrupted`: a section too long or a bogus tag type), that the constant
 `VALUE_CORRUPTED` returns (`∃ rc, VALUE_CORRUPTED = ok rc`), since the contract gives the error of
@@ -1619,11 +1631,18 @@ theorem read_characteristics_file_spec (root : anyhow.Error → ErrRoot) (hmsg :
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts
+namespace CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file::{impl core::ops::function::FnMut<(keystore2::key_parameter::KeyParameterValue,), keystore2::key_parameter::KeyParameter> for keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file::{closure}<'_0>}::call_mut`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_characteristics_file::{impl
+core::ops::function::FnMut<(keystore2::key_parameter::KeyParameterValue,),
+keystore2::key_parameter::KeyParameter> for
+keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_characteristics_file::{closure}<'_0>}::call_mut`**
 
 exact: the closure of the hardware list of `read_characteristics_file` (legacy_blob.rs:725),
 whose state is the captured security level `sl`, maps a value `value` to the key parameter of
@@ -1641,22 +1660,31 @@ theorem call_mut_spec (sl : SecLevel) (value : key_parameter.KeyParameterValue) 
   step*
   exact kp_post
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts
+namespace CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file::{impl core::ops::function::FnMut<(keystore2::key_parameter::KeyParameterValue,), keystore2::key_parameter::KeyParameter> for keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file::{closure#1}}::call_mut`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_characteristics_file::{impl
+core::ops::function::FnMut<(keystore2::key_parameter::KeyParameterValue,),
+keystore2::key_parameter::KeyParameter> for
+keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::
+read_characteristics_file::{closure#1}}::call_mut`**
 
 conditional: the closure of the software list of `read_characteristics_file`
 (legacy_blob.rs:733), which captures nothing (its state is `()`), maps a value `value` to the key
 parameter of `value` at `SecurityLevel::KEYSTORE`, the number 100, and keeps its state `()`.
 Hypothesis: the value 100 of the constant `KEYSTORE` (`KeystoreSecurityLevelSpec`).
 Intent: the code legacy_blob.rs:733 (`.map(|value| KeyParameter::new(value,
-SecurityLevel::KEYSTORE))`) and `test_with_encrypted_characteristics` (legacy_blob/tests.rs:357-373), which
-compares the loaded parameters with `structured_test_params`; its expected software parameters
-use `KEYSTORE` (legacy_blob/test_utils/legacy_blob_test_vectors.rs:35-44). -/
+SecurityLevel::KEYSTORE))`) and `test_with_encrypted_characteristics`
+(legacy_blob/tests.rs:357-373), which compares the loaded parameters with `structured_test_params`;
+its expected software parameters use `KEYSTORE`
+(legacy_blob/test_utils/legacy_blob_test_vectors.rs:35-44). -/
 @[step]
 theorem call_mut_spec (hks : KeystoreSecurityLevelSpec)
     (value : key_parameter.KeyParameterValue) :
@@ -1670,4 +1698,5 @@ theorem call_mut_spec (hks : KeystoreSecurityLevelSpec)
   step*
   exact kp_post
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts
