@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Operation
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -32,11 +37,11 @@ theorem operation_db_get_callback {I : Type}
       c w) := by
   exact hu hb
 
-/-- boundary(alloc::sync::Weak::upgrade): for an occupied slot the method returns None at count zero.
-At a positive bounded count it returns a strong reference to the indexed allocation.
-conditional: the slot at `index` contains `w`. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of
-`Mutex::lock`), the guard dereferences to the vector `v` (the outcome of `deref`), and the
-assumption about `Option::and_then` (`OptionAndThenSpec`).
+/-- boundary(alloc::sync::Weak::upgrade): for an occupied slot the method returns None at count
+zero. At a positive bounded count it returns a strong reference to the indexed allocation.
+conditional: the slot at `index` contains `w`. Hypotheses: the lock succeeds and gives the guard
+`mg` (the outcome of `Mutex::lock`), the guard dereferences to the vector `v` (the outcome of
+`deref`), and the assumption about `Option::and_then` (`OptionAndThenSpec`).
 Intent: operation.rs:595-596 and 769-778 use an indexed operation only while it is live. -/
 theorem operation_db_get_slot {I : Type}
     (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
@@ -53,7 +58,8 @@ theorem operation_db_get_slot {I : Type}
   unfold operationDbGet
   simp only [hlock, core.result.Result.expect, bind_ok, hderef]
   have hget : core.slice.Slice.get
-      (core.slice.index.SliceIndexUsizeSlice (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+      (core.slice.index.SliceIndexUsizeSlice
+        (alloc.sync.Weak operation.Operation alloc.alloc.Global))
       (alloc.vec.Vec.deref v) index = ok (some w) := by
     simp [core.slice.Slice.get, alloc.vec.Vec.deref, hw]
   simp only [hget, bind_ok, hand.2]
@@ -95,7 +101,8 @@ theorem get_spec (hand : OptionAndThenSpec)
       result = none ⦄ := by
   unfold get
   have hget : core.slice.Slice.get
-      (core.slice.index.SliceIndexUsizeSlice (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+      (core.slice.index.SliceIndexUsizeSlice
+        (alloc.sync.Weak operation.Operation alloc.alloc.Global))
       (alloc.vec.Vec.deref v) index = ok none := by
     have hnone : v.val[index.val]? = none := List.getElem?_eq_none hw
     simp [core.slice.Slice.get, alloc.vec.Vec.deref, hnone]

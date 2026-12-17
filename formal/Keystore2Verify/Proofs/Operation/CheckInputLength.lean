@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Operation
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,7 +20,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Operation
 open Keystore2Verify.SpecStyle
 
-/-- **Spec theorem for `keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
+/-- **Spec theorem for
+`keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
 
 conditional: an input of at most `MAX_RECEIVE_DATA` = 32768 bytes (including the empty input) is
 accepted: `check_input_length` returns `Ok ()`. An input of more than 32768 bytes (32769 is the

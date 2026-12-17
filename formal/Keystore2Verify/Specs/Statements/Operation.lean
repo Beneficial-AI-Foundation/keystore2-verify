@@ -1,6 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Operation.UpdateOutcome
 import Keystore2Verify.Proofs.Operation.CheckInputLength
 import Keystore2Verify.Proofs.Operation.OperationDbGet
+
+/-!
+# Exported statements for `Operation`
+
+The statements of `Proofs/Operation/`, restated with `recall`.
+-/
 
 namespace keystore2.operation.Operation
 open Aeneas Aeneas.Std Result
@@ -21,6 +32,15 @@ recall update_outcome_spec {T : Type} (self : operation.Operation)
             (∀ a, e = .BinderTransaction a →
               se = ResponseCode.ResponseCode.SYSTEM_ERROR) ⦄
 
+/-- info: 'keystore2.operation.Operation.update_outcome_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ Operation] -/
+#guard_msgs (whitespace := lax) in
+#print axioms update_outcome_spec
+
 recall check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice Std.U8)
     (hnew : 32768 < data.length → AnyhowKindTraitNewSpec root)
     (hmust : 32768 < data.length → AnyhowMustUseSpec)
@@ -29,6 +49,27 @@ recall check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice S
       match result with
       | .Ok _ => data.length ≤ 32768
       | .Err e => 32768 < data.length ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) ⦄
+
+/-- info: 'keystore2.operation.Operation.check_input_length_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ anyhow.__private.must_use,
+ anyhow.kind.Trait.new,
+ anyhow.Error.Insts.CoreConvertFrom.from,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ ResponseCode.ResponseCode.BACKEND_BUSY,
+ ResponseCode.ResponseCode.OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY,
+ ResponseCode.ResponseCode.OUT_OF_KEYS_PERMANENT_ERROR,
+ ResponseCode.ResponseCode.OUT_OF_KEYS_REQUIRES_SYSTEM_UPGRADE,
+ ResponseCode.ResponseCode.OUT_OF_KEYS_TRANSIENT_ERROR,
+ ResponseCode.ResponseCode.PERMISSION_DENIED,
+ ResponseCode.ResponseCode.TOO_MUCH_DATA] -/
+#guard_msgs (whitespace := lax) in
+#print axioms check_input_length_spec
 
 end keystore2.operation.Operation
 
@@ -47,6 +88,15 @@ recall operation_db_get_callback {I : Type}
     obs.outcome w (operation.OperationDb.get.closure.Insts.CoreOpsFunctionFnOnceTupleShared0WeakOperationGlobalOptionArcOperation.call_once
       c w)
 
+/-- info: 'Keystore2Verify.Operation.operation_db_get_callback' depends on axioms: [propext,
+ Quot.sound,
+ operation.Operation,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ alloc.sync.Weak.upgrade] -/
+#guard_msgs (whitespace := lax) in
+#print axioms operation_db_get_callback
+
 recall operation_db_get_slot {I : Type}
     (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
       (alloc.sync.Arc operation.Operation) I) (hand : OptionAndThenSpec)
@@ -60,11 +110,47 @@ recall operation_db_get_slot {I : Type}
     (hb : (obs.strongCount w : Int) ≤ Std.Isize.max) :
     obs.outcome w (operationDbGet self index)
 
+/-- info: 'Keystore2Verify.Operation.operation_db_get_slot' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ operation.Operation,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ alloc.sync.Weak.upgrade,
+ core.option.Option.and_then,
+ std.sync.poison.PoisonError,
+ Mutex,
+ MutexGuard,
+ Mutex.lock,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ MutexGuard.Insts.CoreOpsDerefDeref.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms operation_db_get_slot
+
 recall operation_db_get_poisoned (self : operation.OperationDb) (index : Std.Usize)
     (pe : std.sync.poison.PoisonError (MutexGuard (alloc.vec.Vec (alloc.sync.Weak
       operation.Operation alloc.alloc.Global))))
     (hlock : Mutex.lock self.operations = ok (.Err pe)) :
     operationDbGet self index = fail Error.panic
+
+/-- info: 'Keystore2Verify.Operation.operation_db_get_poisoned' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ operation.Operation,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ alloc.sync.Weak.upgrade,
+ core.option.Option.and_then,
+ std.sync.poison.PoisonError,
+ Mutex,
+ MutexGuard,
+ Mutex.lock,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ MutexGuard.Insts.CoreOpsDerefDeref.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms operation_db_get_poisoned
 
 end OperationDbGet
 
@@ -84,5 +170,24 @@ recall get_spec (hand : OptionAndThenSpec)
     (hw : v.val.length ≤ index.val) :
     get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
       result = none ⦄
+
+/-- info: 'keystore2.operation.OperationDb.get_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Operation,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ alloc.sync.Weak.upgrade,
+ core.option.Option.and_then,
+ std.sync.poison.PoisonError,
+ Mutex,
+ MutexGuard,
+ Mutex.lock,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ MutexGuard.Insts.CoreOpsDerefDeref.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_spec
 
 end keystore2.operation.OperationDb
