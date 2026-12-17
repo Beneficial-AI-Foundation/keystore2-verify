@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AsyncTask
 import Keystore2Verify.Proofs.AsyncTask.Queue
 
@@ -40,7 +45,8 @@ condition, then the join and spawn of the worker). -/
 theorem queue_hi_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (e : Error)
-    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f true disposition)
+    (disposition : QueueJobDisposition)
+    (hc : QueueIfContract inst locked calls self () f true disposition)
     (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f true = fail e) :
     queue_hi inst self f = fail e ∧ e = Error.panic ∧

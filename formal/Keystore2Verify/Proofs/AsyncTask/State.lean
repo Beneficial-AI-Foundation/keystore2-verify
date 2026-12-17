@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,9 @@ Source: "keystore2/src/async_task.rs"
 namespace keystore2.async_task.State.Insts.CoreCmpPartialEqState
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::async_task::{impl core::cmp::PartialEq<keystore2::async_task::State> for keystore2::async_task::State}::eq`**
+/-- **Spec theorem for
+`keystore2::async_task::{impl core::cmp::PartialEq<keystore2::async_task::State> for
+keystore2::async_task::State}::eq`**
 
 exact: the derived `PartialEq` of `State` never fails. Two states are equal exactly when they
 are the same variant: `eq` returns `true` for `(Exiting, Exiting)` and `(Running, Running)`, and

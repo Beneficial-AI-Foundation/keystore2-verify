@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AsyncTask
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -75,7 +80,8 @@ condition, then the join and spawn of the worker). -/
 theorem queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shelf Unit)
     (locked : QueueLock) (calls : QueueCalls F)
     (self : async_task.AsyncTask) (f : F) (hi_prio : Bool) (e : Error)
-    (disposition : QueueJobDisposition) (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
+    (disposition : QueueJobDisposition)
+    (hc : QueueIfContract inst locked calls self () f hi_prio disposition)
     (hdrop : QueueUnwindDropReturns disposition)
     (h : queue_if (alwaysTrueCond inst) inst self () f hi_prio = fail e) :
     queue inst self f hi_prio = fail e ∧ e = Error.panic ∧
@@ -90,10 +96,14 @@ theorem queue_fail {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
 
 end Keystore2Verify.AsyncTask
 
-namespace keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
+namespace keystore2.async_task.AsyncTask.queue.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{impl core::ops::function::FnOnce<(&'_0 keystore2::async_task::AsyncTaskState,), bool> for keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{closure}<F>}::call_once`**
+/-- **Spec theorem for
+`keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{impl
+core::ops::function::FnOnce<(&'_0 keystore2::async_task::AsyncTaskState,), bool> for
+keystore2::async_task::{keystore2::async_task::AsyncTask}::queue::{closure}<F>}::call_once`**
 
 exact: the condition `|_state| true` that `queue` passes to `queue_if` returns `true` for every
 state, without failing.
@@ -106,4 +116,5 @@ theorem call_once_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.
   unfold call_once
   step*
 
-end keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
+end CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
+end keystore2.async_task.AsyncTask.queue.closure.Insts

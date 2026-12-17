@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 
 /-!
@@ -71,9 +76,11 @@ def QueueIfAssumption {F : Type} (inst : core.ops.function.FnOnce F async_task.S
       Result Bool) (self : async_task.AsyncTask) (c : async_task.AsyncTask.queue.closure F)
     (f : F) (hi_prio : Bool) (disposition : QueueJobDisposition) : Prop :=
     (∀ r, queue_if self c f hi_prio = ok r →
-      disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
+      disposition = .movedToQueue ∧ ∃ st, locked self = some st ∧
+        calls self c f hi_prio = [(st, true)] ∧
         (alwaysTrueCond inst).call_once c st = ok true ∧ r = true) ∧
-    (∀ e, QueueUnwindDropReturns disposition → queue_if self c f hi_prio = fail e → e = Error.panic ∧
+    (∀ e, QueueUnwindDropReturns disposition → queue_if self c f hi_prio = fail e →
+      e = Error.panic ∧
       ((disposition = .unwindDropReturned ∧ locked self = none ∧ calls self c f hi_prio = []) ∨
         (disposition = .boxedUnwindDropReturned ∨ disposition = .movedToQueue) ∧
           ∃ st, locked self = some st ∧ calls self c f hi_prio = [(st, true)] ∧
