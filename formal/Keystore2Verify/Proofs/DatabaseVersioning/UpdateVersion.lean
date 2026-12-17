@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseVersioning
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::database::versioning::update_version`
@@ -64,64 +65,51 @@ theorem update_version_spec (rootSql : rusqlite.error.Error → ErrRoot)
   cases r with
   | Ok n =>
     have hctx := hCtx.1 (Or.inr rfl) n (toStr "In update_version: Failed to update row.")
+    unfold update_version
+    have hr0 := hr
+    unfold updateExecute updateParams at hr
+    step with Keystore2Verify.StepAdapters.tx_deref_spec hd tx as ⟨c, hc⟩
+    subst hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx as ⟨r1, h1⟩
+    subst h1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
     by_cases hn : n = 1#usize
     · subst hn
-      unfold update_version
-      simp [hd tx, updateExecute, updateParams] at hr ⊢
-      simp [hr, hctx, core.result.Result.Insts.CoreOpsTry.branch]
-    · obtain ⟨e, he_fmt, hroot, hmust⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hfmt n hr hn)
+      step*
+    · simp only [hn, ↓reduceIte]
+      obtain ⟨e, he_fmt, hroot, hmust⟩ :=
+        Keystore2Verify.SpecStyle.spec_iff_ok.mp (hfmt n hr0 hn)
       have hfrom : core.fmt.Arguments.from_str
           (toStr "In update_version: No rows were updated.") = ok () := rfl
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inr ⟨n, hr, hn, he_fmt, hroot⟩)
-      unfold update_version
-      simp only [hd tx, bind_ok]
-      change (do
-        let r ← updateExecute (conn tx) new_version
-        let r1 ← core.result.Result.Insts.AnyhowContext.context
-          (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-          (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay) r
-          (toStr "In update_version: Failed to update row.")
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          if val = 1#usize then ok (core.result.Result.Ok ())
-          else do
-            let a ← core.fmt.Arguments.from_str (toStr "In update_version: No rows were updated.")
-            let error ← anyhow.__private.format_err a
-            let e ← anyhow.__private.must_use error
-            ok (core.result.Result.Err e)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame anyhow.Error) residual) = ok (.Err e)
-      simp [hr, hctx, core.result.Result.Insts.CoreOpsTry.branch, hn, hfrom]
-      erw [Std.bind_ok]
-      simp [he_fmt, hmust]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfrom as ⟨a, ha⟩
+      subst ha
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he_fmt as ⟨e', he'⟩
+      subst he'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmust as ⟨e'', he''⟩
+      subst he''
+      exact Or.inr ⟨n, hr0, hn, he_fmt, hroot⟩
   | Err x =>
     obtain ⟨e, he_ctx, hroot⟩ :=
       hCtx.2 x (toStr "In update_version: Failed to update row.") (hwalks x rfl)
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inl ⟨x, hr, hroot⟩)
     unfold update_version
-    simp only [hd tx, bind_ok]
-    change (do
-      let r ← updateExecute (conn tx) new_version
-      let r1 ← core.result.Result.Insts.AnyhowContext.context
-        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-        (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay) r
-        (toStr "In update_version: Failed to update row.")
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        if val = 1#usize then ok (core.result.Result.Ok ())
-        else do
-          let a ← core.fmt.Arguments.from_str (toStr "In update_version: No rows were updated.")
-          let error ← anyhow.__private.format_err a
-          let e ← anyhow.__private.must_use error
-          ok (core.result.Result.Err e)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame anyhow.Error) residual) = ok (.Err e)
-    simp [hr, he_ctx, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    have hr0 := hr
+    unfold updateExecute updateParams at hr
+    step with Keystore2Verify.StepAdapters.tx_deref_spec hd tx as ⟨c, hc⟩
+    subst hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he_ctx as ⟨r1, h1⟩
+    subst h1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
+    unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+    step*
 
 end keystore2.database.versioning
