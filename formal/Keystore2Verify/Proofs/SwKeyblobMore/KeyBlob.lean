@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SwKeyblobMore
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::sw_keyblob::{impl PartialEq for KeyBlob}::eq`
@@ -89,8 +90,9 @@ theorem eq_spec (self other : sw_keyblob.KeyBlob)
   obtain ⟨b0, hb0, hb0_iff⟩ := vec_eq_spec core.cmp.PartialEqU8 self.key_material other.key_material
     (fun _ _ x y => ⟨decide (x = y), by simp, by simp⟩)
   unfold eq
-  simp only [hb0, bind_ok]
-  cases b0 with
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨x0, hx0⟩
+  subst hx0
+  cases x0 with
   | false =>
     have hne : self.key_material.val ≠ other.key_material.val := fun h => by simp [h] at hb0_iff
     simp [hne]
@@ -100,8 +102,10 @@ theorem eq_spec (self other : sw_keyblob.KeyBlob)
       android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
       self.hw_enforced other.hw_enforced
       (fun hlen hpos => hEq hkm (Or.inl ⟨hlen, hpos⟩))
-    simp only [↓reduceIte, hb1, bind_ok]
-    cases b1 with
+    simp only [↓reduceIte]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb1 as ⟨x1, hx1⟩
+    subst hx1
+    cases x1 with
     | false =>
       have hne : self.hw_enforced.val ≠ other.hw_enforced.val := fun h => by simp [h] at hb1_iff
       simp [hne]
@@ -111,6 +115,9 @@ theorem eq_spec (self other : sw_keyblob.KeyBlob)
         android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
         self.sw_enforced other.sw_enforced
         (fun hlen hpos => hEq hkm (Or.inr ⟨hhw, hlen, hpos⟩))
-      simp [hb2, hkm, hhw, hb2_iff]
+      simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb2 as ⟨x2, hx2⟩
+      subst hx2
+      simp [hkm, hhw, hb2_iff]
 
 end keystore2.sw_keyblob.KeyBlob.Insts.CoreCmpPartialEqKeyBlob
