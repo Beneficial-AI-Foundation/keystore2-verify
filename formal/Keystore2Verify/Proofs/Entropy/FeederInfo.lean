@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::entropy::{impl core::default::Default for keystore2::entropy::FeederInfo}::default`
@@ -34,6 +35,8 @@ theorem default_spec
       ∃ hm, result = { last_feed := hm } ∧ ents hm = [] ⦄ := by
   obtain ⟨hm, hhm, hempty⟩ := hdef.2 hseed
   unfold default
-  simp [hhm, hempty]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hhm as ⟨x, hx⟩
+  subst hx
+  exact ⟨x, rfl, hempty⟩
 
 end keystore2.entropy.FeederInfo.Insts.CoreDefaultDefault
