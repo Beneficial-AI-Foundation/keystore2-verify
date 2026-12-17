@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperEncryptionAlgorithm`
@@ -21,7 +22,8 @@ variant. -/
 theorem clone_spec (self : SuperEncryptionAlgorithm) :
     clone self ⦃ (result : SuperEncryptionAlgorithm) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCloneClone
 
@@ -38,6 +40,7 @@ the variants. -/
 theorem eq_spec (self other : SuperEncryptionAlgorithm) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  cases self <;> cases other <;> simp [eq, read_discriminant]
+  unfold eq
+  cases self <;> cases other <;> (simp only [read_discriminant]; step*)
 
 end keystore2.super_key.SuperEncryptionAlgorithm.Insts.CoreCmpPartialEqSuperEncryptionAlgorithm

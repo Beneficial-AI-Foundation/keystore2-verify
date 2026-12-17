@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Database.BlobMetaData
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyIdentifier::add_to_metadata`
@@ -37,49 +38,35 @@ theorem add_to_metadata_spec (ents : MetaEntries) (hins : MetaInsertSpec ents)
         [(0#i64, database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id))]) ∧
       (∀ level, self = .BootLevel level → MetaEntriesAre ents metadata result
         [(6#i64, database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level))]) ⦄ := by
-  unfold add_to_metadata
+  have hins' : ∀ hm k v,
+      std.collections.hash.map.HashMap.insert core.cmp.EqI64 I64.Insts.CoreHashHash
+        std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher hm k v
+        ⦃ p => Keystore2Verify.Globals.MapUpdate ents hm p.2 k v ⦄ := fun hm k v => by
+    obtain ⟨old, hm', heq, hupd, -⟩ := hins.2 hm k v
+    exact Keystore2Verify.SpecStyle.spec_of_ok heq hupd
+  unfold add_to_metadata database.BlobMetaData.add
   cases self with
   | DatabaseId id =>
-    obtain ⟨old, hm', hins_eq, hupd, -⟩ :=
-      hins.2 metadata.data 0#i64 (database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id))
-    have htag : database.BlobMetaEntry.db_tag
-        (database.BlobMetaEntry.EncryptedBy (database.EncryptedBy.KeyId id)) = ok 0#i64 := by
-      unfold database.BlobMetaEntry.db_tag database.BlobMetaData.EncryptedBy; rfl
-    simp [database.BlobMetaData.add, htag, hins_eq]
-    refine ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm', fun e => ?_⟩
-    unfold Keystore2Verify.Globals.MapUpdate at hupd
-    have := hupd.1 e
-    simpa [List.mem_singleton] using this
+    step as ⟨i, hi⟩
+    step as ⟨_, hm, hupd⟩
+    have ht : i = 0#i64 := IScalar.val_eq_imp i 0#i64
+      (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using hi)
+    subst ht
+    refine ⟨fun _ h => ?_, fun _ h => nomatch h⟩
+    cases h
+    exact ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm,
+      fun e => by simpa [List.mem_singleton] using hupd.1 e⟩
   | BootLevel level =>
-    obtain ⟨old, hm', hins_eq, hupd, -⟩ :=
-      hins.2 metadata.data 6#i64 (database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level))
-    have hadd : ∀ (a b : Std.I64), a.val + 1 = b.val → a + 1#i64 = ok b := by
-      intro a b hab
-      have hspec := IScalar.add_spec (x := a) (y := 1#i64) (by scalar_tac) (by scalar_tac)
-      cases h : a + 1#i64 with
-      | ret z =>
-        rw [h, WP.spec_ok] at hspec
-        congr 1
-        exact IScalar.val_eq_imp z b (by scalar_tac)
-      | vis _ _ => simp [h] at hspec
-      | div => simp [h] at hspec
-    have htag : database.BlobMetaEntry.db_tag
-        (database.BlobMetaEntry.MaxBootLevel (UScalar.hcast .I32 level)) = ok 6#i64 := by
-      unfold database.BlobMetaEntry.db_tag database.BlobMetaData.MaxBootLevel
-      unfold database.BlobMetaData.PublicKey database.BlobMetaData.KmUuid
-      unfold database.BlobMetaData.AeadTag database.BlobMetaData.Iv database.BlobMetaData.Salt
-      unfold database.BlobMetaData.EncryptedBy
-      have h1 : 0#i64 + 1#i64 = ok 1#i64 := hadd 0#i64 1#i64 (by decide)
-      have h2 : 1#i64 + 1#i64 = ok 2#i64 := hadd 1#i64 2#i64 (by decide)
-      have h3 : 2#i64 + 1#i64 = ok 3#i64 := hadd 2#i64 3#i64 (by decide)
-      have h4 : 3#i64 + 1#i64 = ok 4#i64 := hadd 3#i64 4#i64 (by decide)
-      have h5 : 4#i64 + 1#i64 = ok 5#i64 := hadd 4#i64 5#i64 (by decide)
-      have h6 : 5#i64 + 1#i64 = ok 6#i64 := hadd 5#i64 6#i64 (by decide)
-      simp [h1, h2, h3, h4, h5, h6]
-    simp [lift, database.BlobMetaData.add, htag, hins_eq]
-    refine ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm', fun e => ?_⟩
-    unfold Keystore2Verify.Globals.MapUpdate at hupd
-    have := hupd.1 e
-    simpa [List.mem_singleton] using this
+    step as ⟨j, hj⟩
+    subst hj
+    step as ⟨i, hi⟩
+    step as ⟨_, hm, hupd⟩
+    have ht : i = 6#i64 := IScalar.val_eq_imp i 6#i64
+      (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using hi)
+    subst ht
+    refine ⟨fun _ h => (nomatch h), fun _ h => ?_⟩
+    cases h
+    exact ⟨by simp [Keystore2Verify.Globals.NodupKeys], hins.1 hm,
+      fun e => by simpa [List.mem_singleton] using hupd.1 e⟩
 
 end keystore2.super_key.SuperKeyIdentifier

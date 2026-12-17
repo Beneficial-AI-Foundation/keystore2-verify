@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::get_credential_encrypted_key_by_user_id_internal`
@@ -41,33 +42,32 @@ theorem get_credential_encrypted_key_by_user_id_internal_spec
       ⦃ (result : Option SuperKeyArc) =>
       (∀ e, (user, e) ∈ ents self.data.user_keys → result = e.credential_encrypted) ∧
       ((∀ e, (user, e) ∉ ents self.data.user_keys) → result = none) ⦄ := by
-  obtain ⟨o, ho_eq, ho_iff⟩ := hget self.data.user_keys user
+  have hget' := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hget self.data.user_keys user)
+  unfold get_credential_encrypted_key_by_user_id_internal
+  step with hget' as ⟨o, ho_iff⟩
   have huniq : ∀ {v1 v2 : UserSuperKeys},
       (user, v1) ∈ ents self.data.user_keys → (user, v2) ∈ ents self.data.user_keys → v1 = v2 := by
     intro v1 v2 h1 h2
-    have e1 := (ho_iff v1).mpr h1
-    have e2 := (ho_iff v2).mpr h2
-    rw [e1] at e2
-    exact Option.some.inj e2
-  unfold get_credential_encrypted_key_by_user_id_internal
+    exact Option.some.inj (((ho_iff v1).mpr h1).symm.trans ((ho_iff v2).mpr h2))
   cases o with
   | none =>
-    have hnone := hand.1 Keystore2Verify.ExternalsMore.DropSafe.captureless ()
-    simp [ho_eq, hnone]
-    intro e he
-    have := (ho_iff e).mpr he
-    cases this
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+      (hand.1 Keystore2Verify.ExternalsMore.DropSafe.captureless ())
+    step*
+    exact ⟨fun e he => (nomatch ((ho_iff e).mpr he)), fun _ => result_post⟩
   | some e =>
     have hmem : (user, e) ∈ ents self.data.user_keys := (ho_iff e).mp rfl
     obtain ⟨hasref, hcl, hstrong⟩ := hclone e hmem
-    have hsome := hand.2 e ()
-    unfold OptionAsRefSpec OptionAsRefAssumption at hasref
-    unfold OptionClonedArcSpec OptionClonedArcAssumption at hcl
-    have hcl' := hcl e.credential_encrypted hstrong
-    simp [ho_eq, hsome,
-      get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey,
-      get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey.call_once,
-      hasref, hcl']
+    rw [hand.2 e ()]
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hasref e.credential_encrypted)
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcl e.credential_encrypted hstrong)
+    open get_credential_encrypted_key_by_user_id_internal.closure.Insts in
+    unfold CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+      CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey.call_once
+    step as ⟨o1, ho1⟩
+    subst ho1
+    step*
+    subst result_post
     exact ⟨fun e' he' => by rw [huniq hmem he'], fun hno => False.elim (hno e hmem)⟩
 
 end keystore2.super_key.SuperKeyManager
@@ -92,10 +92,9 @@ theorem call_once_spec (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKey
     (hstrong : ∀ k, e.credential_encrypted = some k → (strong k : Int) ≤ Std.Isize.max) :
     call_once () e ⦃ (result : Option SuperKeyArc) =>
       result = e.credential_encrypted ⦄ := by
-  unfold OptionAsRefSpec OptionAsRefAssumption at hasref
-  unfold OptionClonedArcSpec OptionClonedArcAssumption at hcl
-  have hcl' := hcl e.credential_encrypted hstrong
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hasref e.credential_encrypted)
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcl e.credential_encrypted hstrong)
   unfold call_once
-  simp [hasref, hcl']
+  step*
 
 end keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey

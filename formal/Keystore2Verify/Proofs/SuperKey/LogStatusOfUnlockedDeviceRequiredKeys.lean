@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::log_status_of_unlocked_device_required_keys`
@@ -15,9 +16,10 @@ namespace keystore2.super_key.SuperKeyManager
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals
 
-private def argUnit : core.fmt.rt.Argument := ()
-
-private def argsUnit : core.fmt.Arguments := ()
+private theorem ite_ite_ok_spec {α : Type _} {p q : Prop} [Decidable p] [Decidable q]
+    (s1 s2 s3 s4 : α) :
+    (if p then if q then ok s1 else ok s2 else if q then ok s3 else ok s4) ⦃ _ => True ⦄ := by
+  split <;> split <;> step*
 
 /-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::log_status_of_unlocked_device_required_keys`**
 
@@ -47,49 +49,24 @@ theorem log_status_of_unlocked_device_required_keys_spec
         LogLocSpec ∧ LogPrivateApiLogSpec) :
     log_status_of_unlocked_device_required_keys user entry ⦃ (result : Unit) =>
       result = () ⦄ := by
-  obtain ⟨c1, hc1⟩ := hcmp log.Level.Info log.STATIC_MAX_LEVEL
-  have hle1 : ∃ b, core.cmp.PartialOrd.le.trait_default
-      log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Info log.STATIC_MAX_LEVEL = ok b := by
-    simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
-      core.cmp.PartialOrd.le_body, hc1, bind_tc_ok]
-    exact ⟨_, rfl⟩
-  obtain ⟨b1, hb1⟩ := hle1
-  have hnd : core.fmt.rt.Argument.new_debug utils.AndroidUserId.Insts.CoreFmtDebug user =
-      ok argUnit := rfl
-  have hdisp : ∀ s, core.fmt.rt.Argument.new_display
-      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay) s = ok argUnit := fun _ => rfl
-  have hargs : ∀ a1 a2, core.fmt.Arguments.new
-      (Array.make 48#usize [
-        38#u8, 85#u8, 110#u8, 108#u8, 111#u8, 99#u8, 107#u8, 101#u8,
-        100#u8, 68#u8, 101#u8, 118#u8, 105#u8, 99#u8, 101#u8, 82#u8,
-        101#u8, 113#u8, 117#u8, 105#u8, 114#u8, 101#u8, 100#u8, 32#u8,
-        115#u8, 117#u8, 112#u8, 101#u8, 114#u8, 32#u8, 107#u8, 101#u8,
-        121#u8, 115#u8, 32#u8, 102#u8, 111#u8, 114#u8, 32#u8, 192#u8, 5#u8,
-        32#u8, 97#u8, 114#u8, 101#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 2#usize [ a1, a2 ]) = ok argsUnit := fun _ _ => rfl
   unfold log_status_of_unlocked_device_required_keys
-  cases b1 with
-  | false =>
-    cases entry.unlocked_device_required_symmetric <;> cases entry.biometric_unlock <;>
-      simp [core.option.Option.is_some, hb1]
-  | true =>
-    obtain ⟨hmax, hlog_spec⟩ := h_log hb1
-    obtain ⟨lf, hlf⟩ := hmax
-    obtain ⟨c2, hc2⟩ := hcmp log.Level.Info lf
-    have hle2 : ∃ b, core.cmp.PartialOrd.le.trait_default
-        log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Info lf = ok b := by
-      simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
-        core.cmp.PartialOrd.le_body, hc2, bind_tc_ok]
-      exact ⟨_, rfl⟩
-    obtain ⟨b2, hb2⟩ := hle2
-    cases b2 with
-    | false =>
-      cases entry.unlocked_device_required_symmetric <;> cases entry.biometric_unlock <;>
-        simp [core.option.Option.is_some, hb1, hlf, hb2]
-    | true =>
-      obtain ⟨⟨l, hl⟩, hlog'⟩ := hlog_spec lf hlf hb2
-      cases entry.unlocked_device_required_symmetric <;> cases entry.biometric_unlock <;>
-        (simp [core.option.Option.is_some, hb1, hlf, hb2, hnd, hdisp, hargs, hl];
-         rw [hlog']; simp)
+  apply WP.spec_bind (ite_ite_ok_spec _ _ _ _)
+  intro status _
+  step with Keystore2Verify.StepAdapters.spec_with_eq
+    (Keystore2Verify.StepAdapters.le_level_spec hcmp log.Level.Info log.STATIC_MAX_LEVEL)
+    as ⟨b2, hb2⟩
+  cases b2
+  · step*
+  · simp only [↓reduceIte]
+    obtain ⟨hmax, hlog_spec⟩ := h_log hb2
+    step with Keystore2Verify.StepAdapters.spec_with_eq
+      (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
+    step with Keystore2Verify.StepAdapters.spec_with_eq
+      (Keystore2Verify.StepAdapters.le_level_spec hcmp log.Level.Info lf) as ⟨b3, hb3⟩
+    cases b3
+    · step*
+    · simp only [↓reduceIte]
+      obtain ⟨hloc, hpriv⟩ := hlog_spec lf hlf hb3
+      step*
 
 end keystore2.super_key.SuperKeyManager

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `WipeKeyOption::eq`
@@ -22,6 +23,7 @@ variants. -/
 theorem eq_spec (self other : WipeKeyOption) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  cases self <;> cases other <;> simp [eq, read_discriminant]
+  unfold eq
+  cases self <;> cases other <;> (simp only [read_discriminant]; step*)
 
 end keystore2.super_key.WipeKeyOption.Insts.CoreCmpPartialEqWipeKeyOption

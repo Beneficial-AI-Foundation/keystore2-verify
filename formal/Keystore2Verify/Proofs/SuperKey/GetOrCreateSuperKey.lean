@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::get_or_create_super_key`
@@ -105,58 +106,49 @@ theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
           ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
           NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄ := by
   let _ := hrw
-  obtain ⟨⟨rload, db1⟩, hload_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hload
+  unfold get_or_create_super_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq hload as ⟨rload, db1, hload_eq⟩
   cases rload with
   | Err x =>
-    apply Keystore2Verify.SpecStyle.spec_of_ok
-    · unfold get_or_create_super_key
-      simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-      rfl
-    · exact ⟨rfl, Or.inl ⟨x, hload_eq, rfl⟩⟩
+    step*
+    subst r2_post
+    left
+    exact ⟨x, hload_eq, by simp_all⟩
   | Ok opt =>
+    step as ⟨cf, hcf⟩
+    subst hcf
     cases opt with
     | none =>
       obtain ⟨hcr_c, hcr_spec⟩ := hcreate db1 hload_eq
-      obtain ⟨⟨rcr, self2, db2⟩, hcr_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcr_spec
-      obtain ⟨hself2, hcr_ok⟩ := hcr_c self db1 user key_type password reencrypt_with rcr self2 db2 hcr_eq
+      step with Keystore2Verify.StepAdapters.spec_with_eq hcr_spec as ⟨rcr, self2, db2, hcr_eq⟩
+      obtain ⟨hself2, hcr_ok⟩ :=
+        hcr_c self db1 user key_type password reencrypt_with rcr self2 db2 hcr_eq
       cases rcr with
       | Ok k =>
         obtain ⟨halg, hid, hrw'⟩ := hcr_ok k rfl
-        apply Keystore2Verify.SpecStyle.spec_of_ok
-        · unfold get_or_create_super_key
-          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hcr_eq]
-          rfl
-        · exact ⟨hself2, Or.inr ⟨db1, self2, hload_eq, hcr_eq, halg, hid, hrw'⟩⟩
+        exact ⟨hself2, Or.inr ⟨db1, self2, hload_eq, hcr_eq, halg, hid, hrw'⟩⟩
       | Err x =>
-        apply Keystore2Verify.SpecStyle.spec_of_ok
-        · unfold get_or_create_super_key
-          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hcr_eq]
-          rfl
-        · exact ⟨hself2, Or.inr (Or.inr ⟨db1, self2, x, hload_eq, hcr_eq, rfl⟩)⟩
+        exact ⟨hself2, Or.inr (Or.inr ⟨db1, self2, x, hload_eq, hcr_eq, rfl⟩)⟩
     | some p =>
       obtain ⟨g, ke⟩ := p
       obtain ⟨hext_c, _, hext_spec⟩ := hext g ke db1 hload_eq
-      obtain ⟨rext, hext_eq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hext_spec
-      obtain ⟨hext_ok, hext_err, -⟩ := hext_c key_type.algorithm ke password reencrypt_with rext hext_eq
+      step with Keystore2Verify.StepAdapters.spec_with_eq hext_spec as ⟨rext, hext_eq⟩
+      obtain ⟨hext_ok, hext_err, -⟩ :=
+        hext_c key_type.algorithm ke password reencrypt_with rext hext_eq
       cases rext with
       | Ok k =>
         obtain ⟨_, hview⟩ := hext_ok k rfl
-        apply Keystore2Verify.SpecStyle.spec_of_ok
-        · unfold get_or_create_super_key
-          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hext_eq]
-          rfl
-        · exact ⟨rfl, Or.inl ⟨g, ke, hload_eq, hext_eq, hview⟩⟩
+        step*
+        left
+        refine ⟨g, ke, hload_eq, ?_, ?_⟩ <;> simp_all
       | Err x =>
         obtain ⟨_, hnpb, hpb⟩ := hext_err x rfl
-        apply Keystore2Verify.SpecStyle.spec_of_ok
-        · unfold get_or_create_super_key
-          simp [hload_eq, core.result.Result.Insts.CoreOpsTry.branch, hext_eq,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from]
-          rfl
-        · exact ⟨rfl, Or.inr (Or.inl ⟨g, ke, x, hload_eq, hext_eq, rfl, hnpb, hpb⟩)⟩
+        step*
+        subst r2_post
+        have hx : v = x := by simp_all
+        subst hx
+        right; left
+        exact ⟨g, ke, v, hload_eq, hext_eq, rfl, hnpb, hpb⟩
 
 end keystore2.super_key.SuperKeyManager
 

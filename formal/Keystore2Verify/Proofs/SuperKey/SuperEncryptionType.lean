@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperEncryptionType::clone`
@@ -21,6 +22,7 @@ of its level. -/
 theorem clone_spec (self : SuperEncryptionType) :
     clone self ⦃ (result : SuperEncryptionType) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.super_key.SuperEncryptionType.Insts.CoreCloneClone

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SkmState::default`
@@ -31,14 +32,10 @@ theorem default_spec (entsU : UserKeyEntries)
     «default» ⦃ (result : SkmState) =>
       entsU result.user_keys = [] ∧ entsK result.key_index = [] ∧
       result.boot_level_key_cache = none ⦄ := by
-  unfold OptionDefaultSpec OptionDefaultAssumption at hm
-  dsimp [UserKeysEmptySpec, HashMapDefaultEmptySpec, ExternalsMore.HashMapDefaultSpec,
-    ExternalsMore.EmptyCollectionAssumption] at hu
-  dsimp [KeyIndexEmptySpec, HashMapDefaultEmptySpec, ExternalsMore.HashMapDefaultSpec,
-    ExternalsMore.EmptyCollectionAssumption] at hk
-  obtain ⟨u, hu_eq, hu_emp⟩ := hu.2 hseed
-  obtain ⟨k, hk_eq, hk_emp⟩ := hk.2 hseed
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hu.2 hseed)
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hk.2 hseed)
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm
   unfold «default»
-  simp [hu_eq, hk_eq, hm, hu_emp, hk_emp]
+  step*
 
 end keystore2.super_key.SkmState.Insts.CoreDefaultDefault

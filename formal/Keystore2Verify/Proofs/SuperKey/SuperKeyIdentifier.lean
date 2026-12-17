@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyIdentifier::clone`
@@ -22,6 +23,7 @@ of its id or level. -/
 theorem clone_spec (self : SuperKeyIdentifier) :
     clone self ⦃ (result : SuperKeyIdentifier) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.super_key.SuperKeyIdentifier.Insts.CoreCloneClone

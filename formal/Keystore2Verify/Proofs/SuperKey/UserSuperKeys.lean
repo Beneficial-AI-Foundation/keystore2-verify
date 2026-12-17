@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `UserSuperKeys::default`
@@ -25,8 +26,9 @@ theorem default_spec (harc : OptionDefaultSpec SuperKeyArc)
     «default» ⦃ (result : UserSuperKeys) =>
       result = { credential_encrypted := none, unlocked_device_required_symmetric := none,
                  unlocked_device_required_private := none, biometric_unlock := none } ⦄ := by
-  unfold OptionDefaultSpec OptionDefaultAssumption at harc hbio
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr harc
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hbio
   unfold «default»
-  simp [harc, hbio]
+  step*
 
 end keystore2.super_key.UserSuperKeys.Insts.CoreDefaultDefault
