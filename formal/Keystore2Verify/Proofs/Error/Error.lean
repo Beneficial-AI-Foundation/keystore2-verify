@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,7 +20,8 @@ namespace keystore2.error.Error.Insts.CoreCmpPartialEqError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Error
 
-/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::Error> for keystore2::error::Error}::eq`**
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::Error> for
+keystore2::error::Error}::eq`**
 
 conditional: `Error::eq` returns `true` exactly when the two errors are equal: the same variant
 with equal wrapped values. Two values of different variants are unequal; in the Rust source neither

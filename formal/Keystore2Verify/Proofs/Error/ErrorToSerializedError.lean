@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -12,6 +17,7 @@ Source: "keystore2/src/error.rs"
 
 namespace keystore2.error
 open Aeneas Aeneas.Std Result
+open android_system_keystore2.aidl.android.system.keystore2
 
 /-- **Spec theorem for `keystore2::error::error_to_serialized_error`**
 
@@ -26,6 +32,6 @@ theorem error_to_serialized_error_spec (e : error.Error) :
       (∀ s, e = .BinderTransaction s → result = 4#i32) ⦄ := by
   unfold error_to_serialized_error
   cases e <;> step* <;>
-    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
+    simp [ResponseCode.ResponseCode.SYSTEM_ERROR]
 
 end keystore2.error

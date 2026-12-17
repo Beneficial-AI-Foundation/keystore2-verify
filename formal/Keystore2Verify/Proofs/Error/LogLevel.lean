@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
 
 /-!
@@ -32,16 +37,22 @@ theorem log_level_spec (self : error.Error) :
   split
   · split
     · step*
-      simp; decide
+      simp only [error.Error.Rc.injEq, reduceCtorEq, false_implies, implies_true, forall_eq',
+        and_true]
+      rw [ite_eq_left (by decide)]
     · rename_i rc _ h7
       step*
       have h7' : rc ≠ 7#i32 := h7
       simpa using h7'
   · split
     · step*
-      simp; decide
+      simp only [error.Error.Km.injEq, reduceCtorEq, false_implies, implies_true, forall_eq',
+        and_true, true_and]
+      rw [ite_eq_left (Or.inl (by decide))]
     · step*
-      simp; decide
+      simp only [error.Error.Km.injEq, reduceCtorEq, false_implies, implies_true, forall_eq',
+        and_true, true_and]
+      rw [ite_eq_left (Or.inr (by decide))]
     · rename_i ec _ h26 h67
       step*
       have h26' : ec ≠ (-26)#i32 := h26

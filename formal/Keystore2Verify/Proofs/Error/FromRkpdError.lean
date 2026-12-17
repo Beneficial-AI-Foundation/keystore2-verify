@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,8 +20,10 @@ Source: "keystore2/src/error.rs"
 namespace keystore2.error.Error.Insts.CoreConvertFromError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals
+open android_system_keystore2.aidl.android.system.keystore2
 
-/-- **Spec theorem for `keystore2::error::{impl core::convert::From<rkpd_client::Error> for keystore2::error::Error}::from`**
+/-- **Spec theorem for `keystore2::error::{impl core::convert::From<rkpd_client::Error> for
+keystore2::error::Error}::from`**
 
 conditional: `Error::from` maps `RequestCancelled`, `GetRegistrationFailed` and
 `RetryableTimeout` to `Rc OUT_OF_KEYS_TRANSIENT_ERROR`, the code 25. It maps `GetKeyFailed e` by
@@ -79,9 +86,9 @@ theorem from_spec (e : rkpd_client.Error)
     have hc := h_codes (Or.inr (Or.inr (Or.inl rfl)))
     rw [hc.2.2.2.2.2.1]; simp
   | StoreUpgradedKeyFailed =>
-    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
+    simp [ResponseCode.ResponseCode.SYSTEM_ERROR]
   | Timeout =>
-    simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
+    simp [ResponseCode.ResponseCode.SYSTEM_ERROR]
   | BinderTransaction s =>
     simp
   | TooManyConcurrentOperations =>
@@ -91,10 +98,10 @@ theorem from_spec (e : rkpd_client.Error)
     have hc := h_codes (Or.inr (Or.inr (Or.inr (Or.inr ⟨e1, rfl⟩))))
     dsimp only
     split
-    · rw [hc.2.2.2.2.2.1]; simp; decide
-    · rw [hc.2.2.2.2.2.2]; simp; decide
-    · rw [hc.2.2.2.2.1]; simp; decide
-    · rw [hc.2.2.2.1]; simp; decide
+    · rw [hc.2.2.2.2.2.1]; step*; simp +decide
+    · rw [hc.2.2.2.2.2.2]; step*; simp +decide
+    · rw [hc.2.2.2.2.1]; step*; simp +decide
+    · rw [hc.2.2.2.1]; step*; simp +decide
     · rename_i h1 h5 h3 h2
       have h1' : e1 ≠ 1#i8 := h1
       have h5' : e1 ≠ 5#i8 := h5

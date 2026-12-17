@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -22,8 +27,8 @@ Domain: every two values of the type; call sites: all translated uses (not restr
 def EqAssumption {A : Type} (eq : A → A → Result Bool) : Prop :=
   ∀ a b, ∃ r, eq a b = ok r ∧ (r = true ↔ a = b)
 
-/-- Assumption about an external function (`ResponseCode::eq`, register record
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-insts-corecmppartialeqresponsecode-eq`).
+/-- Assumption about an external function: `ResponseCode::eq` (`PartialEq` on the AIDL enum
+`android_system_keystore2::ResponseCode`).
 It never panics and returns `true` exactly when the two codes are equal. Source: the AIDL stand-in
 declares `ResponseCode` with `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:463-471), a
 newtype over `i32` with a derived `PartialEq`; the translated use is the derived `PartialEq` of
@@ -32,8 +37,8 @@ Domain: every two response codes; call sites: all translated uses (not restricte
 def ResponseCodeEqSpec : Prop :=
   EqAssumption CoreCmpPartialEqResponseCode.eq
 
-/-- Assumption about an external function (`ErrorCode::eq`, register record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-insts-corecmppartialeqerrorcode-eq`).
+/-- Assumption about an external function: `ErrorCode::eq` (`PartialEq` on the AIDL enum
+`android_hardware_security_keymint::ErrorCode`).
 It never panics and returns `true` exactly when the two codes are equal. Source: the AIDL stand-in
 declares `ErrorCode` with `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:463-471), a
 newtype over `i32` with a derived `PartialEq`; the translated use is the derived `PartialEq` of

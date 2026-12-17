@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -13,7 +18,8 @@ Source: "keystore2/src/error.rs"
 namespace keystore2.error.SerializedError.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::error::{impl core::clone::Clone for keystore2::error::SerializedError}::clone`**
+/-- **Spec theorem for `keystore2::error::{impl core::clone::Clone for
+keystore2::error::SerializedError}::clone`**
 
 exact: `SerializedError::clone` returns a copy of the code. -/
 @[step]
@@ -28,7 +34,9 @@ end keystore2.error.SerializedError.Insts.CoreCloneClone
 namespace keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::SerializedError> for keystore2::error::SerializedError}::eq`**
+/-- **Spec theorem for `keystore2::error::{impl
+core::cmp::PartialEq<keystore2::error::SerializedError> for
+keystore2::error::SerializedError}::eq`**
 
 exact: `SerializedError::eq` returns `true` exactly when the two codes are equal. -/
 @[step]
@@ -43,7 +51,8 @@ end keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
 namespace keystore2.error.SerializedError.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::error::{impl core::cmp::Ord for keystore2::error::SerializedError}::cmp`**
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::Ord for
+keystore2::error::SerializedError}::cmp`**
 
 exact: `SerializedError::cmp` compares the codes as signed 32-bit numbers. -/
 @[step]
@@ -58,7 +67,9 @@ end keystore2.error.SerializedError.Insts.CoreCmpOrd
 namespace keystore2.error.SerializedError.Insts.CoreCmpPartialOrdSerializedError
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialOrd<keystore2::error::SerializedError> for keystore2::error::SerializedError}::partial_cmp`**
+/-- **Spec theorem for `keystore2::error::{impl
+core::cmp::PartialOrd<keystore2::error::SerializedError> for
+keystore2::error::SerializedError}::partial_cmp`**
 
 exact: `SerializedError::partial_cmp` always returns `Some` of the comparison of the codes as
 signed 32-bit numbers. -/
