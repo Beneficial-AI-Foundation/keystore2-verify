@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Enforcements.AuthRequestGetAuthTokens
 
 /-!
 # Spec theorem for `AuthInfo::get_auth_tokens`

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenEntryWrap
 
 /-!
 # Spec theorems for `PerbootDB`

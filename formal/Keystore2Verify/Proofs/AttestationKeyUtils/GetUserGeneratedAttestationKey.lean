@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.AttestationKeyUtils.LoadAttestKeyBlobAndCert
 
 /-!
 # Spec theorems for `keystore2::attestation_key_utils::get_user_generated_attestation_key`

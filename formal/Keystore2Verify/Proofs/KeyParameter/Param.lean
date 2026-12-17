@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.KeyParameter.GetTag
 
 /-!
 # Spec theorems for the methods of `KeyParameter`

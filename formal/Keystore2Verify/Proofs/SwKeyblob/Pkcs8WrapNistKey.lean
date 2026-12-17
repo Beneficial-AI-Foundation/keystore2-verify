@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobWrap
+import Keystore2Verify.Proofs.SwKeyblob.AddDerLen
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2

@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
 # Spec theorems for `RecentImport`

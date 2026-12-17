@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.DoGc
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::set_deleted_blob`

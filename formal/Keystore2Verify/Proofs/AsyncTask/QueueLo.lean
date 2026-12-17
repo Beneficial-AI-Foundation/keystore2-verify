@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.AsyncTask
+import Keystore2Verify.Proofs.AsyncTask.Queue
 
 /-!
 # Spec theorems for `AsyncTask::queue_lo`

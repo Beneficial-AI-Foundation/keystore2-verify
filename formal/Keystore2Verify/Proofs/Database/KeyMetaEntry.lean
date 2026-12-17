@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Database.DateTime
+import Keystore2Verify.Proofs.DatabaseUtils.SqlField
 
 /-!
 # Spec theorems for `KeyMetaEntry`

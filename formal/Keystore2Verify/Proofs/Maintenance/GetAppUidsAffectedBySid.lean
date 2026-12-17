@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Maintenance
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Utils.CheckGetAppUidsAffectedBySidPermissions
 
 /-!
 # Spec theorems for `Maintenance::get_app_uids_affected_by_sid`

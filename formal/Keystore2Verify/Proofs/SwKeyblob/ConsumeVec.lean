@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobReaders
+import Keystore2Verify.Proofs.SwKeyblob.ConsumeU32
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2

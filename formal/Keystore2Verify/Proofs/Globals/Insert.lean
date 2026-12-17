@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Database.Uuid
 
 /-!
 # Spec theorem for `keystore2::globals::DevicesMap::insert`

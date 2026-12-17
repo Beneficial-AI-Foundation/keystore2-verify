@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetKeyKmUuid
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::load_key_components`

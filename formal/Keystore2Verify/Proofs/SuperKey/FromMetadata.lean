@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Database.BlobMetaData
 
 /-!
 # Spec theorems for `SuperKeyIdentifier::from_metadata`

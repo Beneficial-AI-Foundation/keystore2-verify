@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.KeyEntry
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.LoadKeyEntry
 
 /-!
 # Spec theorems for `keystore2::attestation_key_utils::load_attest_key_blob_and_cert`

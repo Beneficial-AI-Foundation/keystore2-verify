@@ -1,5 +1,9 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.DateTime
+import Keystore2Verify.Proofs.Database.DoGc
+import Keystore2Verify.Proofs.Database.KeyIdGuard
+import Keystore2Verify.Proofs.Database.KeyMetaData
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::store_new_certificate`

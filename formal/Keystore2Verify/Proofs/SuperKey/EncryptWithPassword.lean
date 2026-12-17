@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.BlobMetaData
 
 /-!
 # Spec theorems for `SuperKeyManager::encrypt_with_password`

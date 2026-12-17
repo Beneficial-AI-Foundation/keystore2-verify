@@ -1,5 +1,7 @@
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobParseNew
 import Keystore2Verify.Proofs.SwKeyblob.ComputeHmac
+import Keystore2Verify.Proofs.SwKeyblob.ConsumeU8
+import Keystore2Verify.Proofs.SwKeyblob.ConsumeVec
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2

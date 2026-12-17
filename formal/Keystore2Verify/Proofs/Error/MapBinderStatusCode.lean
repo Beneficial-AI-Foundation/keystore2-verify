@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Error.Error
 
 /-!
 # Spec theorem for `keystore2::error::map_binder_status_code`

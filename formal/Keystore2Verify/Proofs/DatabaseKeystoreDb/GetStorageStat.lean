@@ -1,5 +1,8 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetTableSize
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetTotalSize
+import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::get_storage_stat`

@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.LoadKeyEntry
 
 /-!
 # Specifications for `raw_device::KeyMintDevice`

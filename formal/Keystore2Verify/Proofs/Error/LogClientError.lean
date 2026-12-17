@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
 # Spec theorem for `keystore2::error::log_client_error`

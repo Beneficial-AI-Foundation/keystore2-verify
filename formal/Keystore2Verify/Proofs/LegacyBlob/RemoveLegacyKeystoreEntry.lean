@@ -1,4 +1,8 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.MakeLegacyKeystoreEntryFilename
+import Keystore2Verify.Proofs.LegacyBlob.RemoveUserDirIfEmpty
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
+import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::remove_legacy_keystore_entry`

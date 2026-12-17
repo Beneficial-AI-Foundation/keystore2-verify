@@ -1,4 +1,7 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
+import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::remove_user_dir_if_empty`

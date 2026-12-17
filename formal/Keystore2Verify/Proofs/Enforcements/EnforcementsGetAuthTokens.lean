@@ -1,4 +1,7 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Database.AuthTokenEntry
+import Keystore2Verify.Proofs.Database.BootTime
+import Keystore2Verify.Proofs.Enforcements.FindAuthToken
 
 /-!
 # Spec theorems for `Enforcements::get_auth_tokens`

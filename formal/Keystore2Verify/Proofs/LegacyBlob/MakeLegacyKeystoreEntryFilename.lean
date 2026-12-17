@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::make_legacy_keystore_entry_filename`

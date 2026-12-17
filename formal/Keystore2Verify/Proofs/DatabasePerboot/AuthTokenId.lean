@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Utils.SecureUserId
 
 /-!
 # Spec theorems for `AuthTokenId`

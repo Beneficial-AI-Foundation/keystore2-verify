@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Globals.GetRemotelyProvisionedComponentName
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::get_rkpd_attestation_key`

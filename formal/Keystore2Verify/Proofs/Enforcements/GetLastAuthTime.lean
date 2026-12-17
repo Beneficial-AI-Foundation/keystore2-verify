@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Enforcements.FindAuthToken
 
 /-!
 # Spec theorems for `Enforcements::get_last_auth_time`

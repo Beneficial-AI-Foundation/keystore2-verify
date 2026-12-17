@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.BlobMetaEntry
 
 /-!
 # Spec theorems for `BlobMetaData`

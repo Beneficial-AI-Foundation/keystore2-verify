@@ -1,5 +1,8 @@
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.KeyParameter.ValueClone
+import Keystore2Verify.Proofs.KeyParameter.ValueCmp
+import Keystore2Verify.Proofs.KeyParameter.ValueEq
 
 /-!
 # Spec theorems for the derived traits of `KeyParameter`

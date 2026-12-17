@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.BlobValueEq
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::Blob`

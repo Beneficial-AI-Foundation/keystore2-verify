@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::load_super_key`

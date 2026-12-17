@@ -2,6 +2,7 @@ import Keystore2Verify.Specs.Defs.SwKeyblob
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobExportBody
 import Keystore2Verify.Proofs.SwKeyblob.Pkcs8WrapNistKey
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobExportWrap
+import Keystore2Verify.Proofs.SwKeyblob.NewFromSerialized
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2

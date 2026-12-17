@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Proofs.Database.AuthTokenEntry
+import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenId
 
 /-!
 # Spec theorems for `AuthTokenEntryWrap`

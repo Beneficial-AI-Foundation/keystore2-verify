@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
 
 /-!
 # Spec theorem for `Enforcements::default`

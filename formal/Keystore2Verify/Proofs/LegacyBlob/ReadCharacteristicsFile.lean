@@ -1,4 +1,7 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.KeyParameter.Param
+import Keystore2Verify.Proofs.LegacyBlob.BlobValue
+import Keystore2Verify.Proofs.LegacyBlob.MakeChrFilename
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::read_characteristics_file`

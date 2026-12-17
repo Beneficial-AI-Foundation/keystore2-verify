@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.EcCrypto.PublicKey
+import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2

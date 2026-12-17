@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.KeyParameter.ParamTraits
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyKeyCharacteristics`

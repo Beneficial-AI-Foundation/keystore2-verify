@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Proofs.EcCrypto.AgreeKey
+import Keystore2Verify.Proofs.EcCrypto.PublicKey
 
 /-!
 # Statements about `ECDHPrivateKey::decrypt_message`

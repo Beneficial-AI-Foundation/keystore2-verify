@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::make_super_key_filename`

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Proofs.Error.ErrorToSerializedError
 
 /-!
 # Spec theorem for `Operation::update_outcome`

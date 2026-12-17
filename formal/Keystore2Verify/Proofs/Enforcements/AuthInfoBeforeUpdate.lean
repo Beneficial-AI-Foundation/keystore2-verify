@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Enforcements.AuthInfoGetAuthTokens
 
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2

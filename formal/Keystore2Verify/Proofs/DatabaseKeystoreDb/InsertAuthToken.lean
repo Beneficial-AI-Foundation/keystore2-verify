@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.BootTime
+import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::insert_auth_token`

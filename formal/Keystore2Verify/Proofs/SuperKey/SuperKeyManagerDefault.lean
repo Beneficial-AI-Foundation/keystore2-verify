@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.SuperKey.SkmState
 
 /-!
 # Spec theorems for `SuperKeyManager::default`

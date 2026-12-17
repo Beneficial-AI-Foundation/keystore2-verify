@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Database.BootTime
 
 /-!
 # Spec theorems for `AuthTokenEntry`
