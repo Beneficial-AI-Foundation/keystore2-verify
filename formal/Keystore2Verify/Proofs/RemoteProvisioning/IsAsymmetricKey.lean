@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -34,17 +39,29 @@ private lemma asymClosure_call (x : KeyParameter.KeyParameter) :
         · subst h3; simp [IsAsymParam]; rfl
         · by_cases h4 : a = 4#i32
           · subst h4; simp [IsAsymParam]; rfl
-          · simp [IsAsymParam, h1, h3, h4]
-            split <;> (try split) <;> first | rfl | (simp_all; first | exact h1 rfl | exact h3 rfl | exact h4 rfl)
+          · have hna : ¬ IsAsymParam ⟨268435458#i32, .Algorithm a⟩ := by
+              simp [IsAsymParam, h1, h3, h4]
+            rw [decide_eq_false hna]
+            split
+            · dsimp only
+              split
+              · exact (h1 rfl).elim
+              · exact (h3 rfl).elim
+              · exact (h4 rfl).elim
+              · rfl
+            · rfl
     | _ =>
       simp [IsAsymParam]
       all_goals rfl
-  · simp [IsAsymParam, ht]
+  · have hna : ¬ IsAsymParam ⟨tag, value⟩ := by simp [IsAsymParam, ht]
+    rw [decide_eq_false hna]
     split
     · exact (ht rfl).elim
     · rfl
 
-/-- **Spec theorem for `keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_asymmetric_key`**
+/-- **Spec theorem for
+`keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::
+is_asymmetric_key`**
 
 conditional: `is_asymmetric_key` returns `true` exactly when some parameter is
 `Tag::ALGORITHM` with an algorithm value of RSA, EC or ML_DSA (`IsAsymParam`). For the empty

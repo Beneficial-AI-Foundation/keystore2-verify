@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,7 +22,8 @@ open Aeneas Aeneas.Std Result
 open keystore2.rustutils.android.system_properties
 open Keystore2Verify.RemoteProvisioning (propBool)
 
-/-- **Spec theorem for `keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_rkp_only`**
+/-- **Spec theorem for
+`keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_rkp_only`**
 
 boundary(rustutils::android::system_properties::read_bool): the statement pins the property name
 and the default `false` passed to `read_bool`, and the outcome `r` of the read (one read,

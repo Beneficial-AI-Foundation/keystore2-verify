@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -25,11 +30,10 @@ def IsAsymParam (p : KeyParameter.KeyParameter) : Prop :=
   ∃ a, p.value = KeyParameterValue.KeyParameterValue.Algorithm a ∧
     (a = 1#i32 ∨ a = 3#i32 ∨ a = 4#i32)
 
-/-- Assumption about an external function: `Default` of the AIDL enum `SecurityLevel` (record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-insts-coredefaultdefault-default`)
-returns 0, `SecurityLevel::SOFTWARE`. Source: the AIDL stand-in `declare_binder_enum!`
-(fvs-harness/binder/src/lib.rs:471, `#[derive(Default)]` on the newtype over `i32`), as in the
-real `binder` crate, and SecurityLevel.aidl:38 (`SOFTWARE = 0`).
+/-- Assumption about an external function: `Default::default` of the KeyMint AIDL enum
+`SecurityLevel` returns 0, `SecurityLevel::SOFTWARE`. Source: the AIDL stand-in
+`declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471, `#[derive(Default)]` on the newtype
+over `i32`), as in the real `binder` crate, and SecurityLevel.aidl:38 (`SOFTWARE = 0`).
 The call is the derived `Default` of `RemProvState` (remote_provisioning.rs:43).
 Domain: the constant; call sites: all translated uses (not restricted). -/
 def SecurityLevelDefaultSpec : Prop :=
