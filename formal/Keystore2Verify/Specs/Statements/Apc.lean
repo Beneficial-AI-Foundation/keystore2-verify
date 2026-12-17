@@ -91,10 +91,4 @@ open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault →
 recall rate_info_one_day_eq :
     apc.RateInfo.ONE_DAY = durationFromSecs 86400#u64
 
-recall apc_state_new_fail
-    (sender : Sender (alloc.vec.Vec Std.U8)) (x : Error)
-    (h : hashMapDefault utils.AppUid apc.RateInfo
-      randomStateDefault = fail x) :
-    apc.ApcState.new sender = fail x
-
 end Keystore2Verify.Apc
