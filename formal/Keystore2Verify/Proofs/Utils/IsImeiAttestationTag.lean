@@ -25,6 +25,9 @@ theorem is_imei_attestation_tag_spec (tag : Tag.Tag) :
   have h₁ : (2415919818#32#iscalar : Std.I32).val = -1879047478 := by decide
   have h₂ : (2415919827#32#iscalar : Std.I32).val = -1879047469 := by decide
   unfold is_imei_attestation_tag
-  split <;> simp_all
+  split
+  · step*
+  · step*
+  · step*
 
 end keystore2.utils

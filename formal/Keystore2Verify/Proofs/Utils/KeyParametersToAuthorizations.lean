@@ -104,15 +104,21 @@ theorem key_parameters_to_authorizations_spec (parameters : Vec key_parameter.Ke
   obtain ⟨m, hm, hs, -⟩ := hdef parameters ()
   obtain ⟨ys, hy, hrel⟩ := walk parameters.val m [] (congrArg (fun it : into_iter.IntoIter _ => it.val) hs)
   have hb : ys.length ≤ Usize.max := hrel.length_eq ▸ parameters.property
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := Vec.from ys hb) ?_ ?_
-  · unfold key_parameters_to_authorizations
-    erw [IntoIteratorVec.into_iter, bind_ok, hm, bind_ok]
-    unfold core.iter.traits.iterator.Iterator.collect.default
-    change FromIteratorVec.from_iter (core.iter.traits.collect.IntoIterator.Blanket iter) m = _
-    unfold FromIteratorVec.from_iter
-    have hinto : (core.iter.traits.collect.IntoIterator.Blanket iter).into_iter m = ok m := rfl
-    erw [hinto, bind_ok, hy, bind_ok]
-    simp [hb]
-  · simpa only [Vec.from_val] using hrel
+  unfold key_parameters_to_authorizations
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+    (rfl : IntoIteratorVec.into_iter parameters = ok parameters) as ⟨ii, hii⟩
+  subst ii
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm as ⟨m', hm'⟩
+  subst m'
+  unfold core.iter.traits.iterator.Iterator.collect.default
+  change FromIteratorVec.from_iter (core.iter.traits.collect.IntoIterator.Blanket iter) m ⦃ _ ⦄
+  unfold FromIteratorVec.from_iter
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+    (rfl : (core.iter.traits.collect.IntoIterator.Blanket iter).into_iter m = ok m) as ⟨it, hit⟩
+  subst it
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hy as ⟨ys', hys'⟩
+  subst ys'
+  simp only [List.reverse_nil, List.nil_append, hb, ↓reduceDIte, WP.spec_ok, Vec.from_val]
+  exact hrel
 
 end keystore2.utils

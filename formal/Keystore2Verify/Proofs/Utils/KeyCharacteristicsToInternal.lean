@@ -194,16 +194,22 @@ theorem key_characteristics_to_internal_spec
       rcases System.Platform.numBits_eq with h | h <;>
         simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
     omega
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := Vec.from ys hb) ?_ ?_
-  · unfold key_characteristics_to_internal
-    erw [IntoIteratorVec.into_iter, bind_ok, hm, bind_ok]
-    unfold core.iter.traits.iterator.Iterator.collect.default
-    change FromIteratorVec.from_iter (core.iter.traits.collect.IntoIterator.Blanket iter) m = _
-    unfold FromIteratorVec.from_iter
-    have hinto : (core.iter.traits.collect.IntoIterator.Blanket iter).into_iter m = ok m := rfl
-    erw [hinto, bind_ok, hy, bind_ok]
-    simp [hb]
-  · simpa only [Vec.from_val] using hrel
+  unfold key_characteristics_to_internal
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+    (rfl : IntoIteratorVec.into_iter key_characteristics = ok key_characteristics) as ⟨ii, hii⟩
+  subst ii
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm as ⟨m', hm'⟩
+  subst m'
+  unfold core.iter.traits.iterator.Iterator.collect.default
+  change FromIteratorVec.from_iter (core.iter.traits.collect.IntoIterator.Blanket iter) m ⦃ _ ⦄
+  unfold FromIteratorVec.from_iter
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+    (rfl : (core.iter.traits.collect.IntoIterator.Blanket iter).into_iter m = ok m) as ⟨it, hit⟩
+  subst it
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hy as ⟨ys', hys'⟩
+  subst ys'
+  simp only [List.reverse_nil, List.nil_append, hb, ↓reduceDIte, WP.spec_ok, Vec.from_val]
+  exact hrel
 
 end keystore2.utils
 
@@ -242,8 +248,12 @@ theorem call_mut_spec (kc : KeyCharacteristics.KeyCharacteristics)
           utils.key_characteristics_to_internal.closure) =>
       ∃ m, result = (m, ()) ∧ srcI m = kc.authorizations ∧ fnI m = kc.securityLevel ⦄ := by
   obtain ⟨m, hm, hs, hf⟩ := hmapDef kc.authorizations kc.securityLevel
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := (m, ())) ?_ ⟨m, rfl, hs, hf⟩
   unfold call_mut
-  erw [alloc.vec.IntoIteratorVec.into_iter, bind_ok, hm, bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+    (rfl : IntoIteratorVec.into_iter kc.authorizations = ok kc.authorizations) as ⟨ii, hii⟩
+  subst ii
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm as ⟨m', hm'⟩
+  subst m'
+  step*
 
 end keystore2.utils.key_characteristics_to_internal.closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure

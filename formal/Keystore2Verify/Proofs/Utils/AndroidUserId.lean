@@ -21,7 +21,8 @@ are equal. -/
 theorem eq_spec (self other : utils.AndroidUserId) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
-  simp [eq]
+  unfold eq
+  step*
 
 end keystore2.utils.AndroidUserId.Insts.CoreCmpPartialEqAndroidUserId
 
@@ -35,7 +36,8 @@ exact: `AndroidUserId::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.AndroidUserId) :
     clone self ⦃ (result : utils.AndroidUserId) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.utils.AndroidUserId.Insts.CoreCloneClone
 
@@ -49,7 +51,8 @@ exact: `AndroidUserId::cmp` never fails. It compares the two numbers as signed i
 theorem cmp_spec (self other : utils.AndroidUserId) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  simp [cmp, core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
+  unfold cmp
+  step*
 
 end keystore2.utils.AndroidUserId.Insts.CoreCmpOrd
 
@@ -64,7 +67,7 @@ the two numbers. -/
 theorem partial_cmp_spec (self other : utils.AndroidUserId) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  simp [partial_cmp, utils.AndroidUserId.Insts.CoreCmpOrd.cmp, core.cmp.impls.OrdI32.cmp,
-    compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.utils.AndroidUserId.Insts.CoreCmpPartialOrdAndroidUserId

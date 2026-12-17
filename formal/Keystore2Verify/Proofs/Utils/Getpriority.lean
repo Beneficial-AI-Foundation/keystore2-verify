@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -63,34 +64,64 @@ theorem getpriority_spec (s0 s1 s2 : ThreadPrioState)
         (ExternalsMore.LogLevelEnabled log.Level.Warn →
           logged (toStr "keystore2::utils") log.Level.Warn = true)) ⦄ := by
   have ht := (hprio p r e hcl hp hr he).2
-  by_cases hz : e = 0#i32
-  · subst e
+  unfold getpriority
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hp as ⟨p', hp'⟩
+  subst p'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst r'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨e', he'⟩
+  subst e'
+  split
+  · rename_i hz
+    subst e
+    step*
     have hs := ht.read_after_libc.symm
     rcases ht.libc_outcome with ⟨_, hv⟩ | ⟨hne, -⟩
-    · simp [getpriority, hcl, hp, hr, he, ht, hs, hv, ht.libc_nice, ht.valid_libc_nice,
-        EnvNiceUnchanged]
+    · exact ⟨fun _ => ⟨ht, hs, hv, ht.libc_nice, hv ▸ ht.valid_libc_nice,
+        fun h => ⟨hv.trans h, ht.libc_nice.trans h⟩⟩, fun h => (h rfl).elim⟩
     · exact (hne hs).elim
-  · have hs : s2.errno ≠ 0#i32 := ht.read_after_libc ▸ hz
+  · rename_i hz
+    have hs : s2.errno ≠ 0#i32 := ht.read_after_libc ▸ hz
     rcases ht.libc_outcome with ⟨h, -⟩ | ⟨_, rfl⟩
     · exact (hs h).elim
-    · refine Keystore2Verify.SpecStyle.spec_of_ok (v := none) ?_ ?_
-      · unfold getpriority
-        simp only [hcl, hp, hr, he, bind_ok, ite_eq_right hz]
-        rcases hlogRet hz with (hs | ⟨hs, lf, hl, hf⟩) | ⟨hs, ⟨lf, hl, hf⟩, l, hloc, hlog⟩
-        · simp [hs]
-        · simp [hs, hl, hf]
-        · simp [hs, hl, hf, core.fmt.rt.Argument.new_display, core.fmt.Arguments.new, hloc, hlog]
-          erw [bind_ok, bind_ok]
-      · exact ⟨fun h => (hz h).elim, fun _ =>
-          ⟨rfl, ht, ht.read_after_libc.symm, hs, ht.libc_nice,
-            fun h => ht.libc_nice.trans h, by
-              rintro ⟨hstatic, lf, hlevel, hdyn⟩
-              rcases hlogRet hz with (hs | ⟨_, lf', hl', hf⟩) | ⟨_, _, _, _, hlog⟩
-              · simp [hs] at hstatic
-              · have hlEq : lf' = lf := by simpa [hlevel] using hl'.symm
-                subst lf'
-                simp [show _ = ok false from hf] at hdyn
-              · exact hdispatch hz () () _ _ (hlog () ())⟩⟩
+    · have hdisp : ExternalsMore.LogLevelEnabled log.Level.Warn →
+          logged (toStr "keystore2::utils") log.Level.Warn = true := by
+        rintro ⟨hstatic, lf, hlevel, hdyn⟩
+        rcases hlogRet hz with (h0 | ⟨_, lf', hl', hf⟩) | ⟨_, _, _, _, hlog⟩
+        · simp only [h0, ok.injEq, Bool.false_eq_true] at hstatic
+        · have hlEq : lf' = lf := by simpa only [hlevel, ok.injEq] using hl'.symm
+          subst lf'
+          simp only [hf, ok.injEq, Bool.false_eq_true] at hdyn
+        · exact hdispatch hz () () _ _ (hlog () ())
+      rcases hlogRet hz with (h0 | ⟨h0, lf, hl, hf⟩) | ⟨h0, ⟨lf, hl, hf⟩, l, hloc, hlog⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; step*
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; simp only [↓reduceIte]
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+        subst lf'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+        subst b1; step*
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; simp only [↓reduceIte]
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+        subst lf'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+        subst b1; simp only [↓reduceIte]
+        step; step
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hloc as ⟨l', hl'⟩
+        subst l'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hlog () _)
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
 
 end keystore2.utils
 

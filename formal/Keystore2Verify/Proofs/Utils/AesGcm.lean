@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.EcCrypto
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::utils::AesGcm`
@@ -16,6 +17,22 @@ Source: "keystore2/src/utils.rs"
 namespace keystore2.utils.AesGcm.Blanket
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Utils
+
+@[local step]
+private theorem crypto_ctx_spec {T : Type} {root : anyhow.Error → ErrRoot}
+    (hctx : CryptoCtxSpec root T)
+    (r : core.result.Result T keystore2_crypto.error.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay r s
+      ⦃ result => match result with
+        | .Ok z => r = .Ok z
+        | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
+  cases r with
+  | Ok c => exact Keystore2Verify.SpecStyle.spec_of_ok (hctx.1 c s) rfl
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨x, rfl, hroot⟩
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::decrypt`**
 
@@ -46,17 +63,13 @@ theorem decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
       match result with
       | .Ok z => r = .Ok z
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/utils.rs:705: Decryption failed")
-  obtain ⟨s, hs⟩ := hfmt a
   unfold decrypt
-  simp only [hk, hdec, ha, hs, core.hint.must_use, bind_ok]
-  cases r with
-  | Ok c =>
-    rw [hctx.1 c s]
-    simp only [WP.spec_ok]
-  | Err x =>
-    obtain ⟨e, he, hroot⟩ := hctx.2 x s
-    simpa [he] using hroot
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨s, hs⟩
+  subst hs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hdec as ⟨r', hr'⟩
+  subst hr'
+  step*
+  cases result <;> exact result_post
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::encrypt`**
 
@@ -117,28 +130,28 @@ theorem encrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
           c.2.1.val.length = 12 ∧ c.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) ∧
           gcmOpen k.val c.2.1.val c.1.val c.2.2.val = some plaintext.val
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  obtain ⟨a, ha⟩ := hargs (toStr "keystore2/src/utils.rs:709: Encryption failed.")
-  obtain ⟨s, hs⟩ := hfmt a
   unfold encrypt
-  simp only [hk, henc, ha, hs, core.hint.must_use, bind_ok]
-  cases r with
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨s, hs⟩
+  subst hs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr henc as ⟨r', hr'⟩
+  subst hr'
+  step*
+  cases result with
   | Ok c =>
-    rw [hctx.1 c s]
-    simp only [WP.spec_ok]
     rcases c with ⟨ct, iv, tag⟩
-    obtain ⟨hct, hiv, htag⟩ := hlen _ rfl plaintext k ct iv tag henc
-    have hopen := hseal _ rfl plaintext k ct iv tag henc
-    have hkSpec := hkey _ rfl plaintext k _ henc
-    have hsize : k.length = 16 ∨ k.length = 32 := by
+    dsimp only at result_post
+    subst r'
+    obtain ⟨hct, hiv, htag⟩ := hlen _ rfl plaintext s ct iv tag henc
+    have hopen := hseal _ rfl plaintext s ct iv tag henc
+    have hkSpec := hkey _ rfl plaintext s _ henc
+    have hsize : s.length = 16 ∨ s.length = 32 := by
       by_contra hn
       push Not at hn
-      cases hgen : ivGen plaintext k
+      cases hgen : ivGen plaintext s
       · cases hkSpec.1 hgen
       · cases hkSpec.2 hgen hn.1 hn.2
-    exact ⟨True.intro, hct, hiv, htag, hsize, hopen⟩
-  | Err x =>
-    obtain ⟨e, he, hroot⟩ := hctx.2 x s
-    simpa [he] using hroot
+    exact ⟨rfl, hct, hiv, htag, hsize, hopen⟩
+  | Err e => exact result_post
 
 end keystore2.utils.AesGcm.Blanket
 

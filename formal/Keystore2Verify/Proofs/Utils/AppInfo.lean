@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Utils
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for the trait implementations of `keystore2::utils::AppInfo`
@@ -23,8 +24,10 @@ set to `false`. Hypothesis: the assumption about an external function `OptionDef
 theorem default_spec (hdef : OptionDefaultI32Spec) :
     utils.AppInfo.Insts.CoreDefaultDefault.default ⦃ (result : utils.AppInfo) =>
       result = { target_sdk := none, is_system_app := false } ⦄ := by
-  change core.option.Option.Insts.CoreDefaultDefault.default Std.I32 = ok none at hdef
-  simp [utils.AppInfo.Insts.CoreDefaultDefault.default, hdef, core.default.DefaultBool.default]
+  unfold utils.AppInfo.Insts.CoreDefaultDefault.default core.default.DefaultBool.default
+  have : core.option.Option.Insts.CoreDefaultDefault.default Std.I32 ⦃ r => r = none ⦄ :=
+    Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hdef
+  step*
 
 end keystore2.utils.AppInfo.Insts.CoreDefaultDefault
 
@@ -38,7 +41,8 @@ exact: `AppInfo::clone` never fails and returns its argument. -/
 theorem clone_spec (self : utils.AppInfo) :
     clone self ⦃ (result : utils.AppInfo) =>
       result = self ⦄ := by
-  simp [clone]
+  unfold clone
+  step*
 
 end keystore2.utils.AppInfo.Insts.CoreCloneClone
 
@@ -62,12 +66,11 @@ theorem eq_spec (self other : utils.AppInfo)
   unfold eq
   split
   · rename_i h
-    rw [heq h self.target_sdk other.target_sdk]
+    have := fun a b => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (heq h a b)
+    step*
     cases self
     cases other
-    simp_all
-  · rename_i h
-    simp only [WP.spec_ok, Bool.false_eq_true, false_iff]
-    exact fun he => h (congrArg utils.AppInfo.is_system_app he)
+    simp_all only [decide_eq_true_eq, utils.AppInfo.mk.injEq, and_true]
+  · step*
 
 end keystore2.utils.AppInfo.Insts.CoreCmpPartialEqAppInfo

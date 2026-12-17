@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -68,36 +69,56 @@ theorem setpriority_spec (prio : Std.I32) (s0 s1 s2 : ThreadPrioState)
         (ExternalsMore.LogLevelEnabled log.Level.Warn →
           logged (toStr "keystore2::utils") log.Level.Warn = true)) ⦄ := by
   have ht := (hprio p r hcl hp hr).2
+  unfold setpriority
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hp as ⟨p', hp'⟩
+  subst p'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst r'
   rcases ht.libc_outcome with ⟨rfl, hraise, hnice, hs⟩ | ⟨rfl, hnice, hs⟩
-  · have hv : ValidNice s2.nice := by
+  · step*
+    have hv : ValidNice s2.nice := by
       rw [hnice]
       unfold ValidNice clampNice
       omega
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := ()) ?_ ?_
-    · simp [setpriority, hcl, hp, hr]
-    · exact ⟨rfl, fun _ => ⟨ht, hraise, hnice, hs, hv, fun h => by
-        have hq : s1.nice = s0.nice := h
-        rw [← hq]
-        exact hraise⟩, fun h => (h rfl).elim⟩
+    exact ⟨fun _ => ⟨ht, hraise, hnice, hs, hv, fun h => by
+      have hq : s1.nice = s0.nice := h
+      rw [← hq]
+      exact hraise⟩, fun h => (h rfl).elim⟩
   · have hn : (-1)#i32 ≠ 0#i32 := by decide
-    obtain ⟨e, heq, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (he hn)
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := ()) ?_ ?_
-    · unfold setpriority
-      simp only [hcl, hp, hr, bind_ok, heq]
-      rcases hlogRet hn with (hs | ⟨hs, lf, hl, hf⟩) | ⟨hs, ⟨lf, hl, hf⟩, l, hloc, hlog⟩
-      · simp [hs]
-      · simp [hs, hl, hf]
-      · simp [hs, hl, hf, core.fmt.rt.Argument.new_display, core.fmt.Arguments.new, hloc, hlog]
-        erw [bind_ok, bind_ok]
-    · exact ⟨rfl, fun h => (hn h).elim, fun _ =>
-        ⟨ht, hs, hnice, fun h => hnice.trans h, by
-              rintro ⟨hstatic, lf, hlevel, hdyn⟩
-              rcases hlogRet hn with (hs | ⟨_, lf', hl', hf⟩) | ⟨_, _, _, _, hlog⟩
-              · simp [hs] at hstatic
-              · have hlEq : lf' = lf := by simpa [hlevel] using hl'.symm
-                subst lf'
-                simp [show _ = ok false from hf] at hdyn
-              · exact hdispatch hn () () _ _ (hlog () ())⟩⟩
+    have hdisp : ExternalsMore.LogLevelEnabled log.Level.Warn →
+        logged (toStr "keystore2::utils") log.Level.Warn = true := by
+      rintro ⟨hstatic, lf, hlevel, hdyn⟩
+      rcases hlogRet hn with (h0 | ⟨_, lf', hl', hf⟩) | ⟨_, _, _, _, hlog⟩
+      · simp only [h0, ok.injEq, Bool.false_eq_true] at hstatic
+      · have hlEq : lf' = lf := by simpa only [hlevel, ok.injEq] using hl'.symm
+        subst lf'
+        simp only [hf, ok.injEq, Bool.false_eq_true] at hdyn
+      · exact hdispatch hn () () _ _ (hlog () ())
+    simp only [show ((-1)#i32 != 0#i32) = true by decide, ↓reduceIte]
+    step with he hn as ⟨errno⟩
+    rcases hlogRet hn with (h0 | ⟨h0, lf, hl, hf⟩) | ⟨h0, ⟨lf, hl, hf⟩, l, hloc, hlog⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+      subst b; step*
+      exact ⟨fun h => (hn h).elim, fun _ => ⟨ht, hs, hnice, fun h => hnice.trans h, hdisp⟩⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+      subst b; simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+      subst lf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+      subst b1; step*
+      exact ⟨fun h => (hn h).elim, fun _ => ⟨ht, hs, hnice, fun h => hnice.trans h, hdisp⟩⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+      subst b; simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+      subst lf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+      subst b1; simp only [↓reduceIte]
+      step; step
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hloc as ⟨l', hl'⟩
+      subst l'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hlog () _)
+      exact ⟨fun h => (hn h).elim, fun _ => ⟨ht, hs, hnice, fun h => hnice.trans h, hdisp⟩⟩
 
 end keystore2.utils
 

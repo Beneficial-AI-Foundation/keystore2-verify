@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Utils
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::utils::compat_2_response_code`
@@ -44,37 +45,26 @@ theorem compat_2_response_code_spec (rc : Std.U32)
   unfold ExternalsMore.ApcResponseCodesSpec at hr
   simp only [ExternalsMore.AidlConstAssumption] at hc hr
   split
-  · have h := hc (by decide)
-    rw [h.1]
-    simp only [WP.spec_ok]
-    decide
-  · have h := hc (by decide)
-    rw [h.2.1]
-    simp only [WP.spec_ok]
-    decide
-  · have h := hc (by decide)
-    rw [h.2.2]
-    simp only [WP.spec_ok]
-    decide
-  · have h := hr (by decide)
-    rw [h.1]
-    simp only [WP.spec_ok]
-    decide
-  · have h := hr (by decide)
-    rw [h.2.1]
-    simp only [WP.spec_ok]
-    decide
-  · have h := hr (by decide)
-    rw [h.2.2.1]
-    simp only [WP.spec_ok]
-    decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc (by decide)).1 as ⟨res, hres⟩
+    subst hres; decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc (by decide)).2.1 as ⟨res, hres⟩
+    subst hres; decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc (by decide)).2.2 as ⟨res, hres⟩
+    subst hres; decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hr (by decide)).1 as ⟨res, hres⟩
+    subst hres; decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hr (by decide)).2.1 as ⟨res, hres⟩
+    subst hres; decide
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hr (by decide)).2.2.1 as ⟨res, hres⟩
+    subst hres; decide
   · rename_i h0 h1 h2 h3 h4 _
     have ne0 : rc.val ≠ 0 := fun h => h0 (UScalar.val_eq_imp _ _ h)
     have ne1 : rc.val ≠ 1 := fun h => h1 (UScalar.val_eq_imp _ _ h)
     have ne2 : rc.val ≠ 2 := fun h => h2 (UScalar.val_eq_imp _ _ h)
     have ne3 : rc.val ≠ 3 := fun h => h3 (UScalar.val_eq_imp _ _ h)
     have ne4 : rc.val ≠ 4 := fun h => h4 (UScalar.val_eq_imp _ _ h)
-    rw [(hr (by omega)).2.2.1]
-    simp [ne0, ne1, ne2, ne3, ne4]
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hr (by omega)).2.2.1 as ⟨res, hres⟩
+    subst hres
+    simp only [ne0, ne1, ne2, ne3, ne4, false_implies, implies_true, and_self]
 
 end keystore2.utils

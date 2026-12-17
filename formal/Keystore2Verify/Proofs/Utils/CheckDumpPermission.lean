@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -47,19 +48,20 @@ theorem check_dump_permission_spec (root : anyhow.Error → ErrRoot)
       | .Err e => permOutcome reads (error.Error.Rc c)
           (answer (toStr "android.permission.DUMP")) =
           some (root e) ⦄ := by
-  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcall
+  unfold check_dump_permission
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hc as ⟨c', hc'⟩
+  subst hc'
+  step with Keystore2Verify.StepAdapters.spec_with_eq hcall as ⟨r, hr⟩
   have hout := hperm.2 _ _ _ hr
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := r) ?_ ?_
-  · simpa only [check_dump_permission, hc, bind_ok] using hr
-  · cases h : answer (toStr "android.permission.DUMP") with
-    | granted =>
-      simp only [h, permOutcome] at hout
-      subst r
-      rfl
-    | denied | noController | failed =>
-      simp only [h, permOutcome] at hout
-      obtain ⟨e, rfl, he⟩ := hout
-      simp [permOutcome, he]
+  cases h : answer (toStr "android.permission.DUMP") with
+  | granted =>
+    simp only [h, permOutcome] at hout
+    subst r
+    rfl
+  | denied | noController | failed =>
+    simp only [h, permOutcome] at hout
+    obtain ⟨e, rfl, he⟩ := hout
+    simp only [permOutcome, he]
 
 end keystore2.utils
 
