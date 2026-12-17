@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -18,7 +23,8 @@ namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.Core
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter
 
-/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::clone::Clone for keystore2::shared_secret_negotiation::SharedSecretParticipant}::clone`**
+/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::clone::Clone for
+keystore2::shared_secret_negotiation::SharedSecretParticipant}::clone`**
 
 exact: `clone` of a `Hidl` participant returns an equal participant (the flag and the pair of
 numbers are copied).
@@ -45,11 +51,14 @@ theorem clone_spec (self : SharedSecretParticipant)
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCloneClone
 
-namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialEqSharedSecretParticipant
+namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts
+namespace CoreCmpPartialEqSharedSecretParticipant
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter Keystore2Verify.SharedSecretNegotiation
 
-/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::cmp::PartialEq<keystore2::shared_secret_negotiation::SharedSecretParticipant> for keystore2::shared_secret_negotiation::SharedSecretParticipant}::eq`**
+/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl
+core::cmp::PartialEq<keystore2::shared_secret_negotiation::SharedSecretParticipant> for
+keystore2::shared_secret_negotiation::SharedSecretParticipant}::eq`**
 
 exact: participants of different variants are not equal, and two `Hidl` participants whose flags
 differ are not equal: `eq` returns `false`.
@@ -70,7 +79,7 @@ theorem eq_spec (self other : SharedSecretParticipant)
     cases other with
     | Aidl c =>
       have h := hs a c rfl rfl a c
-      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant]
+      simp only [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, ↓reduceIte]
       step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨x, hx⟩
       subst hx
       simp
@@ -82,25 +91,23 @@ theorem eq_spec (self other : SharedSecretParticipant)
       by_cases hbc : b = c
       · subst hbc
         have hpe := hp b p q rfl rfl p q
-        simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
-          core.cmp.impls.PartialEqBool.eq, hpe, core.cmp.PartialEqUsize, Prod.ext_iff]
         by_cases h1 : p.1 = q.1
-        · simp only [h1, ↓reduceIte]
-          rw [WP.spec_ok]
-          simp
-        · simp only [h1, ↓reduceIte]
-          rw [WP.spec_ok]
-          simp
+        · simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
+            core.cmp.impls.PartialEqBool.eq, hpe, core.cmp.PartialEqUsize, Prod.ext_iff, h1]
+        · simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
+            core.cmp.impls.PartialEqBool.eq, hpe, core.cmp.PartialEqUsize, Prod.ext_iff, h1]
       · simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant,
           core.cmp.impls.PartialEqBool.eq, hbc]
 
-end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialEqSharedSecretParticipant
+end CoreCmpPartialEqSharedSecretParticipant
+end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts
 
 namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyImporter Keystore2Verify.SharedSecretNegotiation
 
-/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::cmp::Ord for keystore2::shared_secret_negotiation::SharedSecretParticipant}::cmp`**
+/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::cmp::Ord for
+keystore2::shared_secret_negotiation::SharedSecretParticipant}::cmp`**
 
 exact: an `Aidl` participant is less than a `Hidl` participant (the variants are ordered by
 declaration), and the other way round is greater.
@@ -123,12 +130,17 @@ theorem cmp_spec (self other : SharedSecretParticipant)
   unfold cmp
   have hlt : compare (0 : Int) 1 = Ordering.lt := by decide
   have hgt : compare (1 : Int) 0 = Ordering.gt := by decide
+  have heq0 : compare (0#isize : Std.Isize).val (0#isize : Std.Isize).val = Ordering.eq :=
+    Int.compare_eq_eq.mpr rfl
+  have heq1 : compare (1#isize : Std.Isize).val (1#isize : Std.Isize).val = Ordering.eq :=
+    Int.compare_eq_eq.mpr rfl
   cases self with
   | Aidl a =>
     cases other with
     | Aidl c =>
       have h := hs a c rfl rfl a c
-      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift]
+      simp only [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
+        core.cmp.impls.OrdIsize.cmp, heq0, bind_ok]
       step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨x, hx⟩
       subst hx
       simp [participantOrd]
@@ -142,8 +154,8 @@ theorem cmp_spec (self other : SharedSecretParticipant)
         participantOrd, hgt]
     | Hidl c q =>
       have hbc := hb b p c q rfl rfl b c
-      simp [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
-        participantOrd, hbc]
+      simp only [shared_secret_negotiation.SharedSecretParticipant.read_discriminant, lift,
+        core.cmp.impls.OrdIsize.cmp, heq1, participantOrd, hbc, bind_ok]
       generalize hc : compare b c = o
       cases o with
       | lt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
@@ -157,10 +169,13 @@ theorem cmp_spec (self other : SharedSecretParticipant)
 
 end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpOrd
 
-namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
+namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts
+namespace CoreCmpPartialOrdSharedSecretParticipant
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl core::cmp::PartialOrd<keystore2::shared_secret_negotiation::SharedSecretParticipant> for keystore2::shared_secret_negotiation::SharedSecretParticipant}::partial_cmp`**
+/-- **Spec theorem for `keystore2::shared_secret_negotiation::{impl
+core::cmp::PartialOrd<keystore2::shared_secret_negotiation::SharedSecretParticipant> for
+keystore2::shared_secret_negotiation::SharedSecretParticipant}::partial_cmp`**
 
 conditional: if `cmp self other` returns `o`, `partial_cmp self other` returns `Some o`. With the
 spec of `cmp` (`CoreCmpOrd.cmp_spec`) this is `Some` of the lexicographic order
@@ -177,7 +192,8 @@ theorem partial_cmp_spec (self other : SharedSecretParticipant)
   subst hx
   exact ⟨x, ho, rfl⟩
 
-end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreCmpPartialOrdSharedSecretParticipant
+end CoreCmpPartialOrdSharedSecretParticipant
+end keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts
 
 namespace keystore2.shared_secret_negotiation.SharedSecretParticipant.Insts.CoreFmtDisplay
 open Aeneas Aeneas.Std Result
