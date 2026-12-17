@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,6 +19,8 @@ Source: "keystore2/src/globals.rs"
 namespace keystore2.globals.DevicesMap
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Globals
+open devices.closure.Insts renaming
+  CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel → devClosure
 
 private lemma devices_iterToList {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     (elems : Vals database.Uuid (Device T) → List (Device T))
@@ -32,7 +39,7 @@ private lemma devices_iterToList {T : Type _} {β : Type} (inst : binder.FromIBi
         (core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator
           (std.collections.hash.map.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV
             database.Uuid (Device T))
-          (devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
+          (devClosure
             inst))
         ⟨v, ()⟩ acc = ok (acc.reverse ++ out) ∧
       out.length = l.length ∧
@@ -65,8 +72,8 @@ private lemma devices_iterToList {T : Type _} {β : Type} (inst : binder.FromIBi
         hmapnext v (),
         std.collections.hash.map.Values.Insts.CoreIterTraitsIteratorIteratorSharedAV,
         hv',
-        devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel,
-        devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel.call_mut,
+        devClosure,
+        devClosure.call_mut,
         hclone, hout']
     · simp [hlen']
     · intro x hx
@@ -128,7 +135,7 @@ theorem devices_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     intro hne
     apply hdev
     intro hempty
-    simp [hempty] at hperm
+    simp only [hempty, List.map_nil, List.perm_nil] at hperm
     exact hne hperm
   have hp_v : ∀ d ∈ elems v, issued d.1 := by
     intro d hd
@@ -165,11 +172,19 @@ theorem devices_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
 
 end keystore2.globals.DevicesMap
 
-namespace keystore2.globals.DevicesMap.devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
+namespace keystore2.globals.DevicesMap.devices.closure.Insts
+namespace CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Globals
 
-/-- **Spec theorem for `keystore2::globals::{keystore2::globals::DevicesMap<T>}::devices::{impl core::ops::function::FnMut<(&'_0 (binder::Strong<T>, android_hardware_security_keymint::aidl::android::hardware::security::keymint::KeyMintHardwareInfo::KeyMintHardwareInfo),), (binder::Strong<T>, android_hardware_security_keymint::aidl::android::hardware::security::keymint::SecurityLevel::SecurityLevel)> for keystore2::globals::{keystore2::globals::DevicesMap<T>[TraitClause0]}::devices::{closure}<'_0, T>}::call_mut`**
+/-- **Spec theorem for `keystore2::globals::{keystore2::globals::DevicesMap<T>}::devices::{impl
+core::ops::function::FnMut<(&'_0 (binder::Strong<T>,
+android_hardware_security_keymint::aidl::android::hardware::security::keymint::
+KeyMintHardwareInfo::KeyMintHardwareInfo),), (binder::Strong<T>,
+android_hardware_security_keymint::aidl::android::hardware::security::keymint::
+SecurityLevel::SecurityLevel)> for
+keystore2::globals::{keystore2::globals::DevicesMap<T>[TraitClause0]}::devices::
+{closure}<'_0, T>}::call_mut`**
 
 conditional: the closure that `devices` passes to `Iterator::map` (globals.rs:123), on a stored
 pair `(dev, hw_info)`, returns a clone of the handle `dev` with the security level of `hw_info`,
@@ -196,4 +211,5 @@ theorem call_mut_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
   unfold call_mut
   step*
 
-end keystore2.globals.DevicesMap.devices.closure.Insts.CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
+end CoreOpsFunctionFnMutTupleShared0PairStrongKeyMintHardwareInfoPairStrongSecurityLevel
+end keystore2.globals.DevicesMap.devices.closure.Insts

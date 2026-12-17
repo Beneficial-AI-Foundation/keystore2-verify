@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -83,9 +88,9 @@ def HashMapInsertAssumption {K V M : Type} (ents : M → List (K × V))
   ∀ m k v, ∃ old m', insert m k v = ok (old, m') ∧ MapUpdate ents m m' k v ∧
     ∀ x, old = some x ↔ (k, x) ∈ ents m
 
-/-- `HashMap::new` with the hasher `RandomState`: the shared assumption about this external function,
-`ExternalsMore.HashMapNewSpec`, with the property that the entries `ents` of the map are empty. If
-the hasher seed is available, the call never panics and returns a map with no entry.
+/-- `HashMap::new` with the hasher `RandomState`: the shared assumption about this external
+function, `ExternalsMore.HashMapNewSpec`, with the property that the entries `ents` of the map are
+empty. If the hasher seed is available, the call never panics and returns a map with no entry.
 Domain: maps with the hasher `RandomState`; call sites: globals.rs:142; enforcements.rs:164. -/
 abbrev HashMapNewEmptySpec (K V : Type) (ents : Entries K V) : Prop :=
   ExternalsMore.HashMapNewSpec K V (fun m => ents m = [])
@@ -266,8 +271,7 @@ abbrev KmHwInfo : Type := KeyMintHardwareInfo.KeyMintHardwareInfo
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 open KeyMintHardwareInfo.KeyMintHardwareInfo.Insts.CoreCloneClone renaming clone → hwInfoClone in
-/-- Assumption about the clone of the hardware information (register record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyminthardwareinfo-keyminthardwareinfo-insts-corecloneclone-clone`):
+/-- Assumption about `Clone::clone` of the KeyMint AIDL parcelable `KeyMintHardwareInfo`:
 `CloneIdAssumption` at the extracted symbol. The call never panics and returns an equal value.
 Source: the generated parcelable derives `Clone`, which clones each field. Idealisation:
 allocation never fails.
@@ -401,10 +405,9 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint.Er
 abbrev KmErrorCode : Type := ErrorCode
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode in
-/-- Assumption about an external constant: `ErrorCode::HARDWARE_TYPE_UNAVAILABLE` of KeyMint (record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-hardware-type-unavailable`)
-is -68. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ErrorCode.aidl
-(fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:180).
+/-- Assumption about an external constant: `ErrorCode::HARDWARE_TYPE_UNAVAILABLE` of the KeyMint
+AIDL enum `ErrorCode` is -68. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol.
+Source: ErrorCode.aidl (fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:180).
 Domain: the constant; call sites: globals.rs:450. -/
 def HardwareTypeUnavailableSpec : Prop :=
   ExternalsMore.AidlConstAssumption ErrorCode.HARDWARE_TYPE_UNAVAILABLE (-68)#i32
@@ -456,7 +459,9 @@ def StatusCodeFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
 `await_boot_completed` has completed its successful `watch_for_boot_completed` loop and executed
 `BOOT_COMPLETED.store(true, Ordering::Release)`. -/
 structure BootFlagState where
+  /-- Current boolean value stored in `BOOT_COMPLETED`. -/
   value : Bool
+  /-- Whether `await_boot_completed` has performed the `Ordering::Release` store of `true`. -/
   released : Bool
 deriving DecidableEq
 
@@ -466,16 +471,22 @@ def BootFlagState.init : BootFlagState :=
   { value := false, released := false }
 
 /-- Successful post-watch transition of `await_boot_completed` (globals.rs:472-477): once
-`watch_for_boot_completed` returns `Ok(())`, the flag is stored as `true` with `Ordering::Release`. -/
-def BootFlagReleaseTransition (_pre post : BootFlagState) (storeOrd : core.sync.atomic.Ordering) : Prop :=
+`watch_for_boot_completed` returns `Ok(())`, the flag is stored as `true` with
+`Ordering::Release`. -/
+def BootFlagReleaseTransition (_pre post : BootFlagState)
+    (storeOrd : core.sync.atomic.Ordering) : Prop :=
   storeOrd = core.sync.atomic.Ordering.Release ∧ post = { value := true, released := true }
 
 /-- Observation of the shared `BOOT_COMPLETED` atomic flag across `await_boot_completed` and
 `boot_completed` (globals.rs:455-482). -/
 structure BootFlagObs where
+  /-- Initial state of `BOOT_COMPLETED` at process start. -/
   initial : BootFlagState
+  /-- Atomic memory ordering used when `await_boot_completed` stores `true`. -/
   storeOrdering : core.sync.atomic.Ordering
+  /-- Post-state of `BOOT_COMPLETED` after `watch_for_boot_completed` succeeds. -/
   afterWatch : BootFlagState → BootFlagState
+  /-- Boolean value returned by an atomic load at a given flag state and memory ordering. -/
   loadVal : BootFlagState → core.sync.atomic.Ordering → Bool
 
 /-- Unproved assumption about keystore2 code: the shared `BOOT_COMPLETED` atomic flag across
