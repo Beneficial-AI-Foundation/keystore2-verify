@@ -60,7 +60,12 @@ theorem decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::encrypt`**
 
-boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, and
+boundary(keystore2_crypto::aes_gcm_encrypt): `keystore2_crypto::aes_gcm_encrypt` is left opaque
+by extraction, so on the `Ok` path the ciphertext/IV/tag lengths, key-size constraint, and
+authenticated opening postconditions come directly from its contracts (`EcCrypto.AesGcmEncryptSpec`,
+`AesGcmEncryptKeySpec`, and `SuperKey.AesGcmSealSpec`), while the extracted `AesGcm::encrypt`
+proves key retrieval (`AesGcmKey::key`), delegation to `aes_gcm_encrypt`, and `.context` error
+wrapping (`CryptoCtxSpec`). The statement pins the plaintext and the key, and
 the outcome `r` of the call on both outcomes (`henc`); the IV comes from the random number
 generator, whose state the model does not represent (one call per statement, idealisation I3).
 The observation `ivGen` of the IV generation is tied to the call only when `r` is `Ok` (`hkey`);

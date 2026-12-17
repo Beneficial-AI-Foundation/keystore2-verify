@@ -111,10 +111,11 @@ private lemma returningBind {A B : Type} {x : Result A} {f : A → Result B} {y 
     (h : Std.bind x f = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
   cases x <;> simp_all
 
-/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): relates one call of
-`utils::setpriority` to the shared current-thread state `ThreadPrioState` through the assumed
-single-call contract `SetprioritySpec s0 s1 s2 prio canRaise`: `errno` is cleared (`s0 → s1`), then
-`libc::setpriority(PRIO_PROCESS, 0, prio)` runs (`s1 → s2`).
+/-- boundary(utils::errno_clear, libc::setpriority, utils::errno_read): `utils::errno_clear` and
+`libc::setpriority` are left opaque by extraction, so the `SetpriorityTrace` and updated nice-value
+postconditions come directly from their assumed single-call contract
+`SetprioritySpec s0 s1 s2 prio canRaise` on the shared current-thread state `ThreadPrioState`:
+`errno` is cleared (`s0 → s1`), then `libc::setpriority(PRIO_PROCESS, 0, prio)` runs (`s1 → s2`).
 Single-call scope (idealisation I3): `SetprioritySpec` does not mention `utils.errno_read`, so in
 one interpretation this statement can apply together with `getpriority_ok` (which needs
 `utils.errno_read = ok 0#i32`).
