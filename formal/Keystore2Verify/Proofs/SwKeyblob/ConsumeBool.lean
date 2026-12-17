@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeU8
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -50,3 +51,82 @@ theorem consume_bool_err_value (root : anyhow.Error → ErrRoot) (hspecs : BlobE
   simp [hd, core.result.Result.Insts.CoreOpsTry.branch, hb1, he0, ha, hs,
     core.hint.must_use, he1]
 end Keystore2Verify.SwKeyblob
+
+namespace keystore2.sw_keyblob
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.SwKeyblob Keystore2Verify.StepAdapters
+open Keystore2Verify.SpecStyle
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for `keystore2::sw_keyblob::consume_bool`**
+
+Under `BlobErrSpecs` and `CoreSliceFirstSpec`, `consume_bool` returns an `INVALID_KEY_BLOB` error
+leaving `data` unchanged on an empty slice, returns `Ok true` advancing `data` by one byte when the
+leading byte is `1`, and returns an `INVALID_KEY_BLOB` error advancing `data` by one byte for any
+other leading byte (it never returns `Ok false`).
+Intent: sw_keyblob.rs:310-317. -/
+@[step]
+theorem consume_bool_spec (data : Slice Std.U8)
+    (root : anyhow.Error → ErrRoot)
+    (h_specs : BlobErrSpecs root)
+    (h_first : CoreSliceFirstSpec) :
+    consume_bool data ⦃ (result : core.result.Result Bool anyhow.Error × Slice Std.U8) =>
+      (data.val = [] →
+        ∃ e, result.1 = .Err e ∧ result.2 = data ∧ IsBlobErr root e) ∧
+      (∀ rest, data.val = 1#u8 :: rest →
+        result.1 = .Ok true ∧ result.2.val = rest) ∧
+      (∀ b rest, data.val = b :: rest → b.val ≠ 1 →
+        ∃ e, result.1 = .Err e ∧ result.2.val = rest ∧ IsBlobErr root e) ⦄ := by
+  unfold consume_bool
+  step with consume_u8_spec data root h_specs h_first as ⟨r, data1, hr_nil, hr_cons⟩
+  cases hr : r with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+    refine ⟨fun hnil => ?_, fun rest h1 => ?_, fun b rest hcons _ => ?_⟩
+    · obtain ⟨e', he', hd', hblob⟩ := hr_nil hnil
+      rw [hr] at he'
+      injection he' with hee
+      exact ⟨e, rfl, hd', hee ▸ hblob⟩
+    · have ⟨h1', _⟩ := hr_cons 1#u8 rest h1
+      rw [hr] at h1'
+      cases h1'
+    · have ⟨hb', _⟩ := hr_cons b rest hcons
+      rw [hr] at hb'
+      cases hb'
+  | Ok val =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
+    split
+    · rename_i hval
+      subst hval
+      rw [WP.spec_ok]
+      refine ⟨fun hnil => ?_, fun rest h1 => ?_, fun b rest hcons hb => ?_⟩
+      · obtain ⟨e', he', _, _⟩ := hr_nil hnil
+        rw [hr] at he'
+        cases he'
+      · exact ⟨rfl, (hr_cons 1#u8 rest h1).2⟩
+      · have ⟨hb', _⟩ := hr_cons b rest hcons
+        rw [hr] at hb'
+        injection hb' with hb1
+        exact absurd (by rw [← hb1]; rfl) hb
+    · rename_i hne
+      obtain ⟨⟨h_new, h_ctx, h_fmt⟩, h_str⟩ := h_specs
+      obtain ⟨e_new, he_new, hr0⟩ := h_new (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
+      step with of_eq_ok he_new as ⟨e, he_eq⟩
+      step*
+      obtain ⟨e_ctx, he_ctx, hr1⟩ := h_ctx e s1
+      step with of_eq_ok he_ctx as ⟨e1, he1_eq⟩
+      refine ⟨fun hnil => ?_, fun rest h1 => ?_, fun b rest hcons _ => ?_⟩
+      · obtain ⟨e', he', _, _⟩ := hr_nil hnil
+        rw [hr] at he'
+        cases he'
+      · have ⟨h1', _⟩ := hr_cons 1#u8 rest h1
+        rw [hr] at h1'
+        injection h1' with hv1
+        exact absurd hv1 hne
+      · refine ⟨e1, rfl, (hr_cons b rest hcons).2, ?_⟩
+        unfold IsBlobErr
+        rw [he1_eq, hr1, he_eq, hr0]
+
+end keystore2.sw_keyblob

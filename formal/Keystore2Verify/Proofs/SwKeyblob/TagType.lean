@@ -34,3 +34,24 @@ theorem tag_type_same_top_bits (t1 t2 : Tag.Tag) (h : t1.bv >>> 28 = t2.bv >>> 2
     cases r1; cases r2; simp_all
   exact ⟨r1, h1, hr ▸ h2⟩
 end Keystore2Verify.SwKeyblob
+
+namespace keystore2.sw_keyblob
+open Aeneas Aeneas.Std Result keystore2
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for `keystore2::sw_keyblob::tag_type`**
+
+`tag_type` never fails and extracts the top four bits of `tag` as a `TagType`, clearing the lower
+28 bits.
+Intent: sw_keyblob.rs:50-52. -/
+@[step]
+theorem tag_type_spec (tag : Tag.Tag) :
+    tag_type tag ⦃ (result : TagType.TagType) =>
+      result.bv = tag.bv &&& 0xF0000000#32 ⦄ := by
+  unfold tag_type
+  step*
+  simp only [i2_post, UScalar.hcast_bv_eq, i1_post1, i_post, IScalar.hcast_bv_eq,
+    IScalarTy.numBits, UScalarTy.numBits, BitVec.setWidth_eq, BitVec.signExtend_eq]
+  rfl
+
+end keystore2.sw_keyblob

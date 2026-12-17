@@ -1,4 +1,5 @@
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobReaders
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -68,3 +69,100 @@ theorem add_der_len_err (root : anyhow.Error → ErrRoot) (hspecs : BlobErrFmtSp
   unfold sw_keyblob.add_der_len
   simp [h1, h2, h3, he0, hs, core.hint.must_use, he1]
 end Keystore2Verify.SwKeyblob
+
+namespace keystore2.sw_keyblob
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.SwKeyblob Keystore2Verify.StepAdapters
+open Keystore2Verify.SpecStyle
+open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
+
+/-- **Spec theorem for `keystore2::sw_keyblob::add_der_len`**
+
+For lengths up to `0xffff` that fit within the Aeneas vector model capacity, `add_der_len` appends
+the DER length encoding (`derLen`) to `buf` and returns `Ok ()`. For lengths above `0xffff`, under
+`BlobErrFmtSpecs`, it leaves `buf` unchanged and returns an `INVALID_KEY_BLOB` error.
+Intent: sw_keyblob.rs:190-204. -/
+@[step]
+theorem add_der_len_spec (buf : alloc.vec.Vec Std.U8) (len : Std.Usize)
+    (root : anyhow.Error → ErrRoot)
+    (h_specs : BlobErrFmtSpecs root)
+    (h_cap : len.val ≤ 0xffff →
+      buf.val.length + (derLen len.val).length ≤ Std.Usize.max) :
+    add_der_len buf len ⦃ (result : core.result.Result Unit anyhow.Error × alloc.vec.Vec Std.U8) =>
+      (len.val ≤ 0xffff →
+        result.1 = .Ok () ∧ nums result.2.val = nums buf.val ++ derLen len.val) ∧
+      (0xffff < len.val →
+        ∃ e, result.1 = .Err e ∧ result.2 = buf ∧ IsBlobErr root e) ⦄ := by
+  unfold add_der_len
+  split
+  · have hle : len.val ≤ 127 := by scalar_tac
+    have hc : buf.val.length + 1 ≤ Std.Usize.max := by
+      have := h_cap (by omega)
+      simp only [derLen, hle, ↓reduceIte, List.length_singleton] at this
+      exact this
+    step*
+    refine ⟨fun _ => ?_, fun h => by omega⟩
+    simp only [nums, buf1_post, List.map_append, List.map_singleton, derLen, hle, ↓reduceIte,
+      i_post, UScalar.cast_val_eq, UScalarTy.numBits]
+    rw [Nat.mod_eq_of_lt (show len.val < 2 ^ 8 by omega)]
+  · split
+    · have h1 : ¬ len.val ≤ 127 := by scalar_tac
+      have h2 : len.val ≤ 255 := by scalar_tac
+      have hc : buf.val.length + 2 ≤ Std.Usize.max := by
+        have := h_cap (by omega)
+        simp only [derLen, h1, h2, ↓reduceIte, List.length_cons, List.length_nil] at this
+        omega
+      step
+      step
+      step
+      · scalar_tac
+      refine ⟨fun _ => ?_, fun h => by omega⟩
+      simp only [nums, buf2_post, buf1_post, List.map_append, List.append_assoc, List.cons_append,
+        List.nil_append, derLen, h1, h2, ↓reduceIte, i_post, List.map_cons, List.map_nil,
+        UScalar.cast_val_eq, UScalarTy.numBits]
+      rw [Nat.mod_eq_of_lt (show len.val < 2 ^ 8 by omega)]
+      rfl
+    · split
+      · have h1 : ¬ len.val ≤ 127 := by scalar_tac
+        have h2 : ¬ len.val ≤ 255 := by scalar_tac
+        have h3 : len.val ≤ 65535 := by scalar_tac
+        have hc : buf.val.length + 3 ≤ Std.Usize.max := by
+          have := h_cap (by omega)
+          simp only [derLen, h1, h2, ↓reduceIte, List.length_cons, List.length_nil] at this
+          omega
+        step
+        step
+        · have := System.Platform.numBits_eq
+          have h8 : (8#i32).val = 8 := by decide
+          omega
+        step
+        step
+        · scalar_tac
+        step
+        step
+        step
+        · scalar_tac
+        refine ⟨fun _ => ?_, fun h => by omega⟩
+        have hshr : i.val = len.val / 256 := by
+          rw [i_post, Nat.shiftRight_eq_div_pow]
+        have hmod : i2.val = len.val % 256 := by
+          rw [i2_post]
+          exact Nat.and_two_pow_sub_one_eq_mod len.val 8
+        simp only [nums, buf3_post, buf2_post, buf1_post, List.map_append, List.append_assoc,
+          List.cons_append, List.nil_append, derLen, h1, h2, ↓reduceIte, i1_post, i3_post,
+          List.map_cons, List.map_nil, UScalar.cast_val_eq, UScalarTy.numBits, hshr, hmod]
+        rw [Nat.mod_eq_of_lt (show len.val / 256 < 2 ^ 8 by omega),
+          Nat.mod_eq_of_lt (show len.val % 256 < 2 ^ 8 by omega)]
+        rfl
+      · have hgt : 0xffff < len.val := by scalar_tac
+        obtain ⟨h_new, h_ctx, h_fmt⟩ := h_specs
+        obtain ⟨e_new, he_new, hr0⟩ := h_new (error.Error.Km ErrorCode.ErrorCode.INVALID_KEY_BLOB)
+        step with of_eq_ok he_new as ⟨e, he_eq⟩
+        step*
+        obtain ⟨e_ctx, he_ctx, hr1⟩ := h_ctx e s1
+        step with of_eq_ok he_ctx as ⟨e1, he1_eq⟩
+        refine ⟨fun h => by omega, fun _ => ⟨e1, rfl, ?_⟩⟩
+        unfold IsBlobErr
+        rw [he1_eq, hr1, he_eq, hr0]
+
+end keystore2.sw_keyblob
