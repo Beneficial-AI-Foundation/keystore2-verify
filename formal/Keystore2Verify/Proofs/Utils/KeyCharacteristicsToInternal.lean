@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.KeyParameter
@@ -70,7 +75,8 @@ theorem key_characteristics_to_internal_spec
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) result.val ⦄ := by
   have _ := hsz
-  let outer := closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
+  let outer := open closure.Insts in
+    CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
   let iter := flatten.FlatMap.Insts.CoreIterTraitsIteratorIterator
     (core.iter.traits.iterator.IteratorVecIntoIter KeyCharacteristics.KeyCharacteristics)
     (core.iter.traits.collect.IntoIterator.Blanket kcInnerIter) outer
@@ -110,7 +116,8 @@ theorem key_characteristics_to_internal_spec
     | cons x xs ih =>
       intro m j acc hs hf hv hi hlevel
       let tail : into_iter.IntoIter KeyParameter.KeyParameter :=
-        Vec.from xs (by have hb := (srcI j).property; rw [hi] at hb; simpa using Nat.le_of_succ_le hb)
+        Vec.from xs (by
+          have hb := (srcI j).property; rw [hi] at hb; simpa using Nat.le_of_succ_le hb)
       have hsnext : into_iter.IteratorIntoIter.next (srcI j) = ok (some x, tail) := by
         unfold into_iter.IteratorIntoIter.next
         split
@@ -123,7 +130,8 @@ theorem key_characteristics_to_internal_spec
       obtain ⟨value, hvalue, hdecode⟩ := hconv x
       let y : key_parameter.KeyParameter := { value := value, security_level := kc.securityLevel }
       have hc : innerFnMut.call_mut (fnI j) x = ok (y, kc.securityLevel) := by
-        unfold utils.key_characteristics_to_internal.closure.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterKeyParameter.call_mut
+        open utils.key_characteristics_to_internal.closure.closure.Insts in
+        unfold CoreOpsFunctionFnMutTupleKeyParameterKeyParameter.call_mut
         simp [core.convert.IntoFrom.into, hvalue, hlevel, key_parameter.KeyParameter.new, y]
       obtain ⟨j', hj', hi', hlevel'⟩ := (hmapNext j tail).1 x hsnext y _ hc
       obtain ⟨m', hstep, hs', -, hf', hv'⟩ := (hflatNext m hv).1 j hf y j' hj'
@@ -153,7 +161,8 @@ theorem key_characteristics_to_internal_spec
     | cons kc ks ih =>
       intro m acc hs hf hv
       let tail : into_iter.IntoIter KeyCharacteristics.KeyCharacteristics :=
-        Vec.from ks (by have hb := (src m).property; rw [hs] at hb; simpa using Nat.le_of_succ_le hb)
+        Vec.from ks (by
+          have hb := (src m).property; rw [hs] at hb; simpa using Nat.le_of_succ_le hb)
       have hsnext : into_iter.IteratorIntoIter.next (src m) = ok (some kc, tail) := by
         unfold into_iter.IteratorIntoIter.next
         split
@@ -165,8 +174,13 @@ theorem key_characteristics_to_internal_spec
           rfl
       obtain ⟨j, hj, hi, hlevel⟩ := hmapDef kc.authorizations kc.securityLevel
       have hc : outer.call_mut (fn m) kc = ok (j, fn m) := by
-        change utils.key_characteristics_to_internal.closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure.call_mut (fn m) kc = _
-        unfold utils.key_characteristics_to_internal.closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure.call_mut
+        open utils.key_characteristics_to_internal.closure.Insts in
+        change
+          CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure.call_mut
+            (fn m) kc = _
+        open utils.key_characteristics_to_internal.closure.Insts in
+        unfold
+          CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure.call_mut
         erw [IntoIteratorVec.into_iter, bind_ok, hj, bind_ok]
       obtain ⟨m', hs', -, hf', hv', hstep⟩ :=
         (hflatNext m hv).2.2.2.2.2 hf kc tail hsnext j (fn m) hc
@@ -213,7 +227,8 @@ theorem key_characteristics_to_internal_spec
 
 end keystore2.utils
 
-namespace keystore2.utils.key_characteristics_to_internal.closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
+namespace keystore2.utils.key_characteristics_to_internal.closure.Insts
+namespace CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Utils
 open core.iter.adapters
@@ -222,7 +237,15 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open utils.key_characteristics_to_internal.closure.closure.Insts renaming
   CoreOpsFunctionFnMutTupleKeyParameterKeyParameter → innerFnMut
 
-/-- **Spec theorem for `keystore2::utils::key_characteristics_to_internal::{impl core::ops::function::FnMut<(android_hardware_security_keymint::aidl::android::hardware::security::keymint::KeyCharacteristics::KeyCharacteristics,), core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<android_hardware_security_keymint::aidl::android::hardware::security::keymint::KeyParameter::KeyParameter, alloc::alloc::Global>, keystore2::utils::key_characteristics_to_internal::{closure}::{closure}>> for keystore2::utils::key_characteristics_to_internal::{closure}}::call_mut`**
+/-- **Spec theorem for
+`keystore2::utils::key_characteristics_to_internal::{impl core::ops::function::FnMut<(
+android_hardware_security_keymint::aidl::android::hardware::security::keymint::
+KeyCharacteristics::KeyCharacteristics,),
+core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<
+android_hardware_security_keymint::aidl::android::hardware::security::keymint::
+KeyParameter::KeyParameter, alloc::alloc::Global>,
+keystore2::utils::key_characteristics_to_internal::{closure}::{closure}>> for
+keystore2::utils::key_characteristics_to_internal::{closure}}::call_mut`**
 
 conditional: the outer closure of `key_characteristics_to_internal` (utils.rs:250-256), called
 on an entry `kc`, returns the `map` adapter over the iterator of the authorizations of `kc` whose
@@ -256,4 +279,5 @@ theorem call_mut_spec (kc : KeyCharacteristics.KeyCharacteristics)
   subst m'
   step*
 
-end keystore2.utils.key_characteristics_to_internal.closure.Insts.CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
+end CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
+end keystore2.utils.key_characteristics_to_internal.closure.Insts

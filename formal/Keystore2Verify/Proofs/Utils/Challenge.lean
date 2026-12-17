@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -13,7 +18,9 @@ Source: "keystore2/src/utils.rs"
 namespace keystore2.utils.Challenge.Insts.CoreCmpPartialEqChallenge
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::Challenge> for keystore2::utils::Challenge}::eq`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::Challenge> for
+keystore2::utils::Challenge}::eq`**
 
 exact: `Challenge::eq` never fails and returns `true` exactly when the two numbers
 are equal. -/
@@ -29,7 +36,8 @@ end keystore2.utils.Challenge.Insts.CoreCmpPartialEqChallenge
 namespace keystore2.utils.Challenge.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::Challenge}::clone`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::clone::Clone for keystore2::utils::Challenge}::clone`**
 
 exact: `Challenge::clone` never fails and returns its argument. -/
 @[step]
@@ -44,7 +52,8 @@ end keystore2.utils.Challenge.Insts.CoreCloneClone
 namespace keystore2.utils.Challenge.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::Ord for keystore2::utils::Challenge}::cmp`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::Ord for keystore2::utils::Challenge}::cmp`**
 
 exact: `Challenge::cmp` never fails. It compares the two numbers as signed integers. -/
 @[step]
@@ -59,7 +68,9 @@ end keystore2.utils.Challenge.Insts.CoreCmpOrd
 namespace keystore2.utils.Challenge.Insts.CoreCmpPartialOrdChallenge
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::Challenge> for keystore2::utils::Challenge}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::Challenge> for
+keystore2::utils::Challenge}::partial_cmp`**
 
 exact: `Challenge::partial_cmp` never fails and returns `Some` of the signed comparison of
 the two numbers. -/

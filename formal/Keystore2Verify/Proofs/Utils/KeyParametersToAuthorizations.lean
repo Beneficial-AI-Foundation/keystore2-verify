@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.KeyParameter
@@ -51,7 +56,9 @@ theorem key_parameters_to_authorizations_spec (parameters : Vec key_parameter.Ke
     (core.iter.traits.iterator.IteratorVecIntoIter key_parameter.KeyParameter) authFnMut
   let rel (p : key_parameter.KeyParameter)
       (a : android_system_keystore2.aidl.android.system.keystore2.Authorization.Authorization) :=
-    a.keyParameter = { tag := Keystore2Verify.KeyParameter.tagNum p.value, value := Keystore2Verify.KeyParameter.kmArm p.value } ∧
+    a.keyParameter = {
+      tag := Keystore2Verify.KeyParameter.tagNum p.value,
+      value := Keystore2Verify.KeyParameter.kmArm p.value } ∧
     a.securityLevel = p.security_level
   have walk (xs : List key_parameter.KeyParameter) :
       ∀ m acc, (src m).val = xs →
@@ -71,7 +78,8 @@ theorem key_parameters_to_authorizations_spec (parameters : Vec key_parameter.Ke
     | cons x xs ih =>
       intro m acc hsrc
       let tail : into_iter.IntoIter key_parameter.KeyParameter :=
-        Vec.from xs (by have hb := (src m).property; rw [hsrc] at hb; simpa using Nat.le_of_succ_le hb)
+        Vec.from xs (by
+          have hb := (src m).property; rw [hsrc] at hb; simpa using Nat.le_of_succ_le hb)
       have hnextSrc : into_iter.IteratorIntoIter.next (src m) = ok (some x, tail) := by
         unfold into_iter.IteratorIntoIter.next
         split
@@ -89,8 +97,10 @@ theorem key_parameters_to_authorizations_spec (parameters : Vec key_parameter.Ke
           securityLevel := x.security_level }
       have hc : authFnMut.call_mut (fn m) x = ok (y, fn m) := by
         have hp := hconv x.value
-        change utils.key_parameters_to_authorizations.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterAuthorization.call_mut (fn m) x = _
-        unfold utils.key_parameters_to_authorizations.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterAuthorization.call_mut
+        open utils.key_parameters_to_authorizations.closure.Insts in
+        change CoreOpsFunctionFnMutTupleKeyParameterAuthorization.call_mut (fn m) x = _
+        open utils.key_parameters_to_authorizations.closure.Insts in
+        unfold CoreOpsFunctionFnMutTupleKeyParameterAuthorization.call_mut
         simp [key_parameter.KeyParameter.into_authorization, core.convert.IntoFrom.into, hp, y]
       obtain ⟨m', hm, hs, -⟩ := (hnext m tail).1 x hnextSrc y (fn m) hc
       have htail : (src m').val = xs := by rw [hs]; exact Vec.from_val _ _
@@ -102,7 +112,8 @@ theorem key_parameters_to_authorizations_spec (parameters : Vec key_parameter.Ke
       change FromIteratorVec.iterToList iter m' (y :: acc) = ok (acc.reverse ++ y :: ys)
       simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using hy
   obtain ⟨m, hm, hs, -⟩ := hdef parameters ()
-  obtain ⟨ys, hy, hrel⟩ := walk parameters.val m [] (congrArg (fun it : into_iter.IntoIter _ => it.val) hs)
+  obtain ⟨ys, hy, hrel⟩ :=
+    walk parameters.val m [] (congrArg (fun it : into_iter.IntoIter _ => it.val) hs)
   have hb : ys.length ≤ Usize.max := hrel.length_eq ▸ parameters.property
   unfold key_parameters_to_authorizations
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
@@ -15,7 +20,8 @@ namespace keystore2.utils.AppInfo.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Utils
 
-/-- **Spec theorem for `keystore2::utils::{impl core::default::Default for keystore2::utils::AppInfo}::default`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::default::Default for keystore2::utils::AppInfo}::default`**
 
 conditional: `AppInfo::default` returns the struct with no target SDK and `is_system_app`
 set to `false`. Hypothesis: the assumption about an external function `OptionDefaultI32Spec`
@@ -34,7 +40,8 @@ end keystore2.utils.AppInfo.Insts.CoreDefaultDefault
 namespace keystore2.utils.AppInfo.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::AppInfo}::clone`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::clone::Clone for keystore2::utils::AppInfo}::clone`**
 
 exact: `AppInfo::clone` never fails and returns its argument. -/
 @[step]
@@ -50,7 +57,9 @@ namespace keystore2.utils.AppInfo.Insts.CoreCmpPartialEqAppInfo
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Utils
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::AppInfo> for keystore2::utils::AppInfo}::eq`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::AppInfo> for
+keystore2::utils::AppInfo}::eq`**
 
 conditional: `AppInfo::eq` returns `true` exactly when the two values are equal: the same
 `is_system_app` and the same `target_sdk`. If the two values differ in `is_system_app`, it returns

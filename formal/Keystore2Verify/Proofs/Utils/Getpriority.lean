@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
@@ -145,9 +150,10 @@ not constrain `utils.errno_read`, so in one interpretation the premises of this 
 together with those of `setpriority_ok` and with those of `setpriority_failed` (a successful
 `getpriority` followed by a failed `setpriority`, the failing path of `self_renice`; witness
 `WitnessB7.thread_priority_shared_read_satisfiable`).
-conditional: whenever `utils::getpriority` returns `Some r`, inverting the returning call establishes
-`GetpriorityTrace s0 s1 s2 r 0#i32`, `s2.errno = 0`, `r.val = s1.nice` and `s2.nice = s1.nice`
-(the nice value at the libc call, admitting `Some (-1)` when it is `-1` and `errno` is 0), and
+conditional: whenever `utils::getpriority` returns `Some r`, inverting the returning call
+establishes `GetpriorityTrace s0 s1 s2 r 0#i32`, `s2.errno = 0`, `r.val = s1.nice` and
+`s2.nice = s1.nice` (the nice value at the libc call, admitting `Some (-1)` when it is `-1` and
+`errno` is 0), and
 `ValidNice r.val` (`-20 ≤ r.val ≤ 19`). Another thread or process may change the nice value
 between entry `s0` and the libc call `s1` (utils.rs:871-872); when none does
 (`EnvNiceUnchanged s0 s1`), `r.val` and `s2.nice` equal the entry value `s0.nice`. In the Rust

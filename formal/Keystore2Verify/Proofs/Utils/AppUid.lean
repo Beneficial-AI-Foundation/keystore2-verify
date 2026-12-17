@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
@@ -14,7 +19,9 @@ Source: "keystore2/src/utils.rs"
 namespace keystore2.utils.AppUid.Insts.CoreCmpPartialEqAppUid
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::AppUid> for keystore2::utils::AppUid}::eq`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::PartialEq<keystore2::utils::AppUid> for
+keystore2::utils::AppUid}::eq`**
 
 exact: `AppUid::eq` never fails and returns `true` exactly when the two numbers
 are equal. -/
@@ -30,7 +37,8 @@ end keystore2.utils.AppUid.Insts.CoreCmpPartialEqAppUid
 namespace keystore2.utils.AppUid.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::clone::Clone for keystore2::utils::AppUid}::clone`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::clone::Clone for keystore2::utils::AppUid}::clone`**
 
 exact: `AppUid::clone` never fails and returns its argument. -/
 @[step]
@@ -60,7 +68,9 @@ end keystore2.utils.AppUid.Insts.CoreCmpOrd
 namespace keystore2.utils.AppUid.Insts.CoreCmpPartialOrdAppUid
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::AppUid> for keystore2::utils::AppUid}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::utils::{impl core::cmp::PartialOrd<keystore2::utils::AppUid> for
+keystore2::utils::AppUid}::partial_cmp`**
 
 exact: `AppUid::partial_cmp` never fails and returns `Some` of the signed comparison of
 the two numbers. -/
