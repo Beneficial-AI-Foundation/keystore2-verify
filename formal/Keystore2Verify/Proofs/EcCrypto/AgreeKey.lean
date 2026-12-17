@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -413,3 +415,229 @@ theorem agree_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
   exact ⟨s, hs, by simpa [keystore2_crypto.AES_256_KEY_LENGTH] using hl⟩
 
 end Keystore2Verify.EcCrypto
+
+namespace keystore2.ec_crypto.ECDHPrivateKey
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.EcCrypto Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
+
+private theorem agree_from_residual_err (e : anyhow.Error) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      keystore2_crypto.zvec.ZVec (core.convert.FromSame anyhow.Error) (.Err e) =
+      ok (.Err e) := by
+  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok]
+
+/-- **Spec theorem for `keystore2::ec_crypto::ECDHPrivateKey::agree_key`**
+
+Derives a 32-byte AES-256-GCM key via ECDH and HKDF using external `hkdf_extract` (`h_ext`),
+`ec_point_oct_to_point` (`h_oct`), `OwnedECPoint::get_point` (`h_gp`), `ecdh_compute_key`
+(`h_ecdh`), `hkdf_expand` (`h_exp`), and `ZVec::deref` (`h_deref`). On `Ok key`, guarantees `key`
+has exact length 32 bytes under `KeystoreCryptoHkdfExpandSpec` (`h_len`). On `Err e'`, guarantees
+`root e' = ErrRoot.crypto ce` for a crypto error `ce` returned by one of the underlying crypto
+calls under `CryptoCtxSpec` (`h_hz`, `h_hp`).
+Intent: ec_crypto.rs:54-75. -/
+@[step]
+theorem agree_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
+    (h_len : KeystoreCryptoHkdfExpandSpec)
+    (h_deref : TotalAssumption zvecDeref)
+    (h_ext : Total2Assumption keystore2_crypto.hkdf_extract)
+    (h_oct : TotalAssumption keystore2_crypto.ec_point_oct_to_point)
+    (h_gp : TotalAssumption keystore2_crypto.OwnedECPoint.get_point)
+    (self : ec_crypto.ECDHPrivateKey)
+    (salt other_public_key sender_public_key recipient_public_key : Slice Std.U8)
+    (version : keystore2_crypto.EcdhComputeKeyVersion)
+    (h_ecdh : ∀ eps, ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r)
+    (h_exp : ∀ prk, ∃ r,
+      keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo = ok r) :
+    agree_key self salt other_public_key sender_public_key recipient_public_key version
+      ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match result with
+      | .Ok key =>
+        ∃ s, zvecDeref key = ok s ∧ s.length = 32
+      | .Err e' =>
+        ∃ ce, root e' = ErrRoot.crypto ce ∧
+          ((∃ a b, keystore2_crypto.hkdf_extract a b = ok (.Err ce)) ∨
+           keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Err ce) ∨
+           (∃ eps, keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
+           (∃ prk, keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo =
+             ok (.Err ce))) ⦄ := by
+  unfold agree_key
+  obtain ⟨r0, hr0⟩ := h_ext sender_public_key salt
+  step with of_eq_ok hr0 as ⟨r, hr⟩
+  subst hr
+  step*
+  cases r with
+  | Err ce =>
+    obtain ⟨e', he', hroot⟩ := h_hz.2 ce s1
+    step with of_eq_ok he' as ⟨r1, hr1⟩
+    subst hr1
+    have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+        core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) = ok (.Break (.Err e')) := rfl
+    step with of_eq_ok hbr as ⟨cf, hcf⟩
+    subst hcf
+    step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+    subst hres
+    step*
+  | Ok k1 =>
+    step with of_eq_ok (h_hz.1 k1 s1) as ⟨r1, hr1⟩
+    subst hr1
+    have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Ok k1 :
+        core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) = ok (.Continue k1) := rfl
+    step with of_eq_ok hbr as ⟨cf, hcf⟩
+    subst hcf
+    obtain ⟨s2_0, hs2⟩ := h_deref k1
+    step with of_eq_ok hs2 as ⟨s2, hs2'⟩
+    subst hs2'
+    obtain ⟨r2_0, hr2⟩ := h_ext recipient_public_key s2
+    step with of_eq_ok hr2 as ⟨r2, hr2'⟩
+    subst hr2'
+    step*
+    cases r2 with
+    | Err ce =>
+      obtain ⟨e', he', hroot⟩ := h_hz.2 ce s4
+      step with of_eq_ok he' as ⟨r3, hr3⟩
+      subst hr3
+      have hbr1 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+          core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+          ok (.Break (.Err e')) := rfl
+      step with of_eq_ok hbr1 as ⟨cf1, hcf1⟩
+      subst hcf1
+      step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+      subst hres
+      step*
+    | Ok k2 =>
+      step with of_eq_ok (h_hz.1 k2 s4) as ⟨r3, hr3⟩
+      subst hr3
+      have hbr1 : core.result.Result.Insts.CoreOpsTry.branch (.Ok k2 :
+          core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) = ok (.Continue k2) := rfl
+      step with of_eq_ok hbr1 as ⟨cf1, hcf1⟩
+      subst hcf1
+      obtain ⟨r4_0, hr4⟩ := h_oct other_public_key
+      step with of_eq_ok hr4 as ⟨r4, hr4'⟩
+      subst hr4'
+      step*
+      cases r4 with
+      | Err ce =>
+        obtain ⟨e', he', hroot⟩ := h_hp.2 ce s6
+        step with of_eq_ok he' as ⟨r5, hr5⟩
+        subst hr5
+        have hbr2 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+            core.result.Result keystore2_crypto.OwnedECPoint anyhow.Error) =
+            ok (.Break (.Err e')) := rfl
+        step with of_eq_ok hbr2 as ⟨cf2, hcf2⟩
+        subst hcf2
+        step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+        subst hres
+        step*
+      | Ok pt =>
+        step with of_eq_ok (h_hp.1 pt s6) as ⟨r5, hr5⟩
+        subst hr5
+        have hbr2 : core.result.Result.Insts.CoreOpsTry.branch (.Ok pt :
+            core.result.Result keystore2_crypto.OwnedECPoint anyhow.Error) =
+            ok (.Continue pt) := rfl
+        step with of_eq_ok hbr2 as ⟨cf2, hcf2⟩
+        subst hcf2
+        obtain ⟨eps_0, heps⟩ := h_gp pt
+        step with of_eq_ok heps as ⟨eps, heps'⟩
+        subst heps'
+        obtain ⟨r6_0, hr6⟩ := h_ecdh eps
+        step with of_eq_ok hr6 as ⟨r6, hr6'⟩
+        subst hr6'
+        step*
+        cases r6 with
+        | Err ce =>
+          obtain ⟨e', he', hroot⟩ := h_hz.2 ce s8
+          step with of_eq_ok he' as ⟨r7, hr7⟩
+          subst hr7
+          have hbr3 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+              core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+              ok (.Break (.Err e')) := rfl
+          step with of_eq_ok hbr3 as ⟨cf3, hcf3⟩
+          subst hcf3
+          step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+          subst hres
+          step*
+        | Ok sec =>
+          step with of_eq_ok (h_hz.1 sec s8) as ⟨r7, hr7⟩
+          subst hr7
+          have hbr3 : core.result.Result.Insts.CoreOpsTry.branch (.Ok sec :
+              core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+              ok (.Continue sec) := rfl
+          step with of_eq_ok hbr3 as ⟨cf3, hcf3⟩
+          subst hcf3
+          obtain ⟨s9_0, hs9⟩ := h_deref sec
+          step with of_eq_ok hs9 as ⟨s9, hs9'⟩
+          subst hs9'
+          obtain ⟨s10_0, hs10⟩ := h_deref k2
+          step with of_eq_ok hs10 as ⟨s10, hs10'⟩
+          subst hs10'
+          obtain ⟨r8_0, hr8⟩ := h_ext s9 s10
+          step with of_eq_ok hr8 as ⟨r8, hr8'⟩
+          subst hr8'
+          step*
+          cases r8 with
+          | Err ce =>
+            obtain ⟨e', he', hroot⟩ := h_hz.2 ce s12
+            step with of_eq_ok he' as ⟨r9, hr9⟩
+            subst hr9
+            have hbr4 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+                core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+                ok (.Break (.Err e')) := rfl
+            step with of_eq_ok hbr4 as ⟨cf4, hcf4⟩
+            subst hcf4
+            step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+            subst hres
+            step*
+          | Ok prk =>
+            step with of_eq_ok (h_hz.1 prk s12) as ⟨r9, hr9⟩
+            subst hr9
+            have hbr4 : core.result.Result.Insts.CoreOpsTry.branch (.Ok prk :
+                core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+                ok (.Continue prk) := rfl
+            step with of_eq_ok hbr4 as ⟨cf4, hcf4⟩
+            subst hcf4
+            obtain ⟨s13_0, hs13⟩ := h_deref prk
+            step with of_eq_ok hs13 as ⟨s13, hs13'⟩
+            subst hs13'
+            have hlift : lift (Array.to_slice (Array.make 15#usize [
+                65#u8, 69#u8, 83#u8, 45#u8, 50#u8, 53#u8, 54#u8, 45#u8,
+                71#u8, 67#u8, 77#u8, 32#u8, 107#u8, 101#u8, 121#u8])) = ok aesKeyInfo := rfl
+            step with of_eq_ok hlift as ⟨s14, hs14⟩
+            subst hs14
+            obtain ⟨r10_0, hr10⟩ := h_exp s13
+            step with of_eq_ok hr10 as ⟨r10, hr10'⟩
+            subst hr10'
+            step*
+            cases r10 with
+            | Err ce =>
+              obtain ⟨e', he', hroot⟩ := h_hz.2 ce s16
+              step with of_eq_ok he' as ⟨r11, hr11⟩
+              subst hr11
+              have hbr5 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+                  core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+                  ok (.Break (.Err e')) := rfl
+              step with of_eq_ok hbr5 as ⟨cf5, hcf5⟩
+              subst hcf5
+              step with of_eq_ok (agree_from_residual_err e') as ⟨res, hres⟩
+              subst hres
+              step*
+            | Ok key =>
+              step with of_eq_ok (h_hz.1 key s16) as ⟨r11, hr11⟩
+              subst hr11
+              have hbr5 : core.result.Result.Insts.CoreOpsTry.branch (.Ok key :
+                  core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+                  ok (.Continue key) := rfl
+              step with of_eq_ok hbr5 as ⟨cf5, hcf5⟩
+              subst hcf5
+              step*
+              obtain ⟨s, hs, hkl⟩ := h_len _ _ _ _ hr10
+              refine ⟨s, hs, ?_⟩
+              rw [keystore2_crypto.AES_256_KEY_LENGTH] at hkl
+              exact hkl
+
+end keystore2.ec_crypto.ECDHPrivateKey

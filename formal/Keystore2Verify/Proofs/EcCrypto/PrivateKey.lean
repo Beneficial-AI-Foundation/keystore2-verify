@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.EcCrypto
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -81,3 +83,50 @@ theorem private_key_ok_length_of_result (root : anyhow.Error → ErrRoot)
   | div => simp [hm] at h
 
 end Keystore2Verify.EcCrypto
+
+namespace keystore2.ec_crypto.ECDHPrivateKey
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.EcCrypto Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
+
+/-- **Spec theorem for `keystore2::ec_crypto::ECDHPrivateKey::private_key`**
+
+Serializes `self` into a `ZVec` by delegating to external
+`keystore2_crypto::ec_key_marshal_private_key` (`h_marshal`). On `Ok z`, returns `Ok z` with exact
+length 73 bytes under `EcKeyMarshalPrivateKeySpec` (`h_len`); on `Err e`, attaches context
+preserving `ErrRoot.crypto e` under `CryptoCtxSpec` (`h_ctx`). Formatting uses
+`CoreFmtArgumentsFromStrNonconstSpec` (`h_args`) and `AllocFmtFormatSpec` (`h_fmt`).
+Intent: ec_crypto.rs:41-43. -/
+@[step]
+theorem private_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_len : EcKeyMarshalPrivateKeySpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (r0 : core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.error.Error)
+    (h_marshal : keystore2_crypto.ec_key_marshal_private_key self = ok r0) :
+    private_key self ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match r0 with
+      | .Ok z =>
+        result = .Ok z ∧
+        ∃ s, zvecDeref z = ok s ∧ s.length = 73
+      | .Err e =>
+        ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ⦄ := by
+  unfold private_key
+  step with of_eq_ok h_marshal as ⟨r, hr⟩
+  subst hr
+  step*
+  cases r with
+  | Ok z =>
+    step with of_eq_ok (h_ctx.1 z s1) as ⟨res, hres⟩
+    subst hres
+    step*
+    exact h_len self z h_marshal
+  | Err e =>
+    obtain ⟨e', he', hroot⟩ := h_ctx.2 e s1
+    step with of_eq_ok he' as ⟨res, hres⟩
+    subst hres
+    step*
+
+end keystore2.ec_crypto.ECDHPrivateKey

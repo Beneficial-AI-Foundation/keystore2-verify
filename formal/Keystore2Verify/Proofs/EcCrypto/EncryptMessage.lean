@@ -2,6 +2,8 @@ import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.EcCrypto.PublicKey
 import Keystore2Verify.Proofs.EcCrypto.AgreeKey
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -402,3 +404,210 @@ theorem encrypt_message_err_aes_gcm_encrypt (walks : anyhow.Error → Prop)
     FromSame.from, hc82.1, hc83.1, hc84.1, hc93.1, h1]
 
 end Keystore2Verify.EcCrypto
+
+namespace keystore2.ec_crypto.ECDHPrivateKey
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.EcCrypto Keystore2Verify.SpecStyle
+open Keystore2Verify.StepAdapters
+
+private abbrev EncOut :=
+  alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+    alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8
+
+private theorem enc_from_residual_err (e : anyhow.Error) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      EncOut (core.convert.FromSame anyhow.Error) (.Err e) = ok (.Err e) := by
+  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok]
+
+/-- **Spec theorem for `keystore2::ec_crypto::ECDHPrivateKey::encrypt_message`**
+
+Encrypts `message` for `recipient_public_key` using an ephemeral sender key (`generate`), its
+public key (`public_key`), a fresh salt (`generate_salt`), `agree_key` with `Current`, and
+`aes_gcm_encrypt`. On `Ok (spk, salt, iv, ct, tag)`, guarantees `1 ≤ spk.val.length ≤ 133` (via
+`EcPointPointToOctSpec` and `CryptoCtxSpec`), `salt.val.length = 16`
+(`KeystoreCryptoGenerateSaltSpec`), `iv.val.length = 12`, `tag.val.length = 16`, and
+`ct.val.length = message.length` (`AesGcmEncryptSpec`). On `Err e'`, traces `root e'` to the
+failing callee (`generate`, `public_key`, `generate_salt`, `agree_key`, or `aes_gcm_encrypt`).
+Intent: ec_crypto.rs:78-97. -/
+@[step]
+theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_c82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
+    (h_c83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
+    (h_c84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
+    (h_c93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
+    (h_c95 : CryptoCtxSpec root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (h_oct : EcPointPointToOctSpec)
+    (h_salt_len : KeystoreCryptoGenerateSaltSpec)
+    (h_aes_len : AesGcmEncryptSpec)
+    (recipient_public_key message : Slice Std.U8)
+    (h_gen : ∃ r, generate = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_pk : ∀ k, generate = ok (.Ok k) →
+      ∃ r, public_key k = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_salt : ∃ r, keystore2_crypto.generate_salt = ok r)
+    (h_agree : ∀ k spk salt, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      keystore2_crypto.generate_salt = ok (.Ok salt) →
+      ∃ r, agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+        (alloc.vec.Vec.deref spk) recipient_public_key
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_aes : ∀ key, ∃ ks r,
+      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
+    encrypt_message recipient_public_key message
+      ⦃ (result : core.result.Result
+          (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+            alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8) anyhow.Error) =>
+      match result with
+      | .Ok (spk, salt, iv, ct, tag) =>
+        1 ≤ spk.val.length ∧ spk.val.length ≤ 133 ∧
+        salt.val.length = 16 ∧
+        iv.val.length = 12 ∧
+        tag.val.length = 16 ∧
+        ct.val.length = message.length
+      | .Err e' =>
+        (∃ e, generate = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ k e, generate = ok (.Ok k) ∧ public_key k = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ ce, keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
+        (∃ k spk salt e, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ ks ce, keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
+          root e' = ErrRoot.crypto ce) ⦄ := by
+  unfold encrypt_message
+  obtain ⟨r0, hr0, hw0⟩ := h_gen
+  step with of_eq_ok hr0 as ⟨r, hr⟩
+  subst hr
+  step*
+  cases r with
+  | Err e =>
+    obtain ⟨e', he', hroot⟩ := h_c82.2 e s1 (hw0 e rfl)
+    step with of_eq_ok he' as ⟨r1, hr1⟩
+    subst hr1
+    have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+        core.result.Result ec_crypto.ECDHPrivateKey anyhow.Error) = ok (.Break (.Err e')) := rfl
+    step with of_eq_ok hbr as ⟨cf, hcf⟩
+    subst hcf
+    step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
+    subst hres
+    step*
+  | Ok k =>
+    step with of_eq_ok (h_c82.1 (Or.inl rfl) k s1) as ⟨r1, hr1⟩
+    subst hr1
+    have hbr : core.result.Result.Insts.CoreOpsTry.branch (.Ok k :
+        core.result.Result ec_crypto.ECDHPrivateKey anyhow.Error) = ok (.Continue k) := rfl
+    step with of_eq_ok hbr as ⟨cf, hcf⟩
+    subst hcf
+    obtain ⟨r2, hr2, hw2⟩ := h_pk k hr0
+    step with of_eq_ok hr2 as ⟨r2', hr2'⟩
+    subst hr2'
+    step*
+    cases r2' with
+    | Err e =>
+      obtain ⟨e', he', hroot⟩ := h_c83.2 e s3 (hw2 e rfl)
+      step with of_eq_ok he' as ⟨r3, hr3⟩
+      subst hr3
+      have hbr1 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+          core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) = ok (.Break (.Err e')) := rfl
+      step with of_eq_ok hbr1 as ⟨cf1, hcf1⟩
+      subst hcf1
+      step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
+      subst hres
+      step*
+    | Ok spk =>
+      step with of_eq_ok (h_c83.1 (Or.inl rfl) spk s3) as ⟨r3, hr3⟩
+      subst hr3
+      have hbr1 : core.result.Result.Insts.CoreOpsTry.branch (.Ok spk :
+          core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) = ok (.Continue spk) := rfl
+      step with of_eq_ok hbr1 as ⟨cf1, hcf1⟩
+      subst hcf1
+      obtain ⟨r4, hr4⟩ := h_salt
+      step with of_eq_ok hr4 as ⟨r4', hr4'⟩
+      subst hr4'
+      step*
+      cases r4' with
+      | Err ce =>
+        obtain ⟨e', he', hroot⟩ := h_c84.2 ce s5
+        step with of_eq_ok he' as ⟨r5, hr5⟩
+        subst hr5
+        have hbr2 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+            core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) =
+            ok (.Break (.Err e')) := rfl
+        step with of_eq_ok hbr2 as ⟨cf2, hcf2⟩
+        subst hcf2
+        step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
+        subst hres
+        step*
+      | Ok salt =>
+        step with of_eq_ok (h_c84.1 salt s5) as ⟨r5, hr5⟩
+        subst hr5
+        have hbr2 : core.result.Result.Insts.CoreOpsTry.branch (.Ok salt :
+            core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) = ok (.Continue salt) := rfl
+        step with of_eq_ok hbr2 as ⟨cf2, hcf2⟩
+        subst hcf2
+        obtain ⟨r6, hr6, hw6⟩ := h_agree k spk salt hr0 hr2 hr4
+        step with of_eq_ok hr6 as ⟨r6', hr6'⟩
+        subst hr6'
+        step*
+        cases r6' with
+        | Err e =>
+          obtain ⟨e', he', hroot⟩ := h_c93.2 e s9 (hw6 e rfl)
+          step with of_eq_ok he' as ⟨r7, hr7⟩
+          subst hr7
+          have hbr3 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+              core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+              ok (.Break (.Err e')) := rfl
+          step with of_eq_ok hbr3 as ⟨cf3, hcf3⟩
+          subst hcf3
+          step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
+          subst hres
+          step*
+        | Ok key =>
+          step with of_eq_ok (h_c93.1 (Or.inl rfl) key s9) as ⟨r7, hr7⟩
+          subst hr7
+          have hbr3 : core.result.Result.Insts.CoreOpsTry.branch (.Ok key :
+              core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =
+              ok (.Continue key) := rfl
+          step with of_eq_ok hbr3 as ⟨cf3, hcf3⟩
+          subst hcf3
+          obtain ⟨ks_0, r8_0, hks, hr8⟩ := h_aes key
+          step with of_eq_ok hks as ⟨ks, hs10⟩
+          subst hs10
+          step with of_eq_ok hr8 as ⟨r8, hr8'⟩
+          subst hr8'
+          step*
+          cases r8 with
+          | Err ce =>
+            obtain ⟨e', he', hroot⟩ := h_c95.2 ce s12
+            step with of_eq_ok he' as ⟨r9, hr9⟩
+            subst hr9
+            have hbr4 : core.result.Result.Insts.CoreOpsTry.branch (.Err e' :
+                core.result.Result
+                  (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+                  anyhow.Error) = ok (.Break (.Err e')) := rfl
+            step with of_eq_ok hbr4 as ⟨cf4, hcf4⟩
+            subst hcf4
+            step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
+            subst hres
+            step*
+          | Ok enc =>
+            rcases enc with ⟨ct, iv, tag⟩
+            step with of_eq_ok (h_c95.1 (ct, iv, tag) s12) as ⟨r9, hr9⟩
+            subst hr9
+            have hbr4 : core.result.Result.Insts.CoreOpsTry.branch (.Ok (ct, iv, tag) :
+                core.result.Result
+                  (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
+                  anyhow.Error) = ok (.Continue (ct, iv, tag)) := rfl
+            step with of_eq_ok hbr4 as ⟨cf4, hcf4⟩
+            subst hcf4
+            step*
+            obtain ⟨hpk_lo, hpk_hi⟩ := public_key_ok_length_of_result root h_c84 h_oct k spk hr2
+            obtain ⟨hct, hiv, htag⟩ := h_aes_len message ks ct iv tag hr8
+            exact ⟨hpk_lo, hpk_hi, h_salt_len salt hr4, hiv, htag, hct⟩
+
+end keystore2.ec_crypto.ECDHPrivateKey
