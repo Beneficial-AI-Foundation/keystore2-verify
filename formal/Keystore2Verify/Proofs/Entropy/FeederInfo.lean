@@ -1,9 +1,14 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
-# Spec theorem for `keystore2::entropy::{impl core::default::Default for keystore2::entropy::FeederInfo}::default`
+# Spec theorem for `FeederInfo::default`
 
 The default `FeederInfo` has an empty map `last_feed`, so every security level is fed at its first
 call.
