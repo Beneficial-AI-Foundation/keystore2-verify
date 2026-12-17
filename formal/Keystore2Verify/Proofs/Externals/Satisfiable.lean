@@ -201,8 +201,9 @@ theorem context_assumptions_satisfiable (T E C O : Type) (rootE : E → ErrRoot)
 
 theorem format_err_satisfiable :
     ∃ (Err : Type) (root : Err → ErrRoot) (format_err : core.fmt.Arguments → Result Err),
-      AnyhowFormatErrAssumption root format_err :=
-  ⟨ErrRoot, id, fun _ => ok .other, fun e h => by simp only [ok.injEq] at h; subst h; rfl⟩
+      AnyhowFormatErrAssumption root format_err ∧ ∃ e, format_err () = ok e :=
+  ⟨ErrRoot, id, fun _ => ok .other, fun e h => by simp only [ok.injEq] at h; subst h; rfl,
+    .other, rfl⟩
 
 theorem aidl_const_satisfiable (α : Type) (v : α) : ∃ c, AidlConstAssumption c v :=
   ⟨ok v, rfl⟩
@@ -1523,30 +1524,32 @@ theorem load_super_key_crypto_satisfiable (E : Type)
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error))
       (tryFrom : alloc.vec.Vec Std.U8 → Result (core.result.Result (Slice Std.U8) E)),
       LegacyBlob.DeriveKeyPbkdf2Assumption slice LegacyBlob.PasswordBytes kdf derive ∧
-      LegacyBlob.ZVecTryFromVecAssumption slice tryFrom := by
+      LegacyBlob.ZVecTryFromVecAssumption slice tryFrom ∧
+      (∀ pw salt n, salt.length = 16 → (n.val = 16 ∨ n.val = 32) →
+        ∃ z, derive pw salt n = ok (.Ok z)) ∧
+      (∀ v, ∃ z, tryFrom v = ok (.Ok z)) := by
   have hn : ∀ (b salt : List Std.U8) (n : Std.Usize), (kdf b salt n.val).length ≤ Std.Usize.max :=
     fun b salt n => by rw [hkdf]; scalar_tac
   refine ⟨ok,
-    checkedPbkdf2 (fun pw salt n => if h : ∃ b, LegacyBlob.PasswordBytes pw b
-      then ok (.Ok (Slice.from (kdf (Classical.choose h) salt.val n.val) (hn _ _ _)))
-      else fail .panic),
+    checkedPbkdf2 (fun pw salt n =>
+      let b := if h : ∃ b, LegacyBlob.PasswordBytes pw b then Classical.choose h else []
+      ok (.Ok (Slice.from (kdf b salt.val n.val) (hn _ _ _)))),
     fun v => ok (.Ok (Slice.from v.val v.property)),
-    checkedPbkdf2_spec _ _ _ _ (fun pw salt n z h => ?_) (fun _ _ _ _ h => ?_), fun v z h => ⟨z, rfl, ?_⟩⟩
-  · by_cases hb : ∃ b, LegacyBlob.PasswordBytes pw b
-    · rw [dite_eq_left hb] at h
-      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
-      subst h
-      refine ⟨_, rfl, by simp [hkdf], fun b hpb => ?_⟩
-      simp only [Slice.from_val]
-      rw [passwordBytes_unique (Classical.choose_spec hb) hpb]
-    · rw [dite_eq_right hb] at h
-      exact absurd h fail_not_ok
-  · split at h
-    · simp at h
-    · exact absurd h fail_not_ok
+    checkedPbkdf2_spec _ _ _ _ (fun pw salt n z h => ?_) (fun _ _ _ _ h => ?_),
+    fun v z h => ⟨z, rfl, ?_⟩, ?_, fun v => ⟨_, rfl⟩⟩
+  · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
+    subst h
+    refine ⟨_, rfl, by simp [hkdf], fun b hpb => ?_⟩
+    have hb : ∃ b, LegacyBlob.PasswordBytes pw b := ⟨b, hpb⟩
+    simp only [Slice.from_val, dite_eq_left hb]
+    rw [passwordBytes_unique (Classical.choose_spec hb) hpb]
+  · simp at h
   · simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
     subst h
     simp
+  · intro pw salt n hs hn'
+    simp only [checkedPbkdf2, hs, hn', ↓reduceIte]
+    exact ⟨_, rfl⟩
 
 theorem make_filename_closure_satisfiable : ∃ inst, LegacyBlob.MakeFilenameClosure inst :=
   ⟨⟨⟨⟨fun l a => legacy_blob.LegacyBlobLoader.make_blob_filename l a.1 a.2.1 a.2.2⟩,
@@ -1563,9 +1566,10 @@ theorem entry_decrypt_closure_satisfiable (K : Type)
     (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
       Result (core.result.Result keystore2_crypto.zvec.ZVec ModelErr))
     (walks : ModelErr → Prop) (hw : walks (.other, .legacyKeystore (some 4#i32))) :
-    ∃ inst, LegacyBlob.EntryDecryptClosureShape dec Prod.fst Prod.snd walks inst :=
+    ∃ inst, LegacyBlob.EntryDecryptClosureShape dec Prod.fst Prod.snd walks inst ∧
+      ∀ u a, ∃ x, inst.call_once u a = ok (.Err x) :=
   ⟨⟨fun _ _ => ok (.Err (.other, .legacyKeystore (some 4#i32)))⟩,
-    fun _ => Or.inr (Or.inl fun _ => ⟨_, rfl, rfl, rfl, hw⟩)⟩
+    fun _ => Or.inr (Or.inl fun _ => ⟨_, rfl, rfl, rfl, hw⟩), fun _ _ => ⟨_, rfl⟩⟩
 
 /-- The `context` assumption seen through one observation `obs` of the errors of the input and of
 the output, for the errors whose cause chain can be walked (`walks`), as
@@ -1608,12 +1612,6 @@ theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pvi
     fun r _ => ok r, h1, fun F inst => Classical.choose_spec
       (read_generic_blob_decrypt_with_satisfiable h64 pview file zconv walks hw F inst), h3, h4,
     ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩, ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩⟩
-
-/-- Observations of one final rename, including its native error, agree on source presence. -/
-theorem rename_source_observations_agree (src dest : std.path.PathBuf) (e : LegacyBlob.IoError)
-    (a b : Bool) (ha : LegacyBlob.sourcePresentAtRename src dest e = a)
-    (hb : LegacyBlob.sourcePresentAtRename src dest e = b) : a = b :=
-  ha.symm.trans hb
 
 end Keystore2Verify.WitnessB5
 
@@ -1793,8 +1791,10 @@ theorem read_keystore_crash_count_satisfiable :
     ∃ (read : Str → Result (core.result.Result (Option String)
         rustutils.android.system_properties.PropertyWatcherError))
       (f : Result (core.result.Result (Option Std.I32) ErrRoot)),
-      MetricsStore.ReadKeystoreCrashCountAssumption id read f := by
-  refine ⟨fun _ => ok (.Ok (some "7")), ok (.Ok (some 7#i32)), ?_⟩
+      MetricsStore.ReadKeystoreCrashCountAssumption id read f ∧
+      (∃ x, read metrics_store.KEYSTORE_CRASH_COUNT_PROPERTY = ok x) ∧
+      (∃ o, f = ok (.Ok o)) := by
+  refine ⟨fun _ => ok (.Ok (some "7")), ok (.Ok (some 7#i32)), ?_, ⟨_, rfl⟩, ⟨some 7#i32, rfl⟩⟩
   intro x hx
   simp only [Result.ok.injEq] at hx
   subst hx
@@ -1961,8 +1961,8 @@ theorem multiuser_get_user_id_satisfiable :
 /-- The identity context function preserves `Err` and never turns `Err` into `Ok`. -/
 theorem context_preserves_err_satisfiable (T E C : Type) :
     ∃ ctx : core.result.Result T E → C → Result (core.result.Result T E),
-      ContextPreservesErrAssumption ctx :=
-  ⟨fun r _ => ok r, fun _ _ _ h => by simp at h⟩
+      ContextPreservesErrAssumption ctx ∧ ∀ x c, ∃ e, ctx (.Err x) c = ok (.Err e) :=
+  ⟨fun r _ => ok r, fun _ _ _ h => by simp at h, fun x _ => ⟨x, rfl⟩⟩
 
 /-- One `context` model at a `&str` and at a `String` message, on the error carrier `Bool`: the
 error `true` can be walked and has the root `other`, the error `false` cannot and has another root.
@@ -1978,8 +1978,10 @@ theorem walked_str_ctx_satisfiable (T : Type) :
       (ctxO : core.result.Result T Bool → String → Result (core.result.Result T Bool)),
       ContextPreservesOkAssumption ctxS ∧ ContextPreservesErrAssumption ctxS ∧
       WalkedContextAssumption (fun e => e = true) root root ctxS ∧
+      (∀ x c, ∃ e, ctxS (.Err x) c = ok (.Err e)) ∧
       ContextPreservesOkAssumption ctxO ∧ ContextPreservesErrAssumption ctxO ∧
       WalkedContextAssumption (fun e => e = true) root root ctxO ∧
+      (∀ x c, ∃ e, ctxO (.Err x) c = ok (.Err e)) ∧
       ¬ ResultContextAssumption root root ctxS := by
   let ctx {C : Type} : core.result.Result T Bool → C → Result (core.result.Result T Bool) :=
     fun r _ => match r with
@@ -1988,8 +1990,10 @@ theorem walked_str_ctx_satisfiable (T : Type) :
   refine ⟨fun b => if b then .other else .selinux .PermissionDenied, ctx, ctx,
     fun _ _ => rfl, fun _ _ _ h => by simp [ctx] at h,
     ⟨fun _ _ _ => rfl, fun x _ hx => ⟨true, rfl, by subst hx; rfl⟩⟩,
+    fun _ _ => ⟨true, rfl⟩,
     fun _ _ => rfl, fun _ _ _ h => by simp [ctx] at h,
-    ⟨fun _ _ _ => rfl, fun x _ hx => ⟨true, rfl, by subst hx; rfl⟩⟩, ?_⟩
+    ⟨fun _ _ _ => rfl, fun x _ hx => ⟨true, rfl, by subst hx; rfl⟩⟩,
+    fun _ _ => ⟨true, rfl⟩, ?_⟩
   intro h
   obtain ⟨y, hy, hr⟩ := h.2 false (toStr "")
   simp only [ctx, Result.ok.injEq, core.result.Result.Err.injEq] at hy
@@ -2012,19 +2016,23 @@ theorem thread_priority_and_log_satisfiable (loc0 : core.panic.location.Location
     (prio : Std.I32) (logEnabled : Bool) :
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
-      s2.errno = 0#i32 ∧ s0.nice = -1) ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok (-1)#i32 ∧
+      readFn = ok 0#i32 ∧ s2.errno = 0#i32 ∧ s0.nice = -1) ∧
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
-      s2.errno ≠ 0#i32) ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok (-1)#i32 ∧
+      readFn = ok 13#i32 ∧ s2.errno ≠ 0#i32) ∧
     (∃ s0 s1 s2 clearFn prioConst getFn readFn,
       Utils.GetpriorityAssumption s0 s1 s2 clearFn prioConst getFn readFn ∧
       clearFn = ok () ∧ prioConst = ok 0#u32 ∧ getFn 0#u32 0#u32 = ok 9#i32 ∧
       readFn = ok 0#i32 ∧ s0.nice = 5 ∧ s1.nice = 9 ∧ s2.errno = 0#i32) ∧
     (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
       Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ setFn 0#u32 0#u32 prio = ok 0#i32 ∧
       s2.errno = 0#i32) ∧
     (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
       Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
+      clearFn = ok () ∧ prioConst = ok 0#u32 ∧ setFn 0#u32 0#u32 prio = ok (-1)#i32 ∧
       s2.errno ≠ 0#i32) ∧
     (∃ s0 s1 s2 canRaise clearFn prioConst setFn,
       Utils.SetpriorityAssumption s0 s1 s2 prio canRaise clearFn prioConst setFn ∧
@@ -2047,12 +2055,14 @@ theorem thread_priority_and_log_satisfiable (loc0 : core.panic.location.Location
   have hc0 : Utils.ValidNice c0.nice := by dsimp [c0, Utils.ValidNice]; omega
   have hc1 : Utils.ValidNice c1.nice := by dsimp [c1, Utils.ValidNice]; omega
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨s0, s1, s1, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 0#i32, ?_, rfl, rfl⟩
+  · refine ⟨s0, s1, s1, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 0#i32, ?_,
+      rfl, rfl, rfl, rfl, rfl, rfl⟩
     intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
     exact ⟨rfl, ⟨hvalid, hvalid, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
-  · refine ⟨s0, s1, s2Err, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 13#i32, ?_, by decide⟩
+  · refine ⟨s0, s1, s2Err, ok (), ok 0#u32, fun _ _ => ok (-1)#i32, ok 13#i32, ?_,
+      rfl, rfl, rfl, rfl, by decide⟩
     intro p r e _ hp hr he
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
@@ -2063,12 +2073,14 @@ theorem thread_priority_and_log_satisfiable (loc0 : core.panic.location.Location
     simp only [Result.ok.injEq] at hp hr he
     subst hp; subst hr; subst he
     exact ⟨rfl, ⟨hc0, hc1, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩⟩
-  · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ?_, rfl⟩
+  · refine ⟨s0, s1, s2Ok, fun _ _ => True, ok (), ok 0#u32, fun _ _ _ => ok 0#i32, ?_,
+      rfl, rfl, rfl, rfl⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
     exact ⟨rfl, ⟨hvalid, hvalid, rfl, Or.inl ⟨rfl, fun _ => trivial, rfl, rfl⟩⟩⟩
-  · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ?_, by decide⟩
+  · refine ⟨s0, s1, s2Err, fun _ _ => False, ok (), ok 0#u32, fun _ _ _ => ok (-1)#i32, ?_,
+      rfl, rfl, rfl, by decide⟩
     intro p r _ hp hr
     simp only [Result.ok.injEq] at hp hr
     subst hp; subst hr
@@ -2171,16 +2183,23 @@ theorem log_call_returns_satisfiable (target : Str) (lvl : log.Level)
   · exact Or.inr ⟨rfl, ⟨log.LevelFilter.Trace, rfl, rfl⟩, loc0, rfl, fun _ _ => rfl⟩
 
 /-- For every flag state `s` (both initial `false` and post-watch `true`), the monotonic
-Release/Acquire model satisfies `BootFlagAssumption`. -/
-theorem boot_flag_satisfiable (s : Globals.BootFlagState) :
+Release/Acquire model satisfies `BootFlagAssumption` with returning `awaitFn`, `bootStatic` and
+`loadFn`. `core.sync.atomic.Atomic` has no constructor in the translation; the atomic flag `a0`
+that `bootStatic` returns is a parameter. -/
+theorem boot_flag_satisfiable
+    (a0 : core.sync.atomic.Atomic Bool (core.sync.atomic.private.Align1 Std.U8))
+    (s : Globals.BootFlagState) :
     ∃ obs bootStatic loadFn awaitFn,
-      Globals.BootFlagAssumption obs s bootStatic loadFn awaitFn := by
+      Globals.BootFlagAssumption obs s bootStatic loadFn awaitFn ∧
+      awaitFn = ok () ∧ ∃ a b, bootStatic = ok a ∧
+        loadFn a core.sync.atomic.Ordering.Acquire = ok b := by
   let obs : Globals.BootFlagObs :=
     { initial := Globals.BootFlagState.init,
       storeOrdering := core.sync.atomic.Ordering.Release,
       afterWatch := fun _ => { value := true, released := true },
       loadVal := fun st _ => st.value }
-  refine ⟨obs, globals.BOOT_COMPLETED, fun _ _ => ok s.value, ok (), rfl, ?_, fun _ => rfl, ?_⟩
+  refine ⟨obs, ok a0, fun _ _ => ok s.value, ok (), ⟨rfl, ?_, fun _ => rfl, ?_⟩, rfl,
+    ⟨a0, s.value, rfl, rfl⟩⟩
   · intro _ _
     exact ⟨rfl, rfl⟩
   · intro a b _ hload
@@ -2206,10 +2225,11 @@ theorem map_binder_status_satisfiable (reads : Utils.BinderStatusReads) :
 that `permOutcome` gives (the classifier is the identity on `ErrRoot`). -/
 theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads) (answer : Str → Utils.PermAnswer) :
     ∃ check : Str → error.Error → Result (core.result.Result Unit ErrRoot),
-      Utils.CheckAndroidPermissionAssumption id reads answer check := by
+      Utils.CheckAndroidPermissionAssumption id reads answer check ∧
+      ∀ perm err, ∃ r, check perm err = ok r := by
   refine ⟨fun perm err => ok (match Utils.permOutcome reads err (answer perm) with
       | none => .Ok ()
-      | some c => .Err c), ?_⟩
+      | some c => .Err c), ?_, fun _ _ => ⟨_, rfl⟩⟩
   intro perm err r hr
   simp only [Result.ok.injEq] at hr
   subst hr
@@ -2217,9 +2237,9 @@ theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads) (
 
 /-- The model returns `size` zero bytes. -/
 theorem generate_random_data_satisfiable :
-    ∃ gen, Entropy.GenerateRandomDataAssumption gen := by
+    ∃ gen, Entropy.GenerateRandomDataAssumption gen ∧ ∀ size, ∃ v, gen size = ok (.Ok v) := by
   refine ⟨fun size => ok (.Ok (alloc.vec.Vec.from (List.replicate size.val 0#u8)
-    (by simp; scalar_tac))), ?_⟩
+    (by simp; scalar_tac))), ?_, fun _ => ⟨_, rfl⟩⟩
   intro size r hr
   simp only [Result.ok.injEq] at hr
   subst hr
@@ -2483,7 +2503,10 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
         rest restEmpty kiEnts weakTo weak drops install ∧
       SuperKey.CreateSuperKeyAssumption view create ∧
-      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live lookup := by
+      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live lookup ∧
+      (∀ alg entry pw rw, ∃ r, extract alg entry pw rw = ok r) ∧
+      (∀ s db user kt pw rw, ∃ k s' db', create s db user kt pw rw = ok (.Ok k, s', db')) ∧
+      (∀ s id, ∃ o, lookup s (.DatabaseId id) = ok (.Ok o)) := by
   classical
   let live := fun (s : WState) (_ : Std.I64) (k : WKey) =>
     ∃ user, (user, some k) ∈ s.1.val
@@ -2502,7 +2525,8 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       | .DatabaseId id =>
         ok (.Ok (if h : ∃ k, indexed s id k then some (Classical.choose h) else none))
       | .BootLevel _ => ok (.Ok none),
-    extractModel_spec hkdf kdf gcmOpen, ?_, ?_, ?_⟩
+    extractModel_spec hkdf kdf gcmOpen, ?_, ?_, ?_, ?_, fun _ _ _ _ _ _ => ⟨_, _, _, rfl⟩,
+    fun _ _ => ⟨_, rfl⟩⟩
   · intro s user k
     refine ⟨fun id hid _ _ => ?_, fun lv hlv _ => ?_⟩
     · refine ⟨(s.1.set user (some k), s.2.set id k), by simp [hid], rfl,
@@ -2553,6 +2577,11 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
           exact (hn ⟨k, k, hw, rfl, hl⟩).elim
       · rw [dite_eq_right h]
         exact ⟨fun _ ⟨w, _, hw, rfl, hl⟩ => h ⟨w, hw, hl⟩, fun _ => rfl⟩
+  · intro alg entry pw rw
+    unfold extractModel
+    split
+    · split <;> exact ⟨_, rfl⟩
+    · split <;> exact ⟨_, rfl⟩
 
 end Keystore2Verify.WitnessB7
 
@@ -3581,7 +3610,10 @@ theorem transaction_assumptions_satisfiable (T F : Type)
     (dropsTx : rusqlite.transaction.Transaction → Prop)
     (stock : rusqlite.Connection → Prop) (root : anyhow.Error → ErrRoot) :
     (∃ isLocked, IsLockedErrorAssumption walks code isLocked) ∧
-    ∃ wt, WithTransactionAssumption inst walks code begin commit drops dropsTx stock root wt := by
+    ∃ wt, WithTransactionAssumption inst walks code begin commit drops dropsTx stock root wt ∧
+      ∀ self b f, ((∃ e, begin self b = .Err e) ∨
+        (∃ tx r', begin self b = .Ok tx ∧ inst.call f tx = ok r')) →
+        ∃ r self1, wt self b f = ok (r, self1) := by
   refine ⟨⟨fun e => ok (code e).isBusyOrLocked, fun _ _ => rfl⟩, ?_⟩
   refine ⟨fun self b f => match begin self b with
     | .Err e => ok (.Err e, self)
@@ -3591,7 +3623,7 @@ theorem transaction_assumptions_satisfiable (T F : Type)
       | .Err e => ok (.Err e, self)
       | .Ok (_, v) => match commit inst f tx with
         | .Err e => ok (.Err e, self)
-        | .Ok () => ok (.Ok v, self), ?_⟩
+        | .Ok () => ok (.Ok v, self), ?_, ?_⟩
   intro self b f _
   have hco : ∀ r : core.result.Result T anyhow.Error, ContextOutcome root r r :=
     fun r => ⟨fun x h => h, fun e h => ⟨e, h, rfl⟩⟩
@@ -3634,6 +3666,14 @@ theorem transaction_assumptions_satisfiable (T F : Type)
           rintro ⟨-, rfl⟩; rfl
       | vis i k => simp
       | div => simp
+  · intro self b f h
+    rcases h with ⟨e, hb⟩ | ⟨tx, r', hb, hc⟩
+    · exact ⟨.Err e, self, by simp [hb]⟩
+    · rcases r' with ⟨_, v⟩ | e
+      · cases hcm : commit inst f tx with
+        | Err e => exact ⟨.Err e, self, by simp [hb, hc, hcm]⟩
+        | Ok u => exact ⟨.Ok v, self, by simp [hb, hc, hcm]⟩
+      · exact ⟨.Err e, self, by simp [hb, hc]⟩
 
 /-- A run of `bind x (fun r => ok (r, d))` that returns gives back `d`. -/
 private theorem bind_pair_ok {α D : Type} {x : Result α} {d d1 : D} {r : α}
@@ -3773,7 +3813,26 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
     (access : LoadEntryAccess)
     (post : LoadEntryPost access) (commitTx : LoadEntryCommit)
     (root : anyhow.Error → ErrRoot) :
-    ∃ internal, LoadKeyEntryInternalAssumption inst access post commitTx root internal := by
+    ∃ internal, LoadKeyEntryInternalAssumption inst access post commitTx root internal ∧
+      ∀ self key kt lb uid cp,
+        ((∃ e, access self key kt uid = .Err e) ∨
+         ∃ acc, access self key kt uid = .Ok acc ∧
+          ((∃ e, inst.call cp (acc.descriptor, acc.vector) = ok (.Err e)) ∨
+           (inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
+            ((∃ e, post self key kt uid = .restartFailed e) ∨
+             (∃ tx e, post self key kt uid = .restarted tx ∧
+                rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+                  ok self.conn ∧
+                database.KeystoreDB.load_access_tuple tx (keyIdDescriptor acc.key_id) kt uid =
+                  ok (.Err e)) ∨
+             (∃ tx, LoadEntryReadTx post self key kt uid acc tx ∧
+                rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+                  ok self.conn ∧
+                ((∃ e, database.KeystoreDB.load_key_components tx lb acc.key_id = ok (.Err e)) ∨
+                 (∃ ent, database.KeystoreDB.load_key_components tx lb acc.key_id = ok (.Ok ent) ∧
+                  ((∃ e, commitTx tx = .Err e) ∨
+                   (commitTx tx = .Ok () ∧ ent.id = acc.key_id))))))))) →
+        ∃ r self1, internal self key kt lb uid cp = ok (r, self1) := by
   refine ⟨fun self key kt lb uid cp => do
     let r ← (match access self key kt uid with
       | core.result.Result.Err e => (ok (core.result.Result.Err e) : Result LRes)
@@ -3782,7 +3841,7 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
         match c with
         | core.result.Result.Err e => ok (core.result.Result.Err e)
         | core.result.Result.Ok () => afterCheck post commitTx self key kt lb uid acc)
-    ok (r, self), ?_⟩
+    ok (r, self), ?_, ?_⟩
   intro self key kt lb uid cp r self1 h
   obtain ⟨h, hs⟩ := bind_pair_ok h
   refine ⟨⟨by rw [hs], by rw [hs]⟩, ?_⟩
@@ -3930,36 +3989,56 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
               exact ⟨_, hr, rfl⟩)
           | (subst hcomp'; exact hr)
           | (rw [hcm] at hcm'; exact absurd hcm' (by simp))
+  · intro self key kt lb uid cp h
+    rcases h with ⟨e, ha⟩ | ⟨acc, ha, ⟨e, hc⟩ | ⟨hc, hp⟩⟩
+    · exact ⟨.Err e, self, by simp [ha]⟩
+    · exact ⟨.Err e, self, by simp [ha, hc]⟩
+    · rcases hp with ⟨e, hpost⟩ | ⟨tx, e, hpost, hconn, hlat⟩ | ⟨tx, hrt, hconn, hrc⟩
+      · exact ⟨.Err e, self, by simp [ha, hc, afterCheck, hpost]⟩
+      · exact ⟨.Err e, self, by simp [ha, hc, afterCheck, hpost, hlat, hconn, txConn]⟩
+      · have hread : ∃ r, readCommit commitTx self lb acc tx = ok r := by
+          rcases hrc with ⟨e, hcomp⟩ | ⟨ent, hcomp, ⟨e, hcm⟩ | ⟨hcm, hid⟩⟩
+          · exact ⟨.Err e, by simp [readCommit, txConn, hconn, hcomp]⟩
+          · exact ⟨.Err e, by simp [readCommit, txConn, hconn, hcomp, hcm]⟩
+          · exact ⟨.Ok (acc.key_id, ent), by simp [readCommit, txConn, hconn, hcomp, hcm, hid]⟩
+        obtain ⟨r, hr⟩ := hread
+        rcases hrt.2 with hpost | ⟨hpost, acc', hlat⟩
+        · exact ⟨r, self, by simp [ha, hc, afterCheck, hpost, hr]⟩
+        · exact ⟨r, self, by simp [ha, hc, afterCheck, hpost, hlat, hr]⟩
 
 theorem do_table_size_query_satisfiable (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode) (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
     (wrap : rusqlite.error.Error → anyhow.Error)
     (faithful : ∀ sql, first.walksSql sql → walks (wrap sql) ∧ first.cause (wrap sql) = some sql ∧
       root (wrap sql) = first.rootSql sql ∧ code (wrap sql) = first.codeSql sql) :
-    ∃ dtsq, DoTableSizeQueryAssumption walks code first root dtsq := by
+    ∃ dtsq, DoTableSizeQueryAssumption walks code first root dtsq ∧
+      ∀ self st q ps, ∃ r self1, dtsq self st q ps = ok (r, self1) := by
   let contextual : TableSizeFailure → anyhow.Error
     | .column sql => wrap sql
     | .transaction e => e
   refine ⟨fun self st q ps => match (first self q ps).outcome with
     | .Ok (a, b) => ok (.Ok { storage_type := st, size := a, unused_size := b }, self)
-    | .Err failure => ok (.Err (contextual failure), self), ?_⟩
-  intro self st q ps r self1 h
-  cases hf : (first self q ps).outcome with
-  | Ok p =>
-    obtain ⟨a, b⟩ := p
-    simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp_all, fun e hf' _ => by simp at hf'⟩
-  | Err failure =>
-    simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    refine ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp at hf', fun failure' hf' fin => ?_⟩
-    simp only [core.result.Result.Err.injEq] at hf'
-    subst failure'
-    refine ⟨contextual failure, rfl, ?_⟩
-    cases failure with
-    | column sql => exact faithful sql fin.1
-    | transaction e => rfl
+    | .Err failure => ok (.Err (contextual failure), self), ?_, ?_⟩
+  · intro self st q ps r self1 h
+    cases hf : (first self q ps).outcome with
+    | Ok p =>
+      obtain ⟨a, b⟩ := p
+      simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp_all, fun e hf' _ => by simp at hf'⟩
+    | Err failure =>
+      simp only [hf, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨⟨rfl, rfl⟩, fun a' b' hf' => by simp at hf', fun failure' hf' fin => ?_⟩
+      simp only [core.result.Result.Err.injEq] at hf'
+      subst failure'
+      refine ⟨contextual failure, rfl, ?_⟩
+      cases failure with
+      | column sql => exact faithful sql fin.1
+      | transaction e => rfl
+  · intro self st q ps
+    dsimp only
+    cases (first self q ps).outcome <;> exact ⟨_, self, rfl⟩
 
 open Keystore2Verify.WitnessB4 in
 private theorem blob_component_rows_satisfiable (stock : rusqlite.Connection → Prop)
@@ -3968,8 +4047,38 @@ private theorem blob_component_rows_satisfiable (stock : rusqlite.Connection →
     (scanOk decodes : rusqlite.transaction.Transaction → Std.I64 → Prop)
     (typeFails : BlobTypeReads decodes)
     (intact : rusqlite.transaction.Transaction → Prop) (root : anyhow.Error → ErrRoot) :
-    ∃ lbc, LoadBlobComponentRows stock sqlOwn rows scanOk decodes typeFails intact root
-      lbc := by
+    ∃ lbc, LoadBlobComponentRows stock sqlOwn rows scanOk decodes typeFails intact root lbc ∧
+      ∀ key_id lb tx km pub,
+        database.KeyEntryLoadBits.load_km lb = ok km →
+        database.KeyEntryLoadBits.load_public lb = ok pub →
+        (¬ typeFails tx key_id →
+          (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx key_id) km pub →
+          (km = true → ∀ id b, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+              (id, database.SubComponentType.KEY_BLOB, some b) →
+            ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md)) →
+          ∃ res, lbc key_id lb tx = ok (.Ok res)) ∧
+        ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx key_id) km pub → km = true →
+          ∀ id b x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+              (id, database.SubComponentType.KEY_BLOB, some b) →
+            database.BlobMetaData.load_from_db id tx = ok (.Err x) →
+            ∃ e, lbc key_id lb tx = ok (.Err e)) ∧
+        ((∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1) →
+          (∃ e, root e = ErrRoot.ks Keystore2Verify.Permission.sysError) →
+          ∃ e, lbc key_id lb tx = ok (.Err e)) ∧
+        ((∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+          ¬ LoadedBlobsPresent (rows tx key_id) km pub →
+          (∃ e, root e = ErrRoot.other) →
+          ∃ e, lbc key_id lb tx = ok (.Err e)) ∧
+        (typeFails tx key_id →
+          (∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx key_id) km pub →
+          (km = true → ∀ id b, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+              (id, database.SubComponentType.KEY_BLOB, some b) →
+            ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md)) →
+          (∃ e, root e = ErrRoot.other) →
+          ∃ e, lbc key_id lb tx = ok (.Err e)) := by
   classical
   refine ⟨fun key_id lb tx => do
     let km ← database.KeyEntryLoadBits.load_km lb
@@ -3993,115 +4102,185 @@ private theorem blob_component_rows_satisfiable (stock : rusqlite.Connection →
         else if he : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e) then
           ok (.Err (Classical.choose he))
         else fail .panic
-      | _, _, _ => fail .panic, ?_⟩
-  intro key_id lb tx km pub r _ _ _ hkm hpub h
-  simp only [hkm, hpub, bind_ok] at h
-  by_cases hk : ∀ r ∈ rows tx key_id, KnownSubcomponent r.2.1
-  swap
-  · rw [ite_eq_left hk] at h
-    obtain ⟨e, rfl, he⟩ := errOfClass_spec h
-    exact ⟨fun _ _ hr => (nomatch hr), fun _ _ _ hall => absurd hall hk, fun _ => ⟨e, rfl⟩,
-      fun _ => ⟨e, rfl, fun _ _ _ => he⟩, fun _ _ hall => absurd hall hk,
-      fun _ hall => absurd hall hk⟩
-  rw [ite_eq_right (not_not_intro hk)] at h
-  by_cases hp : LoadedBlobsPresent (rows tx key_id) km pub
-  swap
-  · rw [ite_eq_left hp] at h
-    obtain ⟨e, rfl, he⟩ := errOfClass_spec h
-    exact ⟨fun _ _ hr => (nomatch hr), fun _ _ _ _ hp' => absurd hp' hp, fun _ => ⟨e, rfl⟩,
-      fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
-      fun _ _ _ _ => ⟨e, rfl, fun _ => he⟩, fun _ _ hp' => absurd hp' hp⟩
-  rw [ite_eq_right (not_not_intro hp)] at h
-  obtain ⟨c1, hc1⟩ := certPart_some database.SubComponentType.CERT hp (Or.inl rfl)
-  obtain ⟨c2, hc2⟩ := certPart_some database.SubComponentType.CERT_CHAIN hp (Or.inr rfl)
-  have s1 := certPart_spec hc1
-  have s2 := certPart_spec hc2
-  have hunk : ¬ ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1 :=
-    fun ⟨row, hrow, hu⟩ => hu (hk row hrow)
-  cases hkb : keyPart km (rows tx key_id) with
-  | none =>
-    simp only [hc1, hc2, hkb] at h
-    -- no key blob is loaded, so no metadata is read
-    have hnomd : km = true → ∀ id b, ¬ NewestOf (rows tx key_id)
-        database.SubComponentType.KEY_BLOB (id, database.SubComponentType.KEY_BLOB, some b) := by
-      intro hkmt id b hn
-      rcases keyPart_eq_none.mp hkb with h0 | h0
-      · rw [hkmt] at h0; cases h0
-      · exact h0 ⟨_, hn.1, rfl⟩
-    by_cases htf : typeFails tx key_id
-    · rw [ite_eq_left htf] at h
-      obtain ⟨e, rfl, -⟩ := errOfClass_spec h
-      exact ⟨fun _ _ hr => (nomatch hr), fun _ _ htf' => absurd htf htf', fun _ => ⟨e, rfl⟩,
-        fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
-        fun _ _ _ hkmt id b x hn _ => absurd hn (hnomd hkmt id b)⟩
-    · rw [ite_eq_right htf, Result.ok.injEq] at h
-      subst h
-      have hof : BlobComponentsOf (rows tx key_id) tx km pub
-          (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
-            none, c1, c2) :=
-        ⟨hk, decide_eq_true_iff, iff_of_true rfl (keyPart_eq_none.mp hkb),
-          fun b md hb => by simp at hb, s1.1, s1.2, s2.1, s2.2⟩
-      exact ⟨fun _ res hr => by cases hr; exact hof, fun _ _ _ _ _ _ => ⟨_, rfl, hof⟩,
-        fun htf' => absurd htf' htf, fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
-        fun _ _ _ hkmt id b x hn _ => absurd hn (hnomd hkmt id b)⟩
-  | some kr =>
-    obtain ⟨id, t, ob⟩ := kr
-    have hn := keyPart_eq_some hkb
-    have hno := newest_of_eq_some hn.2
-    cases ob with
-    | none => simp [hc1, hc2, hkb] at h
-    | some b =>
-    simp only [hc1, hc2, hkb] at h
-    -- the newest key blob row of a metadata read is the one of the model
-    have hid : ∀ id' b', NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
-        (id', database.SubComponentType.KEY_BLOB, some b') → id' = id :=
-      fun id' b' hn' => newest_id_eq hn' hno
-    by_cases hm : ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md)
-    · rw [dite_eq_left hm] at h
-      have hnomderr : ∀ id' b' x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
-          (id', database.SubComponentType.KEY_BLOB, some b') →
-          database.BlobMetaData.load_from_db id' tx = ok (.Err x) → False := by
-        intro id' b' x hn' hx
-        rw [hid id' b' hn'] at hx
-        obtain ⟨md, hmd⟩ := hm
-        rw [hmd] at hx
-        simp at hx
+      | _, _, _ => fail .panic, ?_, ?_⟩
+  · intro key_id lb tx km pub r _ _ _ hkm hpub h
+    simp only [hkm, hpub, bind_ok] at h
+    by_cases hk : ∀ r ∈ rows tx key_id, KnownSubcomponent r.2.1
+    swap
+    · rw [ite_eq_left hk] at h
+      obtain ⟨e, rfl, he⟩ := errOfClass_spec h
+      exact ⟨fun _ _ hr => (nomatch hr), fun _ _ _ hall => absurd hall hk, fun _ => ⟨e, rfl⟩,
+        fun _ => ⟨e, rfl, fun _ _ _ => he⟩, fun _ _ hall => absurd hall hk,
+        fun _ hall => absurd hall hk⟩
+    rw [ite_eq_right (not_not_intro hk)] at h
+    by_cases hp : LoadedBlobsPresent (rows tx key_id) km pub
+    swap
+    · rw [ite_eq_left hp] at h
+      obtain ⟨e, rfl, he⟩ := errOfClass_spec h
+      exact ⟨fun _ _ hr => (nomatch hr), fun _ _ _ _ hp' => absurd hp' hp, fun _ => ⟨e, rfl⟩,
+        fun ⟨row, hrow, hu⟩ => absurd (hk row hrow) hu,
+        fun _ _ _ _ => ⟨e, rfl, fun _ => he⟩, fun _ _ hp' => absurd hp' hp⟩
+    rw [ite_eq_right (not_not_intro hp)] at h
+    obtain ⟨c1, hc1⟩ := certPart_some database.SubComponentType.CERT hp (Or.inl rfl)
+    obtain ⟨c2, hc2⟩ := certPart_some database.SubComponentType.CERT_CHAIN hp (Or.inr rfl)
+    have s1 := certPart_spec hc1
+    have s2 := certPart_spec hc2
+    have hunk : ¬ ∃ row ∈ rows tx key_id, ¬ KnownSubcomponent row.2.1 :=
+      fun ⟨row, hrow, hu⟩ => hu (hk row hrow)
+    cases hkb : keyPart km (rows tx key_id) with
+    | none =>
+      simp only [hc1, hc2, hkb] at h
+      -- no key blob is loaded, so no metadata is read
+      have hnomd : km = true → ∀ id b, ¬ NewestOf (rows tx key_id)
+          database.SubComponentType.KEY_BLOB (id, database.SubComponentType.KEY_BLOB, some b) := by
+        intro hkmt id b hn
+        rcases keyPart_eq_none.mp hkb with h0 | h0
+        · rw [hkmt] at h0; cases h0
+        · exact h0 ⟨_, hn.1, rfl⟩
       by_cases htf : typeFails tx key_id
       · rw [ite_eq_left htf] at h
         obtain ⟨e, rfl, -⟩ := errOfClass_spec h
         exact ⟨fun _ _ hr => (nomatch hr), fun _ _ htf' => absurd htf htf', fun _ => ⟨e, rfl⟩,
           fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
-          fun _ _ _ _ id' b' x hn' hx => (hnomderr id' b' x hn' hx).elim⟩
+          fun _ _ _ hkmt id b x hn _ => absurd hn (hnomd hkmt id b)⟩
       · rw [ite_eq_right htf, Result.ok.injEq] at h
         subst h
         have hof : BlobComponentsOf (rows tx key_id) tx km pub
             (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
-              some (b, Classical.choose hm), c1, c2) := by
-          refine ⟨hk, decide_eq_true_iff, iff_of_false (by simp) (fun hc => ?_),
-            fun b' md hb => ?_, s1.1, s1.2, s2.1, s2.2⟩
-          · have h0 := keyPart_eq_none.mpr hc
-            rw [hkb] at h0
-            simp at h0
-          · simp only [Option.some.injEq, Prod.mk.injEq] at hb
-            obtain ⟨rfl, rfl⟩ := hb
-            exact ⟨id, hno, Classical.choose_spec hm⟩
+              none, c1, c2) :=
+          ⟨hk, decide_eq_true_iff, iff_of_true rfl (keyPart_eq_none.mp hkb),
+            fun b md hb => by simp at hb, s1.1, s1.2, s2.1, s2.2⟩
         exact ⟨fun _ res hr => by cases hr; exact hof, fun _ _ _ _ _ _ => ⟨_, rfl, hof⟩,
           fun htf' => absurd htf' htf, fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
-          fun _ _ _ _ id' b' x hn' hx => (hnomderr id' b' x hn' hx).elim⟩
-    · rw [dite_eq_right hm] at h
-      by_cases he : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e)
-      · rw [dite_eq_left he, Result.ok.injEq] at h
-        subst h
-        refine ⟨fun _ _ hr => (nomatch hr), fun _ _ _ _ _ hmd => ?_, fun _ => ⟨_, rfl⟩,
-          fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
-          fun _ _ _ _ id' b' x hn' hx => ⟨_, rfl, fun _ => ?_⟩⟩
-        · exact absurd (hmd hn.1 id b hno) hm
-        · rw [hid id' b' hn'] at hx
-          have hs := (Classical.choose_spec he).symm.trans hx
-          simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
-          rw [hs]
-      · rw [dite_eq_right he] at h
-        simp at h
+          fun _ _ _ hkmt id b x hn _ => absurd hn (hnomd hkmt id b)⟩
+    | some kr =>
+      obtain ⟨id, t, ob⟩ := kr
+      have hn := keyPart_eq_some hkb
+      have hno := newest_of_eq_some hn.2
+      cases ob with
+      | none => simp [hc1, hc2, hkb] at h
+      | some b =>
+      simp only [hc1, hc2, hkb] at h
+      -- the newest key blob row of a metadata read is the one of the model
+      have hid : ∀ id' b', NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+          (id', database.SubComponentType.KEY_BLOB, some b') → id' = id :=
+        fun id' b' hn' => newest_id_eq hn' hno
+      by_cases hm : ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md)
+      · rw [dite_eq_left hm] at h
+        have hnomderr : ∀ id' b' x, NewestOf (rows tx key_id) database.SubComponentType.KEY_BLOB
+            (id', database.SubComponentType.KEY_BLOB, some b') →
+            database.BlobMetaData.load_from_db id' tx = ok (.Err x) → False := by
+          intro id' b' x hn' hx
+          rw [hid id' b' hn'] at hx
+          obtain ⟨md, hmd⟩ := hm
+          rw [hmd] at hx
+          simp at hx
+        by_cases htf : typeFails tx key_id
+        · rw [ite_eq_left htf] at h
+          obtain ⟨e, rfl, -⟩ := errOfClass_spec h
+          exact ⟨fun _ _ hr => (nomatch hr), fun _ _ htf' => absurd htf htf', fun _ => ⟨e, rfl⟩,
+            fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
+            fun _ _ _ _ id' b' x hn' hx => (hnomderr id' b' x hn' hx).elim⟩
+        · rw [ite_eq_right htf, Result.ok.injEq] at h
+          subst h
+          have hof : BlobComponentsOf (rows tx key_id) tx km pub
+              (decide (∃ r ∈ rows tx key_id, r.2.1 = database.SubComponentType.KEY_BLOB),
+                some (b, Classical.choose hm), c1, c2) := by
+            refine ⟨hk, decide_eq_true_iff, iff_of_false (by simp) (fun hc => ?_),
+              fun b' md hb => ?_, s1.1, s1.2, s2.1, s2.2⟩
+            · have h0 := keyPart_eq_none.mpr hc
+              rw [hkb] at h0
+              simp at h0
+            · simp only [Option.some.injEq, Prod.mk.injEq] at hb
+              obtain ⟨rfl, rfl⟩ := hb
+              exact ⟨id, hno, Classical.choose_spec hm⟩
+          exact ⟨fun _ res hr => by cases hr; exact hof, fun _ _ _ _ _ _ => ⟨_, rfl, hof⟩,
+            fun htf' => absurd htf' htf, fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
+            fun _ _ _ _ id' b' x hn' hx => (hnomderr id' b' x hn' hx).elim⟩
+      · rw [dite_eq_right hm] at h
+        by_cases he : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e)
+        · rw [dite_eq_left he, Result.ok.injEq] at h
+          subst h
+          refine ⟨fun _ _ hr => (nomatch hr), fun _ _ _ _ _ hmd => ?_, fun _ => ⟨_, rfl⟩,
+            fun hu => absurd hu hunk, fun _ _ _ hp' => absurd hp hp',
+            fun _ _ _ _ id' b' x hn' hx => ⟨_, rfl, fun _ => ?_⟩⟩
+          · exact absurd (hmd hn.1 id b hno) hm
+          · rw [hid id' b' hn'] at hx
+            have hs := (Classical.choose_spec he).symm.trans hx
+            simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hs
+            rw [hs]
+        · rw [dite_eq_right he] at h
+          simp at h
+  · intro key_id lb tx km pub hkm hpub
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro hntf hk hp hmd
+      obtain ⟨c1, hc1⟩ := certPart_some database.SubComponentType.CERT hp (Or.inl rfl)
+      obtain ⟨c2, hc2⟩ := certPart_some database.SubComponentType.CERT_CHAIN hp (Or.inr rfl)
+      dsimp only
+      rw [hkm, bind_ok, hpub, bind_ok, ite_eq_right (not_not_intro hk),
+        ite_eq_right (not_not_intro hp)]
+      cases hkb : keyPart km (rows tx key_id) with
+      | none =>
+        simp only [hc1, hc2, ite_eq_right hntf]
+        exact ⟨_, rfl⟩
+      | some kr =>
+        obtain ⟨id, t, ob⟩ := kr
+        have hn := keyPart_eq_some hkb
+        have hno := newest_of_eq_some hn.2
+        have hsome := hp _ hno (Or.inl ⟨rfl, hn.1⟩)
+        obtain ⟨b, hb⟩ : ∃ b, ob = some b := Option.isSome_iff_exists.mp hsome
+        subst hb
+        have hmd' := hmd hn.1 id b hno
+        simp only [hc1, hc2, dite_eq_left hmd', ite_eq_right hntf]
+        exact ⟨_, rfl⟩
+    · intro hk hp hkmt id b x hno hmderr
+      obtain ⟨c1, hc1⟩ := certPart_some database.SubComponentType.CERT hp (Or.inl rfl)
+      obtain ⟨c2, hc2⟩ := certPart_some database.SubComponentType.CERT_CHAIN hp (Or.inr rfl)
+      subst hkmt
+      obtain ⟨t, b', hkb⟩ := keyPart_present hp hno
+      have hnomd : ¬ ∃ md, database.BlobMetaData.load_from_db id tx = ok (.Ok md) := by
+        rintro ⟨md, hmd⟩
+        rw [hmd] at hmderr
+        simp at hmderr
+      have herr : ∃ e, database.BlobMetaData.load_from_db id tx = ok (.Err e) := ⟨x, hmderr⟩
+      dsimp only
+      rw [hkm, bind_ok, hpub, bind_ok, ite_eq_right (not_not_intro hk),
+        ite_eq_right (not_not_intro hp)]
+      simp only [hc1, hc2, hkb, dite_eq_right hnomd, dite_eq_left herr]
+      exact ⟨_, rfl⟩
+    · intro hunk herr
+      have hnk : ¬ ∀ row ∈ rows tx key_id, KnownSubcomponent row.2.1 := fun h => by
+        obtain ⟨row, hrow, hu⟩ := hunk
+        exact hu (h row hrow)
+      dsimp only
+      rw [hkm, bind_ok, hpub, bind_ok, ite_eq_left hnk]
+      simp only [errOfClass, dite_eq_left herr]
+      exact ⟨_, rfl⟩
+    · intro hk hnp herr
+      dsimp only
+      rw [hkm, bind_ok, hpub, bind_ok, ite_eq_right (not_not_intro hk), ite_eq_left hnp]
+      simp only [errOfClass, dite_eq_left herr]
+      exact ⟨_, rfl⟩
+    · intro htf hk hp hmd herr
+      obtain ⟨c1, hc1⟩ := certPart_some database.SubComponentType.CERT hp (Or.inl rfl)
+      obtain ⟨c2, hc2⟩ := certPart_some database.SubComponentType.CERT_CHAIN hp (Or.inr rfl)
+      dsimp only
+      rw [hkm, bind_ok, hpub, bind_ok, ite_eq_right (not_not_intro hk),
+        ite_eq_right (not_not_intro hp)]
+      cases hkb : keyPart km (rows tx key_id) with
+      | none =>
+        simp only [hc1, hc2, ite_eq_left htf, errOfClass, dite_eq_left herr]
+        exact ⟨_, rfl⟩
+      | some kr =>
+        obtain ⟨id, t, ob⟩ := kr
+        have hn := keyPart_eq_some hkb
+        have hno := newest_of_eq_some hn.2
+        have hsome := hp _ hno (Or.inl ⟨rfl, hn.1⟩)
+        obtain ⟨b, hb⟩ : ∃ b, ob = some b := Option.isSome_iff_exists.mp hsome
+        subst hb
+        have hmd' := hmd hn.1 id b hno
+        simp only [hc1, hc2, dite_eq_left hmd', ite_eq_left htf, errOfClass, dite_eq_left herr]
+        exact ⟨_, rfl⟩
 
 open Keystore2Verify.WitnessB4 in
 theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
@@ -4114,14 +4293,46 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
     (faithful : ∀ tx key lb row sql, typeFails.reached tx key lb = some (row, sql) →
       typeFails.cause (wrap sql) = some sql ∧ root (wrap sql) = .other) :
     ∃ lbc, LoadBlobComponentsAssumption stock sqlOwn rows scanOk decodes typeFails intact root
-      lbc ∧ ∀ tx id lb row sql, typeFails.reached tx id lb = some (row, sql) →
-        lbc id lb tx = ok (.Err (wrap sql)) := by
+      lbc ∧
+      (∀ tx id lb row sql, typeFails.reached tx id lb = some (row, sql) →
+        lbc id lb tx = ok (.Err (wrap sql))) ∧
+      ∀ id lb tx km pub, typeFails.reached tx id lb = none →
+        database.KeyEntryLoadBits.load_km lb = ok km →
+        database.KeyEntryLoadBits.load_public lb = ok pub →
+        (¬ typeFails tx id →
+          (∀ row ∈ rows tx id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx id) km pub →
+          (km = true → ∀ bid b, NewestOf (rows tx id) database.SubComponentType.KEY_BLOB
+              (bid, database.SubComponentType.KEY_BLOB, some b) →
+            ∃ md, database.BlobMetaData.load_from_db bid tx = ok (.Ok md)) →
+          ∃ res, lbc id lb tx = ok (.Ok res)) ∧
+        ((∀ row ∈ rows tx id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx id) km pub → km = true →
+          ∀ bid b x, NewestOf (rows tx id) database.SubComponentType.KEY_BLOB
+              (bid, database.SubComponentType.KEY_BLOB, some b) →
+            database.BlobMetaData.load_from_db bid tx = ok (.Err x) →
+            ∃ e, lbc id lb tx = ok (.Err e)) ∧
+        ((∃ row ∈ rows tx id, ¬ KnownSubcomponent row.2.1) →
+          (∃ e, root e = ErrRoot.ks Keystore2Verify.Permission.sysError) →
+          ∃ e, lbc id lb tx = ok (.Err e)) ∧
+        ((∀ row ∈ rows tx id, KnownSubcomponent row.2.1) →
+          ¬ LoadedBlobsPresent (rows tx id) km pub →
+          (∃ e, root e = ErrRoot.other) →
+          ∃ e, lbc id lb tx = ok (.Err e)) ∧
+        (typeFails tx id →
+          (∀ row ∈ rows tx id, KnownSubcomponent row.2.1) →
+          LoadedBlobsPresent (rows tx id) km pub →
+          (km = true → ∀ bid b, NewestOf (rows tx id) database.SubComponentType.KEY_BLOB
+              (bid, database.SubComponentType.KEY_BLOB, some b) →
+            ∃ md, database.BlobMetaData.load_from_db bid tx = ok (.Ok md)) →
+          (∃ e, root e = ErrRoot.other) →
+          ∃ e, lbc id lb tx = ok (.Err e)) := by
   classical
-  obtain ⟨base, baseSpec⟩ := blob_component_rows_satisfiable stock sqlOwn rows scanOk decodes
-    typeFails intact root
+  obtain ⟨base, baseSpec, baseRet⟩ := blob_component_rows_satisfiable stock sqlOwn rows scanOk
+    decodes typeFails intact root
   refine ⟨fun id lb tx => match typeFails.reached tx id lb with
     | none => base id lb tx
-    | some (_, sql) => ok (.Err (wrap sql)), ⟨?_, ?_⟩, ?_⟩
+    | some (_, sql) => ok (.Err (wrap sql)), ⟨?_, ?_⟩, ?_, ?_⟩
   · intro id lb tx km pub r hc ho hi hkm hpub hr
     cases hh : typeFails.reached tx id lb with
     | none =>
@@ -4140,6 +4351,8 @@ theorem load_blob_components_satisfiable (stock : rusqlite.Connection → Prop)
     simpa [hh] using hr.symm
   · intro tx id lb row sql reached
     simp only [reached]
+  · intro id lb tx km pub hnone hkm hpub
+    simpa only [hnone] using baseRet id lb tx km pub hkm hpub
 
 /-- The checked conversion of a successful sample satisfies the clock contract. -/
 theorem boot_clock_satisfiable (clock : Database.BootClockRead) (success : clock.status.val = 0) :
@@ -4155,10 +4368,12 @@ theorem map_seed_panic_satisfiable {S : Type} (seed : Result S) :
 open database.perboot in
 theorem token_replace_satisfiable :
     ∃ replace, DatabasePerboot.TokenReplaceAssumption
-      (id : (AuthTokenId → Option AuthTokenEntryWrap) → _) replace := by
+      (id : (AuthTokenId → Option AuthTokenEntryWrap) → _) replace ∧
+      ∀ s e, ∃ old next, replace s e = ok (old, next) := by
   classical
   refine ⟨fun s e => ok (s (DatabasePerboot.idOf e.auth_token),
-    fun k => if k = DatabasePerboot.idOf e.auth_token then some e else s k), ?_⟩
+    fun k => if k = DatabasePerboot.idOf e.auth_token then some e else s k), ?_,
+    fun _ _ => ⟨_, _, rfl⟩⟩
   intro s e old next h
   simp only [Result.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
@@ -4267,7 +4482,8 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
       WalkedContextAssumption (fun _ => True) id id ctx ∧
       Enforcements.CtxKeepsWalkAssumption (fun _ => True) (fun _ => True) ctx ∧
       Enforcements.CheckAndUpdateKeyUsageCountAssumption run (fun _ => True)
-        (fun db => hasGc db.1) (fun _ => True) id f := by
+        (fun db => hasGc db.1) (fun _ => True) id f ∧
+      ∀ db key_id, ∃ r db', f db key_id = ok (r, db') := by
   dsimp only
   let stepCell : Enforcements.SqlUsageCell → Enforcements.SqlUsageCell
     | .int n => .int (if n > 0 then n - 1 else n)
@@ -4286,21 +4502,24 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
     | .noLimit | .exhausted => ok (.Err (.ks (.Km INVALID_KEY_BLOB)), state db k)
     | .failed c => ok (.Err c, state db k)
     | _ => ok (.Ok (), state db k), ⟨fun _ _ _ => rfl, fun x _ _ => ⟨x, rfl, rfl⟩⟩,
-    fun _ _ _ _ _ => trivial, ?_⟩
-  intro db k r db' h
-  dsimp only at *
-  refine ⟨fun hr => ?_, fun hr => ?_, fun c hr => ?_, fun input _ hi => ?_⟩
-  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+    fun _ _ _ _ _ => trivial, ?_, ?_⟩
+  · intro db k r db' h
+    dsimp only at *
+    refine ⟨fun hr => ?_, fun hr => ?_, fun c hr => ?_, fun input _ hi => ?_⟩
+    · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+        exact ⟨_, h.1.symm, trivial, rfl⟩
+    · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
+        exact h.1.symm
+    · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
       exact ⟨_, h.1.symm, trivial, rfl⟩
-  · rcases hr with hr | hr <;> simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h <;>
-      exact h.1.symm
-  · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
-    exact ⟨_, h.1.symm, trivial, rfl⟩
-  · by_cases last : input.selected.val = 1 <;>
-      simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
-      rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last]
-    intro cell _
-    cases cell <;> simp [stepCell, Enforcements.SqlUsageSignedStep]
+    · by_cases last : input.selected.val = 1 <;>
+        simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
+        rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last]
+      intro cell _
+      cases cell <;> simp [stepCell, Enforcements.SqlUsageSignedStep]
+  · intro db k
+    dsimp only
+    cases (first db.1 k).branch <;> exact ⟨_, _, rfl⟩
 
 /-- For every observation of the connection, its class, the database file, the candidates (rows of
 the user: the quotient of the namespace by 100000, rounded toward zero, is the user, as the query
@@ -4318,7 +4537,8 @@ theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection �
       ∀ p ∈ ks, p.2.val.tdiv 100000 = user.val) :
     ∃ (storedBound : database.KeystoreDB → Std.I64 → utils.SecureUserId → Prop), ∃ f,
       Maintenance.GetAppUidsAffectedBySidAssumption (Err := Unit) stock sqlOwn intact
-        (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f := by
+        (fun _ => True) (fun _ => ErrRoot.other) candidates bound storedBound f ∧
+      ∀ db user sid, ∃ r db', f db user sid = ok (r, db') := by
   classical
   let sel : database.KeystoreDB → utils.SecureUserId → List (Std.I64 × utils.AppUid) →
       List utils.AppUid := fun db sid ks =>
@@ -4331,18 +4551,26 @@ theorem get_app_uids_affected_by_sid_satisfiable (stock : rusqlite.Connection �
     | none => ok (.Err (), db)
     | some ks => if h : ks.length ≤ Std.Usize.max then
         ok (.Ok (alloc.vec.Vec.from (sel db sid ks) ((hlen db sid ks).trans h)), db)
-      else ok (.Err (), db), ?_⟩
-  intro db user sid r db' hf
-  refine ⟨fun hn => ?_, fun ks hk _ _ _ =>
-    ⟨hc _ _ _ hk, fun id u b _ hb => by simp [hb], fun _ hl => ?_⟩⟩
-  · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
-    exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
-  · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
-    refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
-    · rw [alloc.vec.Vec.from_val]
-      exact List.nodup_dedup _
-    · rw [alloc.vec.Vec.from_val]
-      simp [sel, List.mem_dedup]
+      else ok (.Err (), db), ?_, ?_⟩
+  · intro db user sid r db' hf
+    refine ⟨fun hn => ?_, fun ks hk _ _ _ =>
+      ⟨hc _ _ _ hk, fun id u b _ hb => by simp [hb], fun _ hl => ?_⟩⟩
+    · simp only [hn, Result.ok.injEq, Prod.mk.injEq] at hf
+      exact ⟨(), hf.1.symm, fun _ => ⟨trivial, rfl⟩⟩
+    · simp only [hk, hl, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at hf
+      refine ⟨_, hf.1.symm, ?_, fun u => ?_⟩
+      · rw [alloc.vec.Vec.from_val]
+        exact List.nodup_dedup _
+      · rw [alloc.vec.Vec.from_val]
+        simp [sel, List.mem_dedup]
+  · intro db user sid
+    dsimp only
+    cases candidates db user with
+    | none => exact ⟨_, _, rfl⟩
+    | some ks =>
+      by_cases h : ks.length ≤ Std.Usize.max
+      · simp only [dite_eq_left h]; exact ⟨_, _, rfl⟩
+      · simp only [dite_eq_right h]; exact ⟨_, _, rfl⟩
 
 /-- The error at which a listing or a count stops is determined by the two observations. -/
 theorem phaseErr_unique {Err : Type} {l d : Option (core.result.Result Unit Err)} {e1 e2 : Err}
@@ -4366,7 +4594,8 @@ theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
     (entries : database.KeystoreDB →
       android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
       List String) :
-    ∃ f, Service.ListKeyEntriesAssumption walks root legacy dbList entries f := by
+    ∃ f, Service.ListKeyEntriesAssumption walks root legacy dbList entries f ∧
+      ∀ db d ns cursor, ∃ r db', f db d ns cursor = ok (r, db') := by
   classical
   refine ⟨fun db d ns cursor =>
     if he : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e then
@@ -4378,7 +4607,7 @@ theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
     else
       ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
         (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
-    ?_, ?_⟩
+    ⟨?_, ?_⟩, ?_⟩
   · intro db d ns cursor v db' h
     simp only at h
     split at h
@@ -4407,6 +4636,13 @@ theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
     simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
     rw [phaseErr_unique (Classical.choose_spec hex) he] at h
     exact ⟨e, h.1.symm, hw, rfl⟩
+  · intro db d ns cursor
+    dsimp only
+    by_cases he : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e
+    · rw [dite_eq_left he]
+      exact ⟨_, _, rfl⟩
+    · rw [dite_eq_right he]
+      split <;> exact ⟨_, _, rfl⟩
 
 /-- For every observation of walkable errors, classifier, outcomes of the two phases and entries,
 a model of `count_key_entries` that returns the error at which the phases stop when there is one
@@ -4423,7 +4659,8 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     (entries : database.KeystoreDB →
       android_system_keystore2.aidl.android.system.keystore2.Domain.Domain → Std.I64 →
       List String) :
-    ∃ f, Service.CountKeyEntriesAssumption walks root legacy dbCount entries f := by
+    ∃ f, Service.CountKeyEntriesAssumption walks root legacy dbCount entries f ∧
+      ∀ db d ns, ∃ r db', f db d ns = ok (r, db') := by
   classical
   refine ⟨fun db d ns =>
     if he : ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e then
@@ -4431,7 +4668,7 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     else if h : ((entries db d ns).dedup.length : Int) ≤ Std.I32.max then
       ok (.Ok (Std.I32.ofIntCore ((entries db d ns).dedup.length : Int)
         (by constructor <;> scalar_tac)), db)
-    else ok (.Ok 0#i32, db), ?_, ?_⟩
+    else ok (.Ok 0#i32, db), ⟨?_, ?_⟩, ?_⟩
   · intro db d ns n db' hf hle
     simp only at hf
     split at hf
@@ -4443,6 +4680,13 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
     rw [phaseErr_unique (Classical.choose_spec hex) he] at h
     exact ⟨e, h.1.symm, hw, rfl⟩
+  · intro db d ns
+    dsimp only
+    by_cases he : ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e
+    · rw [dite_eq_left he]
+      exact ⟨_, _, rfl⟩
+    · rw [dite_eq_right he]
+      split <;> exact ⟨_, _, rfl⟩
 
 end Keystore2Verify.WitnessC4
 
@@ -4464,6 +4708,7 @@ neither 16 nor 32 bytes, and otherwise vectors of zeros of the lengths that
 together, and every call that the key-size cases allow to succeed succeeds. -/
 theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 → Bool) :
     ∃ enc, Utils.AesGcmEncryptKeyAssumption ivGen enc ∧ EcCrypto.AesGcmEncryptLenAssumption enc ∧
+      (∀ m k, ∃ r, enc m k = ok r) ∧
       ∀ m k, ivGen m k = true → (k.length = 16 ∨ k.length = 32) → ∃ v, enc m k = ok (.Ok v) := by
   have h16 : 16 ≤ Std.Usize.max := by scalar_tac
   have h12 : 12 ≤ Std.Usize.max := by scalar_tac
@@ -4476,7 +4721,7 @@ theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 �
       if k.length = 16 ∨ k.length = 32 then
         ok (.Ok (zv m.length m.property, zv 12 h12, zv 16 h16))
       else ok (.Err .InvalidKeyLength)
-    else ok (.Err .RandomNumberGenerationFailed), ?_, ?_, ?_⟩
+    else ok (.Err .RandomNumberGenerationFailed), ?_, ?_, ?_, ?_⟩
   · intro m k r h
     refine ⟨fun hg => ?_, fun hg h1 h2 => ?_⟩
     · simp only [hg, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
@@ -4489,6 +4734,9 @@ theorem aes_gcm_encrypt_key_satisfiable (ivGen : Slice Std.U8 → Slice Std.U8 �
         core.result.Result.Ok.injEq, reduceCtorEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     simp [hzv, Slice.length]
+  · intro m k
+    by_cases hg : ivGen m k = true <;> by_cases hk : k.length = 16 ∨ k.length = 32 <;>
+      simp [hg, hk]
   · intro m k hg hk
     exact ⟨(zv m.length m.property, zv 12 h12, zv 16 h16), by simp only [hg, hk, ↓reduceIte]⟩
 
@@ -4514,14 +4762,14 @@ failed read), the model returns the atoms `storageAtoms stat`: one atom per succ
 storage type that was read, with its two sizes. -/
 theorem pull_storage_stats_satisfiable (stat : Storage.Storage → Option (Std.I32 × Std.I32)) :
     ∃ f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot),
-      MetricsStore.PullStorageStatsAssumption stat f := by
+      MetricsStore.PullStorageStatsAssumption stat f ∧ ∃ v, f = ok (.Ok v) := by
   have hl : (MetricsStore.storageAtoms stat).length ≤ Std.Usize.max := by
     have h1 : (MetricsStore.storageAtoms stat).length ≤ 14 := by
       unfold MetricsStore.storageAtoms
       exact (List.length_filterMap_le _ _).trans (by simp [MetricsStore.pulledStorageTypes])
     have : (14 : Nat) ≤ Std.Usize.max := by scalar_tac
     omega
-  refine ⟨ok (.Ok (alloc.vec.Vec.from (MetricsStore.storageAtoms stat) hl)), ?_⟩
+  refine ⟨ok (.Ok (alloc.vec.Vec.from (MetricsStore.storageAtoms stat) hl)), ?_, _, rfl⟩
   intro r hr
   simp only [Result.ok.injEq] at hr
   exact ⟨_, hr.symm, alloc.vec.Vec.from_val _ _⟩
@@ -4620,9 +4868,10 @@ theorem aes_gcm_open_satisfiable
     ∃ dec : Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
         Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error),
       LegacyBlob.AesGcmOpenAssumption ok gcmOpen dec ∧
-      EcCrypto.AesGcmDecryptLenAssumption ok dec := by
+      EcCrypto.AesGcmDecryptLenAssumption ok dec ∧
+      ∀ data iv tag key, ∃ r, dec data iv tag key = ok r := by
   refine ⟨gcmModel gcmOpen hlen, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => ?_⟩,
-    fun data iv tag key p hp => ?_⟩
+    fun data iv tag key p hp => ?_, ?_⟩
   · unfold gcmModel at hp
     split at hp
     · rename_i m hm
@@ -4643,6 +4892,9 @@ theorem aes_gcm_open_satisfiable
       subst hp
       exact ⟨_, rfl, by simp [Slice.length, hlen _ _ _ _ _ hm]⟩
     · simp at hp
+  · intro data iv tag key
+    unfold gcmModel
+    split <;> exact ⟨_, rfl⟩
 
 end Keystore2Verify.WitnessC1
 
