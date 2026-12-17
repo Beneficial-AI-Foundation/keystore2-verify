@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::decode_alias`
@@ -103,35 +104,37 @@ private lemma u8_shiftLeft_6_of_le_3 (x : Std.U8) (hx : x.val ≤ 3) :
     change UScalar.shiftLeft_IScalar 3#u8 6#i32 = ok 192#u8
     simp [UScalar.shiftLeft_IScalar, UScalar.shiftLeft]; rfl
 
-private lemma bad_encoding_done (root : anyhow.Error → ErrRoot)
+private lemma bad_encoding_ctx_spec (root : anyhow.Error → ErrRoot)
     (detail : anyhow.Error → ExternalsMore.ErrDetail)
-    (hmsg : MessageSpecs)
     (hctx : LegacyErrCtxSpec root String)
-    (hdet : LegacyErrDetailCtxSpec detail String)
-    (msg : Str) :
-    ∃ e,
+    (hdet : LegacyErrDetailCtxSpec detail String) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket legacy_blob.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay
+      (core.result.Result.Err (T := String) legacy_blob.Error.BadEncoding) s
+      ⦃ (r : core.result.Result String anyhow.Error) =>
+        ∃ e, r = core.result.Result.Err e ∧ root e = ErrRoot.other ∧
+          detail e = ExternalsMore.ErrDetail.legacy legacy_blob.Error.BadEncoding ⦄ := by
+  obtain ⟨e1, hc1, hroot1⟩ := hctx.2 legacy_blob.Error.BadEncoding s
+  obtain ⟨e2, hc2, hdet2⟩ := hdet.2 legacy_blob.Error.BadEncoding s
+  have heq : e1 = e2 := by
+    rw [hc1] at hc2
+    simpa only [Std.Result.ok.injEq, core.result.Result.Err.injEq] using hc2
+  exact Keystore2Verify.SpecStyle.spec_of_ok hc1 ⟨e1, rfl, hroot1, heq ▸ hdet2⟩
+
+private lemma decode_alias_loop_unfold (iter : core.str.iter.Bytes)
+    (multi : Option Std.U8) (s : alloc.vec.Vec Std.U8) :
+    decode_alias_loop iter multi s =
       (do
-        let a ← core.fmt.Arguments.from_str_nonconst msg
-        let s1 ← alloc.fmt.format a
-        let s2 ← core.hint.must_use s1
-        let r ← core.result.Result.Insts.AnyhowContext.context
-          (anyhow.context.ext.StdError.Blanket legacy_blob.Error.Insts.CoreErrorError)
-          alloc.string.String.Insts.CoreFmtDisplay
-          (core.result.Result.Err (T := String) legacy_blob.Error.BadEncoding) s2
-        ok (ControlFlow.done (α := core.str.iter.Bytes × (Option Std.U8) × (alloc.vec.Vec Std.U8)) r)) =
-      ok (ControlFlow.done (core.result.Result.Err (T := String) e)) ∧
-      root e = ErrRoot.other ∧ detail e = .legacy legacy_blob.Error.BadEncoding := by
-  obtain ⟨hfmt, hfrom⟩ := hmsg
-  obtain ⟨a, ha⟩ := hfrom msg
-  obtain ⟨s1, hs1⟩ := hfmt a
-  have hs2 : core.hint.must_use s1 = ok s1 := rfl
-  obtain ⟨e1, hc1, hroot1⟩ := hctx.2 legacy_blob.Error.BadEncoding s1
-  obtain ⟨e2, hc2, hdet2⟩ := hdet.2 legacy_blob.Error.BadEncoding s1
-  have heq : e1 = e2 := by rw [hc1] at hc2; simpa using hc2
-  subst heq
-  refine ⟨e1, ?_, hroot1, hdet2⟩
-  rw [ha]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]; rw [hs2]; erw [Std.bind_ok]
-  rw [hc1]; erw [Std.bind_ok]
+        let res ← decode_alias_loop.body iter multi s
+        match res with
+        | ControlFlow.cont (iter1, multi1, s1) => decode_alias_loop iter1 multi1 s1
+        | ControlFlow.done r => ok r) := by
+  conv_lhs => unfold decode_alias_loop; rw [loop]
+  dsimp only
+  congr 1; funext res; cases res with
+  | cont x => rfl
+  | done r => rfl
 
 private lemma decode_alias_loop_run
     (root : anyhow.Error → ErrRoot) (detail : anyhow.Error → ExternalsMore.ErrDetail)
@@ -161,70 +164,57 @@ private lemma decode_alias_loop_run
     obtain ⟨o, iter1, hnext_eq, hnil, _⟩ := hnext iter
     obtain ⟨ho, _⟩ := hnil hview
     subst ho
+    rw [decode_alias_loop_unfold]
+    unfold decode_alias_loop.body
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq as ⟨p, hp⟩
+    rcases p with ⟨o', iter1'⟩
+    simp only [Prod.mk.injEq] at hp
+    obtain ⟨rfl, rfl⟩ := hp
     cases multi with
     | some m =>
-      have hdn : decodeNat ((some m).map (·.val)) (([] : List Std.U8).map (·.val)) (s.val.map (·.val)) = none := rfl
+      have hdn : decodeNat ((some m).map (·.val)) (([] : List Std.U8).map (·.val))
+          (s.val.map (·.val)) = none := rfl
       obtain ⟨hctx, hdet⟩ := hbad_ctx hdn
-      obtain ⟨e, hdone, hroot, hdetail⟩ := bad_encoding_done root detail hmsg hctx hdet
-        (toStr "keystore2/src/legacy_blob.rs:360: could not decode filename.")
-      have hbody : decode_alias_loop.body iter (some m) s =
-          ok (ControlFlow.done (core.result.Result.Err e)) := by
-        unfold decode_alias_loop.body
-        simp only [hnext_eq, bind_ok, uncurry_apply_pair, core.option.Option.is_some,
-          Option.isSome_some, ↓reduceIte]
-        exact hdone
-      have hloop : decode_alias_loop iter (some m) s = ok (core.result.Result.Err e) := by
-        unfold decode_alias_loop
-        rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-      exact Keystore2Verify.SpecStyle.spec_of_ok hloop ⟨hroot, Or.inl ⟨hdn, hdetail⟩⟩
+      obtain ⟨hfmt, hfrom⟩ := hmsg
+      have := bad_encoding_ctx_spec root detail hctx hdet
+      simp only [Option.isSome_some, ↓reduceIte]
+      step; step; step; step as ⟨r, e, hr, hroot, hdetail⟩
+      subst hr
+      step*
     | none =>
       have hdn : decodeNat ((none : Option Std.U8).map (·.val)) (([] : List Std.U8).map (·.val))
           (s.val.map (·.val)) = some (s.val.map (·.val)) := rfl
       obtain ⟨hutf, hctxu, hdetu⟩ := hok_ctx (s.val.map (·.val)) hdn
       obtain ⟨hfmt, hfrom⟩ := hmsg
       obtain ⟨r, hr, hrok, hrerr⟩ := hutf s
-      obtain ⟨a, ha⟩ := hfrom
-        (toStr "keystore2/src/legacy_blob.rs:363: encoded alias was not valid UTF-8.")
-      obtain ⟨s1, hs1⟩ := hfmt a
-      have hs2 : core.hint.must_use s1 = ok s1 := rfl
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+      subst r'
       cases r with
       | Ok str =>
         have hstr_bytes := hrok str rfl
-        have hc := hctxu.1 str s1
-        have hbody : decode_alias_loop.body iter none s =
-            ok (ControlFlow.done (core.result.Result.Ok str)) := by
-          unfold decode_alias_loop.body
-          simp only [hnext_eq, bind_ok, uncurry_apply_pair, core.option.Option.is_some,
-            Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          rw [hr]; erw [Std.bind_ok]; rw [ha]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-          rw [hs2]; erw [Std.bind_ok]; rw [hc]; erw [Std.bind_ok]
-        have hloop : decode_alias_loop iter none s = ok (core.result.Result.Ok str) := by
-          unfold decode_alias_loop
-          rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-        exact Keystore2Verify.SpecStyle.spec_of_ok hloop
-          ⟨s.val.map (·.val), hdn, by rw [hstr_bytes]⟩
+        have := fun s1 => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctxu.1 str s1)
+        step; step; step; step as ⟨res, hres⟩
+        subst hres
+        step*
       | Err u =>
         have hnvalid := hrerr u rfl
         have hnex : ¬ ∃ str, (utf8Bytes str).map (·.val) = s.val.map (·.val) := by
           rintro ⟨str, hstr⟩
           exact hnvalid ⟨str, (List.map_injective_iff.mpr u8_val_inj) hstr⟩
         have hdetu' := hdetu hnex
-        obtain ⟨e1, hc1, hroot1⟩ := hctxu.2 u s1
-        obtain ⟨e2, hc2, hdet2⟩ := hdetu'.2 u s1
-        have heq : e1 = e2 := by rw [hc1] at hc2; simpa using hc2
-        subst heq
-        have hbody : decode_alias_loop.body iter none s =
-            ok (ControlFlow.done (core.result.Result.Err e1)) := by
-          unfold decode_alias_loop.body
-          simp only [hnext_eq, bind_ok, uncurry_apply_pair, core.option.Option.is_some,
-            Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          rw [hr]; erw [Std.bind_ok]; rw [ha]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-          rw [hs2]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
-        have hloop : decode_alias_loop iter none s = ok (core.result.Result.Err e1) := by
-          unfold decode_alias_loop
-          rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-        exact Keystore2Verify.SpecStyle.spec_of_ok hloop
-          ⟨hroot1, Or.inr ⟨s.val.map (·.val), hdn, hnex, u, hdet2⟩⟩
+        have := fun s1 =>
+          let ⟨e1, hc1, hroot1⟩ := hctxu.2 u s1
+          let ⟨e2, hc2, hdet2⟩ := hdetu'.2 u s1
+          let heq : e1 = e2 := by rw [hc1] at hc2; simpa only [Std.Result.ok.injEq,
+            core.result.Result.Err.injEq] using hc2
+          Keystore2Verify.SpecStyle.spec_of_ok
+            (p := fun r => ∃ e, r = core.result.Result.Err e ∧ root e = ErrRoot.other ∧
+              detail e = ExternalsMore.ErrDetail.utf8 u)
+            hc1 ⟨e1, rfl, hroot1, heq ▸ hdet2⟩
+        step; step; step; step as ⟨res, e, hres, hroot, hdet⟩
+        subst hres
+        step*
   | cons c rest ih =>
     intro iter multi s hview hlen hbad_ctx hok_ctx
     obtain ⟨o, iter1, hnext_eq, _, hcons⟩ := hnext iter
@@ -234,117 +224,164 @@ private lemma decode_alias_loop_run
       have : s.length = s.val.length := rfl
       simp only [List.length_cons] at hlen
       omega
+    rw [decode_alias_loop_unfold]
     cases multi with
     | some m =>
       by_cases h1 : 48 ≤ c.val ∧ c.val ≤ 111
-      · have hge48 : 48#u8 ≤ c := by scalar_tac
-        have hle111 : c ≤ 111#u8 := by scalar_tac
-        obtain ⟨i, hi, hiv, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-          (UScalar.sub_spec (x := c) (y := 48#u8) (by scalar_tac))
-        obtain ⟨s1, hpush, hs1_val⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-          (alloc.vec.Vec.push_spec s (m ||| i) hpush_bound)
-        have hbody : decode_alias_loop.body iter (some m) s =
-            ok (ControlFlow.cont (iter1, none, s1)) := by
+      · have hbody : decode_alias_loop.body iter (some m) s
+            ⦃ cf => ∃ (i : Std.U8) (s1 : alloc.vec.Vec Std.U8),
+              cf = ControlFlow.cont (iter1, none, s1) ∧
+              i.val = c.val - 48 ∧ s1.val = s.val ++ [m ||| i] ⦄ := by
           unfold decode_alias_loop.body
-          simp only [hnext_eq, bind_ok, uncurry_apply_pair, hge48, hle111, ↓reduceIte, hi, lift, hpush]
-        have hstep : decode_alias_loop iter (some m) s = decode_alias_loop iter1 none s1 := by
-          unfold decode_alias_loop
-          conv_lhs => rw [loop]
-          dsimp only; rw [hbody]; erw [Std.bind_ok]
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq
+            as ⟨o', iter1', ho', hiter1⟩
+          subst o'; subst iter1'
+          split
+          · rename_i heq; cases heq
+          · rename_i c' heq; cases heq
+            split_ifs
+            all_goals first | (exfalso; scalar_tac) | (
+              step with UScalar.sub_spec (x := c) (y := 48#u8) (by scalar_tac) as ⟨i, hiv, _⟩
+              simp only [Std.lift, bind_ok]
+              step with alloc.vec.Vec.push_spec s (m ||| i) hpush_bound as ⟨s1, hs1_val⟩
+              exact ⟨i, s1, rfl, hiv, hs1_val⟩)
+        step with hbody as ⟨cf, i, s1, hcf, hiv, hs1_val⟩
+        subst hcf
         have hdn_eq :
             decodeNat ((some m).map (·.val)) ((c :: rest).map (·.val)) (s.val.map (·.val)) =
-            decodeNat ((none : Option Std.U8).map (·.val)) (rest.map (·.val)) (s1.val.map (·.val)) := by
-          simp only [Option.map_some, Option.map_none, List.map_cons, decodeNat, h1, and_self, ↓reduceIte,
-            hs1_val, List.map_append, List.map_nil]
+            decodeNat ((none : Option Std.U8).map (·.val)) (rest.map (·.val))
+              (s1.val.map (·.val)) := by
+          simp only [Option.map_some, Option.map_none, List.map_cons, decodeNat, h1, and_self,
+            ↓reduceIte, hs1_val, List.map_append, List.map_nil]
           have hor : (m ||| i).val = m.val ||| (c.val - 48) := by
-            rw [UScalar.val_or, hiv]; rfl
+            rw [UScalar.val_or, hiv]
           rw [hor]
-        rw [hstep, hdn_eq]
-        exact ih iter1 none s1 hview1
-          (by rw [hs1_val]; simp only [List.length_append, List.length_cons, List.length_nil] at hlen ⊢; omega)
+        rw [hdn_eq]
+        dsimp only
+        step with ih iter1 none s1 hview1
+          (by rw [hs1_val]; simp only [List.length_append, List.length_cons,
+            List.length_nil] at hlen ⊢; omega)
           (fun h => hbad_ctx (by rwa [hdn_eq]))
           (fun acc h => hok_ctx acc (by rwa [hdn_eq]))
-      · have hdn : decodeNat ((some m).map (·.val)) ((c :: rest).map (·.val)) (s.val.map (·.val)) = none := by
+        exact result_post
+      · have hdn : decodeNat ((some m).map (·.val)) ((c :: rest).map (·.val))
+            (s.val.map (·.val)) = none := by
           simp only [Option.map_some, List.map_cons, decodeNat, h1, ↓reduceIte]
         obtain ⟨hctx, hdet⟩ := hbad_ctx hdn
-        obtain ⟨e, hdone, hroot, hdetail⟩ := bad_encoding_done root detail hmsg hctx hdet
-          (toStr "keystore2/src/legacy_blob.rs:355: could not decode filename.")
-        have hbody : decode_alias_loop.body iter (some m) s =
-            ok (ControlFlow.done (core.result.Result.Err e)) := by
+        obtain ⟨hfmt, hfrom⟩ := hmsg
+        have := bad_encoding_ctx_spec root detail hctx hdet
+        have hbody : decode_alias_loop.body iter (some m) s
+            ⦃ cf => ∃ e, cf = ControlFlow.done (core.result.Result.Err e) ∧
+              root e = ErrRoot.other ∧
+              detail e = ExternalsMore.ErrDetail.legacy legacy_blob.Error.BadEncoding ⦄ := by
           unfold decode_alias_loop.body
-          simp only [hnext_eq, bind_ok, uncurry_apply_pair]
-          split_ifs
-          all_goals first | (exfalso; scalar_tac) | exact hdone
-        have hloop : decode_alias_loop iter (some m) s = ok (core.result.Result.Err e) := by
-          unfold decode_alias_loop
-          rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-        exact Keystore2Verify.SpecStyle.spec_of_ok hloop ⟨hroot, Or.inl ⟨hdn, hdetail⟩⟩
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq
+            as ⟨o', iter1', ho', hiter1⟩
+          subst o'; subst iter1'
+          split
+          · rename_i heq; cases heq
+          · rename_i c' heq; cases heq
+            split_ifs
+            all_goals first | (exfalso; scalar_tac) | (
+              step; step; step; step as ⟨r, e, hr, hroot, hdetail⟩
+              subst hr; exact ⟨e, rfl, hroot, hdetail⟩)
+        step with hbody as ⟨cf, e, hcf, hroot, hdetail⟩
+        subst hcf
+        step*
     | none =>
       by_cases h43 : 43 ≤ c.val ∧ c.val ≤ 46
-      · have hn48 : ¬ (48#u8 ≤ c) := by scalar_tac
-        have hge43 : 43#u8 ≤ c := by scalar_tac
-        have hle46 : c ≤ 46#u8 := by scalar_tac
-        obtain ⟨i, hi, hiv, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-          (UScalar.sub_spec (x := c) (y := 43#u8) (by scalar_tac))
-        have hi_le : i.val ≤ 3 := by rw [hiv]; scalar_tac
-        obtain ⟨i1, hi1, hi1v⟩ := u8_shiftLeft_6_of_le_3 i hi_le
-        have hbody : decode_alias_loop.body iter none s =
-            ok (ControlFlow.cont (iter1, some i1, s)) := by
+      · have hbody : decode_alias_loop.body iter none s
+            ⦃ cf => ∃ (i : Std.U8) (i1 : Std.U8),
+              cf = ControlFlow.cont (iter1, some i1, s) ∧
+              i.val = c.val - 43 ∧ i1.val = i.val <<< 6 ⦄ := by
           unfold decode_alias_loop.body
-          simp only [hnext_eq, bind_ok, uncurry_apply_pair, hn48, hge43, hle46, ↓reduceIte, hi, hi1]
-        have hstep : decode_alias_loop iter none s = decode_alias_loop iter1 (some i1) s := by
-          unfold decode_alias_loop
-          conv_lhs => rw [loop]
-          dsimp only; rw [hbody]; erw [Std.bind_ok]
+          step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq
+            as ⟨o', iter1', ho', hiter1⟩
+          subst o'; subst iter1'
+          split
+          · rename_i heq; cases heq
+          · rename_i c' heq; cases heq
+            split_ifs
+            all_goals first | (exfalso; scalar_tac) | (
+              step with UScalar.sub_spec (x := c) (y := 43#u8) (by scalar_tac) as ⟨i, hiv, _⟩
+              have hi_le : i.val ≤ 3 := by rw [hiv]; scalar_tac
+              have hsh_spec : i <<< 6#i32 ⦃ (i1 : Std.U8) => i1.val = i.val <<< 6 ⦄ :=
+                Keystore2Verify.SpecStyle.spec_iff_ok.mpr (u8_shiftLeft_6_of_le_3 i hi_le)
+              step with hsh_spec as ⟨i1, hi1v⟩
+              exact ⟨i, i1, rfl, hiv, hi1v⟩)
+        step with hbody as ⟨cf, i, i1, hcf, hiv, hi1v⟩
+        subst hcf
         have hdn_eq :
-            decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val)) (s.val.map (·.val)) =
+            decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val))
+              (s.val.map (·.val)) =
             decodeNat ((some i1).map (·.val)) (rest.map (·.val)) (s.val.map (·.val)) := by
-          simp only [Option.map_none, Option.map_some, List.map_cons, decodeNat, h43, and_self, ↓reduceIte]
-          have hsh : i1.val = (c.val - 43) <<< 6 := by rw [hi1v, hiv]; rfl
+          simp only [Option.map_none, Option.map_some, List.map_cons, decodeNat, h43, and_self,
+            ↓reduceIte]
+          have hsh : i1.val = (c.val - 43) <<< 6 := by rw [hi1v, hiv]
           rw [hsh]
-        rw [hstep, hdn_eq]
-        exact ih iter1 (some i1) s hview1
+        rw [hdn_eq]
+        dsimp only
+        step with ih iter1 (some i1) s hview1
           (by simp only [List.length_cons] at hlen; omega)
           (fun h => hbad_ctx (by rwa [hdn_eq]))
           (fun acc h => hok_ctx acc (by rwa [hdn_eq]))
+        exact result_post
       · by_cases h48 : 48 ≤ c.val ∧ c.val ≤ 126
-        · obtain ⟨s1, hpush, hs1_val⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-            (alloc.vec.Vec.push_spec s c hpush_bound)
-          have hbody : decode_alias_loop.body iter none s =
-              ok (ControlFlow.cont (iter1, none, s1)) := by
+        · have hbody : decode_alias_loop.body iter none s
+              ⦃ cf => ∃ (s1 : alloc.vec.Vec Std.U8),
+                cf = ControlFlow.cont (iter1, none, s1) ∧ s1.val = s.val ++ [c] ⦄ := by
             unfold decode_alias_loop.body
-            simp only [hnext_eq, bind_ok, uncurry_apply_pair]
-            split_ifs
-            all_goals first | (exfalso; scalar_tac) | simp [hpush]
-          have hstep : decode_alias_loop iter none s = decode_alias_loop iter1 none s1 := by
-            unfold decode_alias_loop
-            conv_lhs => rw [loop]
-            dsimp only; rw [hbody]; erw [Std.bind_ok]
+            step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq
+              as ⟨o', iter1', ho', hiter1⟩
+            subst o'; subst iter1'
+            split
+            · rename_i heq; cases heq
+            · rename_i c' heq; cases heq
+              split_ifs
+              all_goals first | (exfalso; scalar_tac) | (
+                step with alloc.vec.Vec.push_spec s c hpush_bound as ⟨s1, hs1_val⟩
+                exact ⟨s1, rfl, hs1_val⟩)
+          step with hbody as ⟨cf, s1, hcf, hs1_val⟩
+          subst hcf
           have hdn_eq :
-              decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val)) (s.val.map (·.val)) =
-              decodeNat ((none : Option Std.U8).map (·.val)) (rest.map (·.val)) (s1.val.map (·.val)) := by
+              decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val))
+                (s.val.map (·.val)) =
+              decodeNat ((none : Option Std.U8).map (·.val)) (rest.map (·.val))
+                (s1.val.map (·.val)) := by
             simp only [Option.map_none, List.map_cons, decodeNat, h43, h48, and_self, ↓reduceIte,
               hs1_val, List.map_append, List.map_nil]
-          rw [hstep, hdn_eq]
-          exact ih iter1 none s1 hview1
-            (by rw [hs1_val]; simp only [List.length_append, List.length_cons, List.length_nil] at hlen ⊢; omega)
+          rw [hdn_eq]
+          dsimp only
+          step with ih iter1 none s1 hview1
+            (by rw [hs1_val]; simp only [List.length_append, List.length_cons,
+              List.length_nil] at hlen ⊢; omega)
             (fun h => hbad_ctx (by rwa [hdn_eq]))
             (fun acc h => hok_ctx acc (by rwa [hdn_eq]))
-        · have hdn : decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val)) (s.val.map (·.val)) = none := by
+          exact result_post
+        · have hdn : decodeNat ((none : Option Std.U8).map (·.val)) ((c :: rest).map (·.val))
+              (s.val.map (·.val)) = none := by
             simp only [Option.map_none, List.map_cons, decodeNat, h43, h48, ↓reduceIte]
           obtain ⟨hctx, hdet⟩ := hbad_ctx hdn
-          obtain ⟨e, hdone, hroot, hdetail⟩ := bad_encoding_done root detail hmsg hctx hdet
-            (toStr "keystore2/src/legacy_blob.rs:355: could not decode filename.")
-          have hbody : decode_alias_loop.body iter none s =
-              ok (ControlFlow.done (core.result.Result.Err e)) := by
+          obtain ⟨hfmt, hfrom⟩ := hmsg
+          have := bad_encoding_ctx_spec root detail hctx hdet
+          have hbody : decode_alias_loop.body iter none s
+              ⦃ cf => ∃ e, cf = ControlFlow.done (core.result.Result.Err e) ∧
+                root e = ErrRoot.other ∧
+                detail e = ExternalsMore.ErrDetail.legacy legacy_blob.Error.BadEncoding ⦄ := by
             unfold decode_alias_loop.body
-            simp only [hnext_eq, bind_ok, uncurry_apply_pair]
-            split_ifs
-            all_goals first | (exfalso; scalar_tac) | exact hdone
-          have hloop : decode_alias_loop iter none s = ok (core.result.Result.Err e) := by
-            unfold decode_alias_loop
-            rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-          exact Keystore2Verify.SpecStyle.spec_of_ok hloop ⟨hroot, Or.inl ⟨hdn, hdetail⟩⟩
+            step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext_eq
+              as ⟨o', iter1', ho', hiter1⟩
+            subst o'; subst iter1'
+            split
+            · rename_i heq; cases heq
+            · rename_i c' heq; cases heq
+              split_ifs
+              all_goals first | (exfalso; scalar_tac) | (
+                step; step; step; step as ⟨r, e, hr, hroot, hdetail⟩
+                subst hr; exact ⟨e, rfl, hroot, hdetail⟩)
+          step with hbody as ⟨cf, e, hcf, hroot, hdetail⟩
+          subst hcf
+          step*
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::decode_alias`**
 
@@ -402,31 +439,28 @@ theorem decode_alias_spec (nm : Str) (root : anyhow.Error → ErrRoot)
               detail e = .legacy legacy_blob.Error.BadEncoding) ∨
             ∃ acc, decodeNat none (nm.val.map (·.val)) [] = some acc ∧
               (¬ ∃ s, (utf8Bytes s).map (·.val) = acc) ∧ ∃ u, detail e = .utf8 u) ⦄ := by
-  obtain ⟨it, hit, hview⟩ := hbytes nm
+  unfold decode_alias
+  have hbytes_spec : core.str.Str.bytes nm ⦃ (it : StrBytesIter) => view it = nm.val ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hbytes nm)
+  step with hbytes_spec as ⟨it, hview⟩
   have hlen : (alloc.vec.Vec.new Std.U8).val.length + nm.val.length ≤ Std.Usize.max := by
     have h0 : (alloc.vec.Vec.new Std.U8).val.length = 0 := rfl
     have hnm : nm.val.length ≤ Std.Usize.max := nm.property
     omega
-  have hrun := decode_alias_loop_run root detail view hnext hmsg nm.val it none
+  step with decode_alias_loop_run root detail view hnext hmsg nm.val it none
     (alloc.vec.Vec.new Std.U8) hview hlen
     (fun h => ⟨hctx h, hdet h⟩)
-    (fun acc h => ⟨hutf acc h, hctxu acc h, hdetu acc h⟩)
-  obtain ⟨res, hloop, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hrun
-  unfold decode_alias
-  rw [hit]; erw [Std.bind_ok]
-  refine Keystore2Verify.SpecStyle.spec_of_ok hloop ?_
+    (fun acc h => ⟨hutf acc h, hctxu acc h, hdetu acc h⟩) as ⟨res, hpost⟩
   cases res with
   | Err e => exact hpost
   | Ok str =>
-    obtain ⟨acc, hdn, hstr_acc⟩ := hpost
-    refine ⟨acc, hdn, hstr_acc, fun a hnm_enc _ => ?_⟩
+    dsimp only at hpost
+    change decodeNat none (nm.val.map (·.val)) [] = some ((utf8Bytes str).map (·.val)) at hpost
+    refine ⟨(utf8Bytes str).map (·.val), hpost, rfl, fun a hnm_enc _ => ?_⟩
     have hdn_enc := decodeNat_encodeAlias (utf8Bytes a) []
     rw [← hnm_enc] at hdn_enc
     simp only [List.nil_append] at hdn_enc
-    change decodeNat none (nm.val.map (·.val)) [] = some acc at hdn
-    rw [hdn_enc] at hdn
-    have hacc : acc = (utf8Bytes a).map (·.val) := by simpa using hdn.symm
-    rw [hacc] at hstr_acc
-    exact utf8Bytes_map_val_inj hstr_acc
+    rw [hdn_enc] at hpost
+    exact utf8Bytes_map_val_inj (Option.some.inj hpost).symm
 
 end keystore2.legacy_blob.LegacyBlobLoader

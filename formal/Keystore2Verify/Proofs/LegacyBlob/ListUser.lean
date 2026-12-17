@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
 import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
@@ -18,62 +19,6 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 open std.fs.ReadDir.Insts renaming
   CoreIterTraitsIteratorIteratorResultDirEntryError.next → readDirNext
-
-private lemma utf8Bytes_append' (a b : String) :
-    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
-      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
-  unfold Keystore2Verify.ExternalsMore.utf8Bytes
-  simp [String.toByteArray_append]
-
-private lemma userPath_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_user_path_name self user = ok r ∧ view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
-  have hsz : Std.Isize.max ≤ Std.Usize.max := by
-    rcases System.Platform.numBits_eq with h | h <;>
-      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  refine ⟨r, ?_, by rw [hvr, hvq]; rfl⟩
-  unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
-
-private lemma retry_ok {F T : Type}
-    (inst : core.ops.function.Fn F Unit (core.result.Result T core.io.error.Error)) (f : F)
-    (r : core.result.Result T core.io.error.Error)
-    (hr : inst.call f () = ok r)
-    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) :
-    with_retry_interrupted inst f = ok r := by
-  unfold with_retry_interrupted with_retry_interrupted_loop
-  rw [loop]
-  simp only [with_retry_interrupted_loop.body, hr, bind_ok]
-  cases r with
-  | Ok v => simp
-  | Err e =>
-    obtain ⟨k, hek, hne⟩ := hk e rfl
-    have hek' : core.io.error.Error.kind e = ok k := hek
-    simp only [hek', bind_ok]
-    cases k <;> first
-      | exact absurd rfl hne
-      | simp
 
 private lemma userDirTerminalStep_unique
     {dirLast1 dirLast2 dirEnd1 dirEnd2 : std.fs.ReadDir}
@@ -122,6 +67,19 @@ private lemma userDirTerminalStep_unique
       obtain ⟨hrest, hlast⟩ := ih it1 rest2 ⟨hp1, hl1, hne1⟩ ⟨hp2', hl2, hne2⟩
       exact ⟨by rw [hrest], hlast⟩
 
+private lemma list_user_loop_unfold (iter : std.fs.ReadDir) (result : alloc.vec.Vec String) :
+    list_user_loop iter result =
+      (do
+        let res ← list_user_loop.body iter result
+        match res with
+        | ControlFlow.cont (iter1, result1) => list_user_loop iter1 result1
+        | ControlFlow.done r => ok r) := by
+  conv_lhs => unfold list_user_loop; rw [loop]
+  dsimp only
+  congr 1; funext res; cases res with
+  | cont x => rfl
+  | done r => rfl
+
 private lemma list_user_loop_run
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8)
@@ -147,63 +105,64 @@ private lemma list_user_loop_run
     intro dir acc hpre hmsg_ctx _ _ _
     simp only [List.map_nil, NextPrefix] at hpre
     subst hpre
-    rcases hlast_cases with rfl | ⟨e, rfl, hioroot⟩
-    · have hbody : list_user_loop.body dirLast acc = ok (ControlFlow.done (core.result.Result.Ok acc)) := by
-        unfold list_user_loop.body
-        rw [hlast]; erw [Std.bind_ok]; rfl
-      have hloop : list_user_loop dirLast acc = ok (core.result.Result.Ok acc) := by
-        unfold list_user_loop
-        rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-      exact Keystore2Verify.SpecStyle.spec_of_ok hloop
-        ⟨fun _ => ⟨acc, rfl, by simp⟩, fun _ h => (by cases h)⟩
+    rw [list_user_loop_unfold]
+    unfold list_user_loop.body
+    rcases hlast_cases with rfl | ⟨eio, rfl, hioroot⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlast as ⟨p, hp⟩
+      rcases p with ⟨o, dir1⟩
+      simp only [Prod.mk.injEq] at hp
+      obtain ⟨rfl, rfl⟩ := hp
+      step*
+      exact ⟨⟨acc, rfl, by simp only [List.filterMap_nil, List.map_nil, List.append_nil]⟩,
+        fun _ h => (by cases h)⟩
     · obtain ⟨⟨hfmt, hfrom⟩, hioctx⟩ := hmsg_ctx (Or.inr (by simp))
-      obtain ⟨a, ha⟩ := hfrom (toStr
-        "keystore2/src/legacy_blob.rs:1027: Trying to access dir entry")
-      obtain ⟨s, hs⟩ := hfmt a
-      have hs1 : core.hint.must_use s = ok s := rfl
-      have hfromfs : ExternalsMore.IoFromFs e :=
+      have hfromfs : ExternalsMore.IoFromFs eio :=
         Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨dirLast, dirEnd, hlast⟩)))))
-      obtain ⟨e', hc, hroot_e'⟩ := hioctx.2 e s hfromfs
-      have hroot_io : rootIo e = ErrRoot.other := (hioroot e hfromfs).2
-      have hbody : list_user_loop.body dirLast acc = ok (ControlFlow.done (core.result.Result.Err e')) := by
-        unfold list_user_loop.body
-        simp only [hlast, bind_ok, uncurry_apply_pair]
-        rw [ha]; erw [Std.bind_ok]; rw [hs]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-        rw [hc]; erw [Std.bind_ok]
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from]
-        simp
-      have hloop : list_user_loop dirLast acc = ok (core.result.Result.Err e') := by
-        unfold list_user_loop
-        rw [loop]; dsimp only; rw [hbody]; erw [Std.bind_ok]
-      exact Keystore2Verify.SpecStyle.spec_of_ok hloop
-        ⟨fun h => (by cases h), fun _ _ => ⟨e', rfl, by rw [hroot_e', hroot_io]⟩⟩
+      have := fun s => (hioctx.2 eio s hfromfs).elim fun e' h =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo eio)
+          h.1 ⟨e', rfl, h.2⟩
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlast as ⟨p, hp⟩
+      rcases p with ⟨o, dir1⟩
+      simp only [Prod.mk.injEq] at hp
+      obtain ⟨rfl, rfl⟩ := hp
+      step; step; step; step as ⟨r, e', hr, hroot⟩
+      subst hr
+      have hrootO : root e' = ErrRoot.other := hroot.trans (hioroot eio hfromfs).2
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      · exact e'
+      · rfl
+      · exact ⟨fun h => (by cases h), fun _ _ => ⟨e', r_post, hrootO⟩⟩
   | cons d rest ih =>
     intro dir acc ⟨dir1, hnext, hpre'⟩ hmsg_ctx hos hfn hcap
     obtain ⟨⟨hfmt, hfrom⟩, hioctx⟩ := hmsg_ctx (Or.inl (by simp))
     have hos' : OsStrToStrSpec osBytes := hos (by simp)
     obtain ⟨os, os', hfname, hosderef, hostostr⟩ := hfn d (by simp)
-    obtain ⟨a, ha⟩ := hfrom (toStr
-      "keystore2/src/legacy_blob.rs:1027: Trying to access dir entry")
-    obtain ⟨s, hs⟩ := hfmt a
-    have hs1 : core.hint.must_use s = ok s := rfl
-    have hc := hioctx.1 ExternalsMore.DropSafe.string d s
+    have := fun s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+      (hioctx.1 ExternalsMore.DropSafe.string d s)
+    rw [list_user_loop_unfold]
+    unfold list_user_loop.body
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext as ⟨p, hp⟩
+    rcases p with ⟨o, dir1'⟩
+    simp only [Prod.mk.injEq] at hp
+    obtain ⟨rfl, hdir1⟩ := hp
+    subst dir1'
+    dsimp only [okEntry]
+    step; step; step; step as ⟨r, hr⟩
+    subst hr
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfname as ⟨fn, hfn'⟩
+    subst fn
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hosderef as ⟨os1, hos1⟩
+    subst os1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hostostr as ⟨o1, ho1⟩
+    subst o1
     cases hnm : nm d with
     | none =>
-      have hbody : list_user_loop.body dir acc = ok (ControlFlow.cont (dir1, acc)) := by
-        unfold list_user_loop.body
-        simp only [hnext, bind_ok, okEntry, uncurry_apply_pair]
-        rw [ha]; erw [Std.bind_ok]; rw [hs]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-        rw [hc]; erw [Std.bind_ok]
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        rw [hfname]; erw [Std.bind_ok]; rw [hosderef]; erw [Std.bind_ok]
-        rw [hostostr, hnm]; erw [Std.bind_ok]
-      have hstep : list_user_loop dir acc = list_user_loop dir1 acc := by
-        unfold list_user_loop
-        conv_lhs => rw [loop]
-        dsimp only; rw [hbody]; erw [Std.bind_ok]
-      rw [hstep]
+      simp only [bind_ok]
       have hfm : (d :: rest).filterMap nm = rest.filterMap nm := by simp [hnm]
       rw [hfm]
       exact ih dir1 acc hpre'
@@ -219,8 +178,6 @@ private lemma list_user_loop_run
         simp [hnm] at hostostr
       obtain ⟨str, hstr_bytes⟩ := hvalid
       have hstr_eq : utf8Bytes str = f.val := by rw [hstr_bytes, hf_bytes]
-      have htostr : alloc.string.ToString.Blanket.to_string Str.Insts.CoreFmtDisplay f = ok str :=
-        hts.1 f str hstr_eq
       have hfm : (d :: rest).filterMap nm = f :: rest.filterMap nm := by simp [hnm]
       have hcap' : acc.val.length + (f :: rest.filterMap nm).length ≤ Std.Usize.max := by
         rw [← hfm]; exact hcap (by simp [hfm])
@@ -228,35 +185,22 @@ private lemma list_user_loop_run
         have : acc.length = acc.val.length := rfl
         simp only [List.length_cons] at hcap'
         omega
-      obtain ⟨acc1, hpush, hacc1_val⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-        (alloc.vec.Vec.push_spec acc str hpush_bound)
-      have hbody : list_user_loop.body dir acc = ok (ControlFlow.cont (dir1, acc1)) := by
-        unfold list_user_loop.body
-        simp only [hnext, bind_ok, okEntry, uncurry_apply_pair]
-        rw [ha]; erw [Std.bind_ok]; rw [hs]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-        rw [hc]; erw [Std.bind_ok]
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        rw [hfname]; erw [Std.bind_ok]; rw [hosderef]; erw [Std.bind_ok]
-        rw [hostostr, hnm]; erw [Std.bind_ok]; dsimp only
-        rw [htostr]; erw [Std.bind_ok]; rw [hpush]; erw [Std.bind_ok]
-      have hstep : list_user_loop dir acc = list_user_loop dir1 acc1 := by
-        unfold list_user_loop
-        conv_lhs => rw [loop]
-        dsimp only; rw [hbody]; erw [Std.bind_ok]
-      rw [hstep]
-      have hres := ih dir1 acc1 hpre'
+      step with StepAdapters.to_string_str_spec hts f str hstr_eq as ⟨s2, hs2⟩
+      subst s2
+      step with alloc.vec.Vec.push_spec acc str hpush_bound as ⟨acc1, hacc1_val⟩
+      step with ih dir1 acc1 hpre'
         (fun _ => ⟨⟨hfmt, hfrom⟩, hioctx⟩) (fun _ => hos')
         (fun d' hd' => hfn d' (by simp [hd']))
         (fun _ => by
           rw [hacc1_val]
           simp only [List.length_append, List.length_cons, List.length_nil] at hcap' ⊢
-          omega)
-      obtain ⟨res, hloop_eq, hok, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hres
-      refine Keystore2Verify.SpecStyle.spec_of_ok hloop_eq ⟨fun hl => ?_, herr⟩
+          omega) as ⟨res, hok, herr⟩
+      refine ⟨fun hl => ?_, herr⟩
       obtain ⟨v, hv_eq, hv_map⟩ := hok hl
       refine ⟨v, hv_eq, ?_⟩
       rw [hv_map, hacc1_val, hfm]
-      simp [hstr_eq]
+      simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc,
+        List.singleton_append, hstr_eq]
 
 private lemma list_user_err_arm (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (path : std.path.PathBuf) (e : IoError)
@@ -275,17 +219,12 @@ private lemma list_user_err_arm (root : anyhow.Error → ErrRoot) (rootIo : IoEr
         alloc.string.String.Insts.CoreFmtDisplay (core.result.Result.Err e) s1)
       ⦃ (result : core.result.Result (alloc.vec.Vec String) anyhow.Error) =>
       ∃ e', result = .Err e' ∧ root e' = ErrRoot.other ⦄ := by
-  have hnd : core.fmt.rt.Argument.new_debug std.path.PathBuf.Insts.CoreFmtDebug path =
-      ok (() : core.fmt.rt.Argument) := rfl
-  have han : ∀ (a : Std.Array core.fmt.rt.Argument 1#usize),
-      core.fmt.Arguments.new arr a = ok (() : core.fmt.Arguments) := fun _ => rfl
-  obtain ⟨s, hs⟩ := hfmt ()
-  have hs1 : core.hint.must_use s = ok s := rfl
-  obtain ⟨e', hc, hroot_e'⟩ := hioctx.2 e s hfromfs
-  have hroot_io : rootIo e = ErrRoot.other := (hioroot e hfromfs).2
-  rw [hnd]; erw [Std.bind_ok]; rw [han]; erw [Std.bind_ok]
-  rw [hs]; erw [Std.bind_ok]; rw [hs1]; erw [Std.bind_ok]
-  exact Keystore2Verify.SpecStyle.spec_of_ok hc ⟨e', rfl, by rw [hroot_e', hroot_io]⟩
+  have := fun s => (hioctx.2 e s hfromfs).elim fun e' h =>
+    Keystore2Verify.SpecStyle.spec_of_ok
+      (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo e)
+      h.1 ⟨e', rfl, h.2⟩
+  step*
+  exact ⟨_, ‹_›, Eq.trans ‹_› (hioroot e hfromfs).2⟩
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::list_user`**
 
@@ -353,7 +292,8 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
       | .Ok v => ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListed nm rd v
       | .Err e' => root e' = ErrRoot.other ∧
           ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListingFailed rd ⦄ := by
-  obtain ⟨path, hpath, hvpath⟩ := userPath_ok pview view hps self user hlen
+  unfold list_user
+  step with make_user_path_name_spec pview view hps self user hlen as ⟨path, hvpath⟩
   obtain ⟨q, hq, hvq⟩ := hps.2.2.2.2.1 path
   have hq_bytes : pview q = userDirBytes (view self.path) user := by rw [hvq, hvpath]
   obtain ⟨rd, hrd_call, hcontract⟩ := hrd
@@ -362,35 +302,32 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
     intro rd' h'
     have h1 := h' q hq_bytes
     rw [hrd_q] at h1
-    simpa using h1.symm
+    simpa only [Std.Result.ok.injEq] using h1.symm
   have hcall :
       legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
         path () = ok rd := by
     unfold legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
-    rw [hq]; erw [Std.bind_ok]
+    simp only [hq, bind_ok]
     exact hrd_q
-  have hretry :
-      with_retry_interrupted
-        legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError
-        path = ok rd := by
-    refine retry_ok _ path rd hcall ?_
-    intro e he
-    obtain ⟨k, hk, hne, _, _⟩ := hcontract.1 e he
-    exact ⟨k, hk, hne⟩
-  unfold list_user
-  rw [hpath]; erw [Std.bind_ok]; rw [hretry]; erw [Std.bind_ok]
+  step with with_retry_interrupted_spec
+    legacy_blob.LegacyBlobLoader.list_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError
+    ExternalsMore.DropSafe.pathBuf path rd hcall
+    (fun e he => by obtain ⟨k, hk, hne, _, _⟩ := hcontract.1 e he; exact ⟨k, hk, hne⟩)
+    as ⟨rd', hrd'⟩
+  subst rd'
   cases rd with
   | Err e =>
-    dsimp only
     obtain ⟨k, hk, _, hnf, hoth⟩ := hcontract.1 e rfl
-    have hk' : core.io.error.Error.kind e = ok k := hk
-    rw [hk']; erw [Std.bind_ok]
+    have hk0 : core.io.error.Error.kind e = ok k := hk
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk0 as ⟨ek, hek⟩
+    subst ek
     by_cases hknf : k = ioNotFound
-    · subst hknf
+    · have hknf' : k = core.io.error.ErrorKind.NotFound := hknf
+      subst hknf'
       obtain ⟨v, hv_eq, hv_empty⟩ := hnf rfl
-      have hv_eq' : alloc.vec.Vec.Insts.CoreDefaultDefault.default String = ok v := hv_eq
-      rw [hv_eq']; erw [Std.bind_ok]
-      refine Keystore2Verify.SpecStyle.spec_of_ok rfl ?_
+      have hv_eq0 : alloc.vec.Vec.Insts.CoreDefaultDefault.default String = ok v := hv_eq
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hv_eq0 as ⟨v', hv'⟩
+      subst v'
       intro rd' hrd'
       rw [hrd_uniq rd' hrd']
       exact Or.inl ⟨e, rfl, hk, hv_empty⟩
@@ -399,11 +336,13 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
         Or.inr (Or.inr (Or.inr (Or.inl ⟨std.path.Path, _, q, hrd_q⟩)))
       cases k <;> first
         | exact absurd rfl hknf
-        | (obtain ⟨res, hres, e', rfl, hroot'⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-             (list_user_err_arm root rootIo path e hfromfs hfmt hioctx hioroot _)
-           refine Keystore2Verify.SpecStyle.spec_of_ok hres ⟨hroot', fun rd' hrd' => ?_⟩
-           rw [hrd_uniq rd' hrd']
-           exact Or.inl ⟨e, _, rfl, hk, hknf⟩)
+        | exact Aeneas.Std.WP.spec_mono
+            (list_user_err_arm root rootIo path e hfromfs hfmt hioctx hioroot _)
+            (fun res ⟨e', hres, hroot'⟩ => by
+              subst hres
+              refine ⟨hroot', fun rd' hrd' => ?_⟩
+              rw [hrd_uniq rd' hrd']
+              exact Or.inl ⟨e, _, rfl, hk, hknf⟩)
   | Ok dir =>
     obtain ⟨pre, dirLast, last, dirEnd, hpre, hlast, _, hlast_cases, hmsg_ctx, hos, hfn, hcap⟩ :=
       hcontract.2 dir rfl
@@ -419,23 +358,23 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
           max 4 (2 * (pre.filterMap nm).length) * sz.val := Nat.le_mul_of_pos_right _ hsz_pos
       have h0 : (alloc.vec.Vec.new String).val.length = 0 := rfl
       omega
-    obtain ⟨res, hloop_eq, hok, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-      (list_user_loop_run root rootIo osBytes nm hps.2.2.2.2.2.2.2.2 dirLast dirEnd last
-        hlast hlast_cases pre dir (alloc.vec.Vec.new String) hpre hmsg_ctx hos hfn hcap_len)
+    step with list_user_loop_run root rootIo osBytes nm hps.2.2.2.2.2.2.2.2 dirLast dirEnd last
+      hlast hlast_cases pre dir (alloc.vec.Vec.new String) hpre hmsg_ctx hos hfn hcap_len
+      as ⟨res, hok, herr⟩
     have hstep0 : UserDirTerminalStep dir pre dirLast last dirEnd := by
       refine ⟨hpre, hlast, fun d h => ?_⟩
       rcases hlast_cases with hl | ⟨_, hl, _⟩ <;> rw [hl] at h <;> cases h
     rcases hlast_cases with hl | ⟨e, hl, _⟩
     · obtain ⟨v, rfl, hv_map⟩ := hok hl
-      refine Keystore2Verify.SpecStyle.spec_of_ok hloop_eq ?_
       intro rd' hrd'
       rw [hrd_uniq rd' hrd']
       refine Or.inr ⟨dir, rfl, fun pre' dirLast' last' dirEnd' hstep' => ?_⟩
       obtain ⟨rfl, hlast_eq⟩ := userDirTerminalStep_unique pre dir pre' hstep0 hstep'
       refine ⟨by rw [← hlast_eq, hl], ?_⟩
-      simpa using hv_map
+      have h0 : (alloc.vec.Vec.new String).val = [] := rfl
+      simpa only [h0, List.map_nil, List.nil_append] using hv_map
     · obtain ⟨e', rfl, hroot'⟩ := herr e hl
-      refine Keystore2Verify.SpecStyle.spec_of_ok hloop_eq ⟨hroot', fun rd' hrd' => ?_⟩
+      refine ⟨hroot', fun rd' hrd' => ?_⟩
       rw [hrd_uniq rd' hrd']
       refine Or.inr ⟨dir, rfl, fun pre' dirLast' last' dirEnd' hstep' => ?_⟩
       obtain ⟨_, hlast_eq⟩ := userDirTerminalStep_unique pre dir pre' hstep0 hstep'

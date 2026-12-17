@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.LegacyBlob.DecodeAlias
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::extract_legacy_alias`
@@ -36,12 +37,19 @@ theorem extract_legacy_alias_spec (hik : IsKeystoreAliasContract) (encoded_alias
       (hasKnownPrefix encoded_alias.val = true → result = none) ∧
       (hasKnownPrefix encoded_alias.val = false →
         (∀ a, r = .Ok a → result = some a) ∧ (∀ e, r = .Err e → result = none)) ⦄ := by
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hik encoded_alias)
   unfold extract_legacy_alias
-  rw [hik encoded_alias]
-  cases hp : hasKnownPrefix encoded_alias.val
-  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    rw [hdec hp]
-    cases r <;> simp [Aeneas.Std.WP.spec_ok]
-  · simp [Aeneas.Std.WP.spec_ok]
+  step as ⟨b, hb⟩
+  subst hb
+  split
+  · step*
+  · rename_i hbf
+    have hpf := Bool.eq_false_iff.mpr hbf
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hdec hpf)
+    step as ⟨r', hr'⟩
+    subst hr'
+    cases r' <;> step*
+    exact ⟨fun h => absurd h hbf,
+      fun _ => ⟨fun _ ha => (by cases ha; rfl), fun _ he => (by cases he)⟩⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader

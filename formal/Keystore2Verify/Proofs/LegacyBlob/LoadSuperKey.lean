@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Specs.Defs.EcCrypto
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
 
 /-!
@@ -20,67 +21,95 @@ open Keystore2Verify.ExternalsMore (AnyWalkedCtxSpec)
 open Aeneas.Std.alloc.vec.Vec renaming deref → vecDeref
 open keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error renaming try_from → tryFromVec
 
-private lemma utf8Bytes_append' (a b : String) :
-    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
-      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
-  unfold Keystore2Verify.ExternalsMore.utf8Bytes
-  simp [String.toByteArray_append]
+private lemma pathbuf_deref_spec {pview : std.path.Path → List Std.U8}
+    {view : std.path.PathBuf → List Std.U8} (hps : PathSpecs pview view)
+    (path : std.path.PathBuf) :
+    std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref path
+      ⦃ (p : std.path.Path) => pview p = view path ⦄ := by
+  obtain ⟨p, hp, hvp⟩ := hps.2.2.2.1 path
+  exact Keystore2Verify.SpecStyle.spec_of_ok hp hvp
 
-private lemma userPath_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_user_path_name self user = ok r ∧ view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
-  have hsz : Std.Isize.max ≤ Std.Usize.max := by
-    rcases System.Platform.numBits_eq with h | h <;>
-      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  refine ⟨r, ?_, by rw [hvr, hvq]; rfl⟩
-  unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
+private lemma flags_encrypted_spec :
+    legacy_blob.flags.ENCRYPTED ⦃ (r : Std.U8) => r = 1#u8 ⦄ := by
+  unfold legacy_blob.flags.ENCRYPTED
+  step*
 
-private lemma superKey_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_super_key_filename self user = ok r ∧
-      view r = superKeyFileBytes (view self.path) user := by
-  have hne : (utf8Bytes ".masterkey").head? ≠ some 47#u8 := by decide +kernel
-  have hlen1 : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max := by
-    have : (userDirBytes (view self.path) user).length ≤
-        (superKeyFileBytes (view self.path) user).length := by
-      unfold superKeyFileBytes pathPush
-      simp only [hne, ↓reduceIte]
-      split_ifs <;> simp
-    omega
-  obtain ⟨r, hr, hvr⟩ := userPath_ok pview view hps self user hlen1
-  obtain ⟨-, hpushS, hpushStr, -, -, -, -, -, -⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hpushStr r (toStr ".masterkey")
-  have hv : (toStr ".masterkey").val = utf8Bytes ".masterkey" := by decide +kernel
-  refine ⟨q, ?_, ?_⟩
-  · unfold make_super_key_filename
-    simp only [hr, hq, bind_ok]
-  · rw [hvq, hvr]
-    simp only [hv]
-    rfl
+private lemma value_corrupted_spec (hvc : ValueCorruptedSpec) :
+    android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED
+      ⦃ (r : Std.I32) => r = 8#i32 ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hvc
+
+private lemma any_ctx_ok_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
+    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (v : α) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
+      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) v s)
+
+private lemma any_ctx_err_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
+    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (e : anyhow.Error) (s : String)
+    (hw : walks e) :
+    core.result.Result.Insts.AnyhowContext.context
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = root e ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+private lemma ks_err_ctx_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hks : KsErrCtxSpec root α) (e : error.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ErrWithRoot root r (ErrRoot.ks e) ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hks.2 e s
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+private lemma crypto_ctx_ok_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hcc : CryptoCtxSpec root α) (v : α) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
+      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcc.1 v s)
+
+private lemma crypto_ctx_err_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hcc : CryptoCtxSpec root α) (e : keystore2_crypto.error.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = ErrRoot.crypto e ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hcc.2 e s
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+private lemma zvec_ctx_ok_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hz : ZVecErrCtxSpec root α) (v : α) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.zvec.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
+      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hz.1 v s)
+
+private lemma zvec_ctx_err_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hz : ZVecErrCtxSpec root α) (e : keystore2_crypto.zvec.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.zvec.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = ErrRoot.other ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hz.2 e s
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+private lemma from_residual_err_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) (.Err e)
+      ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
 private lemma u8_val_le_255 (b : Std.U8) : b.val ≤ 255 := by scalar_tac
 
@@ -179,15 +208,146 @@ private lemma load_super_key_wrong_blob_arm (root : anyhow.Error → ErrRoot) (h
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32)) ⦄ := by
   obtain ⟨hfmt, hfrom⟩ := hmsg
-  obtain ⟨a1, ha1⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1335: Found wrong blob type in legacy super key blob file.")
-  obtain ⟨s2, hs2⟩ := hfmt a1
-  have hs3 : core.hint.must_use s2 = ok s2 := rfl
-  obtain ⟨e', he', hroot'⟩ := hks.2 (error.Error.Rc 8#i32) s2
-  have hrc : android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED = ok 8#i32 := hvc
-  rw [hrc]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs2]; erw [Std.bind_ok]
-  rw [hs3]; erw [Std.bind_ok]
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot'⟩
+  step with value_corrupted_spec hvc as ⟨rc, hrc⟩
+  subst hrc
+  step*
+  exact ks_err_ctx_spec hks (error.Error.Rc 8#i32) s3
+
+private lemma load_super_key_pw_encrypted_body
+    (pw : keystore2_crypto.Password) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (bs sl : List Std.U8) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hsalt : blobSalt bs = some sl) (hsl16 : sl.length = 16)
+    (hbv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hkey' : LegacySuperKeyLoadContract root kdf pw data salt n bs) :
+    (do
+      let i ← legacy_blob.flags.ENCRYPTED
+      let i1 ← lift ((bs.getD 2 0#u8) &&& i)
+      if i1 != 0#u8 then
+        let s2 := vecDeref salt
+        let r2 ← keystore2_crypto.Password.derive_key_pbkdf2 pw s2 n
+        let a1 ← core.fmt.Arguments.from_str_nonconst (toStr
+          "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
+        let s3 ← alloc.fmt.format a1
+        let s4 ← core.hint.must_use s3
+        let r3 ← core.result.Result.Insts.AnyhowContext.context
+          (anyhow.context.ext.StdError.Blanket
+            keystore2_crypto.error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay r2 s4
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let s5 := vecDeref data
+          let s6 := vecDeref iv
+          let s7 := vecDeref tag
+          let s8 ←
+            keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref val1
+          let r4 ← keystore2_crypto.aes_gcm_decrypt s5 s6 s7 s8
+          let a2 ← core.fmt.Arguments.from_str_nonconst (toStr
+            "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
+          let s9 ← alloc.fmt.format a2
+          let s10 ← core.hint.must_use s9
+          let r5 ← core.result.Result.Insts.AnyhowContext.context
+            (anyhow.context.ext.StdError.Blanket
+              keystore2_crypto.error.Error.Insts.CoreErrorError)
+            alloc.string.String.Insts.CoreFmtDisplay r4 s10
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            ok (core.result.Result.Ok (some val2))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option keystore2_crypto.zvec.ZVec)
+              (core.convert.FromSame anyhow.Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option keystore2_crypto.zvec.ZVec)
+            (core.convert.FromSame anyhow.Error) residual
+      else
+        let r2 ← tryFromVec data
+        let a1 ← core.fmt.Arguments.from_str_nonconst (toStr
+          "keystore2/src/legacy_blob.rs:1330: Trying to convert key into ZVec")
+        let s2 ← alloc.fmt.format a1
+        let s3 ← core.hint.must_use s2
+        let r3 ← core.result.Result.Insts.AnyhowContext.context
+          (anyhow.context.ext.StdError.Blanket
+            keystore2_crypto.zvec.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay r2 s3
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          ok (core.result.Result.Ok (some val1))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option keystore2_crypto.zvec.ZVec)
+            (core.convert.FromSame anyhow.Error) residual)
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
+        (Nat.testBit (blobByte bs 2) 0 = true →
+          EncryptedLegacySuperKeyOutcome root pw salt n result) ∧
+        (Nat.testBit (blobByte bs 2) 0 = false →
+          PlainLegacySuperKeyOutcome root data bs result) ⦄ := by
+  obtain ⟨hfmt, hfrom⟩ := hmsg
+  step with flags_encrypted_spec as ⟨fl, hfl⟩
+  subst hfl
+  step as ⟨i1, hi1⟩
+  have hi1' : i1 = bs.getD 2 0#u8 &&& 1#u8 := by apply UScalar.val_eq_imp; exact hi1
+  subst hi1'
+  have hbit := u8_and_one_ne_zero (bs.getD 2 0#u8)
+  cases htb : Nat.testBit (blobByte bs 2) 0 with
+  | true =>
+    have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by rw [hbit]; exact htb
+    simp only [hcond, ↓reduceIte]
+    obtain ⟨hcc, hdl, e, hder⟩ := hkey'.1 htb
+    step with Keystore2Verify.SpecStyle.of_eq_ok hder as ⟨r2, hr2⟩
+    subst hr2
+    step*
+    step with crypto_ctx_err_spec hcc e s4 as ⟨r3, e', hr3, hroot_e'⟩
+    subst hr3
+    step as ⟨cf1, hcf1⟩
+    subst hcf1
+    step with from_residual_err_spec e' as ⟨res, hres⟩
+    subst hres
+    have hsalt16 : (vecDeref salt).length = 16 := by
+      have hs_eq : salt.val = sl := by
+        have h1 := hbv.2.1; rw [hsalt] at h1; simpa using h1.symm
+      simpa [vecDeref, hs_eq] using hsl16
+    have hn1632 : n.val = 16 ∨ n.val = 32 := hbv.1.imp And.right And.right
+    have hze : ∃ ze, e = .ZVec ze := hdl.2.1 pw (vecDeref salt) n e hsalt16 hn1632 hder
+    refine ⟨fun e2 hder2 => ?_, fun hf => by cases hf⟩
+    have heq : e = e2 := by rw [hder] at hder2; simpa using hder2
+    subst heq
+    exact ⟨e', rfl, hroot_e', hze⟩
+  | false =>
+    have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = false := by rw [hbit]; exact htb
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨hzctx, r, hr, htf_spec⟩ := hkey'.2 htb
+    step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r2, hr2⟩
+    subst hr2
+    step*
+    cases r2 with
+    | Ok z =>
+      step with zvec_ctx_ok_spec hzctx z s3 as ⟨r3, hr3⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      step*
+      obtain ⟨sz, hsz, hszv⟩ := htf_spec z rfl data z hr
+      refine ⟨fun ht => (by cases ht), ⟨?_, ?_⟩⟩
+      · intro z' hz'
+        have hz_eq : z = z' := by rw [hr] at hz'; simpa using hz'
+        subst hz_eq
+        exact ⟨rfl, sz, hsz, by rw [hszv, hbv.2.2.2.2]⟩
+      · intro e' he'; rw [hr] at he'; simp at he'
+    | Err e =>
+      step with zvec_ctx_err_spec hzctx e s3 as ⟨r3, e', hr3, hroot_e'⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      step with from_residual_err_spec e' as ⟨res, hres⟩
+      subst hres
+      refine ⟨fun ht => (by cases ht), ⟨?_, ?_⟩⟩
+      · intro z' hz'; rw [hr] at hz'; simp at hz'
+      · intro _ _; exact ⟨e', rfl, hroot_e'⟩
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
@@ -296,28 +456,25 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
           EncryptedLegacySuperKeyOutcome root pw salt n result) ∧
         (Nat.testBit (blobByte bs 2) 0 = false →
           PlainLegacySuperKeyOutcome root data bs result)) ⦄ := by
-  obtain ⟨path, hpath, hvpath⟩ := superKey_ok pview view hps self user hlen
-  obtain ⟨-, -, -, hderef, -, -, -, -, -⟩ := hps
-  obtain ⟨p, hp, hvp⟩ := hderef path
-  have hp_bytes : pview p = superKeyFileBytes (view self.path) user := by rw [hvp, hvpath]
-  have hfile_p : file (pview p) = some fr := by rw [hp_bytes, hfile]
   obtain ⟨hfmt, hfrom⟩ := hmsg
-  obtain ⟨a0, ha0⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1316: While loading super key.")
-  obtain ⟨s0, hs0⟩ := hfmt a0
-  have hs1 : core.hint.must_use s0 = ok s0 := rfl
-  have hrgb_p := hrgb p
   unfold load_super_key
-  simp only [hpath, bind_ok, hp]
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  have hfile_p : file (pview p) = some fr := by rw [hvp, hvpath, hfile]
+  have hrgb_p := hrgb p
   cases hfr : fr with
   | absent =>
     subst hfr
-    have hread : read_generic_blob p = ok (.Ok none) := hrgb_p.1 hfile_p
-    have hc0 := hctx.1 (Or.inl rfl) none s0
-    rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-    rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨fun _ => rfl, ?_, ?_, ?_, ?_⟩
+    have hread := hrgb_p.1 hfile_p
+    step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+    subst hr
+    step*
+    step with any_ctx_ok_spec hctx none s1 as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    refine ⟨?_, ?_, ?_, ?_⟩
     · intro hfail; rcases hfail with h | ⟨_, h, _⟩ <;> cases h
     · intro _ h; cases h
     · intro _ h; cases h
@@ -325,33 +482,36 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
   | failed =>
     subst hfr
     obtain ⟨e, hread, hroot_e, hwalks_e⟩ := hrgb_p.2.1 hfile_p
-    obtain ⟨e', hc0, hroot_e'⟩ := hctx.2 e s0 hwalks_e
-    rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-    rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-      ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
-        fun _ h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩
+    step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+    subst hr
+    step*
+    step with any_ctx_err_spec hctx e s1 hwalks_e as ⟨r1, e', hr1, hroot_e'⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step with from_residual_err_spec e' as ⟨res, hres⟩
+    subst hres
+    exact ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
+      fun _ h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩
   | bytes bs =>
     subst hfr
     have hbr := hrgb_p.2.2 bs hfile_p
-    -- Case analysis on bs
     by_cases hbad : BlobBadLen bs
     · obtain ⟨e, hread, hroot_e, hwalks_e⟩ := hbr.2.2.2.1 hbad
-      obtain ⟨e', hc0, hroot_e'⟩ := hctx.2 e s0 hwalks_e
-      rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-      rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+      step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+      subst hr
+      step*
+      step with any_ctx_err_spec hctx e s1 hwalks_e as ⟨r1, e', hr1, hroot_e'⟩
+      subst hr1
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step with from_residual_err_spec e' as ⟨res, hres⟩
+      subst hres
       have hnhdr : ¬ BlobHeaderOk bs := by
         intro ⟨h40, hv0, hlen_ok⟩
         rcases hbad with h | ⟨_, _, h⟩ <;> omega
-      refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-        ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
-          fun bs' hbs' hcorr => ?_, fun bs' hbs' hhdr _ => ?_, fun bs' hbs' hhdr _ => ?_⟩
+      refine ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
+        fun bs' hbs' hcorr => ?_, fun bs' hbs' hhdr _ => ?_, fun bs' hbs' hhdr _ => ?_⟩
       · cases hbs'
         exfalso
         rcases hcorr with ⟨h40, hv0⟩ | ⟨hhdr, _⟩
@@ -362,16 +522,18 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
     · by_cases hcorr : BlobCorrupted bs
       · have hvc' : ValueCorruptedSpec := hvc bs rfl (Or.inl hcorr)
         obtain ⟨e, hread, hroot_e, hwalks_e⟩ := hbr.2.2.2.2 hcorr 8#i32 hvc'
-        obtain ⟨e', hc0, hroot_e'⟩ := hctx.2 e s0 hwalks_e
-        rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-        rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from]
-        refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-          ⟨fun h => (by cases h), fun hfail => ?_,
-            fun bs' hbs' _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
-            fun bs' hbs' hhdr hwrong => ?_, fun bs' hbs' hhdr hpw => ?_⟩
+        step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+        subst hr
+        step*
+        step with any_ctx_err_spec hctx e s1 hwalks_e as ⟨r1, e', hr1, hroot_e'⟩
+        subst hr1
+        step as ⟨cf, hcf⟩
+        subst hcf
+        step with from_residual_err_spec e' as ⟨res, hres⟩
+        subst hres
+        refine ⟨fun h => (by cases h), fun hfail => ?_,
+          fun bs' hbs' _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
+          fun bs' hbs' hhdr hwrong => ?_, fun bs' hbs' hhdr hpw => ?_⟩
         · exfalso
           rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨hhdr, hb1, _⟩, _⟩⟩
           · cases h
@@ -405,8 +567,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
             rcases hb1 with h2 | h7
             · simp [h2]
             · simp [h7]
-      · -- Neither BlobBadLen nor BlobCorrupted => BlobHeaderOk bs and valid type
-        have hhdr : BlobHeaderOk bs := by
+      · have hhdr : BlobHeaderOk bs := by
           unfold BlobHeaderOk
           unfold BlobBadLen at hbad
           unfold BlobCorrupted at hcorr
@@ -421,7 +582,6 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
         have hb1_mem : blobByte bs 1 ∈ [1, 2, 4, 5, 6, 7] := by
           by_contra hnotin
           exact hcorr (Or.inr ⟨hhdr, Or.inr hnotin⟩)
-        -- Split on blobByte bs 1 ∈ [1, 2, 4, 5, 6, 7]
         have hb1_cases : blobByte bs 1 = 1 ∨ blobByte bs 1 = 2 ∨ blobByte bs 1 = 4 ∨
             blobByte bs 1 = 5 ∨ blobByte bs 1 = 6 ∨ blobByte bs 1 = 7 := by
           simpa using hb1_mem
@@ -430,8 +590,9 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
           have hwrong_v : ∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4 := by
             cases henc : blobEncrypted bs with
             | false =>
-              exact ⟨.Generic (alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs)),
-                ⟨hb1, henc, by simp⟩, by simp [blobValueIndex]⟩
+              exact ⟨.Generic (alloc.vec.Vec.from (blobPayload bs)
+                (blobPayload_len_le_usize h64 bs)), ⟨hb1, henc, by simp⟩,
+                by simp [blobValueIndex]⟩
             | true =>
               exact ⟨.EncryptedGeneric
                 (alloc.vec.Vec.from (blobIv bs) (blobIv_len_le_usize h64 bs))
@@ -441,25 +602,43 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
           obtain ⟨v, hbv, hne4⟩ := hwrong_v
           have hwrong : LegacySuperKeyWrongBlob zconv bs := Or.inl ⟨v, hbv, hne4⟩
           have hread := hbr.1 hhdr v hbv
-          have hc0 := hctx.1 (Or.inl rfl) (some { flags := bs.getD 2 0#u8, value := v }) s0
-          rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-          rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+          subst hr
+          step*
+          step with any_ctx_ok_spec hctx
+            (some { flags := bs.getD 2 0#u8, value := v }) s1 as ⟨r1, hr1⟩
+          subst hr1
+          step as ⟨cf, hcf⟩
+          subst hcf
+          dsimp only
           have hvc' := hvc bs rfl (Or.inr ⟨hhdr, hwrong⟩)
           have hks' := hks bs rfl hhdr hwrong
-          obtain ⟨res, hres, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-            (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
-          cases v <;> simp [BlobValueOf, blobValueIndex] at hbv hne4
-          all_goals
-            refine Keystore2Verify.SpecStyle.spec_of_ok hres
-              ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+          cases v <;> simp only [BlobValueOf, blobValueIndex] at hbv hne4
+          · refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+              fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
                 fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
             · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
               · cases h
               · cases hbs'; exact hbad h1
               · cases hbs'; omega
             · cases hbs'; exact absurd hc hcorr
-            · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+            · cases hbs'
+              have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+          · omega
+          · omega
+          · omega
+          · exact False.elim (hne4 rfl)
+          · omega
+          · refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+              fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+                fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
+            · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
+              · cases h
+              · cases hbs'; exact hbad h1
+              · cases hbs'; omega
+            · cases hbs'; exact absurd hc hcorr
+            · cases hbs'
+              have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
         · -- type 2 (PwEncrypted, 16)
           cases hsalt : blobSalt bs with
           | none => exact absurd (Or.inr ⟨hhdr, Or.inl ⟨Or.inl hb1, hsalt⟩⟩) hcorr
@@ -468,7 +647,8 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
             have hsl_le : sl.length ≤ Std.Usize.max := by
               have hum : Std.Usize.max = 2 ^ 64 - 1 := by simp [Usize.max, Usize.numBits, h64]
               omega
-            have hbv_ex : ∃ iv' tag' data' salt' n', BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n') :=
+            have hbv_ex : ∃ iv' tag' data' salt' n',
+                BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n') :=
               ⟨alloc.vec.Vec.from (blobIv bs) (blobIv_len_le_usize h64 bs),
                alloc.vec.Vec.from (blobTag bs) (blobTag_len_le_usize h64 bs),
                alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs),
@@ -476,109 +656,30 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
                ⟨Or.inl ⟨hb1, by decide⟩, by simpa using hsalt, by simp, by simp, by simp⟩⟩
             have hbv : BlobValueOf bs (.PwEncrypted iv tag data salt n) := hv bs rfl hhdr hbv_ex
             have hread := hbr.1 hhdr _ hbv
-            have hc0 := hctx.1 (Or.inl rfl)
-              (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s0
-            rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-            rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-            rw [flags_encrypted_eq]; erw [Std.bind_ok]; simp only [lift, bind_ok]
-            have hbit := u8_and_one_ne_zero (bs.getD 2 0#u8)
-            have hkey' := hkey bs rfl hhdr hbv
-            cases htb : Nat.testBit (blobByte bs 2) 0 with
-            | true =>
-              have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
-                rw [hbit]; exact htb
-              simp only [hcond, ↓reduceIte]
-              obtain ⟨hcc, hdl, e, hder⟩ := hkey'.1 htb
-              obtain ⟨a1, ha1⟩ := hfrom (toStr
-                "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
-              obtain ⟨s3, hs3⟩ := hfmt a1
-              have hs4 : core.hint.must_use s3 = ok s3 := rfl
-              obtain ⟨e', hc1, hroot_e'⟩ := hcc.2 e s3
-              rw [hder]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs3]; erw [Std.bind_ok]
-              rw [hs4]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
-              simp only [bind_ok,
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                core.convert.FromSame.from]
-              have hsalt16 : (vecDeref salt).length = 16 := by
-                have hs_eq : salt.val = sl := by
-                  have h1 := hbv.2.1; rw [hsalt] at h1; simpa using h1.symm
-                simpa [vecDeref, hs_eq] using hsl16
-              have hn1632 : n.val = 16 ∨ n.val = 32 := hbv.1.imp And.right And.right
-              have hze : ∃ ze, e = .ZVec ze := hdl.2.1 pw (vecDeref salt) n e hsalt16 hn1632 hder
-              refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-                ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                  fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ _ => ⟨fun _ => ?_, fun hf => (by cases hbs'; rw [htb] at hf; cases hf)⟩⟩
-              · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                · cases h
-                · cases hbs'; exact hbad h1
-                · cases hbs'; omega
-              · cases hbs'; exact absurd hc hcorr
-              · cases hbs'; exfalso
-                rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                · omega
-              · intro e2 hder2
-                have heq : e = e2 := by rw [hder] at hder2; simpa using hder2
-                subst heq
-                exact ⟨e', rfl, hroot_e', hze⟩
-            | false =>
-              have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = false := by
-                rw [hbit]; exact htb
-              simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-              obtain ⟨hzctx, r, hr, htf_spec⟩ := hkey'.2 htb
-              obtain ⟨a1, ha1⟩ := hfrom (toStr
-                "keystore2/src/legacy_blob.rs:1330: Trying to convert key into ZVec")
-              obtain ⟨s2, hs2⟩ := hfmt a1
-              have hs3 : core.hint.must_use s2 = ok s2 := rfl
-              rw [hr]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs2]; erw [Std.bind_ok]
-              rw [hs3]; erw [Std.bind_ok]
-              cases r with
-              | Ok z =>
-                have hc1 := hzctx.1 z s2
-                rw [hc1]; erw [Std.bind_ok]
-                simp only [bind_ok]
-                obtain ⟨sz, hsz, hszv⟩ := htf_spec z rfl data z hr
-                refine Keystore2Verify.SpecStyle.spec_of_ok rfl
-                  ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                    fun bs' hbs' _ hwrong => ?_,
-                    fun bs' hbs' _ _ => ⟨fun ht => (by cases hbs'; rw [htb] at ht; cases ht), fun _ => ⟨?_, ?_⟩⟩⟩
-                · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                  · cases h
-                  · cases hbs'; exact hbad h1
-                  · cases hbs'; omega
-                · cases hbs'; exact absurd hc hcorr
-                · cases hbs'; exfalso
-                  rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                  · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                  · omega
-                · cases hbs'
-                  intro z' hz'
-                  have hz_eq : z = z' := by rw [hr] at hz'; simpa using hz'
-                  subst hz_eq
-                  exact ⟨rfl, sz, hsz, by rw [hszv, hbv.2.2.2.2]⟩
-                · intro e' he'; rw [hr] at he'; simp at he'
-              | Err e =>
-                obtain ⟨e', hc1, hroot_e'⟩ := hzctx.2 e s2
-                rw [hc1]; erw [Std.bind_ok]
-                simp only [bind_ok,
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                  core.convert.FromSame.from]
-                refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-                  ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                    fun bs' hbs' _ hwrong => ?_,
-                    fun bs' hbs' _ _ => ⟨fun ht => (by cases hbs'; rw [htb] at ht; cases ht), fun _ => ⟨?_, ?_⟩⟩⟩
-                · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                  · cases h
-                  · cases hbs'; exact hbad h1
-                  · cases hbs'; omega
-                · cases hbs'; exact absurd hc hcorr
-                · cases hbs'; exfalso
-                  rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                  · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                  · omega
-                · intro z' hz'; rw [hr] at hz'; simp at hz'
-                · intro _ _; exact ⟨e', rfl, hroot_e'⟩
+            step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+            subst hr
+            step*
+            step with any_ctx_ok_spec hctx
+              (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1
+              as ⟨r1, hr1⟩
+            subst hr1
+            step as ⟨cf, hcf⟩
+            subst hcf
+            dsimp only
+            refine WP.spec_mono
+              (load_super_key_pw_encrypted_body pw root ⟨hfmt, hfrom⟩ kdf bs sl
+                iv tag data salt n hsalt hsl16 hbv (hkey bs rfl hhdr hbv))
+              fun res hpw_res => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+                fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ _ => by cases hbs'; exact hpw_res⟩
+            · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
+              · cases h
+              · cases hbs'; exact hbad h1
+              · cases hbs'; omega
+            · cases hbs'; exact absurd hc hcorr
+            · cases hbs'; exfalso
+              rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
+              · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
+              · omega
         · -- type 4 (Encrypted or BlobKmPlain)
           cases henc : blobEncrypted bs with
           | true =>
@@ -587,60 +688,70 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
               (alloc.vec.Vec.from (blobTag bs) (blobTag_len_le_usize h64 bs))
               (alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs))
             have hbv : BlobValueOf bs v := ⟨hb1, henc, by simp, by simp, by simp⟩
-            have hwrong : LegacySuperKeyWrongBlob zconv bs := Or.inl ⟨v, hbv, by simp [v, blobValueIndex]⟩
+            have hwrong : LegacySuperKeyWrongBlob zconv bs :=
+              Or.inl ⟨v, hbv, by simp [v, blobValueIndex]⟩
             have hread := hbr.1 hhdr v hbv
-            have hc0 := hctx.1 (Or.inl rfl) (some { flags := bs.getD 2 0#u8, value := v }) s0
-            rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-            rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+            step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+            subst hr
+            step*
+            step with any_ctx_ok_spec hctx
+              (some { flags := bs.getD 2 0#u8, value := v }) s1 as ⟨r1, hr1⟩
+            subst hr1
+            step as ⟨cf, hcf⟩
+            subst hcf
+            dsimp only
             have hvc' := hvc bs rfl (Or.inr ⟨hhdr, hwrong⟩)
             have hks' := hks bs rfl hhdr hwrong
-            obtain ⟨res, hres, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-              (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
-            refine Keystore2Verify.SpecStyle.spec_of_ok hres
-              ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+            refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+              fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
                 fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
             · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, _, henc'⟩, _⟩⟩
               · cases h
               · cases hbs'; exact hbad h1
               · cases hbs'; rw [henc] at henc'; cases henc'
             · cases hbs'; exact absurd hc hcorr
-            · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+            · cases hbs'
+              have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
           | false =>
             have hkm : BlobKmPlain bs := ⟨hhdr, hb1, henc⟩
             cases hzc : zconv (blobPayload bs) with
             | Ok z =>
               have hwrong : LegacySuperKeyWrongBlob zconv bs := Or.inr ⟨hkm, z, hzc⟩
               have hread := hbr.2.1 hkm z hzc
-              have hc0 := hctx.1 (Or.inl rfl)
-                (some { flags := bs.getD 2 0#u8, value := .Decrypted z }) s0
-              rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-              rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-              simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+              step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+              subst hr
+              step*
+              step with any_ctx_ok_spec hctx
+                (some { flags := bs.getD 2 0#u8, value := .Decrypted z }) s1 as ⟨r1, hr1⟩
+              subst hr1
+              step as ⟨cf, hcf⟩
+              subst hcf
+              dsimp only
               have hvc' := hvc bs rfl (Or.inr ⟨hhdr, hwrong⟩)
               have hks' := hks bs rfl hhdr hwrong
-              obtain ⟨res, hres, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-                (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
-              refine Keystore2Verify.SpecStyle.spec_of_ok hres
-                ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+              refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+                fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
                   fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
               · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨_, x, hx⟩⟩
                 · cases h
                 · cases hbs'; exact hbad h1
                 · cases hbs'; rw [hzc] at hx; cases hx
               · cases hbs'; exact absurd hc hcorr
-              · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+              · cases hbs'
+                have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
             | Err x =>
               obtain ⟨e, hread, hroot_e, hwalks_e⟩ := hbr.2.2.1 hkm x hzc
-              obtain ⟨e', hc0, hroot_e'⟩ := hctx.2 e s0 hwalks_e
-              rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-              rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-              simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                core.convert.FromSame.from]
-              refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-                ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
-                  fun bs' hbs' hc => ?_, fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ hpw => ?_⟩
+              step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+              subst hr
+              step*
+              step with any_ctx_err_spec hctx e s1 hwalks_e as ⟨r1, e', hr1, hroot_e'⟩
+              subst hr1
+              step as ⟨cf, hcf⟩
+              subst hcf
+              step with from_residual_err_spec e' as ⟨res, hres⟩
+              subst hres
+              refine ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
+                fun bs' hbs' hc => ?_, fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ hpw => ?_⟩
               · cases hbs'; exact absurd hc hcorr
               · cases hbs'; exfalso
                 rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨_, z, hz⟩
@@ -652,13 +763,15 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
                   · rw [henc] at hbv'; cases hbv'.2.1
                   · omega
                 · rw [hzc] at hz; cases hz
-              · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+              · cases hbs'
+                have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
         · -- type 5 (Characteristics / EncryptedCharacteristics)
           have hwrong_v : ∃ v, BlobValueOf bs v ∧ blobValueIndex v ≠ 4 := by
             cases henc : blobEncrypted bs with
             | false =>
-              exact ⟨.Characteristics (alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs)),
-                ⟨hb1, henc, by simp⟩, by simp [blobValueIndex]⟩
+              exact ⟨.Characteristics (alloc.vec.Vec.from (blobPayload bs)
+                (blobPayload_len_le_usize h64 bs)), ⟨hb1, henc, by simp⟩,
+                by simp [blobValueIndex]⟩
             | true =>
               exact ⟨.EncryptedCharacteristics
                 (alloc.vec.Vec.from (blobIv bs) (blobIv_len_le_usize h64 bs))
@@ -668,48 +781,71 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
           obtain ⟨v, hbv, hne4⟩ := hwrong_v
           have hwrong : LegacySuperKeyWrongBlob zconv bs := Or.inl ⟨v, hbv, hne4⟩
           have hread := hbr.1 hhdr v hbv
-          have hc0 := hctx.1 (Or.inl rfl) (some { flags := bs.getD 2 0#u8, value := v }) s0
-          rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-          rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+          subst hr
+          step*
+          step with any_ctx_ok_spec hctx
+            (some { flags := bs.getD 2 0#u8, value := v }) s1 as ⟨r1, hr1⟩
+          subst hr1
+          step as ⟨cf, hcf⟩
+          subst hcf
+          dsimp only
           have hvc' := hvc bs rfl (Or.inr ⟨hhdr, hwrong⟩)
           have hks' := hks bs rfl hhdr hwrong
-          obtain ⟨res, hres, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-            (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
-          cases v <;> simp [BlobValueOf, blobValueIndex] at hbv hne4
-          all_goals
-            refine Keystore2Verify.SpecStyle.spec_of_ok hres
-              ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+          cases v <;> simp only [BlobValueOf, blobValueIndex] at hbv hne4
+          · omega
+          · refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+              fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
                 fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
             · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
               · cases h
               · cases hbs'; exact hbad h1
               · cases hbs'; omega
             · cases hbs'; exact absurd hc hcorr
-            · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+            · cases hbs'
+              have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+          · refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+              fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+                fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
+            · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
+              · cases h
+              · cases hbs'; exact hbad h1
+              · cases hbs'; omega
+            · cases hbs'; exact absurd hc hcorr
+            · cases hbs'
+              have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+          · omega
+          · exact False.elim (hne4 rfl)
+          · omega
+          · omega
         · -- type 6 (CharacteristicsCache)
-          let v : legacy_blob.BlobValue :=
-            .CharacteristicsCache (alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs))
+          let v : legacy_blob.BlobValue := .CharacteristicsCache
+            (alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs))
           have hbv : BlobValueOf bs v := ⟨hb1, by simp⟩
-          have hwrong : LegacySuperKeyWrongBlob zconv bs := Or.inl ⟨v, hbv, by simp [v, blobValueIndex]⟩
+          have hwrong : LegacySuperKeyWrongBlob zconv bs :=
+            Or.inl ⟨v, hbv, by simp [v, blobValueIndex]⟩
           have hread := hbr.1 hhdr v hbv
-          have hc0 := hctx.1 (Or.inl rfl) (some { flags := bs.getD 2 0#u8, value := v }) s0
-          rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-          rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+          subst hr
+          step*
+          step with any_ctx_ok_spec hctx
+            (some { flags := bs.getD 2 0#u8, value := v }) s1 as ⟨r1, hr1⟩
+          subst hr1
+          step as ⟨cf, hcf⟩
+          subst hcf
+          dsimp only
           have hvc' := hvc bs rfl (Or.inr ⟨hhdr, hwrong⟩)
           have hks' := hks bs rfl hhdr hwrong
-          obtain ⟨res, hres, herr⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
-            (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
-          refine Keystore2Verify.SpecStyle.spec_of_ok hres
-            ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+          refine WP.spec_mono (load_super_key_wrong_blob_arm root ⟨hfmt, hfrom⟩ hvc' hks')
+            fun res herr => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
               fun _ _ _ _ => herr, fun bs' hbs' _ hpw => ?_⟩
           · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
             · cases h
             · cases hbs'; exact hbad h1
             · cases hbs'; omega
           · cases hbs'; exact absurd hc hcorr
-          · cases hbs'; have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
+          · cases hbs'
+            have := (blobValueOf_byte1 hpw).1 rfl; rcases this with h2 | h7 <;> omega
         · -- type 7 (PwEncrypted, 32)
           cases hsalt : blobSalt bs with
           | none => exact absurd (Or.inr ⟨hhdr, Or.inl ⟨Or.inr hb1, hsalt⟩⟩) hcorr
@@ -718,7 +854,8 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
             have hsl_le : sl.length ≤ Std.Usize.max := by
               have hum : Std.Usize.max = 2 ^ 64 - 1 := by simp [Usize.max, Usize.numBits, h64]
               omega
-            have hbv_ex : ∃ iv' tag' data' salt' n', BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n') :=
+            have hbv_ex : ∃ iv' tag' data' salt' n',
+                BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n') :=
               ⟨alloc.vec.Vec.from (blobIv bs) (blobIv_len_le_usize h64 bs),
                alloc.vec.Vec.from (blobTag bs) (blobTag_len_le_usize h64 bs),
                alloc.vec.Vec.from (blobPayload bs) (blobPayload_len_le_usize h64 bs),
@@ -726,109 +863,30 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
                ⟨Or.inr ⟨hb1, by decide⟩, by simpa using hsalt, by simp, by simp, by simp⟩⟩
             have hbv : BlobValueOf bs (.PwEncrypted iv tag data salt n) := hv bs rfl hhdr hbv_ex
             have hread := hbr.1 hhdr _ hbv
-            have hc0 := hctx.1 (Or.inl rfl)
-              (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s0
-            rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-            rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-            rw [flags_encrypted_eq]; erw [Std.bind_ok]; simp only [lift, bind_ok]
-            have hbit := u8_and_one_ne_zero (bs.getD 2 0#u8)
-            have hkey' := hkey bs rfl hhdr hbv
-            cases htb : Nat.testBit (blobByte bs 2) 0 with
-            | true =>
-              have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
-                rw [hbit]; exact htb
-              simp only [hcond, ↓reduceIte]
-              obtain ⟨hcc, hdl, e, hder⟩ := hkey'.1 htb
-              obtain ⟨a1, ha1⟩ := hfrom (toStr
-                "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
-              obtain ⟨s3, hs3⟩ := hfmt a1
-              have hs4 : core.hint.must_use s3 = ok s3 := rfl
-              obtain ⟨e', hc1, hroot_e'⟩ := hcc.2 e s3
-              rw [hder]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs3]; erw [Std.bind_ok]
-              rw [hs4]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
-              simp only [bind_ok,
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                core.convert.FromSame.from]
-              have hsalt16 : (vecDeref salt).length = 16 := by
-                have hs_eq : salt.val = sl := by
-                  have h1 := hbv.2.1; rw [hsalt] at h1; simpa using h1.symm
-                simpa [vecDeref, hs_eq] using hsl16
-              have hn1632 : n.val = 16 ∨ n.val = 32 := hbv.1.imp And.right And.right
-              have hze : ∃ ze, e = .ZVec ze := hdl.2.1 pw (vecDeref salt) n e hsalt16 hn1632 hder
-              refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-                ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                  fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ _ => ⟨fun _ => ?_, fun hf => (by cases hbs'; rw [htb] at hf; cases hf)⟩⟩
-              · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                · cases h
-                · cases hbs'; exact hbad h1
-                · cases hbs'; omega
-              · cases hbs'; exact absurd hc hcorr
-              · cases hbs'; exfalso
-                rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                · omega
-              · intro e2 hder2
-                have heq : e = e2 := by rw [hder] at hder2; simpa using hder2
-                subst heq
-                exact ⟨e', rfl, hroot_e', hze⟩
-            | false =>
-              have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = false := by
-                rw [hbit]; exact htb
-              simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-              obtain ⟨hzctx, r, hr, htf_spec⟩ := hkey'.2 htb
-              obtain ⟨a1, ha1⟩ := hfrom (toStr
-                "keystore2/src/legacy_blob.rs:1330: Trying to convert key into ZVec")
-              obtain ⟨s2, hs2⟩ := hfmt a1
-              have hs3 : core.hint.must_use s2 = ok s2 := rfl
-              rw [hr]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs2]; erw [Std.bind_ok]
-              rw [hs3]; erw [Std.bind_ok]
-              cases r with
-              | Ok z =>
-                have hc1 := hzctx.1 z s2
-                rw [hc1]; erw [Std.bind_ok]
-                simp only [bind_ok]
-                obtain ⟨sz, hsz, hszv⟩ := htf_spec z rfl data z hr
-                refine Keystore2Verify.SpecStyle.spec_of_ok rfl
-                  ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                    fun bs' hbs' _ hwrong => ?_,
-                    fun bs' hbs' _ _ => ⟨fun ht => (by cases hbs'; rw [htb] at ht; cases ht), fun _ => ⟨?_, ?_⟩⟩⟩
-                · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                  · cases h
-                  · cases hbs'; exact hbad h1
-                  · cases hbs'; omega
-                · cases hbs'; exact absurd hc hcorr
-                · cases hbs'; exfalso
-                  rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                  · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                  · omega
-                · cases hbs'
-                  intro z' hz'
-                  have hz_eq : z = z' := by rw [hr] at hz'; simpa using hz'
-                  subst hz_eq
-                  exact ⟨rfl, sz, hsz, by rw [hszv, hbv.2.2.2.2]⟩
-                · intro e' he'; rw [hr] at he'; simp at he'
-              | Err e =>
-                obtain ⟨e', hc1, hroot_e'⟩ := hzctx.2 e s2
-                rw [hc1]; erw [Std.bind_ok]
-                simp only [bind_ok,
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                  core.convert.FromSame.from]
-                refine Keystore2Verify.SpecStyle.spec_of_ok (v := core.result.Result.Err e') (by simp)
-                  ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
-                    fun bs' hbs' _ hwrong => ?_,
-                    fun bs' hbs' _ _ => ⟨fun ht => (by cases hbs'; rw [htb] at ht; cases ht), fun _ => ⟨?_, ?_⟩⟩⟩
-                · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
-                  · cases h
-                  · cases hbs'; exact hbad h1
-                  · cases hbs'; omega
-                · cases hbs'; exact absurd hc hcorr
-                · cases hbs'; exfalso
-                  rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
-                  · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
-                  · omega
-                · intro z' hz'; rw [hr] at hz'; simp at hz'
-                · intro _ _; exact ⟨e', rfl, hroot_e'⟩
+            step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+            subst hr
+            step*
+            step with any_ctx_ok_spec hctx
+              (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1
+              as ⟨r1, hr1⟩
+            subst hr1
+            step as ⟨cf, hcf⟩
+            subst hcf
+            dsimp only
+            refine WP.spec_mono
+              (load_super_key_pw_encrypted_body pw root ⟨hfmt, hfrom⟩ kdf bs sl
+                iv tag data salt n hsalt hsl16 hbv (hkey bs rfl hhdr hbv))
+              fun res hpw_res => ⟨fun h => (by cases h), fun hfail => ?_, fun bs' hbs' hc => ?_,
+                fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ _ => by cases hbs'; exact hpw_res⟩
+            · exfalso; rcases hfail with h | ⟨bs', hbs', h1 | ⟨⟨_, hb1', _⟩, _⟩⟩
+              · cases h
+              · cases hbs'; exact hbad h1
+              · cases hbs'; omega
+            · cases hbs'; exact absurd hc hcorr
+            · cases hbs'; exfalso
+              rcases hwrong with ⟨v, hbv', hne4⟩ | ⟨⟨_, hb1', _⟩, _⟩
+              · have := (blobValueOf_byte1 hbv').2 hne4; simp [hb1] at this
+              · omega
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -915,31 +973,7 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
       ∃ s, zvecSlice plain = ok s ∧
         gcmOpen ks.val (iv.val.take 12) data.val tag.val = some s.val ∧
         s.val.length = data.val.length ⦄ := by
-  obtain ⟨path, hpath, hvpath⟩ := superKey_ok pview view hps self user hlen
-  obtain ⟨-, -, -, hderef, -, -, -, -, -⟩ := hps
-  obtain ⟨p, hp, hvp⟩ := hderef path
-  have hp_bytes : pview p = superKeyFileBytes (view self.path) user := by rw [hvp, hvpath]
-  have hfile_p : file (pview p) = some (.bytes bs) := by rw [hp_bytes, hfile]
   obtain ⟨hfmt, hfrom⟩ := hmsg
-  obtain ⟨a0, ha0⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1316: While loading super key.")
-  obtain ⟨s0, hs0⟩ := hfmt a0
-  have hs1 : core.hint.must_use s0 = ok s0 := rfl
-  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
-  have hc0 := hctx.1 (Or.inl rfl)
-    (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s0
-  obtain ⟨a1, ha1⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
-  obtain ⟨s3, hs3⟩ := hfmt a1
-  have hs4 : core.hint.must_use s3 = ok s3 := rfl
-  have hc1 := hcc.1 key s3
-  obtain ⟨a2, ha2⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
-  obtain ⟨s9, hs9⟩ := hfmt a2
-  have hs10 : core.hint.must_use s9 = ok s9 := rfl
-  have hc2 := hcc.1 plain s9
-  have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
-    rw [u8_and_one_ne_zero]; exact hfl
   obtain ⟨s_key, hs_key, hks_len, hks_kdf⟩ := hdl.1 pw (vecDeref salt) n key hder
   have hsk_eq : s_key = ks := by rw [hk] at hs_key; simpa using hs_key.symm
   subst s_key
@@ -975,34 +1009,47 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
   subst s'
   have hs_len : s.val.length = data.val.length := by
     simpa [vecDeref, Slice.length] using hs'_len
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok (some plain)) ?_
-    ⟨rfl, hks_len, hks_val, s, hs_eq, hs_open', hs_len⟩
   unfold load_super_key
-  simp only [hpath, bind_ok, hp]
-  rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-  rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  rw [flags_encrypted_eq]; erw [Std.bind_ok]; simp only [lift, bind_ok, hcond, ↓reduceIte]
-  rw [hder]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs3]; erw [Std.bind_ok]
-  rw [hs4]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
-  simp only [bind_ok]
-  change (do
-    let s8 ← zvecSlice key
-    let r4 ← keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) s8
-    let a2 ← core.fmt.Arguments.from_str_nonconst
-      (toStr "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
-    let s9 ← alloc.fmt.format a2
-    let s10 ← core.hint.must_use s9
-    let r5 ← core.result.Result.Insts.AnyhowContext.context
-      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay r4 s10
-    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
-    match cf2 with
-    | core.ops.control_flow.ControlFlow.Continue val2 => ok (core.result.Result.Ok (some val2))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option keystore2_crypto.zvec.ZVec) (core.convert.FromSame anyhow.Error) residual) = _
-  simp only [hk, bind_tc_ok, hdec, ha2, hs9, hs10, hc2, core.result.Result.Insts.CoreOpsTry.branch]
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
+  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
+  step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+  subst hr
+  step*
+  step with any_ctx_ok_spec hctx
+    (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1 as ⟨r1, hr1⟩
+  subst hr1
+  step as ⟨cf, hcf⟩
+  subst hcf
+  dsimp only
+  step with flags_encrypted_spec as ⟨fl, hfl⟩
+  subst hfl
+  step as ⟨i1, hi1⟩
+  have hi1' : i1 = bs.getD 2 0#u8 &&& 1#u8 := by apply UScalar.val_eq_imp; exact hi1
+  subst hi1'
+  have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
+    rw [u8_and_one_ne_zero]; exact hfl
+  simp only [hcond, ↓reduceIte]
+  step with Keystore2Verify.SpecStyle.of_eq_ok hder as ⟨r2, hr2⟩
+  subst hr2
+  step*
+  step with crypto_ctx_ok_spec hcc key s4 as ⟨r3, hr3⟩
+  subst hr3
+  step as ⟨cf1, hcf1⟩
+  subst hcf1
+  dsimp only
+  have hk' : keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref key = ok ks := hk
+  step with Keystore2Verify.SpecStyle.of_eq_ok hk' as ⟨s8, hs8⟩
+  subst hs8
+  step with Keystore2Verify.SpecStyle.of_eq_ok hdec as ⟨r4, hr4⟩
+  subst hr4
+  step*
+  step with crypto_ctx_ok_spec hcc plain s10 as ⟨r5, hr5⟩
+  subst hr5
+  step as ⟨cf2, hcf2⟩
+  subst hcf2
+  step*
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::load_super_key`**
 
@@ -1112,31 +1159,7 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
         ks.val = kdf pwb salt.val n.val ∧
         ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
           ∃ ze, e = .ZVec ze) ⦄ := by
-  obtain ⟨path, hpath, hvpath⟩ := superKey_ok pview view hps self user hlen
-  obtain ⟨-, -, -, hderef, -, -, -, -, -⟩ := hps
-  obtain ⟨p, hp, hvp⟩ := hderef path
-  have hp_bytes : pview p = superKeyFileBytes (view self.path) user := by rw [hvp, hvpath]
-  have hfile_p : file (pview p) = some (.bytes bs) := by rw [hp_bytes, hfile]
   obtain ⟨hfmt, hfrom⟩ := hmsg
-  obtain ⟨a0, ha0⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1316: While loading super key.")
-  obtain ⟨s0, hs0⟩ := hfmt a0
-  have hs1 : core.hint.must_use s0 = ok s0 := rfl
-  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
-  have hc0 := hctx.1 (Or.inl rfl)
-    (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s0
-  obtain ⟨a1, ha1⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1324: Failed to derive key from password.")
-  obtain ⟨s3, hs3⟩ := hfmt a1
-  have hs4 : core.hint.must_use s3 = ok s3 := rfl
-  have hc1 := hcc.1 key s3
-  obtain ⟨a2, ha2⟩ := hfrom (toStr
-    "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
-  obtain ⟨s9, hs9⟩ := hfmt a2
-  have hs10 : core.hint.must_use s9 = ok s9 := rfl
-  obtain ⟨e', hc2, hroot_e'⟩ := hcc.2 e s9
-  have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
-    rw [u8_and_one_ne_zero]; exact hfl
   obtain ⟨s_key, hs_key, hks_len, hks_kdf⟩ := hdl.1 pw (vecDeref salt) n key hder
   have hsk_eq : s_key = ks := by rw [hk] at hs_key; simpa using hs_key.symm
   subst s_key
@@ -1166,35 +1189,48 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
   have herr' : (e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
       ∃ ze, e = .ZVec ze := by
     simpa [vecDeref] using herr
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e') ?_
-    ⟨e', rfl, hroot_e', hks_val, herr'⟩
   unfold load_super_key
-  simp only [hpath, bind_ok, hp]
-  rw [hread]; erw [Std.bind_ok]; rw [ha0]; erw [Std.bind_ok]; rw [hs0]; erw [Std.bind_ok]
-  rw [hs1]; erw [Std.bind_ok]; rw [hc0]; erw [Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  rw [flags_encrypted_eq]; erw [Std.bind_ok]; simp only [lift, bind_ok, hcond, ↓reduceIte]
-  rw [hder]; erw [Std.bind_ok]; rw [ha1]; erw [Std.bind_ok]; rw [hs3]; erw [Std.bind_ok]
-  rw [hs4]; erw [Std.bind_ok]; rw [hc1]; erw [Std.bind_ok]
-  simp only [bind_ok]
-  change (do
-    let s8 ← zvecSlice key
-    let r4 ← keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) s8
-    let a2 ← core.fmt.Arguments.from_str_nonconst
-      (toStr "keystore2/src/legacy_blob.rs:1326: while trying to decrypt legacy super key blob.")
-    let s9 ← alloc.fmt.format a2
-    let s10 ← core.hint.must_use s9
-    let r5 ← core.result.Result.Insts.AnyhowContext.context
-      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay r4 s10
-    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
-    match cf2 with
-    | core.ops.control_flow.ControlFlow.Continue val2 => ok (core.result.Result.Ok (some val2))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option keystore2_crypto.zvec.ZVec) (core.convert.FromSame anyhow.Error) residual) = _
-  simp only [hk, bind_tc_ok, hdec, ha2, hs9, hs10, hc2, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
+  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
+  step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
+  subst hr
+  step*
+  step with any_ctx_ok_spec hctx
+    (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1 as ⟨r1, hr1⟩
+  subst hr1
+  step as ⟨cf, hcf⟩
+  subst hcf
+  dsimp only
+  step with flags_encrypted_spec as ⟨fl, hfl⟩
+  subst hfl
+  step as ⟨i1, hi1⟩
+  have hi1' : i1 = bs.getD 2 0#u8 &&& 1#u8 := by apply UScalar.val_eq_imp; exact hi1
+  subst hi1'
+  have hcond : (bs.getD 2 0#u8 &&& 1#u8 != 0#u8) = true := by
+    rw [u8_and_one_ne_zero]; exact hfl
+  simp only [hcond, ↓reduceIte]
+  step with Keystore2Verify.SpecStyle.of_eq_ok hder as ⟨r2, hr2⟩
+  subst hr2
+  step*
+  step with crypto_ctx_ok_spec hcc key s4 as ⟨r3, hr3⟩
+  subst hr3
+  step as ⟨cf1, hcf1⟩
+  subst hcf1
+  dsimp only
+  have hk' : keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref key = ok ks := hk
+  step with Keystore2Verify.SpecStyle.of_eq_ok hk' as ⟨s8, hs8⟩
+  subst hs8
+  step with Keystore2Verify.SpecStyle.of_eq_ok hdec as ⟨r4, hr4⟩
+  subst hr4
+  step*
+  step with crypto_ctx_err_spec hcc e s10 as ⟨r5, e', hr5, hroot_e'⟩
+  subst hr5
+  step as ⟨cf2, hcf2⟩
+  subst hcf2
+  step with from_residual_err_spec e' as ⟨res, hres⟩
+  subst hres
+  exact ⟨e', rfl, hroot_e', hks_val, herr'⟩
 
 end Keystore2Verify.LegacyBlob

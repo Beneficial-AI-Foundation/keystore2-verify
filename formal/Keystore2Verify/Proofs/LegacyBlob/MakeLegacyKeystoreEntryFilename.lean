@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
@@ -70,37 +71,6 @@ private lemma decimal_head (n : Int) (t : String) (u : List Std.U8) :
   match l, hl with
   | [b], _ => simpa using hh
 
-private lemma userPath_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_user_path_name self user = ok r ∧ view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
-  have hsz : Std.Isize.max ≤ Std.Usize.max := by
-    rcases System.Platform.numBits_eq with h | h <;>
-      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  refine ⟨r, ?_, by rw [hvr, hvq]; rfl⟩
-  unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
-
 private lemma pathPush_len (base s : List Std.U8) : s.length ≤ (pathPush base s).length := by
   unfold pathPush
   split_ifs <;> simp
@@ -115,50 +85,6 @@ private lemma pathPush_len' (base s : List Std.U8) (h : s.head? ≠ some 47#u8) 
 private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
   rcases System.Platform.numBits_eq with h | h <;>
     simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-
-private lemma enc_len (bs : List Std.U8) : bs.length ≤ (encodeAlias bs).length := by
-  induction bs with
-  | nil => simp [encodeAlias]
-  | cons b bs ih =>
-    have h : encodeAlias (b :: bs) = encodeByte b ++ encodeAlias bs := by
-      simp [encodeAlias]
-    rw [h, List.length_append]
-    have : 1 ≤ (encodeByte b).length := by
-      unfold encodeByte; split_ifs <;> simp
-    simp only [List.length_cons]
-    omega
-
-private lemma userPath_facts (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ q t r, std.path.PathBuf.Insts.CoreCloneClone.clone self.path = ok q ∧
-      alloc.string.String.Insts.CoreOpsDerefDerefStr.deref
-        (Keystore2Verify.ExternalsMore.decimal user.val) = ok t ∧
-      alloc.string.String.push_str "user_" t =
-        ok ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val) ∧
-      std.path.PathBuf.push alloc.string.String.Insts.CoreConvertAsRefPath q
-        ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val) = ok r ∧
-      view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hsz := hszM
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  exact ⟨q, t, r, hq, ht, hp, hr, by rw [hvr, hvq]; rfl⟩
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::make_legacy_keystore_entry_filename`**
 
@@ -193,9 +119,11 @@ theorem make_legacy_keystore_entry_filename_spec (pview : std.path.Path → List
       (hasKnownPrefix al.val = false → ∃ p, result = some p ∧
         view p = entryFileBytes (view self.path) user uid al.val) ⦄ := by
   unfold make_legacy_keystore_entry_filename
-  rw [hik al]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hik al) as ⟨b, hb⟩
+  subst b
   cases hk : hasKnownPrefix al.val
-  · have hps' := hps hk
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps hk
     have henc' := henc hk
     have hu' := hu hk
     have hlen' := hlen hk
@@ -206,55 +134,95 @@ theorem make_legacy_keystore_entry_filename_spec (pview : std.path.Path → List
       have := pathPush_len' (userDirBytes (view self.path) user) _ hs
       unfold entryFileBytes at hlen'
       omega
+    have hlenD : (Keystore2Verify.ExternalsMore.utf8Bytes
+        (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
+      have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
+          (userDirBytes (view self.path) user).length := by
+        unfold userDirBytes; exact pathPush_len _ _
+      have h2 := congrArg List.length
+        (utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val))
+      simp only [List.length_append] at h2
+      change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
+      omega
     have hlenE : (encodeAlias al.val).length ≤
         (entryFileBytes (view self.path) user uid al.val).length := by
       have := pathPush_len (userDirBytes (view self.path) user)
-        (utf8Bytes (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") ++
-          encodeAlias al.val)
+        (utf8Bytes (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") ++ encodeAlias al.val)
       unfold entryFileBytes
       simp only [List.length_append] at this ⊢
       omega
-    obtain ⟨q, t, path1, hq, ht, hp, hr, hvr⟩ := userPath_facts pview view hps' self user hlenU
-    obtain ⟨-, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps'
-    obtain ⟨enc, hen, hencv0⟩ := henc' al (by omega)
-    have hencv : Keystore2Verify.ExternalsMore.utf8Bytes enc = encodeAlias al.val := hencv0
-    have hd := hto (toStr "user_") "user_" (by decide +kernel)
-    have hdecU := hts.2.1 user
-    have h4 := hts.2.2.1 uid
-    have h5 := hpstr (Keystore2Verify.ExternalsMore.decimal uid.val) "_" (toStr "_")
-      (by decide +kernel)
-    obtain ⟨s2, hs2, hs2v⟩ := hsderef enc (by
-      rw [hencv]; omega)
-    have h6 := hpstr (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") enc s2 hs2v.symm
-    obtain ⟨r2, hr2, hvr2⟩ := hpushS path1
-      (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_" ++ enc)
-    have hfin : Keystore2Verify.ExternalsMore.utf8Bytes
-        (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_" ++ enc) =
-        utf8Bytes (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") ++
-          encodeAlias al.val := by
-      rw [utf8Bytes_append', hencv]
-    simp only [Bool.false_eq_true, ↓reduceIte, hq, hu', hen, hd, hdecU, ht, hp, hr, h4, h5,
-      hs2, h6, hr2, bind_ok]
-    rw [Aeneas.Std.WP.spec_ok]
-    refine ⟨by simp, fun _ => ⟨r2, rfl, ?_⟩⟩
-    rw [hvr2, hvr]
-    unfold entryFileBytes
-    exact congrArg _ hfin
-  · have hl := hlog hk
+    have hclone_spec : std.path.PathBuf.Insts.CoreCloneClone.clone self.path
+        ⦃ (q : std.path.PathBuf) => view q = view self.path ⦄ :=
+      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hclone self.path)
+    have hpush_spec : ∀ q s,
+        std.path.PathBuf.push alloc.string.String.Insts.CoreConvertAsRefPath q s
+          ⦃ (r : std.path.PathBuf) => view r = pathPush (view q) (utf8Bytes s) ⦄ :=
+      fun q s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpushS q s)
+    have henc_spec : encode_alias al ⦃ (r : String) => utf8Bytes r = encodeAlias al.val ⦄ :=
+      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (henc' al (by omega))
+    step with hclone_spec as ⟨q, hvq⟩
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu' as ⟨user', huser'⟩
+    subst user'
+    step with henc_spec as ⟨enc, hencv⟩
+    have hencv' : Keystore2Verify.ExternalsMore.utf8Bytes enc = encodeAlias al.val := hencv
+    step as ⟨dir, hdir⟩
+    subst dir
+    step as ⟨s, hs⟩
+    subst s
+    step with StepAdapters.string_deref_spec hsderef _ hlenD as ⟨s1, hs1v⟩
+    step with StepAdapters.string_push_str_spec hpstr "user_"
+      (Keystore2Verify.ExternalsMore.decimal user.val) s1 hs1v.symm as ⟨dir1, hdir1⟩
+    subst dir1
+    step with hpush_spec q _ as ⟨path1, hvp1⟩
+    step as ⟨nm, hnm⟩
+    subst nm
+    step as ⟨nm1, hnm1⟩
+    subst nm1
+    step with StepAdapters.string_deref_spec hsderef enc (by rw [hencv']; omega) as ⟨s2, hs2v⟩
+    step with StepAdapters.string_push_str_spec hpstr
+      (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") enc s2 hs2v.symm as ⟨nm2, hnm2⟩
+    subst nm2
+    step with hpush_spec path1 _ as ⟨path2, hvp2⟩
+    refine ⟨fun h => absurd h (by decide), ⟨path2, rfl, ?_⟩⟩
+    rw [hvp2, hvp1, hvq]
+    unfold entryFileBytes userDirBytes
+    exact congrArg _ (by
+      change Keystore2Verify.ExternalsMore.utf8Bytes _ = _
+      rw [utf8Bytes_append', hencv'])
+  · simp only [↓reduceIte]
+    have hl := hlog hk
     unfold Keystore2Verify.ExternalsMore.LogCallReturnsSpec
       Keystore2Verify.ExternalsMore.LogCallReturnsAssumption at hl
-    rcases hl with (hl | hl) | hl
-    · simp [hl, Aeneas.Std.WP.spec_ok]
-    · obtain ⟨h1, lf, h2, h3⟩ := hl
-      simp [h1, h2, h3, Aeneas.Std.WP.spec_ok]
-    · obtain ⟨h1, ⟨lf, h2, h3⟩, l, h4, h5⟩ := hl
-      have hfrom : core.fmt.Arguments.from_str (toStr
-          "Known keystore prefixes cannot be used with legacy keystore -> ignoring request.") =
-          ok () := rfl
-      have h5' := h5 () ()
-      simp only [h1, ↓reduceIte, h2, h3, bind_ok, hfrom, h4]
-      erw [Std.bind_ok]
-      rw [h5', bind_ok, Aeneas.Std.WP.spec_ok]
-      simp
+    rcases hl with (h1 | ⟨h1, lf, h2, h3⟩) | ⟨h1, ⟨lf, h2, h3⟩, l, h4, h5⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨b1, hb1⟩
+      subst b1
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      step*
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨b1, hb1⟩
+      subst b1
+      simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨lf', hlf'⟩
+      subst lf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h3 as ⟨b2, hb2⟩
+      subst b2
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      step*
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨b1, hb1⟩
+      subst b1
+      simp only [↓reduceIte]
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨lf', hlf'⟩
+      subst lf'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h3 as ⟨b2, hb2⟩
+      subst b2
+      simp only [↓reduceIte]
+      have hloc : log.__private_api.loc ⦃ (r : core.panic.location.Location) => r = l ⦄ :=
+        Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h4
+      have hlog' : ∀ a u,
+          log.__private_api.log Tuple.Insts.Log__private_apiSealedKVs
+            log.__private_api.GlobalLogger.Insts.LogLog () a log.Level.Warn
+            (toStr "keystore2::legacy_blob", toStr "keystore2::legacy_blob", l) u
+            ⦃ _ => True ⦄ :=
+        fun a u => Keystore2Verify.SpecStyle.spec_of_ok (h5 a u) trivial
+      step; step; subst l_post; step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

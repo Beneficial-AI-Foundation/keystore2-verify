@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::Blob::value`
@@ -21,6 +22,6 @@ theorem value_spec (self : legacy_blob.Blob) :
     value self ⦃ (result : legacy_blob.BlobValue) =>
       result = self.value ⦄ := by
   unfold value
-  rw [Aeneas.Std.WP.spec_ok]
+  step*
 
 end keystore2.legacy_blob.Blob.impl

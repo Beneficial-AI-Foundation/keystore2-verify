@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
 import Keystore2Verify.Proofs.Utils.AppUid
 
@@ -13,7 +14,7 @@ Source: "keystore2/src/legacy_blob.rs"
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
-open Keystore2Verify.LegacyBlob
+open Keystore2Verify Keystore2Verify.LegacyBlob
 
 private lemma utf8Bytes_append' (a b : String) :
     Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
@@ -70,37 +71,6 @@ private lemma decimal_head (n : Int) (t : String) (u : List Std.U8) :
   generalize Keystore2Verify.ExternalsMore.utf8Bytes (String.singleton c) = l at hl hh ⊢
   match l, hl with
   | [b], _ => simpa using hh
-
-private lemma userPath_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_user_path_name self user = ok r ∧ view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
-  have hsz : Std.Isize.max ≤ Std.Usize.max := by
-    rcases System.Platform.numBits_eq with h | h <;>
-      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  refine ⟨r, ?_, by rw [hvr, hvq]; rfl⟩
-  unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
 
 private lemma pathPush_len (base s : List Std.U8) : s.length ≤ (pathPush base s).length := by
   unfold pathPush
@@ -168,38 +138,50 @@ theorem make_blob_filename_spec (pview : std.path.Path → List Std.U8)
     unfold blobFileBytes
     simp only [List.length_append] at this ⊢
     omega
-  obtain ⟨path, hpath, hvpath⟩ := userPath_ok pview view hps self user hlenU
-  obtain ⟨-, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
+  obtain ⟨-, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := id hps
   have hpre' : Keystore2Verify.ExternalsMore.utf8Bytes tp = pre.val := hpre
   have hal' : Keystore2Verify.ExternalsMore.utf8Bytes ta = al.val := hal
-  have h1 := hto pre tp hpre
-  have h2 := hpstr tp "_" (toStr "_") (by decide +kernel)
-  have h3 := hpstr (tp ++ "_") ta al hal
   have hv3 : Keystore2Verify.ExternalsMore.utf8Bytes (tp ++ "_" ++ ta) =
       pre.val ++ utf8Bytes "_" ++ al.val := by
     rw [utf8Bytes_append', utf8Bytes_append', hpre', hal']
   have hl3 := enc_len (pre.val ++ utf8Bytes "_" ++ al.val)
-  obtain ⟨s, hs3, hsv⟩ := hsderef (tp ++ "_" ++ ta) (by rw [hv3]; omega)
+  have hpush_spec : ∀ q s,
+      std.path.PathBuf.push alloc.string.String.Insts.CoreConvertAsRefPath q s
+        ⦃ (r : std.path.PathBuf) => view r = pathPush (view q) (utf8Bytes s) ⦄ :=
+    fun q s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpushS q s)
+  have henc_spec : ∀ s : Str, 2 * (encodeAlias s.val).length ≤ Std.Isize.max →
+      encode_alias s ⦃ (r : String) => utf8Bytes r = encodeAlias s.val ⦄ :=
+    fun s h => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (henc s h)
+  unfold make_blob_filename
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu as ⟨user', huser'⟩
+  subst user'
+  step with StepAdapters.str_to_owned_spec hto pre tp hpre as ⟨prefixed, hprefixed⟩
+  subst prefixed
+  step as ⟨prefixed1, hprefixed1⟩
+  subst prefixed1
+  step with StepAdapters.string_push_str_spec hpstr (tp ++ "_") ta al hal
+    as ⟨prefixed2, hprefixed2⟩
+  subst prefixed2
+  step with StepAdapters.string_deref_spec hsderef (tp ++ "_" ++ ta) (by rw [hv3]; omega)
+    as ⟨s, hsv⟩
   have hsv' : s.val = pre.val ++ utf8Bytes "_" ++ al.val := hsv.trans hv3
-  obtain ⟨enc, hen, hencv⟩ := henc s (by rw [hsv']; omega)
+  step with henc_spec s (by rw [hsv']; omega) as ⟨enc, hencv⟩
   have hencv' : Keystore2Verify.ExternalsMore.utf8Bytes enc =
       encodeAlias (pre.val ++ utf8Bytes "_" ++ al.val) := hencv.trans (by rw [hsv'])
-  obtain ⟨s1, hs1, hs1v⟩ := hsderef enc (by rw [hencv']; omega)
-  have h4 := hts.2.2.1 uid
-  have h5 := hpstr (Keystore2Verify.ExternalsMore.decimal uid.val) "_" (toStr "_")
-    (by decide +kernel)
-  have h6 := hpstr (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") enc s1 hs1v.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS path
-    (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_" ++ enc)
-  have hfin : Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_" ++ enc) =
-      utf8Bytes (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") ++
-        encodeAlias (pre.val ++ utf8Bytes "_" ++ al.val) := by
-    rw [utf8Bytes_append', hencv']
-  unfold make_blob_filename
-  simp only [hu, h1, h2, h3, hs3, hen, hpath, h4, h5, hs1, h6, hr, bind_ok]
-  rw [Aeneas.Std.WP.spec_ok, hvr, hvpath]
+  step with make_user_path_name_spec pview view hps self user hlenU as ⟨path, hvpath⟩
+  step as ⟨nm, hnm⟩
+  subst nm
+  step as ⟨nm1, hnm1⟩
+  subst nm1
+  step with StepAdapters.string_deref_spec hsderef enc (by rw [hencv']; omega) as ⟨s1, hs1v⟩
+  step with StepAdapters.string_push_str_spec hpstr
+    (Keystore2Verify.ExternalsMore.decimal uid.val ++ "_") enc s1 hs1v.symm as ⟨nm2, hnm2⟩
+  subst nm2
+  step with hpush_spec path _ as ⟨r, hvr⟩
+  rw [hvr, hvpath]
   unfold blobFileBytes
-  exact congrArg _ hfin
+  exact congrArg _ (by
+    change Keystore2Verify.ExternalsMore.utf8Bytes _ = _
+    rw [utf8Bytes_append', hencv'])
 
 end keystore2.legacy_blob.LegacyBlobLoader

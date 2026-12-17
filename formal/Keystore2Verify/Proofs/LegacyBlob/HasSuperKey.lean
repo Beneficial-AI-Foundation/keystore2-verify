@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::has_super_key`
@@ -13,68 +14,6 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open std.path.Path renaming is_file → pathIsFile
-
-private lemma utf8Bytes_append' (a b : String) :
-    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
-      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
-  unfold Keystore2Verify.ExternalsMore.utf8Bytes
-  simp [String.toByteArray_append]
-
-private lemma userPath_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_user_path_name self user = ok r ∧ view r = userDirBytes (view self.path) user := by
-  obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
-  have hsz : Std.Isize.max ≤ Std.Usize.max := by
-    rcases System.Platform.numBits_eq with h | h <;>
-      simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> simp
-      omega
-    have h2 := utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val)
-    have h3 := congrArg List.length h2
-    simp only [List.length_append] at h3
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
-  refine ⟨r, ?_, by rw [hvr, hvq]; rfl⟩
-  unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
-
-private lemma superKey_ok (pview : std.path.Path → List Std.U8)
-    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max) :
-    ∃ r, make_super_key_filename self user = ok r ∧
-      view r = superKeyFileBytes (view self.path) user := by
-  have hne : (utf8Bytes ".masterkey").head? ≠ some 47#u8 := by decide +kernel
-  have hlen1 : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max := by
-    have : (userDirBytes (view self.path) user).length ≤
-        (superKeyFileBytes (view self.path) user).length := by
-      unfold superKeyFileBytes pathPush
-      simp only [hne, ↓reduceIte]
-      split_ifs <;> simp
-    omega
-  obtain ⟨r, hr, hvr⟩ := userPath_ok pview view hps self user hlen1
-  obtain ⟨-, hpushS, hpushStr, -, -, -, -, -, -⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hpushStr r (toStr ".masterkey")
-  have hv : (toStr ".masterkey").val = utf8Bytes ".masterkey" := by decide +kernel
-  refine ⟨q, ?_, ?_⟩
-  · unfold make_super_key_filename
-    simp only [hr, hq, bind_ok]
-  · rw [hvq, hvr]
-    simp only [hv]
-    rfl
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::has_super_key`**
 
@@ -96,11 +35,11 @@ theorem has_super_key_spec (pview : std.path.Path → List Std.U8)
     (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄ := by
-  obtain ⟨r, hr, hvr⟩ := superKey_ok pview view hps self user hlen
-  obtain ⟨-, -, -, hderef, -, -, -, -, -⟩ := hps
-  obtain ⟨p, hp, hvp⟩ := hderef r
+  have hderef := hps.2.2.2.1
   unfold has_super_key
-  simp only [hr, hp, bind_ok]
-  rw [hf p (by rw [hvp, hvr]), Aeneas.Std.WP.spec_ok]
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨pb, hpb⟩
+  step with Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hderef pb) as ⟨p, hp⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hf p (by rw [hp, hpb]))
+  exact result_post
 
 end keystore2.legacy_blob.LegacyBlobLoader

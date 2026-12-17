@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
@@ -80,40 +81,50 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
       | .Ok _ => r = .Ok ()
       | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄ := by
   have _ := hmk
+  obtain ⟨hfmt, hfrom⟩ := hmsg
   have hcall : move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
-      inst (src, dest) () = ok r := by
-    unfold move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
-    exact hr
-  have hret := retry_ok
-    (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)
-    (src, dest) r hcall (fun e he => by
-      obtain ⟨k, hek, -, hne⟩ := hk e he
-      exact ⟨k, hek, hne⟩)
-  obtain ⟨a, ha⟩ := hmsg.2 (toStr "keystore2/src/legacy_blob.rs:1172: Trying to rename.")
-  obtain ⟨s, hs⟩ := hmsg.1 a
+      inst (src, dest) () = ok r := hr
   unfold move_keystore_file_if_exists
-  simp only [hsrc, hdest, hret, ha, hs, core.hint.must_use, bind_ok]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hsrc as ⟨src_path, hsp⟩
+  subst src_path
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hdest as ⟨dest_path, hdp⟩
+  subst dest_path
+  step with with_retry_interrupted_spec
+    (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)
+    ExternalsMore.DropSafe.pathBufPair (src, dest) r hcall
+    (fun e he => by obtain ⟨k, hek, -, hne⟩ := hk e he; exact ⟨k, hek, hne⟩) as ⟨r', hr'⟩
+  subst r'
   cases r with
   | Ok u =>
     cases u
-    have hc := hctx.1 ExternalsMore.DropSafe.string () s
-    simp [hc, Aeneas.Std.WP.spec_ok]
+    have := fun s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+      (hctx.1 ExternalsMore.DropSafe.string () s)
+    step*
   | Err e =>
-    obtain ⟨k, hek, hnf, hni⟩ := hk e rfl
-    have hek' : core.io.error.Error.kind e = ok k := hek
+    obtain ⟨k, hek, hnf, _⟩ := hk e rfl
     obtain ⟨b, hb, hiff⟩ := hkeq e rfl k ioNotFound
-    have hb' : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq k
-        core.io.error.ErrorKind.NotFound = ok b := hb
     have hbf : b = false := by
       cases b
       · rfl
       · exact absurd (hiff.1 rfl) hnf
+    subst hbf
     have hfs : ExternalsMore.IoFromFs e :=
       Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, hr⟩))))))
-    obtain ⟨e', he', hroot'⟩ := hctx.2 e s hfs
-    simp only [hek', hb', hbf, bind_ok, Bool.false_eq_true, ↓reduceIte, he']
-    refine (Aeneas.Std.WP.spec_ok _).2 ?_
-    refine ⟨⟨e, rfl⟩, hroot'.trans (hroot e rfl e hfs).2⟩
+    have := fun s => (hctx.2 e s hfs).elim fun e' h =>
+      Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo e)
+        h.1 ⟨e', rfl, h.2⟩
+    have hek0 : core.io.error.Error.kind e = ok k := hek
+    have hb0 : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq k
+        core.io.error.ErrorKind.NotFound = ok false := hb
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek0 as ⟨ek, hek'⟩
+    subst ek
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
+    subst b'
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step*
+    subst result
+    exact ⟨⟨e, rfl⟩, Eq.trans ‹_› (hroot e rfl e hfs).2⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader
 

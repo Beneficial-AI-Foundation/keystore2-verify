@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::make_user_path_name`
@@ -40,9 +41,6 @@ theorem make_user_path_name_spec (pview : std.path.Path → List Std.U8)
     make_user_path_name self user ⦃ (result : std.path.PathBuf) =>
       view result = userDirBytes (view self.path) user ⦄ := by
   obtain ⟨hclone, hpushS, -, -, -, hto, hpstr, hsderef, hts⟩ := hps
-  obtain ⟨q, hq, hvq⟩ := hclone self.path
-  have hd := hto (toStr "user_") "user_" (by decide +kernel)
-  have hdec := hts.2.1 user
   have hsz : Std.Isize.max ≤ Std.Usize.max := by
     rcases System.Platform.numBits_eq with h | h <;>
       simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
@@ -58,12 +56,14 @@ theorem make_user_path_name_spec (pview : std.path.Path → List Std.U8)
     simp only [List.length_append] at h3
     change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
     omega
-  obtain ⟨t, ht, htv⟩ := hsderef _ hl
-  have hp := hpstr "user_" (Keystore2Verify.ExternalsMore.decimal user.val) t htv.symm
-  obtain ⟨r, hr, hvr⟩ := hpushS q ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hclone self.path)
+  have := fun p s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpushS p s)
   unfold make_user_path_name
-  simp only [hq, hd, hdec, ht, hp, hr, bind_ok]
-  rw [Aeneas.Std.WP.spec_ok, hvr, hvq]
+  step*
+  step with Keystore2Verify.StepAdapters.string_push_str_spec hpstr dir
+    (Keystore2Verify.ExternalsMore.decimal user.val) s1 (by rw [s1_post, s_post])
+  step*
+  rw [result_post, path_post, dir1_post, dir_post]
   rfl
 
 end keystore2.legacy_blob.LegacyBlobLoader

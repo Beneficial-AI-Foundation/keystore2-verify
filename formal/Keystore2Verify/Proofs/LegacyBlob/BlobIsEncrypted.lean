@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::Blob::is_encrypted`
@@ -21,18 +22,13 @@ exact: `is_encrypted` never fails. It returns whether bit 2 (`SUPER_ENCRYPTED`, 
 theorem is_encrypted_spec (self : legacy_blob.Blob) :
     is_encrypted self ⦃ (result : Bool) =>
       result = (flagSet self 2 || flagSet self 0) ⦄ := by
-  have hSUPER_ENCRYPTED : legacy_blob.flags.SUPER_ENCRYPTED = ok 4#u8 := by
-    unfold legacy_blob.flags.SUPER_ENCRYPTED; rfl
-  have hENCRYPTED : legacy_blob.flags.ENCRYPTED = ok 1#u8 := by
-    unfold legacy_blob.flags.ENCRYPTED; rfl
-  unfold is_encrypted
-  simp only [hSUPER_ENCRYPTED, hENCRYPTED, Std.lift]
-  simp only [bind_ok]
-  rw [Aeneas.Std.WP.spec_ok]
-  simp only [flagSet]
-  generalize self.flags = x
-  obtain ⟨⟨v⟩⟩ := x
-  revert v
-  decide +kernel
+  unfold is_encrypted legacy_blob.flags.SUPER_ENCRYPTED legacy_blob.flags.ENCRYPTED
+  step*
+  have h2 := i2_post1.trans (congrArg₂ (· ||| ·) i_post1 i1_post1)
+  exact (congrArg (· != 0#8) (i3_post1.trans (congrArg (self.flags.bv &&& ·) h2))).trans
+    ((by decide +kernel :
+      ∀ v : BitVec 8,
+        (v &&& ((1#8 <<< 2) ||| (1#8 <<< 0)) != 0#8) = (v.toNat.testBit 2 || v.toNat.testBit 0))
+      self.flags.bv)
 
 end keystore2.legacy_blob.Blob

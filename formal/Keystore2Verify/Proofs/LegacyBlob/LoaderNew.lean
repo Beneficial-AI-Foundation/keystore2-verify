@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::new`
@@ -24,10 +25,8 @@ theorem new_spec (path : std.path.Path)
     (hown : PathToOwnedSpec pview view) :
     new path ⦃ (result : legacy_blob.LegacyBlobLoader) =>
       ∃ pb, result = { path := pb } ∧ view pb = pview path ⦄ := by
-  obtain ⟨q, hq, hv⟩ := hown path
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hown path)
   unfold new
-  simp only [hq, bind_ok]
-  rw [Aeneas.Std.WP.spec_ok]
-  exact ⟨q, rfl, hv⟩
+  step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

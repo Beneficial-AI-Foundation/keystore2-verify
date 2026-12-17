@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::Blob::is_critical_to_device_encryption`
@@ -21,16 +22,10 @@ exact: `is_critical_to_device_encryption` never fails. It returns whether bit 3
 theorem is_critical_to_device_encryption_spec (self : legacy_blob.Blob) :
     is_critical_to_device_encryption self ⦃ (result : Bool) =>
       result = flagSet self 3 ⦄ := by
-  have hCRITICAL_TO_DEVICE_ENCRYPTION : legacy_blob.flags.CRITICAL_TO_DEVICE_ENCRYPTION = ok 8#u8 := by
-    unfold legacy_blob.flags.CRITICAL_TO_DEVICE_ENCRYPTION; rfl
-  unfold is_critical_to_device_encryption
-  simp only [hCRITICAL_TO_DEVICE_ENCRYPTION, Std.lift]
-  simp only [bind_ok]
-  rw [Aeneas.Std.WP.spec_ok]
-  simp only [flagSet]
-  generalize self.flags = x
-  obtain ⟨⟨v⟩⟩ := x
-  revert v
-  decide +kernel
+  unfold is_critical_to_device_encryption legacy_blob.flags.CRITICAL_TO_DEVICE_ENCRYPTION
+  step*
+  exact (congrArg (· != 0#8) (i1_post1.trans (congrArg (self.flags.bv &&& ·) i_post1))).trans
+    ((by decide +kernel :
+      ∀ v : BitVec 8, (v &&& (1#8 <<< 3) != 0#8) = v.toNat.testBit 3) self.flags.bv)
 
 end keystore2.legacy_blob.Blob

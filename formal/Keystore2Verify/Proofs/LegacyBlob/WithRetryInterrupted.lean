@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::with_retry_interrupted`
@@ -39,15 +40,17 @@ theorem with_retry_interrupted_spec {F T : Type}
   have _ := hds
   unfold with_retry_interrupted with_retry_interrupted_loop
   rw [loop]
-  simp only [with_retry_interrupted_loop.body, h, bind_ok]
-  cases r with
-  | Ok v => simp [Aeneas.Std.WP.spec_ok]
+  unfold with_retry_interrupted_loop.body
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨r', hr'⟩
+  subst hr'
+  cases r' with
+  | Ok v => step*
   | Err e =>
     obtain ⟨k, hek, hne⟩ := hk e rfl
-    have hek' : core.io.error.Error.kind e = ok k := hek
-    simp only [hek', bind_ok]
-    cases k <;> first
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek as ⟨ek, hek'⟩
+    subst hek'
+    cases ek <;> first
       | exact absurd rfl hne
-      | simp [Aeneas.Std.WP.spec_ok]
+      | step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

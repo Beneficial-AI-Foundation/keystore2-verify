@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::BlobValue`
@@ -40,7 +41,13 @@ private lemma byteVecEq (xs ys : alloc.vec.Vec Std.U8) :
   · have hne : xs ≠ ys := fun he => h (congrArg (fun v => v.val.length) he)
     simp only [ite_eq_right h, decide_eq_false hne]
 
-set_option maxHeartbeats 4000000 in
+@[local step]
+private theorem byteVecEq_spec (xs ys : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 xs ys
+      ⦃ (r : Bool) => r = decide (xs.val = ys.val) ⦄ := by
+  rw [byteVecEq, Aeneas.Std.WP.spec_ok]
+  simp only [alloc.vec.Vec.eq_iff]
+
 /-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue> for keystore2::legacy_blob::BlobValue}::eq`**
 
 exact: two values of different variants are not equal. The comparison returns `false` and
@@ -81,16 +88,28 @@ theorem eq_spec {α : Type} (self other : legacy_blob.BlobValue)
       (∀ a b, self = .Decrypted a → other = .Decrypted b →
         (result = true ↔ view a = view b)) ⦄ := by
   unfold eq
-  cases self <;> cases other <;> simp [read_discriminant, byteVecEq, blobValueIndex,
-    alloc.vec.Vec.eq_iff]
-  case Decrypted.Decrypted a b =>
-    obtain ⟨r, hr, hiff⟩ := h a b rfl rfl a b
-    rw [hr, Aeneas.Std.WP.spec_ok]
-    exact hiff
-  all_goals first
-    | (intro a b ha hb; rw [← ha, ← hb])
-    | (split_ifs <;> (try simp only [Std.lift]) <;>
-        (rw [Aeneas.Std.WP.spec_ok]; intros; subst_vars;
-          simp_all [UScalar.eq_equiv]))
+  by_cases hdisc : read_discriminant self = read_discriminant other
+  · simp only [hdisc, ↓reduceIte]
+    cases self <;> cases other <;>
+      try (simp only [read_discriminant] at hdisc; scalar_tac)
+    · step*
+      simp_all [blobValueIndex]
+    · step*
+      simp_all [blobValueIndex]
+    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
+    · step*
+      simp_all [blobValueIndex]
+    · unfold core.cmp.impls.PartialEqUsize.eq Std.lift
+      step* <;> (simp_all [blobValueIndex, UScalar.eq_equiv]; intros; subst_vars; simp_all)
+    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
+    · step* <;> (simp_all [blobValueIndex]; intros; subst_vars; simp_all)
+    · rename_i a b
+      have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h a b rfl rfl a b)
+      step*
+      simp_all [blobValueIndex]
+  · simp only [hdisc, ↓reduceIte]
+    step*
+    refine ⟨fun _ => trivial, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      (intros; subst_vars; exact absurd rfl hdisc)
 
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue

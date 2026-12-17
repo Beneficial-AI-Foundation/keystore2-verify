@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::Error`
@@ -21,8 +22,7 @@ exact: `eq` never fails. It returns `true` exactly when the two errors are the s
 theorem eq_spec (self other : legacy_blob.Error) :
     eq self other ⦃ (result : Bool) =>
       result = decide (errorIndex self = errorIndex other) ⦄ := by
-  unfold eq
-  rw [Aeneas.Std.WP.spec_ok]
-  cases self <;> cases other <;> simp [read_discriminant, errorIndex]
+  unfold eq read_discriminant errorIndex
+  cases self <;> cases other <;> step*
 
 end keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError

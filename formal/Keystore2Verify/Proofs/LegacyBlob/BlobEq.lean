@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.LegacyBlob.BlobValueEq
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::Blob`
@@ -24,8 +25,9 @@ theorem eq_spec (self other : legacy_blob.Blob) (h : self.flags ≠ other.flags)
     eq self other ⦃ (result : Bool) =>
       result = false ⦄ := by
   unfold eq
-  simp only [h, ite_false]
-  rw [Aeneas.Std.WP.spec_ok]
+  split
+  · contradiction
+  · step*
 
 end keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 

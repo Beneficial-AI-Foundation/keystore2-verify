@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::Blob::is_strongbox`
@@ -20,16 +21,10 @@ is set. -/
 theorem is_strongbox_spec (self : legacy_blob.Blob) :
     is_strongbox self ⦃ (result : Bool) =>
       result = flagSet self 4 ⦄ := by
-  have hSTRONGBOX : legacy_blob.flags.STRONGBOX = ok 16#u8 := by
-    unfold legacy_blob.flags.STRONGBOX; rfl
-  unfold is_strongbox
-  simp only [hSTRONGBOX, Std.lift]
-  simp only [bind_ok]
-  rw [Aeneas.Std.WP.spec_ok]
-  simp only [flagSet]
-  generalize self.flags = x
-  obtain ⟨⟨v⟩⟩ := x
-  revert v
-  decide +kernel
+  unfold is_strongbox legacy_blob.flags.STRONGBOX
+  step*
+  exact (congrArg (· != 0#8) (i1_post1.trans (congrArg (self.flags.bv &&& ·) i_post1))).trans
+    ((by decide +kernel :
+      ∀ v : BitVec 8, (v &&& (1#8 <<< 4) != 0#8) = v.toNat.testBit 4) self.flags.bv)
 
 end keystore2.legacy_blob.Blob

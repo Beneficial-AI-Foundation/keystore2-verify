@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::tag_type`
@@ -22,8 +23,9 @@ theorem tag_type_spec (tag : Tag.Tag) :
     tag_type tag ⦃ (result : TagType.TagType) =>
       result.bv = tag.bv &&& 4278190080#32 ⦄ := by
   unfold tag_type
-  simp only [Std.lift, bind_ok]
-  rw [Aeneas.Std.WP.spec_ok]
-  simp [UScalar.hcast_bv_eq, IScalar.hcast_bv_eq, UScalar.bv_and]
+  step*
+  simp only [UScalar.hcast_bv_eq, IScalar.hcast_bv_eq, i2_post, i1_post1, i_post]
+  change (tag.bv.signExtend 32 &&& 4278190080#32).setWidth 32 = _
+  simp only [BitVec.signExtend_eq_setWidth_of_le _ (Nat.le_refl 32), BitVec.setWidth_eq]
 
 end keystore2.legacy_blob.LegacyBlobLoader

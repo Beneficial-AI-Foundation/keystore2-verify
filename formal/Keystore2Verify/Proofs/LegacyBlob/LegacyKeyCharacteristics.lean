@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.KeyParameter.ParamTraits
 
 /-!
@@ -18,18 +19,14 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCloneClone.clone → kpClone
 
-private lemma vecClone_id (v : alloc.vec.Vec key_parameter.KeyParameter)
+private lemma vecClone_spec (v : alloc.vec.Vec key_parameter.KeyParameter)
     (hkp : v.val ≠ [] → ∀ x, kpClone x = ok x) :
-    alloc.vec.CloneVec.clone key_parameter.KeyParameter.Insts.CoreCloneClone v = ok v := by
+    alloc.vec.CloneVec.clone key_parameter.KeyParameter.Insts.CoreCloneClone v
+      ⦃ (r : alloc.vec.Vec key_parameter.KeyParameter) => r = v ⦄ := by
   unfold alloc.vec.CloneVec.clone
-  have h := Slice.clone_spec (clone := kpClone) (s := v.slice) (by
-    intro x hx
-    exact hkp (List.ne_nil_of_mem hx) x)
-  obtain ⟨s', hs', hs'e⟩ := (Keystore2Verify.SpecStyle.spec_iff_ok).1 h
-  change Slice.clone kpClone v.slice = ok s' at hs'
-  have : v.slice = s' := hs'e
-  rw [hs', ← this]
-  simp [Aeneas.Std.bind_tc_ok]
+  step with Slice.clone_spec (clone := kpClone) (s := v.slice)
+    (fun x hx => hkp (List.ne_nil_of_mem hx) x)
+  rw [← s_post]
 
 /-- **Spec theorem for `keystore2::legacy_blob::{impl core::clone::Clone for keystore2::legacy_blob::LegacyKeyCharacteristics}::clone`**
 
@@ -42,17 +39,12 @@ theorem clone_spec (self : legacy_blob.LegacyKeyCharacteristics)
     (hkp : lkcList self ≠ [] → ∀ x, kpClone x = ok x) :
     clone self ⦃ (result : legacy_blob.LegacyKeyCharacteristics) =>
       result = self ⦄ := by
-  cases self with
-  | Cache v =>
-    unfold clone
-    dsimp only
-    rw [vecClone_id v hkp]
-    simp [Aeneas.Std.WP.spec_ok]
-  | File v =>
-    unfold clone
-    dsimp only
-    rw [vecClone_id v hkp]
-    simp [Aeneas.Std.WP.spec_ok]
+  unfold clone
+  split
+  · step with vecClone_spec _ hkp
+    rw [v_post]
+  · step with vecClone_spec _ hkp
+    rw [v_post]
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone
 
@@ -131,35 +123,28 @@ theorem eq_spec (self other : legacy_blob.LegacyKeyCharacteristics)
       (characteristicsIndex self ≠ characteristicsIndex other → result = false) ∧
       (characteristicsIndex self = characteristicsIndex other →
         (result = true ↔ lkcList self = lkcList other)) ⦄ := by
+  unfold eq
   cases self with
   | Cache a =>
     cases other with
     | Cache b =>
-      unfold eq
-      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant]
-      simp only [characteristicsIndex, lkcList, ↓reduceIte]
-      have := vecEq_spec a b (hkp rfl)
-      refine Aeneas.Std.WP.spec_mono this ?_
-      intro r hr
-      exact ⟨by simp, fun _ => hr⟩
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ↓reduceIte]
+      step with vecEq_spec a b (hkp rfl)
+      exact ⟨fun h => absurd rfl h, fun _ => ‹_›⟩
     | File b =>
-      unfold eq
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant, characteristicsIndex,
-        Aeneas.Std.WP.spec_ok]
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant]
+      step*
+      exact ⟨fun _ => trivial, fun h => absurd h (by simp only [characteristicsIndex]; decide)⟩
   | File a =>
     cases other with
     | Cache b =>
-      unfold eq
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant, characteristicsIndex,
-        Aeneas.Std.WP.spec_ok]
-    | File b =>
-      unfold eq
       simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant]
-      simp only [characteristicsIndex, lkcList, ↓reduceIte]
-      have := vecEq_spec a b (hkp rfl)
-      refine Aeneas.Std.WP.spec_mono this ?_
-      intro r hr
-      exact ⟨by simp, fun _ => hr⟩
+      step*
+      exact ⟨fun _ => trivial, fun h => absurd h (by simp only [characteristicsIndex]; decide)⟩
+    | File b =>
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ↓reduceIte]
+      step with vecEq_spec a b (hkp rfl)
+      exact ⟨fun h => absurd rfl h, fun _ => ‹_›⟩
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics
 
@@ -210,35 +195,44 @@ theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
         ok (lexOrd c a.val b.val)) :
     cmp self other ⦃ (result : Ordering) =>
       result = lkcOrder c self other ⦄ := by
+  unfold cmp
   cases self with
   | Cache a =>
     cases other with
     | Cache b =>
-      have hk := vecCmp_ok c a b (fun h1 h2 => hc rfl h1 h2) (fun h1 h2 => hv rfl h1 h2)
-        (fun h => hnil a b (Or.inl ⟨rfl, rfl⟩) h)
-      unfold cmp
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant,
-        core.cmp.impls.OrdIsize.cmp, Std.lift, hk, lkcOrder, characteristicsIndex, lkcList,
-        Aeneas.Std.WP.spec_ok]
+      have hk := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+        (vecCmp_ok c a b (hc rfl) (hv rfl) (hnil a b (Or.inl ⟨rfl, rfl⟩)))
+      have ho : core.cmp.impls.OrdIsize.cmp 0#isize 0#isize = Ordering.eq := by
+        simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+        split_ifs <;> first | rfl | scalar_tac
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ho, Std.lift]
+      step*
+      exact ‹_›
     | File b =>
-      unfold cmp
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant,
-        core.cmp.impls.OrdIsize.cmp, Std.lift, lkcOrder, characteristicsIndex, compare,
-        compareOfLessAndEq]
+      have ho : core.cmp.impls.OrdIsize.cmp 0#isize 1#isize = Ordering.lt := by
+        simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+        split_ifs <;> first | rfl | scalar_tac
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ho, Std.lift]
+      step*
+      rfl
   | File a =>
     cases other with
     | Cache b =>
-      unfold cmp
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant,
-        core.cmp.impls.OrdIsize.cmp, Std.lift, lkcOrder, characteristicsIndex, compare,
-        compareOfLessAndEq]
+      have ho : core.cmp.impls.OrdIsize.cmp 1#isize 0#isize = Ordering.gt := by
+        simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+        split_ifs <;> first | rfl | scalar_tac
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ho, Std.lift]
+      step*
+      rfl
     | File b =>
-      have hk := vecCmp_ok c a b (fun h1 h2 => hc rfl h1 h2) (fun h1 h2 => hv rfl h1 h2)
-        (fun h => hnil a b (Or.inr ⟨rfl, rfl⟩) h)
-      unfold cmp
-      simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant,
-        core.cmp.impls.OrdIsize.cmp, Std.lift, hk, lkcOrder, characteristicsIndex, lkcList,
-        Aeneas.Std.WP.spec_ok]
+      have hk := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+        (vecCmp_ok c a b (hc rfl) (hv rfl) (hnil a b (Or.inr ⟨rfl, rfl⟩)))
+      have ho : core.cmp.impls.OrdIsize.cmp 1#isize 1#isize = Ordering.eq := by
+        simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
+        split_ifs <;> first | rfl | scalar_tac
+      simp only [legacy_blob.LegacyKeyCharacteristics.read_discriminant, ho, Std.lift]
+      step*
+      exact ‹_›
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd
 
@@ -265,13 +259,10 @@ theorem partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
         ok (lexOrd c a.val b.val)) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (lkcOrder c self other) ⦄ := by
-  obtain ⟨o, ho, hoe⟩ := (Keystore2Verify.SpecStyle.spec_iff_ok).1
-    (keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp_spec self other c hc
-      hv hnil)
   unfold partial_cmp
-  rw [ho]
-  simp only [bind_ok]
-  rw [Aeneas.Std.WP.spec_ok, hoe]
+  step with keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp_spec
+    self other c hc hv hnil
+  rw [o_post]
 
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics
 
