@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::ApcState}::new`
@@ -37,8 +38,8 @@ theorem new_spec
   obtain ⟨-, hd⟩ := hdef
   obtain ⟨hm, hmk, hem⟩ := hd hseed
   unfold new
-  rw [hmk]
-  simp only [bind_ok]
-  exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨hm, rfl, hem⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmk as ⟨m, hm'⟩
+  subst hm'
+  exact ⟨m, rfl, hem⟩
 
 end keystore2.apc.ApcState

@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::Error}`
@@ -27,8 +28,8 @@ theorem sys_spec (h : ExternalsMore.ApcResponseCodesSpec) :
     sys ⦃ (result : apc.Error) => result = apc.Error.Rc 5#i32 ⦄ := by
   obtain ⟨hp, hi, hs, hu⟩ := h
   unfold sys
-  rw [hs]
-  exact Keystore2Verify.SpecStyle.spec_of_ok (by simp) rfl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hs as ⟨c, hc⟩
+  simp only [hc]
 
 /-- **Spec theorem for `keystore2::apc::{keystore2::apc::Error}::pending`**
 
@@ -41,8 +42,8 @@ theorem pending_spec (h : ExternalsMore.ApcResponseCodesSpec) :
     pending ⦃ (result : apc.Error) => result = apc.Error.Rc 3#i32 ⦄ := by
   obtain ⟨hp, hi, hs, hu⟩ := h
   unfold pending
-  rw [hp]
-  exact Keystore2Verify.SpecStyle.spec_of_ok (by simp) rfl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hp as ⟨c, hc⟩
+  simp only [hc]
 
 /-- **Spec theorem for `keystore2::apc::{keystore2::apc::Error}::ignored`**
 
@@ -55,8 +56,8 @@ theorem ignored_spec (h : ExternalsMore.ApcResponseCodesSpec) :
     ignored ⦃ (result : apc.Error) => result = apc.Error.Rc 4#i32 ⦄ := by
   obtain ⟨hp, hi, hs, hu⟩ := h
   unfold ignored
-  rw [hi]
-  exact Keystore2Verify.SpecStyle.spec_of_ok (by simp) rfl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hi as ⟨c, hc⟩
+  simp only [hc]
 
 /-- **Spec theorem for `keystore2::apc::{keystore2::apc::Error}::unimplemented`**
 
@@ -69,7 +70,7 @@ theorem unimplemented_spec (h : ExternalsMore.ApcResponseCodesSpec) :
     unimplemented ⦃ (result : apc.Error) => result = apc.Error.Rc 6#i32 ⦄ := by
   obtain ⟨hp, hi, hs, hu⟩ := h
   unfold unimplemented
-  rw [hu]
-  exact Keystore2Verify.SpecStyle.spec_of_ok (by simp) rfl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu as ⟨c, hc⟩
+  simp only [hc]
 
 end keystore2.apc.Error
