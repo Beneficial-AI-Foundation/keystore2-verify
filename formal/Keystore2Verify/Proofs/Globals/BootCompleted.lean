@@ -17,15 +17,18 @@ open core.sync.atomic.private
 
 /-- **Spec theorem for `keystore2::globals::boot_completed`**
 
-boundary(AtomicBool::load): the statement pins the shared `BOOT_COMPLETED` flag, the `Acquire`
-load order, and the shared flag state `s` (`BootFlagContract obs s`), tying `boot_completed` to
-the initial `false` state and the post-watch `Release` store of `true` in `await_boot_completed`
-(globals.rs:455-482).
-conditional: at shared flag state `s`, `boot_completed` returns `b = obs.loadVal s Ordering.Acquire
-= s.value` (preserving `Acquire` ordering). Before a successful watch (`s = obs.initial`), `s.value
-= false` (`true` is not forced). Once `await_boot_completed` completes its watch and stores `true`
-with `Ordering::Release` (`s = obs.afterWatch pre`), `s.value = true` and `boot_completed` returns
-`ok true` (`false` is rejected).
+boundary(BOOT_COMPLETED, AtomicBool::load, await_boot_completed): the statement pins the opaque
+shared `BOOT_COMPLETED` flag, the `Acquire` load order, and the shared flag state `s` via
+`BootFlagContract obs s`, which is the contract for the opaque `BOOT_COMPLETED` static,
+`AtomicBool::load`, and `await_boot_completed` (globals.rs:455-482). The postcondition equalities
+`b = obs.loadVal s Ordering.Acquire` and `b = s.value` come directly from `BootFlagContract obs s`,
+while the extracted `boot_completed` proves only that `BOOT_COMPLETED` is read and loaded with
+`Ordering::Acquire` returning `result = b`.
+conditional: at shared flag state `s`, `boot_completed` returns `result = b`, with
+`b = obs.loadVal s Ordering.Acquire` and `b = s.value` (by `BootFlagContract obs s`). The initial
+`false` state (`s = obs.initial → s.value = false`) and the post-watch `Release` store of `true`
+by opaque `await_boot_completed` (`s = obs.afterWatch pre → s.value = true`) are clauses of
+`BootFlagContract obs s` rather than separate conjuncts in this theorem's postcondition.
 Hypotheses: `BootFlagContract obs s`, the outcome of `globals.BOOT_COMPLETED` (`a`), and the
 outcome of `AtomicBool::load a Ordering.Acquire` (`b`).
 Intent: the doc comment globals.rs:457-459 (whether boot is complete, and so whether permanent
