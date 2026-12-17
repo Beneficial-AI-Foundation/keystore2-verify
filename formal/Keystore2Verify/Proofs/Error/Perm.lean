@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::Error::perm`
@@ -24,6 +25,6 @@ theorem perm_spec (h : ExternalsMore.KsResponseCodesSpec) :
       result = error.Error.Rc 6#i32 ⦄ := by
   unfold perm
   rw [h.1]
-  simp
+  step*
 
 end keystore2.error.Error

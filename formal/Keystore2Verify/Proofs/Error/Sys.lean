@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::Error::sys`
@@ -19,6 +20,7 @@ theorem sys_spec :
     sys ⦃ (result : error.Error) =>
       result = error.Error.Rc 4#i32 ⦄ := by
   unfold sys
+  step*
   simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
 
 end keystore2.error.Error

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::error::SerializedError`
@@ -20,7 +21,7 @@ theorem clone_spec (self : error.SerializedError) :
     clone self ⦃ (result : error.SerializedError) =>
       result = self ⦄ := by
   unfold clone
-  simp
+  step*
 
 end keystore2.error.SerializedError.Insts.CoreCloneClone
 
@@ -35,7 +36,7 @@ theorem eq_spec (self other : error.SerializedError) :
     eq self other ⦃ (result : Bool) =>
       result = decide (self = other) ⦄ := by
   unfold eq
-  simp
+  step*
 
 end keystore2.error.SerializedError.Insts.CoreCmpPartialEqSerializedError
 
@@ -50,7 +51,7 @@ theorem cmp_spec (self other : error.SerializedError) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
   unfold cmp
-  simp only [WP.spec_ok, core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
+  step*
 
 end keystore2.error.SerializedError.Insts.CoreCmpOrd
 
@@ -65,7 +66,7 @@ signed 32-bit numbers. -/
 theorem partial_cmp_spec (self other : error.SerializedError) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  unfold partial_cmp CoreCmpOrd.cmp
-  simp only [bind_ok, WP.spec_ok, core.cmp.impls.OrdI32.cmp, compare, compareOfLessAndEq]
+  unfold partial_cmp
+  step*
 
 end keystore2.error.SerializedError.Insts.CoreCmpPartialOrdSerializedError

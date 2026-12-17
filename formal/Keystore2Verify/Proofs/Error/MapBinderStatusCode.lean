@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Error.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::map_binder_status_code`
@@ -26,10 +27,11 @@ theorem map_binder_status_code_spec {T : Type} (r : core.result.Result T binder.
   unfold map_binder_status_code
   cases r with
   | Ok v =>
-    simp [core.result.Result.map_err]
+    unfold core.result.Result.map_err
+    step*
   | Err s =>
-    simp [core.result.Result.map_err,
-      P.Insts.CoreOpsFunctionFnOnceTupleStatusCodeError.call_once,
-      error.Error.BinderTransaction.constructor]
+    simp only [core.result.Result.map_err,
+      P.Insts.CoreOpsFunctionFnOnceTupleStatusCodeError.call_once]
+    step*
 
 end keystore2.error

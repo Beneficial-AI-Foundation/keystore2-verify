@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::Error::from` (`rkpd_client::Error`)
@@ -100,44 +101,28 @@ theorem from_spec (e : rkpd_client.Error)
       have h3' : e1 ≠ 3#i8 := h3
       have h2' : e1 ≠ 2#i8 := h2
       obtain ⟨hcmp, hlog1⟩ := h_log e1 rfl h1' h2' h3' h5'
-      have hle1 : ∃ b, core.cmp.PartialOrd.le.trait_default
-          log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Error
-          log.STATIC_MAX_LEVEL = ok b := by
-        obtain ⟨o, ho⟩ := hcmp log.Level.Error log.STATIC_MAX_LEVEL
-        simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
-          core.cmp.PartialOrd.le_body, ho, bind_tc_ok]
-        exact ⟨_, rfl⟩
-      obtain ⟨b, hb⟩ := hle1
-      cases b with
-      | false =>
-        simp only [hb, bind_ok, Bool.false_eq_true, ↓reduceIte]
+      step with Keystore2Verify.StepAdapters.spec_with_eq
+        (Keystore2Verify.StepAdapters.le_level_spec hcmp _ _) as ⟨b, hb⟩
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         rw [hc.2.2.2.2.2.1]
         simp [h1', h2', h3', h5']
-      | true =>
-        obtain ⟨⟨lf, hlf⟩, hlog2⟩ := hlog1 hb
-        have hle2 : ∃ b1, core.cmp.PartialOrd.le.trait_default
-            log.Level.Insts.CoreCmpPartialOrdLevelFilter log.Level.Error lf = ok b1 := by
-          obtain ⟨o, ho⟩ := hcmp log.Level.Error lf
-          simp only [core.cmp.PartialOrd.le.trait_default, core.cmp.PartialOrd.le.default,
-            core.cmp.PartialOrd.le_body, ho, bind_tc_ok]
-          exact ⟨_, rfl⟩
-        obtain ⟨b1, hb1⟩ := hle2
-        cases b1 with
-        | false =>
-          simp only [hb, bind_ok, ↓reduceIte, hlf, hb1, Bool.false_eq_true]
+      · simp only [↓reduceIte]
+        obtain ⟨hmax, hlog2⟩ := hlog1 hb
+        step with Keystore2Verify.StepAdapters.spec_with_eq
+          (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
+        have hloc := hlog2 lf hlf
+        step with Keystore2Verify.StepAdapters.spec_with_eq
+          (Keystore2Verify.StepAdapters.le_level_spec hcmp _ _) as ⟨b1, hb1⟩
+        cases b1
+        · simp only [Bool.false_eq_true, ↓reduceIte]
           rw [hc.2.2.2.2.2.1]
           simp [h1', h2', h3', h5']
-        | true =>
-          obtain ⟨⟨loc, hloc⟩, hlogp⟩ := hlog2 lf hlf hb1
-          have hnd : ∀ {T : Type} (i : core.fmt.Debug T) (x : T),
-              core.fmt.rt.Argument.new_debug i x = ok (id () : core.fmt.rt.Argument) :=
-            fun _ _ => rfl
-          have han : ∀ {N M : Usize} (x : Array U8 N) (y : Array core.fmt.rt.Argument M),
-              core.fmt.Arguments.new x y = ok (id () : core.fmt.Arguments) :=
-            fun _ _ => rfl
-          simp only [hb, bind_ok, ↓reduceIte, hlf, hb1, hnd, han, hloc]
-          rw [hlogp]
-          simp only [bind_ok]
+        · simp only [↓reduceIte]
+          obtain ⟨hl, hp⟩ := hloc hb1
+          have := Keystore2Verify.StepAdapters.loc_spec hl
+          have := Keystore2Verify.StepAdapters.private_log_spec hp
+          step*
           rw [hc.2.2.2.2.2.1]
           simp [h1', h2', h3', h5']
 

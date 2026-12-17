@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Utils.AppUid
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::log_client_error`
@@ -67,32 +68,27 @@ theorem log_client_error_spec (formats : anyhow.Error → Prop) (level : Option 
       result = () ⦄ := by
   unfold log_client_error
   cases level with
-  | none => simp
+  | none => step*
   | some l =>
-    obtain ⟨u, hu, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_uid l rfl)
+    have := h_uid l rfl
     obtain ⟨hcmp1, h1⟩ := h_log l rfl
-    obtain ⟨b, hb, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcmp1
     unfold utils.AppUid.calling
-    simp only [hu, bind_ok, lift, hb]
-    cases b with
-    | false => simp
-    | true =>
-      obtain ⟨⟨lf, hlf⟩, h2⟩ := h1 hb
+    step; step
+    step with Keystore2Verify.StepAdapters.spec_with_eq hcmp1 as ⟨b, hb⟩
+    cases b
+    · step*
+    · simp only [↓reduceIte]
+      obtain ⟨hmax, h2⟩ := h1 hb
+      step with Keystore2Verify.StepAdapters.spec_with_eq
+        (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
       obtain ⟨hcmp2, h3⟩ := h2 lf hlf
-      obtain ⟨b1, hb1, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcmp2
-      simp only [hlf, bind_ok, hb1]
-      cases b1 with
-      | false => simp
-      | true =>
-        obtain ⟨⟨loc, hloc⟩, hlog, _⟩ := h3 hb1
-        have hnd : ∀ {T : Type} (i : core.fmt.Debug T) (x : T),
-            core.fmt.rt.Argument.new_debug i x = ok (id () : core.fmt.rt.Argument) :=
-          fun _ _ => rfl
-        have han : ∀ {N M : Usize} (x : Array U8 N) (y : Array core.fmt.rt.Argument M),
-            core.fmt.Arguments.new x y = ok (id () : core.fmt.Arguments) :=
-          fun _ _ => rfl
-        simp only [↓reduceIte, hnd, han, bind_ok, hloc]
-        rw [hlog]
-        simp
+      step with Keystore2Verify.StepAdapters.spec_with_eq hcmp2 as ⟨b1, hb1⟩
+      cases b1
+      · step*
+      · simp only [↓reduceIte]
+        obtain ⟨hloc, hlog, -⟩ := h3 hb1
+        have := Keystore2Verify.StepAdapters.loc_spec hloc
+        have := Keystore2Verify.StepAdapters.private_log_spec hlog
+        step*
 
 end keystore2.error

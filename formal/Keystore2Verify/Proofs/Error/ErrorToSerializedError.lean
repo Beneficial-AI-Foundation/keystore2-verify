@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::error_to_serialized_error`
@@ -24,7 +25,7 @@ theorem error_to_serialized_error_spec (e : error.Error) :
       (∀ c n, e = .Binder c n → result = 4#i32) ∧
       (∀ s, e = .BinderTransaction s → result = 4#i32) ⦄ := by
   unfold error_to_serialized_error
-  cases e <;>
+  cases e <;> step* <;>
     simp [android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.SYSTEM_ERROR]
 
 end keystore2.error

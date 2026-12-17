@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.Error
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::error::into_binder`
@@ -64,22 +65,27 @@ theorem into_binder_spec (walks : anyhow.Error → Prop) (root : anyhow.Error �
         ∃ m, binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok result ∧
           cBytes m = sBytes msg) ⦄ := by
   have _ := hdrop
-  obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h_cstring
   unfold into_binder
-  simp only [hser e hw, bind_ok, ho]
+  have h1 := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hser e hw)
+  have hn := fun m => Keystore2Verify.StepAdapters.spec_with_eq
+    (Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hnew (wireCode (root e)) m hnz))
+  step as ⟨c, hc⟩
+  subst hc
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_cstring as ⟨o, ho⟩
   cases o with
   | none =>
-    obtain ⟨s, hs, hcode⟩ := hnew (wireCode (root e)) none hnz
-    simp [hder.1, hs, hcode]
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hder.1
+    step*
+    subst_vars
+    exact ⟨result_post1, fun _ => result_post, fun msg h => by simp [ho] at h⟩
   | some msg =>
     obtain ⟨m, hm, hbytes⟩ := hcd msg ho msg
-    obtain ⟨s, hs, hcode⟩ := hnew (wireCode (root e)) (some m) hnz
-    simp only [hder.2 msg m hm, bind_ok, hs, WP.spec_ok]
-    refine ⟨hcode, ?_, ?_⟩
-    · intro h; simp at h
-    · intro msg' h
-      obtain rfl := Option.some.inj (Result.ok_injective h)
-      exact ⟨m, hs, hbytes⟩
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hder.2 msg m hm)
+    step*
+    subst_vars
+    refine ⟨result_post1, fun h => by simp [ho] at h, fun msg' h => ?_⟩
+    obtain rfl := Option.some.inj (Result.ok_injective (ho.symm.trans h))
+    exact ⟨m, result_post, hbytes⟩
 
 end keystore2.error
 

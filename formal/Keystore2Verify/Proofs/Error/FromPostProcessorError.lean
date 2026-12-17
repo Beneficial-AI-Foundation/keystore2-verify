@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::Error::from` (`PostProcessorError`)
@@ -21,6 +22,6 @@ theorem from_spec (e : postprocessor_client.PostProcessorError) :
     «from» e ⦃ (result : error.Error) =>
       result = error.Error.BinderTransaction e ⦄ := by
   unfold «from»
-  simp
+  step*
 
 end keystore2.error.Error.Insts.CoreConvertFromPostProcessorError
