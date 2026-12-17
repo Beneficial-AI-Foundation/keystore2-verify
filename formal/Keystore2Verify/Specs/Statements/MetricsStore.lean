@@ -546,7 +546,7 @@ recall round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
 
 recall round_logarithmic_high_bucket_overflows (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
+    (hgt : no_round_threshold.val < val.val) (hval : val.val ≥ 10 ^ 19) :
     metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
       fail Error.integerOverflow
 

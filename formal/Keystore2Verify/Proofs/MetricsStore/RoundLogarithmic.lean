@@ -251,12 +251,12 @@ theorem round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
       (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄ := by
   sorry
 
-/-- conditional: if `val > no_round_threshold` and `10 ^ 19 ≤ val`, `val.ilog10()` returns `19`
+/-- conditional: if `val > no_round_threshold` and `val ≥ 10 ^ 19`, `val.ilog10()` returns `19`
 and `10u64.pow(20)` overflows `u64` (`metrics_store.rs:780-781`), so `round_logarithmic` fails
 with an integer overflow. Hypotheses: the assumptions about `u64::ilog10` and `u64::pow`. -/
 theorem round_logarithmic_high_bucket_overflows (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
+    (hgt : no_round_threshold.val < val.val) (hval : val.val ≥ 10 ^ 19) :
     metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
       fail Error.integerOverflow := by
   have hnle : ¬ (val ≤ no_round_threshold) := by scalar_tac
