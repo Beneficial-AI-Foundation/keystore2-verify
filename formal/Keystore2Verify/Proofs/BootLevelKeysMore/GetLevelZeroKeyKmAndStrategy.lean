@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeysMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -387,8 +392,7 @@ theorem get_level_zero_key_km_and_strategy_strongbox_get_fails
   have hkm41 : raw_device.KeyMintDevice.KEY_MASTER_V4_1 = 41#i32 := by
     unfold raw_device.KeyMintDevice.KEY_MASTER_V4_1; rfl
   unfold boot_level_keys.get_level_zero_key_km_and_strategy
-  simp [hlookup, hn, hT, hg, hfstr, hffmt, hctx, hv, hkm41, hS, hs,
+  simp [hlookup, hn, hT, hg, hfstr, hffmt, hctx, hv, hkm41, hS, hs, hi,
     core.hint.must_use, core.result.Result.Insts.CoreOpsTry.branch]
-  exact hi
 
 end Keystore2Verify.BootLevelKeysMore

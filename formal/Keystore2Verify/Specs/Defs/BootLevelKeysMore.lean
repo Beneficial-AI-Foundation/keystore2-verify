@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
 /-!
@@ -91,7 +96,8 @@ def KmVersionAssumption {D Err : Type} (storedVersion : D → Std.I32)
 
 /-- Unproved assumption about keystore2 code: the closed instance of `KmVersionAssumption`
 for the projection `storedVersion` of the opaque device, the extracted getter (record
-`ks2-ext-raw-device-keymintdevice-version`) and the acquisition that stores the version in the returned hardware information.
+`ks2-ext-raw-device-keymintdevice-version`), and the acquisition that stores the version in the
+returned hardware information.
 The lookup and acquisition describe one call (I3). Allocation for its eager context message at
 raw_device.rs:72 follows I5.
 Intent: raw_device.rs:71-79, 93-96.
