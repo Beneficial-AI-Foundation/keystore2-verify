@@ -75,16 +75,6 @@ recall eq_spec {α : Type} (self other : legacy_blob.BlobValue)
 
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
 
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobValueEq
-open keystore2_crypto.zvec.ZVec.Insts renaming CoreCmpPartialEqZVec.eq → zvecEq
-
-recall blob_value_eq_decrypted (a b : keystore2_crypto.zvec.ZVec) :
-    blobValueEq (.Decrypted a) (.Decrypted b) = zvecEq a b
-
-end Keystore2Verify.LegacyBlob
-
 namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
@@ -156,42 +146,8 @@ end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacy
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open legacy_blob.LegacyKeyCharacteristics.Insts
-open alloc.vec.CloneVec renaming clone → vecClone
-open alloc.vec.partial_eq.PartialEqVec renaming eq → vecEq
-open alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open CoreCloneClone renaming clone → lkcClone
-open CoreCmpPartialEqLegacyKeyCharacteristics renaming eq → lkcEq
 open CoreCmpOrd renaming cmp → lkcCmp
 open CoreCmpPartialOrdLegacyKeyCharacteristics renaming partial_cmp → lkcPartialCmp
-open key_parameter.KeyParameter.Insts renaming CoreCloneClone → kpCloneInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
-
-recall lkc_clone_cache (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.Cache v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .Cache v'
-
-recall lkc_clone_file (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.File v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .File v'
-
-recall lkc_eq_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.Cache a) (.Cache b) =
-      vecEq kpEqInst a b
-
-recall lkc_eq_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.File a) (.File b) =
-      vecEq kpEqInst a b
-
-recall lkc_cmp_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.Cache a) (.Cache b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b
-
-recall lkc_cmp_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.File a) (.File b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b
 
 recall lkc_partial_cmp (a b : legacy_blob.LegacyKeyCharacteristics)
     (r : Option Ordering) :

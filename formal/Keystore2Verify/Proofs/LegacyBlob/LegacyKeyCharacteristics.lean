@@ -189,12 +189,13 @@ comparison looks at no element.
 conditional: the comparison of two values is `lkcOrder c`: `Cache` before `File`, and two
 values of one variant ordered as their vectors, element by element, a proper prefix being
 smaller (so two empty vectors are equal). The comparison of the vectors is reached only when the
-two values are of the same variant. Hypotheses: when both vectors are not empty, comparing two key
-parameters returns `c x y`, and the assumption about the comparison of vectors, an external
-function (`VecCmpSpec`); when one of the vectors is empty, the comparison of the vectors compares
-no element, and the hypothesis `hnil` is the observed outcome of that call, the lexicographic order
-`lexOrd c` of the two lists (`VecCmpSpec` states that outcome only for an order `c` of every
-pair of key parameters). -/
+two values are of the same variant; because `alloc::vec::Vec::cmp` is left opaque by extraction,
+the same-variant lexicographic ordering comes from its contract (`VecCmpSpec c` when both vectors
+are non-empty, and `hnil` when either is empty). Hypotheses: when both vectors are not empty,
+comparing two key parameters returns `c x y`, and the contract for opaque `alloc::vec::Vec::cmp`
+(`VecCmpSpec c`); when one of the vectors is empty, `Vec::cmp` compares no element, and `hnil` is
+the observed outcome of that call, the lexicographic order `lexOrd c` of the two lists (`VecCmpSpec`
+states that outcome only for an order `c` of every pair of key parameters). -/
 @[step]
 theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
@@ -247,8 +248,9 @@ open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 
 /-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialOrd<keystore2::legacy_blob::LegacyKeyCharacteristics> for keystore2::legacy_blob::LegacyKeyCharacteristics}::partial_cmp`**
 
-conditional: `partial_cmp` returns `Some` of `lkcOrder c`. Hypotheses: those of
-`CoreCmpOrd.cmp_spec`, guarded in the same way. -/
+conditional: `partial_cmp` returns `Some` of `lkcOrder c`, delegating to `CoreCmpOrd.cmp_spec` (so
+the same-variant vector order comes from the contract `VecCmpSpec c` / `hnil` for opaque
+`alloc::vec::Vec::cmp`). Hypotheses: those of `CoreCmpOrd.cmp_spec`, guarded in the same way. -/
 @[step]
 theorem partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
@@ -275,67 +277,8 @@ end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacy
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open legacy_blob.LegacyKeyCharacteristics.Insts
-open alloc.vec.CloneVec renaming clone → vecClone
-open alloc.vec.partial_eq.PartialEqVec renaming eq → vecEq
-open alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open CoreCloneClone renaming clone → lkcClone
-open CoreCmpPartialEqLegacyKeyCharacteristics renaming eq → lkcEq
 open CoreCmpOrd renaming cmp → lkcCmp
 open CoreCmpPartialOrdLegacyKeyCharacteristics renaming partial_cmp → lkcPartialCmp
-open key_parameter.KeyParameter.Insts renaming CoreCloneClone → kpCloneInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
-
-/-- exact: the clone of `Cache v` is a `Cache` of the element-wise clone of `v`, and it returns
-exactly when that clone does. -/
-theorem lkc_clone_cache (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.Cache v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .Cache v' := by
-  unfold lkcClone
-  cases h : vecClone kpCloneInst v <;> simp [h, eq_comm]
-
-/-- exact: the clone of `File v` is a `File` of the element-wise clone of `v`, and it returns
-exactly when that clone does. -/
-theorem lkc_clone_file (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.File v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .File v' := by
-  unfold lkcClone
-  cases h : vecClone kpCloneInst v <;> simp [h, eq_comm]
-
-/-- exact: two `Cache` values are equal when the two vectors are: the vectors have the same
-length and the elements are equal pairwise, as the generated comparison of `KeyParameter` says. -/
-theorem lkc_eq_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.Cache a) (.Cache b) =
-      vecEq kpEqInst a b := by
-  unfold lkcEq
-  simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant]
-
-/-- exact: two `File` values are equal when the two vectors are, as for `Cache`. -/
-theorem lkc_eq_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.File a) (.File b) =
-      vecEq kpEqInst a b := by
-  unfold lkcEq
-  simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant]
-
-/-- exact: two `Cache` values are compared as their vectors: element by element, a shorter
-prefix being smaller. The comparison of vectors is an external function, so this statement says
-nothing about its result. -/
-theorem lkc_cmp_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.Cache a) (.Cache b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b := by
-  unfold lkcCmp
-  simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant, core.cmp.impls.OrdIsize.cmp,
-    Std.lift]
-
-/-- exact: two `File` values are compared as their vectors, as for `Cache`. -/
-theorem lkc_cmp_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.File a) (.File b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b := by
-  unfold lkcCmp
-  simp [legacy_blob.LegacyKeyCharacteristics.read_discriminant, core.cmp.impls.OrdIsize.cmp,
-    Std.lift]
 
 /-- exact: `partial_cmp` never returns `None`. It returns `Some o` exactly when `cmp` returns
 `o`, and it fails exactly when `cmp` fails. -/

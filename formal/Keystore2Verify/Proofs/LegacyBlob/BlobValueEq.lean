@@ -94,18 +94,3 @@ theorem eq_spec {α : Type} (self other : legacy_blob.BlobValue)
           simp_all [UScalar.eq_equiv]))
 
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
-
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobValueEq
-open keystore2_crypto.zvec.ZVec.Insts renaming CoreCmpPartialEqZVec.eq → zvecEq
-
-/-- exact: the comparison of two `Decrypted` values is the comparison of their secret vectors,
-whatever it returns. The comparison of `ZVec` is an external function, so this statement says
-nothing about its result. -/
-theorem blob_value_eq_decrypted (a b : keystore2_crypto.zvec.ZVec) :
-    blobValueEq (.Decrypted a) (.Decrypted b) = zvecEq a b := by
-  unfold blobValueEq
-  simp [legacy_blob.BlobValue.read_discriminant]
-
-end Keystore2Verify.LegacyBlob
