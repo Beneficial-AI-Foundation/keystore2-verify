@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeyPermSet` iteration
+
+Specifications for `KeyPermSet::into_iter` and `KeyPermIntoIter::next`.
+
+Source: "keystore2/src/permission.rs"
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -20,13 +33,18 @@ private theorem and_bit (s : BitVec 32) (n : Nat) (hn : n < 32) :
   · simp only [e, h, ↓reduceIte]
     by_cases hj' : j = n
     · subst hj'; simp [e, h]
-    · simp [hj]
-      intro hnj hjn; omega
+    · simp only [hj, BitVec.getLsbD_eq_getElem, BitVec.getElem_and, BitVec.getElem_shiftLeft,
+        BitVec.getElem_one, Bool.and_eq_right_iff_imp, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
+        Bool.not_true, decide_eq_false_iff_not, not_lt, decide_eq_true_eq, and_imp]
+      omega
   · simp only [e, h]
     by_cases hj' : j = n
     · subst hj'; simp [e, h]
-    · simp [hj]
-      intro _ hnj; omega
+    · simp only [hj, BitVec.getLsbD_eq_getElem, BitVec.getElem_and, BitVec.getElem_shiftLeft,
+        BitVec.getElem_one, Bool.false_eq_true, ↓reduceIte, BitVec.getElem_zero,
+        Bool.and_eq_false_imp, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not,
+        not_lt]
+      omega
 
 /-- The body of the loop in `next`. -/
 private abbrev nextBody := CoreIterTraitsIteratorIteratorKeyPerm.next_loop.body
@@ -74,8 +92,8 @@ private theorem body_hit (it : permission.perm.IntoIter) (h : it.pos.val < 32)
   · have hp : p = bitVal it.pos.val := I32.bv_eq_imp_eq _ _ hpv
     obtain ⟨kp, hk⟩ := from_total p
     rw [hk]
-    simp
-    exact ⟨hp ▸ hk, i2_post⟩
+    simp only [bind_ok, WP.spec_ok]
+    exact ⟨kp, i2, hp ▸ hk, rfl, i2_post⟩
   · exfalso
     rename_i hne
     have : p = 0#i32 := IScalar.val_eq_imp _ _ (by simpa using hne)

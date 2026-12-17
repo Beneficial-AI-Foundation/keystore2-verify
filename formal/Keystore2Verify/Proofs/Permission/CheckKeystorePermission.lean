@@ -1,7 +1,16 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-! `check_keystore_permission` calls `getcon`, adds a message to its error, and then checks the
+permission of the caller against that context. The theorems below name the outcome of each call.
+`contextCStr ctx = ok c` says that the context `ctx` has the view `c` as a `CStr`. -/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -21,10 +30,6 @@ open permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIte
   renaming into_iter → setIntoIter
 open permission.KeystorePerm.Insts
 open Keystore2Verify.BootLevelKeys
-
-/-! `check_keystore_permission` calls `getcon`, adds a message to its error, and then checks the
-permission of the caller against that context. The theorems below name the outcome of each call.
-`contextCStr ctx = ok c` says that the context `ctx` has the view `c` as a `CStr`. -/
 
 /-- conditional: if `getcon` returns the context `ctx`, and the check of `perm` against it returns
 `Ok`, then the function returns `Ok`. Hypotheses: the `context` assumption for an `anyhow::Error`
@@ -54,9 +59,7 @@ theorem check_keystore_permission_getcon_err (root : anyhow.Error → ErrRoot)
       root e' = root e := by
   choose f hf1 hf2 using hctx.2
   unfold permission.check_keystore_permission
-  simp [hget, hf1, tryBranch,
-    fromResidual]
-  exact hf2 _ _
+  simp [hget, hf1, tryBranch, fromResidual, hf2]
 
 /-- conditional: if `getcon` returns the context `ctx` and the check of `perm` returns an error
 `e`, the function returns the same error `e`. Hypotheses: the `context` assumption of
@@ -90,7 +93,7 @@ theorem check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
   | Ok ctx =>
     rw [hctx.1] at hr1
     simp only [Result.ok.injEq] at hr1; subst hr1
-    simp [tryBranch] at hcf
+    simp only [tryBranch, ok.injEq] at hcf
     subst hcf
     simp only [bind_eq_ok_iff] at h
     obtain ⟨c, hc, h⟩ := h
@@ -98,7 +101,7 @@ theorem check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
   | Err e =>
     rw [hf1] at hr1
     simp only [Result.ok.injEq] at hr1; subst hr1
-    simp [tryBranch] at hcf
+    simp only [tryBranch, ok.injEq] at hcf
     subst hcf
     simp [fromResidual] at h
 

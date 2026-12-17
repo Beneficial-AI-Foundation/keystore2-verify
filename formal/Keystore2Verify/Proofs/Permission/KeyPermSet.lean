@@ -1,5 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeyPermSet`
+
+Specifications for `KeyPermSet` conversions and trait implementations.
+
+Source: "keystore2/src/permission.rs"
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2

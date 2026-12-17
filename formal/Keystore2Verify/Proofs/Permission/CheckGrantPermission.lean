@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.PermissionGrantTail
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -6,25 +11,6 @@ import Keystore2Verify.Proofs.Error.Sys
 import Keystore2Verify.Proofs.Permission.Includes
 import Keystore2Verify.Proofs.Permission.IntoIter
 import Keystore2Verify.Proofs.Permission.KeyPermSet
-
-namespace Keystore2Verify.Permission
-open Aeneas Aeneas.Std Result keystore2
-open core.ffi.c_str
-open Keystore2Verify.Externals
-open core.result.Result.Insts.CoreOpsTry renaming branch → tryBranch
-open core.result.Result.Insts.CoreOpsTry_traitFromResidualResult
-  renaming from_residual → fromResidual
-open core.fmt.rt.Argument renaming new_debug → argNewDebug
-open Aeneas.Std.core.fmt.Arguments renaming «new» → argumentsNew
-open core.result.Result.Insts.AnyhowContext renaming context → resultContext
-open anyhow.Error.Insts renaming AnyhowContextExtStdError → AnyhowExtStdError
-open anyhow.context.ext.StdError renaming Blanket → StdBlanket
-open keystore2_selinux.Error.Insts renaming CoreErrorError → SelinuxErrorError
-open permission.KeyPermSet.Insts renaming CoreConvertFromKeyPerm → keyPermIntoSet
-open permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
-  renaming into_iter → setIntoIter
-open permission.KeyPerm.Insts
-open CoreConvertFromI32 renaming «from» → keyPermFromI32
 
 /-! `check_grant_permission` works in this order, and a failing step returns at once:
 
@@ -50,7 +36,27 @@ the model.
 In the generated loop, the message of `check_permission failed` is built (`alloc.fmt.format`)
 before `context` is applied, in every iteration, also when the check returns `Ok`. So the
 statements that run the loop at least once take the `format` assumption (`AllocFmtFormatSpec`).
-Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at once. -/
+Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at
+once. -/
+
+namespace Keystore2Verify.Permission
+open Aeneas Aeneas.Std Result keystore2
+open core.ffi.c_str
+open Keystore2Verify.Externals
+open core.result.Result.Insts.CoreOpsTry renaming branch → tryBranch
+open core.result.Result.Insts.CoreOpsTry_traitFromResidualResult
+  renaming from_residual → fromResidual
+open core.fmt.rt.Argument renaming new_debug → argNewDebug
+open Aeneas.Std.core.fmt.Arguments renaming «new» → argumentsNew
+open core.result.Result.Insts.AnyhowContext renaming context → resultContext
+open anyhow.Error.Insts renaming AnyhowContextExtStdError → AnyhowExtStdError
+open anyhow.context.ext.StdError renaming Blanket → StdBlanket
+open keystore2_selinux.Error.Insts renaming CoreErrorError → SelinuxErrorError
+open permission.KeyPermSet.Insts renaming CoreConvertFromKeyPerm → keyPermIntoSet
+open permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
+  renaming into_iter → setIntoIter
+open permission.KeyPerm.Insts
+open CoreConvertFromI32 renaming «from» → keyPermFromI32
 
 /-- conditional: the domain is `APP` and the caller uid differs from the namespace. The result is
 an error whose root cause is `selinux::Error::PermissionDenied`. Hypothesis: the `context`
@@ -65,8 +71,7 @@ theorem check_grant_permission_foreign_app (root : anyhow.Error → ErrRoot)
   have hd' : key.domain = 0#iscalar := hdom
   choose f hf1 hf2 using hctx.2
   unfold permission.check_grant_permission
-  simp [hd', hne, keystore2_selinux.Error.perm, hf1]
-  exact (hf2 _ _).trans rfl
+  simp [hd', hne, keystore2_selinux.Error.perm, hf1, hf2, deniedRoot]
 
 /-- conditional: the domain is `APP`, the caller uid equals the namespace, and `getcon` returns an
 error `e`. The result is an error with the same root cause as `e`. Hypotheses: the `context`
@@ -83,9 +88,7 @@ theorem check_grant_permission_app_getcon_err (root : anyhow.Error → ErrRoot)
   have hd' : key.domain = 0#iscalar := hdom
   choose f hf1 hf2 using hctx.2
   unfold permission.check_grant_permission
-  simp [hd', heq, hget, hf1, tryBranch,
-    fromResidual]
-  exact hf2 _ _
+  simp [hd', heq, hget, hf1, tryBranch, fromResidual, hf2]
 
 /-- conditional: the domain is `SELINUX` and the lookup of the namespace returns an error `e`. The
 result is an error with the same root cause as `e`. The uid is not compared. Hypotheses: the same
@@ -101,13 +104,11 @@ theorem check_grant_permission_selinux_lookup_err (root : anyhow.Error → ErrRo
   have hd' : key.domain = 2#iscalar := hdom
   choose f hf1 hf2 using hctx.2
   unfold permission.check_grant_permission
-  simp [hd', hlook, hf1, tryBranch,
-    fromResidual]
-  exact hf2 _ _
+  simp [hd', hlook, hf1, tryBranch, fromResidual, hf2]
 
 /-- conditional: the domain is `SELINUX` and the lookup of the namespace fails with `x`.
-The result is `fail x`; this equation does not identify the cause of the opaque failure. Hypothesis: the
-outcome of the lookup. No shared assumption is needed. -/
+The result is `fail x`; this equation does not identify the cause of the opaque failure.
+Hypothesis: the outcome of the lookup. No shared assumption is needed. -/
 theorem check_grant_permission_selinux_lookup_fail
     (caller_uid : utils.AppUid) (caller_ctx : CStr)
     (access_vec : permission.KeyPermSet) (key : KeyDesc)
@@ -142,8 +143,7 @@ theorem check_grant_permission_other_domain (root : anyhow.Error → ErrRoot)
   split
   · exact absurd rfl h0
   · exact absurd rfl h2
-  · simp [error.Error.sys, sysError, argNewDebug, argumentsNew,
-      core.hint.must_use]
+  · simp only [error.Error.sys, argNewDebug, argumentsNew, core.hint.must_use, bind_ok, sysError]
     erw [Std.bind_ok, Std.bind_ok, hs]
     simp [hf1]
 
@@ -262,11 +262,11 @@ each other. For a bit that is no `KeyPerm`, this says `i` is the
 lowest such set bit. The result is an error with the same root
 cause as `e`. In the Rust source this path returns at the first failing check, so the bits above
 `i` do not matter to the result. Hypotheses: the `&str` `context` calls keep an `Ok`
-(`AnyStrCtxPreservesOkSpec`, as in `check_grant_permission_ok`), the `context` assumption for `()` with a
-`String` message on an error whose cause chain can be walked (`AnyhowStringCtxSpec`, used for the
-error `e` with `walks e`), the `format` assumption (`AllocFmtFormatSpec`, the failing iteration builds its
-message before `context`), and the outcomes that `htarget` names and of the calls of
-`check_permission`. -/
+(`AnyStrCtxPreservesOkSpec`, as in `check_grant_permission_ok`), the `context` assumption for `()`
+with a `String` message on an error whose cause chain can be walked (`AnyhowStringCtxSpec`, used
+for the error `e` with `walks e`), the `format` assumption (`AllocFmtFormatSpec`, the failing
+iteration builds its message before `context`), and the outcomes that `htarget` names and of the
+calls of `check_permission`. -/
 theorem check_grant_permission_loop_err (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec)
@@ -313,9 +313,9 @@ the other domains build an error through `context`, and a failed `getcon`, looku
 loop check goes to `from_residual`. Hypotheses: the `context` calls on an `anyhow::Error` result
 keep an `Ok` (`AnyStrCtxPreservesOkSpec` for a context value and for `()` with a `&str` message,
 `AnyStringCtxPreservesOkSpec` for `()` with a `String` message) and never turn an `Err` into an `Ok`
-(`AnyStrCtxPreservesErrSpec`, `AnyCtxPreservesErrSpec`), the `context` assumptions for a SELinux error with
-a `&str` message (`SelinuxStrCtxSpec`) and for a keystore2 error with a `String` message
-(`KsStringCtxSpec`), and the outcome of the call. -/
+(`AnyStrCtxPreservesErrSpec`, `AnyCtxPreservesErrSpec`), the `context` assumptions for a SELinux
+error with a `&str` message (`SelinuxStrCtxSpec`) and for a keystore2 error with a `String`
+message (`KsStringCtxSpec`), and the outcome of the call. -/
 theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
     (hctxC : ExternalsMore.AnyStrCtxPreservesOkSpec keystore2_selinux.Context)
     (herrC : ExternalsMore.AnyStrCtxPreservesErrSpec keystore2_selinux.Context)

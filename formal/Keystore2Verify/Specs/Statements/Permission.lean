@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Permission.KeyPerm
 import Keystore2Verify.Proofs.Permission.KeystorePerm
 import Keystore2Verify.Proofs.Permission.KeyPermSet
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.Permission.IntoIter
 import Keystore2Verify.Proofs.Permission.CheckKeystorePermission
 import Keystore2Verify.Proofs.Permission.CheckGrantPermission
 import Keystore2Verify.Proofs.Permission.CheckKeyPermission
+
+/-!
+# Exported statements for `Permission`
+
+The statements of `Proofs/Permission/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2

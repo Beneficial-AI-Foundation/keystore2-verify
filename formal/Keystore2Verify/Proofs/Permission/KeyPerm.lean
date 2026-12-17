@@ -1,4 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
+
+/-!
+# Spec theorems for `KeyPerm`
+
+Specifications for `KeyPerm` integer conversions and trait implementations.
+
+Source: "keystore2/src/permission.rs"
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -33,7 +46,8 @@ theorem key_perm_from_i32 (x : Std.I32) :
   all_goals refine ⟨_, rfl, ?_, ?_⟩
   all_goals simp only [keyPermNumbers_iff, keyPermValue]
   all_goals try (first | decide | (intro h; exact (h (by decide)).elim))
-  · rintro (h|h|h|h|h|h|h|h|h|h|h|h) <;> simp_all <;> contradiction
+  · simp only [imp_false, IScalar.neq_to_neq_val] at *
+    rintro (h|h|h|h|h|h|h|h|h|h|h|h) <;> contradiction
   · intro _; trivial
 
 /-- exact: `i32::from(KeyPerm)` never fails and returns the number of the permission
@@ -46,7 +60,7 @@ theorem key_perm_into_i32 (p : permission.KeyPerm) :
 theorem key_perm_round_trip (p : permission.KeyPerm) (v : Std.I32)
     (h : i32FromKeyPerm p = ok v) :
     keyPermFromI32 v = ok p := by
-  cases p <;> (simp [i32FromKeyPerm] at h; subst h; rfl)
+  cases p <;> (simp only [i32FromKeyPerm, Result.ok.injEq] at h; subst h; rfl)
 
 /-- exact: two variants with the same number are equal (`i32::from` is injective). -/
 theorem key_perm_into_i32_injective (p q : permission.KeyPerm) (v : Std.I32)
@@ -94,6 +108,11 @@ theorem key_perm_clone (p : permission.KeyPerm) : keyPermClone p = ok p := by
 /-- exact: `eq` never fails and is `true` exactly for the same variant. -/
 theorem key_perm_eq (p q : permission.KeyPerm) :
     ∃ b, keyPermEq p q = ok b ∧ (b = true ↔ p = q) := by
-  cases p <;> cases q <;> exact ⟨_, rfl, by first | simp; done | (simp; decide)⟩
+  refine ⟨_, rfl, ?_⟩
+  simp only [decide_eq_true_eq]
+  constructor
+  · intro h
+    cases p <;> cases q <;> first | rfl | (exfalso; revert h; decide)
+  · rintro rfl; rfl
 
 end Keystore2Verify.Permission

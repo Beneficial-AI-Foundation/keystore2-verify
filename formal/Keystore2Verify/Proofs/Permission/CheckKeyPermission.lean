@@ -1,19 +1,14 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Error.Sys
 import Keystore2Verify.Proofs.Permission.Includes
 import Keystore2Verify.Proofs.Permission.KeyPermSet
-
-namespace Keystore2Verify.Permission
-open Aeneas Aeneas.Std Result keystore2
-open core.ffi.c_str
-open Keystore2Verify.Externals
-open core.result.Result.Insts core.convert core.fmt.rt
-open Aeneas.Std.core.fmt.Arguments renaming new → argumentsNew
-open permission.KeyPermSet.Insts
-open permission.KeyPerm.Insts
-open permission.KeyPermSet.Insts.CoreConvertFromKeyPerm renaming «from» → setFromKeyPerm
 
 /-! `check_key_permission` works in this order, and a failing step returns at once:
 
@@ -34,10 +29,22 @@ translation models a repeated call with the same arguments as one pure function,
 the same arguments have the same outcome in every statement. For the domain `BLOB` with
 `perm = ManageBlob`, step 1 and step 2 make the same call. The success statement covers this case:
 it covers the runs in which the repeated check gives the same answer each time (`Ok`). A run in
-which the policy answer changes between the two calls is outside the model. The final-check error and failure statements need no separate `perm ≠ ManageBlob` hypothesis:
-when `perm = ManageBlob`, the same call cannot both succeed and return the later error or failure.
-Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at once. The statements about `fail` for the lookup and for `getcon` need no assumption: the
+which the policy answer changes between the two calls is outside the model. The final-check error
+and failure statements need no separate `perm ≠ ManageBlob` hypothesis: when `perm = ManageBlob`,
+the same call cannot both succeed and return the later error or failure.
+Where a statement says that an outcome is `fail x`, the generated function returns `fail x` at
+once. The statements about `fail` for the lookup and for `getcon` need no assumption: the
 generated body binds these results first. -/
+
+namespace Keystore2Verify.Permission
+open Aeneas Aeneas.Std Result keystore2
+open core.ffi.c_str
+open Keystore2Verify.Externals
+open core.result.Result.Insts core.convert core.fmt.rt
+open Aeneas.Std.core.fmt.Arguments renaming new → argumentsNew
+open permission.KeyPermSet.Insts
+open permission.KeyPerm.Insts
+open permission.KeyPermSet.Insts.CoreConvertFromKeyPerm renaming «from» → setFromKeyPerm
 
 /-- exact: the access vector is `some av` and `av` includes the bit set of `perm`. The result is
 `Ok`, for every domain (`GRANT`, `KEY_ID` and unknown numbers included), every caller uid and
@@ -299,20 +306,31 @@ theorem check_key_permission_unknown_domain (root : anyhow.Error → ErrRoot)
   obtain ⟨e', he', hr⟩ := hctx.2 invalidArgumentError s1
   refine ⟨e', ?_, hr⟩
   simp only [invalidArgumentError] at he'
-  rcases access_vector with _ | s <;> unfold permission.check_key_permission <;>
-    simp [includes_false, hnc, core.fmt.Arguments, Argument, f1, he',
-      core.hint.must_use, argumentsNew, Argument.new_display,
-      Argument.new_debug, CoreOpsTry.branch,
-      CoreOpsTry_traitFromResidualResult.from_residual,
-      FromSame.from]
-  all_goals split
-  all_goals first
-    | exact absurd (by assumption) h0
-    | exact absurd (by assumption) h1
-    | exact absurd (by assumption) h2
-    | exact absurd (by assumption) h3
-    | exact absurd (by assumption) h4
-    | simp []
+  rcases access_vector with _ | s
+  · unfold permission.check_key_permission
+    simp only [bne_iff_ne, ne_eq, IScalar.neq_to_neq_val, core.fmt.Arguments, f1,
+      core.hint.must_use, CoreOpsTry.branch, CoreOpsTry_traitFromResidualResult.from_residual,
+      FromSame.from, bind_tc_ok, bind_ok, ite_not, Argument, Argument.new_debug, argumentsNew, he']
+    split <;> first
+      | exact absurd (by assumption) h0
+      | exact absurd (by assumption) h1
+      | exact absurd (by assumption) h2
+      | exact absurd (by assumption) h3
+      | exact absurd (by assumption) h4
+      | simp []
+  · unfold permission.check_key_permission
+    simp only [hnc, not_false_eq_true, includes_false, bne_iff_ne, ne_eq, IScalar.neq_to_neq_val,
+      core.fmt.Arguments, f1, core.hint.must_use, CoreOpsTry.branch,
+      CoreOpsTry_traitFromResidualResult.from_residual, FromSame.from, bind_tc_ok, bind_ok,
+      ite_not, Argument, Argument.new_display, argumentsNew, Argument.new_debug, he',
+      Bool.false_eq_true, ↓reduceIte]
+    split <;> first
+      | exact absurd (by assumption) h0
+      | exact absurd (by assumption) h1
+      | exact absurd (by assumption) h2
+      | exact absurd (by assumption) h3
+      | exact absurd (by assumption) h4
+      | simp []
 
 /-- conditional: the access vector does not cover `perm`, the domain is `BLOB`, the lookup returns
 the context `ctx`, and the check of `ManageBlob` returns an error `e`. The function returns the
@@ -530,10 +548,11 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
   by_cases hcov : Covers perm access_vector
   · exact Or.inl hcov
   right
-  rcases access_vector with _ | s <;> unfold permission.check_key_permission at hok <;>
-    simp [includes_false, hcov, core.hint.must_use, argumentsNew,
-      Argument.new_debug, Argument.new_display] at hok
-  · split at hok
+  rcases access_vector with _ | s
+  · unfold permission.check_key_permission at hok
+    simp only [bne_iff_ne, ne_eq, IScalar.neq_to_neq_val, core.hint.must_use, bind_ok, ite_not,
+      Argument.new_debug, argumentsNew] at hok
+    split at hok
     · rename_i _ hdm
       split at hok
       · rename_i hq
@@ -545,14 +564,14 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
         rcases r with ctx | e
         · rw [hctx.1 (Or.inl rfl)] at hr1
           obtain rfl := ok_inj hr1
-          simp [CoreOpsTry.branch] at hcf
+          simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp only at hok
           obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
           exact ⟨ctx, c, hc, hok, Or.inl ⟨hdm, IScalar.val_eq_imp _ _ hq, hr⟩⟩
         · rcases r1 with ctx' | e'
           · exact absurd hr1 (herr e s1 ctx')
-          · simp [CoreOpsTry.branch] at hcf
+          · simp only [CoreOpsTry.branch, ok.injEq] at hcf
             obtain rfl := hcf
             simp [CoreOpsTry_traitFromResidualResult.from_residual,
               FromSame.from] at hok
@@ -567,14 +586,14 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       rcases r with ctx | e
       · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
+        simp only [CoreOpsTry.branch, ok.injEq] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
         exact ⟨ctx, c, hc, hok, Or.inr (Or.inl ⟨hdm, hr⟩)⟩
       · rcases r1 with ctx' | e'
         · exact absurd hr1 (herr e s1 ctx')
-        · simp [CoreOpsTry.branch] at hcf
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
@@ -597,7 +616,7 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       rcases r with ctx | e
       · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
+        simp only [CoreOpsTry.branch, ok.injEq] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
@@ -605,17 +624,17 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
         obtain ⟨cf1, hcf1, hok⟩ := bind_ok_inv hok
         rcases r2 with u | e2
         · cases u
-          simp [CoreOpsTry.branch] at hcf1
+          simp only [CoreOpsTry.branch, ok.injEq] at hcf1
           obtain rfl := hcf1
           simp only at hok
           exact ⟨ctx, c, hc, hok, Or.inr (Or.inr ⟨hdm, hr, hr2⟩)⟩
-        · simp [CoreOpsTry.branch] at hcf1
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf1
           obtain rfl := hcf1
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
       · rcases r1 with ctx' | e'
         · exact absurd hr1 (herr e s1 ctx')
-        · simp [CoreOpsTry.branch] at hcf
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
@@ -623,7 +642,11 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       obtain ⟨_, _, hok⟩ := bind_ok_inv hok
       exact absurd hok (ctx_err_not_ok hks _ _ _)
-  · split at hok
+  · unfold permission.check_key_permission at hok
+    simp only [hcov, not_false_eq_true, includes_false, bne_iff_ne, ne_eq, IScalar.neq_to_neq_val,
+      core.hint.must_use, bind_ok, ite_not, Argument.new_display, argumentsNew, Argument.new_debug,
+      Bool.false_eq_true, ↓reduceIte] at hok
+    split at hok
     · rename_i _ hdm
       split at hok
       · rename_i hq
@@ -635,14 +658,14 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
         rcases r with ctx | e
         · rw [hctx.1 (Or.inl rfl)] at hr1
           obtain rfl := ok_inj hr1
-          simp [CoreOpsTry.branch] at hcf
+          simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp only at hok
           obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
           exact ⟨ctx, c, hc, hok, Or.inl ⟨hdm, IScalar.val_eq_imp _ _ hq, hr⟩⟩
         · rcases r1 with ctx' | e'
           · exact absurd hr1 (herr e s1 ctx')
-          · simp [CoreOpsTry.branch] at hcf
+          · simp only [CoreOpsTry.branch, ok.injEq] at hcf
             obtain rfl := hcf
             simp [CoreOpsTry_traitFromResidualResult.from_residual,
               FromSame.from] at hok
@@ -657,14 +680,14 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       rcases r with ctx | e
       · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
+        simp only [CoreOpsTry.branch, ok.injEq] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
         exact ⟨ctx, c, hc, hok, Or.inr (Or.inl ⟨hdm, hr⟩)⟩
       · rcases r1 with ctx' | e'
         · exact absurd hr1 (herr e s1 ctx')
-        · simp [CoreOpsTry.branch] at hcf
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
@@ -689,7 +712,7 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       rcases r with ctx | e
       · rw [hctx.1 (Or.inl rfl)] at hr1
         obtain rfl := ok_inj hr1
-        simp [CoreOpsTry.branch] at hcf
+        simp only [CoreOpsTry.branch, ok.injEq] at hcf
         obtain rfl := hcf
         simp only at hok
         obtain ⟨c, hc, hok⟩ := bind_ok_inv hok
@@ -697,17 +720,17 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
         obtain ⟨cf1, hcf1, hok⟩ := bind_ok_inv hok
         rcases r2 with u | e2
         · cases u
-          simp [CoreOpsTry.branch] at hcf1
+          simp only [CoreOpsTry.branch, ok.injEq] at hcf1
           obtain rfl := hcf1
           simp only at hok
           exact ⟨ctx, c, hc, hok, Or.inr (Or.inr ⟨hdm, hr, hr2⟩)⟩
-        · simp [CoreOpsTry.branch] at hcf1
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf1
           obtain rfl := hcf1
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
       · rcases r1 with ctx' | e'
         · exact absurd hr1 (herr e s1 ctx')
-        · simp [CoreOpsTry.branch] at hcf
+        · simp only [CoreOpsTry.branch, ok.injEq] at hcf
           obtain rfl := hcf
           simp [CoreOpsTry_traitFromResidualResult.from_residual,
             FromSame.from] at hok
