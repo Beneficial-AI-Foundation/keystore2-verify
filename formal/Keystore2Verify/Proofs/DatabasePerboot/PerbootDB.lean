@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenEntryWrap
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PerbootDB`
@@ -38,7 +39,9 @@ theorem default_spec
       ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
   obtain ⟨rl, hrl, hempty⟩ := hrw.2 hseed
   unfold «default»
-  simp [hrl, hempty]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrl as ⟨rl', hrl'⟩
+  subst hrl'
+  exact ⟨rl', rfl, hempty⟩
 
 end keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
 
@@ -86,8 +89,16 @@ theorem insert_auth_token_entry_spec (self : PerbootDB) (entry : database.AuthTo
       ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id ⦄ := by
   obtain ⟨back, hback, -⟩ := hdm g
   unfold insert_auth_token_entry
-  simp [hw, core.result.Result.unwrap, hback, hr]
-  exact replace (held g) entry r.1 r.2 hr
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hw as ⟨w, hw'⟩
+  subst hw'
+  step*
+  injection rlwg_post with hg
+  subst hg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hback as ⟨hs, bk, hs_eq, _⟩
+  subst hs_eq
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst hr'
+  exact replace (held g) entry r'.1 r'.2 hr
 
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::auth_tokens_len`**
@@ -107,7 +118,16 @@ theorem auth_tokens_len_spec (self : PerbootDB)
       result.val = (elems (held g)).length ⦄ := by
   obtain ⟨n, hn, hlen⟩ := hl (held g)
   unfold auth_tokens_len
-  simp [hr, core.result.Result.unwrap, hd g, hn, hlen]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨w, hw'⟩
+  subst hw'
+  step*
+  injection rlrg_post with hg
+  subst hg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hd g) as ⟨hs, hhs⟩
+  subst hhs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hn as ⟨n', hn'⟩
+  subst hn'
+  exact hlen
 
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::new`**

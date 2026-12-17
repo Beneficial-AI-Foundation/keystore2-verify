@@ -28,9 +28,8 @@ wrapped entry. -/
 theorem clone_spec (self : AuthTokenEntryWrap) (hC : HardwareAuthTokenCloneSpec) :
     clone self ⦃ (result : AuthTokenEntryWrap) =>
       result = self ⦄ := by
-  unfold clone database.AuthTokenEntry.Insts.CoreCloneClone.clone
-    database.BootTime.Insts.CoreCloneClone.clone
-  simp [hC self.auth_token]
+  unfold clone
+  step*
 
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCloneClone
 
@@ -56,16 +55,10 @@ theorem eq_spec (self other : AuthTokenEntryWrap)
       HardwareAuthenticatorTypeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ idOf self.auth_token = idOf other.auth_token) ⦄ := by
-  unfold eq AuthTokenId.from_auth_token AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId.eq
-    utils.SecureUserId.Insts.CoreCmpPartialEqSecureUserId.eq
-  by_cases h1 : self.auth_token.userId = other.auth_token.userId
-  · by_cases h2 : self.auth_token.authenticatorId = other.auth_token.authenticatorId
-    · obtain ⟨r, hr, hiff⟩ :=
-        hEq h1 h2 self.auth_token.authenticatorType other.auth_token.authenticatorType
-      simp [h1, h2, hr, hiff, idOf]
-    · simp [h1, h2, idOf]
-  · simp [h1, idOf]
-
+  unfold eq
+  step*
+  subst ati_post ati1_post
+  exact result_post
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
 
 namespace Keystore2Verify.DatabasePerboot
