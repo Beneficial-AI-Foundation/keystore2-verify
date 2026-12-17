@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -76,3 +77,74 @@ theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Sto
   simp only [String.reduceAppend] at hfirst
   have h := hc _ _ _ _ _ _ hres
   exact ⟨h.2.2 failure hfirst hfinal, h.1⟩
+
+end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open android_security_metrics.aidl.android.security.metrics
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::get_total_size`**
+
+boundary(KeystoreDB::do_table_size_query): `do_table_size_query` is left opaque by extraction, so
+the `DbFrame`, `StorageStats`, and final-error postconditions come from its contract
+(`DoTableSizeQueryContract walks code first root`), while `get_total_size` proves resolution of
+`Storage::DATABASE` (`15`) and forwarding of the `persistent` pragma size query and empty
+parameter slice.
+message text not specified (idealisation I6).
+conditional: when `Storage::DATABASE` resolves to `15` (`StorageDatabaseSpec`) and
+`do_table_size_query` returns on the total-size pragma query with empty parameters,
+`get_total_size` returns `(res, self1)` preserving `self.gc` and `self.perboot` (`DbFrame`); if
+the first attempt yields `Ok (a, b)` then `res` is `Ok` of `StorageStats` for `DATABASE` (`15`)
+with `size := a` and `unused_size := b`, and if the first attempt ends in a final error `failure`
+then `res` is `Err e` satisfying `failure.returnedAs first walks code root e`.
+Intent: database.rs:1229-1238 (`get_total_size` queries `pragma_page_count`, `pragma_page_size`,
+and `pragma_freelist_count` for `Storage::DATABASE`), database.rs:823-827 (`DbFrame`), and
+database/tests.rs:2350, 2424. -/
+@[step]
+theorem get_total_size_spec (self : database.KeystoreDB)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+    (hdb : StorageDatabaseSpec)
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hret : do_table_size_query self 15#i32 (toStr
+        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+         "             FROM pragma_page_count(\'persistent\'),\n" ++
+         "                  pragma_page_size(\'persistent\'),\n" ++
+         "                  persistent.pragma_freelist_count();"))
+        (Array.to_slice (Std.Array.empty Str)) ⦃ fun _ => True ⦄) :
+    get_total_size self ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      DbFrame self self1 ∧
+      (∀ a b, (first self (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count(\'persistent\'),\n" ++
+           "                  pragma_page_size(\'persistent\'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b) →
+        res = .Ok { storage_type := 15#i32, size := a, unused_size := b }) ∧
+      (∀ failure, (first self (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count(\'persistent\'),\n" ++
+           "                  pragma_page_size(\'persistent\'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure →
+        failure.isFinal first walks code →
+        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e) ⦄ := by
+  have hq : get_total_size self =
+      do_table_size_query self 15#i32 (toStr
+        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+         "             FROM pragma_page_count(\'persistent\'),\n" ++
+         "                  pragma_page_size(\'persistent\'),\n" ++
+         "                  persistent.pragma_freelist_count();"))
+        (Array.to_slice (Std.Array.empty Str)) := by
+    change Storage.Storage.DATABASE = ok (15#i32 : Storage.Storage) at hdb
+    simp only [get_total_size, lift, hdb, bind_ok, String.reduceAppend]
+  rw [hq]
+  step with Keystore2Verify.StepAdapters.spec_with_eq hret as ⟨res, self1, hres⟩
+  exact hc _ _ _ _ _ _ hres
+
+end keystore2.database.KeystoreDB

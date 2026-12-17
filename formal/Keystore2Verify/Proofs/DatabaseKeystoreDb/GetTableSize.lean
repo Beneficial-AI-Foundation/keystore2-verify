@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -59,3 +60,55 @@ theorem get_table_size_error (self self1 : database.KeystoreDB) (storage_type : 
   simp only [database.KeystoreDB.get_table_size, lift, bind_ok] at hres
   have h := hc _ _ _ _ _ _ hres
   exact ⟨h.2.2 failure hfirst hfinal, h.1⟩
+
+end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open android_security_metrics.aidl.android.security.metrics
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::get_table_size`**
+
+boundary(KeystoreDB::do_table_size_query): `do_table_size_query` is left opaque by extraction, so
+the `DbFrame`, `StorageStats`, and final-error postconditions come from its contract
+(`DoTableSizeQueryContract walks code first root`), while `get_table_size` proves forwarding of
+`storage_type`, the `dbstat` query SQL, and the 2-element `[schema, table]` parameter slice.
+message text not specified (idealisation I6).
+conditional: when `do_table_size_query` returns on the `dbstat` query with parameters
+`[schema, table]`, `get_table_size` returns `(res, self1)` preserving `self.gc` and
+`self.perboot` (`DbFrame`); if the first attempt yields `Ok (a, b)` then `res` is `Ok` of
+`StorageStats` for `storage_type` with `size := a` and `unused_size := b`, and if the first
+attempt ends in a final error `failure` then `res` is `Err e` satisfying
+`failure.returnedAs first walks code root e`.
+Intent: database.rs:1240-1252 (`get_table_size` queries `dbstat(?1)` for `name=?2`),
+database.rs:823-827 (`DbFrame`), and database/tests.rs:2350. -/
+@[step]
+theorem get_table_size_spec (self : database.KeystoreDB) (storage_type : Storage.Storage)
+    (schema table : Str)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hret : do_table_size_query self storage_type (toStr
+        "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+        (Array.to_slice (Array.make 2#usize [ schema, table ])) ⦃ fun _ => True ⦄) :
+    get_table_size self storage_type schema table ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      DbFrame self self1 ∧
+      (∀ a b, (first self (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Ok (a, b) →
+        res = .Ok { storage_type := storage_type, size := a, unused_size := b }) ∧
+      (∀ failure, (first self (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err failure →
+        failure.isFinal first walks code →
+        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e) ⦄ := by
+  unfold get_table_size
+  simp only [lift, bind_ok]
+  step with Keystore2Verify.StepAdapters.spec_with_eq hret as ⟨res, self1, hres⟩
+  exact hc _ _ _ _ _ _ hres
+
+end keystore2.database.KeystoreDB

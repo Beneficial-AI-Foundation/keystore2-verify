@@ -93,6 +93,44 @@ end GetTotalSize
 
 end Keystore2Verify.DatabaseKeystoreDb
 
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open android_security_metrics.aidl.android.security.metrics
+
+recall get_total_size_spec (self : database.KeystoreDB)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+    (hdb : StorageDatabaseSpec)
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hret : do_table_size_query self 15#i32 (toStr
+        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+         "             FROM pragma_page_count(\'persistent\'),\n" ++
+         "                  pragma_page_size(\'persistent\'),\n" ++
+         "                  persistent.pragma_freelist_count();"))
+        (Array.to_slice (Std.Array.empty Str)) ⦃ fun _ => True ⦄) :
+    get_total_size self ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      DbFrame self self1 ∧
+      (∀ a b, (first self (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count(\'persistent\'),\n" ++
+           "                  pragma_page_size(\'persistent\'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b) →
+        res = .Ok { storage_type := 15#i32, size := a, unused_size := b }) ∧
+      (∀ failure, (first self (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count(\'persistent\'),\n" ++
+           "                  pragma_page_size(\'persistent\'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure →
+        failure.isFinal first walks code →
+        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e) ⦄
+
+end keystore2.database.KeystoreDB
+
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
@@ -131,6 +169,35 @@ recall get_table_size_error (self self1 : database.KeystoreDB) (storage_type : S
 end GetTableSize
 
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open android_security_metrics.aidl.android.security.metrics
+
+recall get_table_size_spec (self : database.KeystoreDB) (storage_type : Storage.Storage)
+    (schema table : Str)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+    (hc : DoTableSizeQueryContract walks code first root)
+    (hret : do_table_size_query self storage_type (toStr
+        "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+        (Array.to_slice (Array.make 2#usize [ schema, table ])) ⦃ fun _ => True ⦄) :
+    get_table_size self storage_type schema table ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      DbFrame self self1 ∧
+      (∀ a b, (first self (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Ok (a, b) →
+        res = .Ok { storage_type := storage_type, size := a, unused_size := b }) ∧
+      (∀ failure, (first self (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err failure →
+        failure.isFinal first walks code →
+        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e) ⦄
+
+end keystore2.database.KeystoreDB
 
 section GetStorageStat
 
@@ -266,6 +333,39 @@ recall set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
     ContextOutcome root r0 r1 ∧ DbFrame self self1
 
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
+
+recall set_deleted_blob_spec (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (blob : Slice Std.U8) (blob_metadata : database.BlobMetaData)
+    (w : Option watchdog_rs.WatchPoint)
+    (r0 : core.result.Result Unit anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::set_deleted_blob") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops deletedBlobFn
+      (blob, blob_metadata) self
+      (database.TransactionBehavior.Immediate (toStr "TX_set_deleted_blob")) r0)
+    (htx : with_transaction deletedBlobFn self
+      (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata)
+      ⦃ ((r : core.result.Result Unit anyhow.Error), (_db1 : database.KeystoreDB)) =>
+        ∀ e, r = .Err e → walks e ⦄)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit) :
+    set_deleted_blob self blob blob_metadata ⦃
+        ((r1 : core.result.Result Unit anyhow.Error), (self1 : database.KeystoreDB)) =>
+      ContextOutcome root r0 r1 ∧ DbFrame self self1 ⦄
+
+end keystore2.database.KeystoreDB
 
 end SetDeletedBlob
 
@@ -816,6 +916,45 @@ end UnbindKey
 
 end Keystore2Verify.DatabaseKeystoreDb
 
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open core.ops.function renaming Fn → FnTrait
+open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.unbind_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
+
+recall unbind_key_spec (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (inst : FnTrait Unit
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
+    (w : Option watchdog_rs.WatchPoint)
+    (r0 : core.result.Result Unit anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (unbindFn inst)
+      (key, key_type, caller_uid, check_permission) self
+      (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
+    (htx : with_transaction (unbindFn inst) self
+      (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission)
+      ⦃ ((r : core.result.Result Unit anyhow.Error), (_db1 : database.KeystoreDB)) =>
+        ∀ e, r = .Err e → walks e ⦄)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit) :
+    unbind_key inst self key key_type caller_uid check_permission ⦃
+        ((r1 : core.result.Result Unit anyhow.Error), (self1 : database.KeystoreDB)) =>
+      ContextOutcome root r0 r1 ∧ DbFrame self self1 ⦄
+
+end keystore2.database.KeystoreDB
+
 section GetKeyKmUuid
 
 namespace keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
@@ -1147,6 +1286,40 @@ recall load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     ContextOutcome root r0 r1 ∧ DbFrame self self1
 
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
+
+recall load_key_descriptor_spec (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (key_id : Std.I64)
+    (w : Option watchdog_rs.WatchPoint)
+    (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
+      self database.TransactionBehavior.Deferred r0)
+    (htx : with_transaction descriptorFn self .Deferred key_id
+      ⦃ ((r : core.result.Result (Option KeyDesc) anyhow.Error),
+          (_db1 : database.KeystoreDB)) =>
+        ∀ e, r = .Err e → walks e ⦄)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (Option KeyDesc)) :
+    load_key_descriptor self key_id ⦃
+        ((r1 : core.result.Result (Option KeyDesc) anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      ContextOutcome root r0 r1 ∧ DbFrame self self1 ⦄
+
+end keystore2.database.KeystoreDB
 
 end LoadKeyDescriptor
 

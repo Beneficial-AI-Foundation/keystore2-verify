@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -229,3 +230,99 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
       obtain ⟨y, hy, hr⟩ := hh.2 x h
       cases hy
       exact ⟨e', rfl, he.trans hr⟩
+
+end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open core.ops.function renaming Fn → FnTrait
+open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.unbind_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::unbind_key`**
+
+boundary(KeystoreDB::with_transaction): `with_transaction` is left opaque by extraction, so the
+`ContextOutcome` against the first-attempt result `r0` and `DbFrame` come from its contract
+(`WithTransactionContract`), while `unbind_key` proves the watchdog call, immediate transaction
+`TX_unbind_key` wiring with `(key, key_type, caller_uid, check_permission)`, `ks_err!()`
+formatting, and outer `anyhow::Context::context` root-cause preservation.
+dropped effect: the rollback of the transaction when dropped after a closure error or failed
+commit is not represented (idealisation I1).
+message text not specified (idealisation I6).
+conditional: for a captureless permission callback (`Unit`, as at service.rs:355), when `watch`
+returns `w` (whose drop returns), `self.conn` is a keystore2 connection, the first attempt of
+`with_transaction` is final with result `r0` (`TxFirstAttempt`), and `with_transaction` returns a
+pair whose error (if any) has a walkable cause chain, `unbind_key` returns `(r1, self1)` where
+`r1` is `r0` with context messages added on errors (`ContextOutcome root r0 r1`) and `self1`
+preserves `self.gc` and `self.perboot` (`DbFrame`).
+Intent: database.rs:2496-2522 (`unbind_key` marks a key unreferenced and removes grants in
+immediate transaction `TX_unbind_key` after permission check and wraps errors with `ks_err!()`) and
+database.rs:823-827 (`KeystoreDB` methods do not assign `gc` or `perboot`). -/
+@[step]
+theorem unbind_key_spec (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (inst : FnTrait Unit
+      (KeyDesc × Option permission.KeyPermSet)
+      (core.result.Result Unit anyhow.Error))
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (caller_uid : utils.AppUid) (check_permission : Unit)
+    (w : Option watchdog_rs.WatchPoint)
+    (r0 : core.result.Result Unit anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops (unbindFn inst)
+      (key, key_type, caller_uid, check_permission) self
+      (database.TransactionBehavior.Immediate (toStr "TX_unbind_key")) r0)
+    (htx : with_transaction (unbindFn inst) self
+      (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission)
+      ⦃ ((r : core.result.Result Unit anyhow.Error), (_db1 : database.KeystoreDB)) =>
+        ∀ e, r = .Err e → walks e ⦄)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root Unit) :
+    unbind_key inst self key key_type caller_uid check_permission ⦃
+        ((r1 : core.result.Result Unit anyhow.Error), (self1 : database.KeystoreDB)) =>
+      ContextOutcome root r0 r1 ∧ DbFrame self self1 ⦄ := by
+  have _ := hwdrop
+  unfold unbind_key
+  have hw_spec : watchdog_helper.watchdog.watch (toStr "KeystoreDB::unbind_key")
+      ⦃ fun _ => True ⦄ := Keystore2Verify.SpecStyle.spec_of_ok hwatch trivial
+  step with hw_spec
+  step with Keystore2Verify.StepAdapters.spec_with_eq htx as ⟨r, self1, hteq, hwalk⟩
+  step*
+  have hc := hwt.2.2.2.2 inst self (.Immediate (toStr "TX_unbind_key"))
+    (key, key_type, caller_uid, check_permission) hconn
+  have hh := hc.1 r0 hfirst r self1 hteq
+  have hd := hc.2.1 r self1 hteq
+  cases r with
+  | Ok value =>
+    have hx : core.result.Result.Insts.AnyhowContext.context
+        anyhow.Error.Insts.AnyhowContextExtStdError alloc.string.String.Insts.CoreFmtDisplay
+        (core.result.Result.Ok value) s1 ⦃ (res : core.result.Result Unit anyhow.Error) =>
+          res = .Ok value ⦄ := by
+      rw [hctx.1 (Or.inl rfl) value s1, WP.spec_ok]
+    step with hx as ⟨r1, hr1⟩
+    subst hr1
+    exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+  | Err e =>
+    obtain ⟨e', hx, he⟩ := hctx.2 e s1 (hwalk e rfl)
+    have hctx_spec : core.result.Result.Insts.AnyhowContext.context
+        anyhow.Error.Insts.AnyhowContextExtStdError alloc.string.String.Insts.CoreFmtDisplay
+        (core.result.Result.Err e) s1 ⦃ (res : core.result.Result Unit anyhow.Error) =>
+          res = .Err e' ⦄ := by
+      rw [hx, WP.spec_ok]
+    step with hctx_spec as ⟨r1, hr1⟩
+    subst hr1
+    refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+    obtain ⟨y, hy, hr⟩ := hh.2 x h
+    cases hy
+    exact ⟨e', rfl, he.trans hr⟩
+
+end keystore2.database.KeystoreDB
