@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.AttestationKeyUtils.LoadAttestKeyBlobAndCert
 
 /-!
@@ -18,6 +19,14 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.SpecStyle
 open Keystore2Verify.AttestationKeyUtils (Loaded ParseSubjectSpec)
 open android_system_keystore2.aidl.android.system.keystore2
+
+/-- On an error `x` that `ctx` keeps, `ctx (.Err x) c` is a triple that also gives the equation. -/
+private theorem ctx_err_spec {T C : Type}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {x : anyhow.Error} (h : CtxKeeps ctx root (.Err x)) (c : C) :
+    ctx (.Err x) c
+      ⦃ r1 => ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ :=
+  (h c).elim fun e he => spec_of_ok he.1 ⟨he.1, e, rfl, he.2⟩
 
 /-- **Spec theorem for `keystore2::attestation_key_utils::get_user_generated_attestation_key`**
 
@@ -87,45 +96,65 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
             subject cert.val = none ∧
             root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed) ⦄ := by
   let _ := hdrop
-  obtain ⟨⟨r, db1⟩, hload_eq, hkeep⟩ := spec_iff_ok.mp hload
-  choose fstr hfstr using hstr
-  choose ffmt hffmt using hfmt
+  unfold get_user_generated_attestation_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq hload as ⟨r, db1, hload_eq, hkeep⟩
   cases r with
   | Err x =>
-    choose fe hfe hroot using hkeep
-    apply spec_of_ok
-    · unfold get_user_generated_attestation_key
-      simp [hload_eq, hfstr, hffmt, core.hint.must_use, hfe,
-        core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
-      rfl
-    · exact Or.inl ⟨x, hload_eq, ⟨_, hfe _⟩, hroot _⟩
+    have := ctx_err_spec hkeep
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hce, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
+    subst r4_post
+    exact Or.inl ⟨x, hload_eq, ⟨_, hce⟩, hroot⟩
   | Ok val =>
     obtain ⟨key_id_guard, blob, cert, blob_metadata⟩ := val
-    have hctx_ok : ∀ s, stringCtx (.Ok (key_id_guard, blob, cert, blob_metadata)) s =
-        ok (.Ok (key_id_guard, blob, cert, blob_metadata)) := hkeep
+    have := fun c => spec_eq_iff_ok.mpr (hkeep c)
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
     obtain ⟨hcrypto, hsubj⟩ := hparse key_id_guard blob cert blob_metadata db1 hload_eq
     cases hcert : subject cert.val with
     | some subj =>
-      obtain ⟨v, hv, hvv⟩ := (hsubj (alloc.vec.Vec.deref cert)).1 subj (by simpa [alloc.vec.Vec.deref] using hcert)
-      have hcr_ok := hcrypto.1 v
-      apply spec_of_ok
-      · unfold get_user_generated_attestation_key
-        simp [hload_eq, hfstr, hffmt, core.hint.must_use, hctx_ok,
-          core.result.Result.Insts.CoreOpsTry.branch, hv, hcr_ok]
-        rfl
-      · exact ⟨key_id_guard, blob, cert, blob_metadata, v, hload_eq, by rw [hcert, hvv], rfl⟩
+      obtain ⟨v, hv, hvv⟩ := (hsubj (alloc.vec.Vec.deref cert)).1 subj
+        (by simpa [alloc.vec.Vec.deref] using hcert)
+      have := fun c => spec_eq_iff_ok.mpr (hcrypto.1 v c)
+      step with spec_eq_iff_ok.mpr hv as ⟨r2, hr2⟩
+      subst hr2
+      step; step
+      step as ⟨s4, hs4⟩
+      subst hs4
+      step as ⟨r3, hr3⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      exact spec_of_ok rfl ⟨key_id_guard, blob, cert, blob_metadata, v, hload_eq,
+        by rw [hcert, hvv], rfl⟩
     | none =>
-      have hfail := (hsubj (alloc.vec.Vec.deref cert)).2 (by simpa [alloc.vec.Vec.deref] using hcert)
-      choose fe hfe hroot using hcrypto.2 keystore2_crypto.error.Error.ExtractSubjectFailed
-      apply spec_of_ok
-      · unfold get_user_generated_attestation_key
-        simp [hload_eq, hfstr, hffmt, core.hint.must_use, hctx_ok,
-          core.result.Result.Insts.CoreOpsTry.branch, hfail, hfe,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-          core.convert.FromSame.from]
-        rfl
-      · exact Or.inr ⟨key_id_guard, blob, cert, blob_metadata, hload_eq, hcert, hroot _⟩
-
+      have hfail := (hsubj (alloc.vec.Vec.deref cert)).2
+        (by simpa [alloc.vec.Vec.deref] using hcert)
+      have := fun c => (hcrypto.2 keystore2_crypto.error.Error.ExtractSubjectFailed c).elim
+        fun e he => spec_of_ok (p := fun r3 => ∃ e, r3 = .Err e ∧
+          root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed)
+          he.1 ⟨e, rfl, he.2⟩
+      step with spec_eq_iff_ok.mpr hfail as ⟨r2, hr2⟩
+      subst hr2
+      step; step
+      step as ⟨s4, hs4⟩
+      subst hs4
+      step as ⟨r3, e, hr3, hroot⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+      step*
 end keystore2.attestation_key_utils

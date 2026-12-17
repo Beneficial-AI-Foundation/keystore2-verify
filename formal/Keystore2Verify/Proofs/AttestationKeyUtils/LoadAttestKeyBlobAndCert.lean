@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.KeyEntry
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.LoadKeyEntry
 
@@ -47,7 +48,8 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
       ∃ e, result = .Err e ∧ root e = ErrRoot.ks Permission.sysError ⦄ := by
   unfold call
   obtain ⟨e, he, hroot⟩ := hperm .Use k av hr
-  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, hroot⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+  exact ⟨e, hr', hroot⟩
 
 end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 
@@ -61,6 +63,14 @@ open load_attest_key_blob_and_cert.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 open Keystore2Verify.AttestationKeyUtils (loadAttestationEntry AttestationEntryUseContract)
+
+/-- On an error `x` that `ctx` keeps, `ctx (.Err x) c` is a triple that also gives the equation. -/
+private theorem ctx_err_spec {T C : Type}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {x : anyhow.Error} (h : CtxKeeps ctx root (.Err x)) (c : C) :
+    ctx (.Err x) c
+      ⦃ r1 => ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ :=
+  (h c).elim fun e he => spec_of_ok he.1 ⟨he.1, e, rfl, he.2⟩
 
 /-- **Spec theorem for `keystore2::attestation_key_utils::load_attest_key_blob_and_cert`**
 
@@ -134,102 +144,126 @@ theorem load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
             loadAttestationEntry db key caller_uid = ok (.Ok (key_id_guard, key_entry), db1) ∧
             key_entry.key_blob_info = some kb ∧ key_entry.cert = none ∧
             root e = ErrRoot.ks invalidArgumentError) ⦄ := by
-  choose fstr hfstr using hstr
-  choose ffmt hffmt using hfmt
   by_cases hd : key.domain = 3#i32
   · obtain ⟨hks, hkm⟩ := hblob hd
     have hec : android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.INVALID_ARGUMENT =
         ok (-38)#i32 := hkm.1
-    choose fe hfe hroot using hks.2 (error.Error.Km (-38)#i32)
-    apply spec_of_ok
-    · unfold load_attest_key_blob_and_cert
-      dsimp only
-      rw [hd]
-      simp [hec, hfstr, hffmt, core.hint.must_use, hfe]
-      rfl
-    · exact Or.inl ⟨hd, rfl, hroot _⟩
-  · obtain ⟨⟨r, db1⟩, hload_eq, hkeep⟩ := spec_iff_ok.mp (hload hd)
-    cases r with
-    | Err x =>
-      choose fe hfe hroot using hkeep
-      apply spec_of_ok
-      · unfold load_attest_key_blob_and_cert
+    have := fun c => (hks.2 (error.Error.Km (-38)#i32) c).elim fun e he =>
+      spec_of_ok (p := fun r =>
+        ∃ e, r = .Err e ∧ root e = ErrRoot.ks (error.Error.Km (-38)#i32))
+        he.1 ⟨e, rfl, he.2⟩
+    unfold load_attest_key_blob_and_cert
+    dsimp only
+    split
+    · step with spec_eq_iff_ok.mpr hec as ⟨ec, hec'⟩
+      subst hec'
+      step; step
+      step as ⟨s1, hs1⟩
+      subst hs1
+      step as ⟨r, e, hr, hroot⟩
+      subst hr
+      exact Or.inl ⟨hd, hroot⟩
+    · contradiction
+  · unfold load_attest_key_blob_and_cert
+    dsimp only
+    split
+    · contradiction
+    · have hl := Keystore2Verify.StepAdapters.spec_with_eq (hload hd)
+      unfold loadAttestationEntry at hl
+      step with hl as ⟨r, db1, hload_eq, hkeep⟩
+      step; step
+      step as ⟨s1, hs1⟩
+      subst hs1
+      cases r with
+      | Err x =>
+        have := ctx_err_spec hkeep
+        step as ⟨r1, hce, e, hr1, hroot⟩
+        subst hr1
+        step as ⟨cf, hcf⟩
+        subst hcf
+        have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+        step*
+        subst r6_post
+        exact Or.inr (Or.inl ⟨hd, x, hload_eq, ⟨_, hce⟩, hroot⟩)
+      | Ok val =>
+        obtain ⟨key_id_guard, key_entry⟩ := val
+        have := fun c => spec_eq_iff_ok.mpr (hkeep c)
+        step as ⟨r1, hr1⟩
+        subst hr1
+        step as ⟨cf, hcf⟩
+        subst hcf
         dsimp only
-        split
-        · contradiction
-        · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
-              database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Err x, db1) from hload_eq,
-            hfstr, hffmt, core.hint.must_use, hfe,
-            core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from]
-          rfl
-      · exact Or.inr (Or.inl ⟨hd, x, hload_eq, ⟨_, hfe _⟩, hroot _⟩)
-    | Ok val =>
-      obtain ⟨key_id_guard, key_entry⟩ := val
-      have hctx_ok : ∀ s, stringCtx (.Ok (key_id_guard, key_entry)) s =
-          ok (.Ok (key_id_guard, key_entry)) := hkeep
-      obtain ⟨hks_blob, hks_cert, _⟩ := hentry key_id_guard key_entry db1 hd hload_eq
-      cases hkb : key_entry.key_blob_info with
-      | none =>
-        choose fe hfe hroot using hks_blob.2
-          (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT)
-        apply spec_of_ok
-        · unfold load_attest_key_blob_and_cert
-          dsimp only
-          split
-          · contradiction
-          · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
-                database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
-              hfstr, hffmt, core.hint.must_use, hctx_ok,
-              core.result.Result.Insts.CoreOpsTry.branch,
-              database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
-              core.option.Option.ok_or, hfe,
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-              core.convert.FromSame.from]
-            rfl
-        · exact Or.inr (Or.inr (Or.inl ⟨hd, key_id_guard, key_entry, hload_eq, hkb, hroot _⟩))
-      | some kb =>
-        obtain ⟨blob, blob_metadata⟩ := kb
-        have hks_blob_ok := hks_blob.1 (blob, blob_metadata)
-        cases hcert : key_entry.cert with
+        obtain ⟨hks_blob, hks_cert, _⟩ := hentry key_id_guard key_entry db1 hd hload_eq
+        step as ⟨o, key_entry1, ho, hke1⟩
+        subst ho hke1
+        cases hkb : key_entry.key_blob_info with
         | none =>
-          choose fe hfe hroot using (hks_cert (blob, blob_metadata) hkb).2
-            (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT)
-          apply spec_of_ok
-          · unfold load_attest_key_blob_and_cert
-            dsimp only
-            split
-            · contradiction
-            · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
-                  database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
-                hfstr, hffmt, core.hint.must_use, hctx_ok,
-                core.result.Result.Insts.CoreOpsTry.branch,
-                database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
-                core.option.Option.ok_or, hks_blob_ok,
-                database.KeyEntry.take_cert, hcert, hfe,
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-                core.convert.FromSame.from]
-              rfl
-          · exact Or.inr (Or.inr (Or.inr ⟨hd, key_id_guard, key_entry, (blob, blob_metadata),
-              hload_eq, hkb, hcert, hroot _⟩))
-        | some cert =>
-          have hks_cert_ok := (hks_cert (blob, blob_metadata) hkb).1 cert
-          apply spec_of_ok
-          · unfold load_attest_key_blob_and_cert
-            dsimp only
-            split
-            · contradiction
-            · simp [show loadKeyEntry loadCheck db key database.KeyType.Client
-                  database.KeyEntryLoadBits.BOTH caller_uid () = ok (.Ok (key_id_guard, key_entry), db1) from hload_eq,
-                hfstr, hffmt, core.hint.must_use, hctx_ok,
-                core.result.Result.Insts.CoreOpsTry.branch,
-                database.KeyEntry.take_key_blob_info, hkb, core.option.Option.take,
-                core.option.Option.ok_or, hks_blob_ok,
-                database.KeyEntry.take_cert, hcert, hks_cert_ok]
-              rfl
-          · exact ⟨hd, key_entry, hload_eq, hkb, hcert⟩
-
+          have := fun c => (hks_blob.2 (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT)
+            c).elim fun e he => spec_of_ok (p := fun r => ∃ e, r = .Err e ∧
+              root e = ErrRoot.ks (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT))
+            he.1 ⟨e, rfl, he.2⟩
+          step with spec_eq_iff_ok.mpr (core.option.Option.ok_or_none _) as ⟨r2, hr2⟩
+          subst hr2
+          step; step
+          step as ⟨s3, hs3⟩
+          subst hs3
+          step as ⟨r3, e, hr3, hroot⟩
+          subst hr3
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+          step*
+          subst r6_post
+          exact Or.inr (Or.inr (Or.inl ⟨hd, key_id_guard, key_entry, hload_eq, hkb, hroot⟩))
+        | some kb =>
+          obtain ⟨blob, blob_metadata⟩ := kb
+          have hks_blob_ok := hks_blob.1 (blob, blob_metadata)
+          step with spec_eq_iff_ok.mpr (core.option.Option.ok_or_some _ _) as ⟨r2, hr2⟩
+          subst hr2
+          step; step
+          step as ⟨s3, hs3⟩
+          subst hs3
+          have := fun c => spec_eq_iff_ok.mpr (hks_blob_ok c)
+          step as ⟨r3, hr3⟩
+          subst hr3
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          dsimp only
+          step as ⟨o1, key_entry2, ho1, hke2⟩
+          subst ho1 hke2
+          cases hcert : key_entry.cert with
+          | none =>
+            have := fun c => (hks_cert (blob, blob_metadata) hkb).2
+              (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT) c |>.elim
+              fun e he => spec_of_ok (p := fun r => ∃ e, r = .Err e ∧
+                root e = ErrRoot.ks (error.Error.Rc ResponseCode.ResponseCode.INVALID_ARGUMENT))
+                he.1 ⟨e, rfl, he.2⟩
+            step with spec_eq_iff_ok.mpr (core.option.Option.ok_or_none _) as ⟨r4, hr4⟩
+            subst hr4
+            step; step
+            step as ⟨s5, hs5⟩
+            subst hs5
+            step as ⟨r5, e, hr5, hroot⟩
+            subst hr5
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+            step*
+            subst r6_post
+            exact Or.inr (Or.inr (Or.inr ⟨hd, key_id_guard, key_entry, (blob, blob_metadata),
+              hload_eq, hkb, hcert, hroot⟩))
+          | some cert =>
+            have := fun c => spec_eq_iff_ok.mpr ((hks_cert (blob, blob_metadata) hkb).1 cert c)
+            step with spec_eq_iff_ok.mpr (core.option.Option.ok_or_some _ _) as ⟨r4, hr4⟩
+            subst hr4
+            step; step
+            step as ⟨s5, hs5⟩
+            subst hs5
+            step as ⟨r5, hr5⟩
+            subst hr5
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            exact spec_of_ok rfl ⟨hd, key_entry, hload_eq, hkb, hcert⟩
 end keystore2.attestation_key_utils
 
 namespace Keystore2Verify.AttestationKeyUtils
