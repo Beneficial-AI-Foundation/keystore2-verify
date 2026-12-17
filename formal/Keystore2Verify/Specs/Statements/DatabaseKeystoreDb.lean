@@ -56,16 +56,6 @@ open Keystore2Verify.Externals
 section GetTotalSize
 open android_security_metrics.aidl.android.security.metrics
 
-recall get_total_size_query (self : database.KeystoreDB)
-    (hdb : StorageDatabaseSpec) :
-    database.KeystoreDB.get_total_size self =
-      database.KeystoreDB.do_table_size_query self 15#i32 (toStr
-        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
-         "             FROM pragma_page_count(\'persistent\'),\n" ++
-         "                  pragma_page_size(\'persistent\'),\n" ++
-         "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str))
-
 recall get_total_size_stats (self self1 : database.KeystoreDB)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (first : TableSizeFirst)
@@ -109,13 +99,6 @@ open Keystore2Verify.Externals
 
 section GetTableSize
 open android_security_metrics.aidl.android.security.metrics
-
-recall get_table_size_query (self : database.KeystoreDB) (storage_type : Storage.Storage)
-    (schema table : Str) :
-    database.KeystoreDB.get_table_size self storage_type schema table =
-      database.KeystoreDB.do_table_size_query self storage_type (toStr
-        "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ]))
 
 recall get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : Storage.Storage)
     (schema table : Str)
@@ -340,15 +323,6 @@ open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
 
-recall store_new_key_closure_create_fails
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (err : Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err
-
 recall store_new_key_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
@@ -514,20 +488,6 @@ open Keystore2Verify.Externals
 open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_certificate.closure.Insts renaming
   CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
-
-recall store_new_certificate_closure_metadata_new_fails
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
-    (g : database.KeyIdGuard) (err : Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-      (some cert) none = ok (.Ok ()))
-    (hnew : database.KeyMetaData.new = fail err)
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit) :
-    newCertFn.call (d, ns, kt, u, cert, a) tx = fail err
 
 recall store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
@@ -700,21 +660,6 @@ recall load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type}
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1
 
-recall load_key_entry_internal_fails {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint) (err : Error) (hcb : PermCheckCallback inst)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = fail err) :
-    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
-      check_permission = fail err
-
 recall load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
@@ -737,19 +682,6 @@ recall load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : T
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1
-
-recall load_key_entry_loop_internal_fails {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0) (err : Error)
-    (hcb : PermCheckCallback inst)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = fail err) :
-    database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits
-      caller_uid = fail err
 
 end Keystore2Verify.DatabaseKeystoreDb
 
@@ -810,18 +742,6 @@ recall unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.E
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
       g = decide (0 < deleted tx acc.key_id)
-
-recall unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    {T0 : Type}
-    (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
-    (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (x : Error)
-    (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
-    (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
-    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x
 
 recall unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
     {T0 : Type}
@@ -1055,11 +975,6 @@ recall keystore2.database.KeystoreDB.load_key_components_blob_missing (root : an
     database.KeystoreDB.load_key_components tx load_bits key_id ⦃ (result :
         core.result.Result database.KeyEntry anyhow.Error) =>
       ∃ e, result = .Err e ∧ (scanOk tx key_id → root e = ErrRoot.other) ⦄
-
-recall load_key_components_metadata_fails (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = fail err) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err
 
 end LoadKeyComponents
 

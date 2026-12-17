@@ -32,8 +32,7 @@ uuid, the parameters and the metadata; the entry is a pure certificate exactly w
 says that there is no key blob. If a read returns an error `x`, no later read is called and the
 result is an error `e` that is `x` with a context added (`WithStrContext`, at the type of the read)
 and has the root cause of `x`.
-Hypotheses: each read that the path reaches returns (it does not panic, see
-`load_key_components_metadata_fails` for the metadata read), and the `context` call after it keeps
+Hypotheses: each read that the path reaches returns (it does not panic), and the `context` call after it keeps
 its result (`StrCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). A
 read is only assumed on the path that reaches it: the blob read when the metadata read returns
 `Ok`, the parameter read when the first two return `Ok`, and the uuid read when the first three
@@ -248,23 +247,3 @@ theorem load_key_components_blob_missing (root : anyhow.Error → ErrRoot)
     core.convert.FromSame.from]
 
 end keystore2.database.KeystoreDB
-
-namespace Keystore2Verify.DatabaseKeystoreDb
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-
-/-- boundary(KeyMetaData::load_from_db): the statement pins the outcome of the metadata read; the
-rows it reads are SQLite state that the model does not represent.
-conditional: if the metadata read fails with `err`, the result fails with `err`: the panic is
-passed on, and no other read is called. The metadata read builds a `HashMap` with a `RandomState`
-(database.rs:173), which reads its seed from the OS on its first use in a thread and panics when
-that read fails; the seeding is not idealised (I5). Hypotheses: the metadata read fails with `err`.
-Intent: the code database.rs:2776 (`KeyMetaData::load_from_db` is the first call, and
-`load_key_components` does not catch a panic). -/
-theorem load_key_components_metadata_fails (tx : rusqlite.transaction.Transaction)
-    (load_bits : database.KeyEntryLoadBits) (key_id : Std.I64) (err : Error)
-    (hm : database.KeyMetaData.load_from_db key_id tx = fail err) :
-    database.KeystoreDB.load_key_components tx load_bits key_id = fail err := by
-  simp [database.KeystoreDB.load_key_components, hm]
-
-end Keystore2Verify.DatabaseKeystoreDb

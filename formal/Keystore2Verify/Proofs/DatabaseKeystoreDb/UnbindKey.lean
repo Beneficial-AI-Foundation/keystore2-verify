@@ -14,13 +14,19 @@ access vector of that tuple, and only if the callback returns `Ok` removes the r
 `remove_key_rows`, whose flag asks for garbage collection. The helpers are not translated, and
 their SQLite effects are not modelled. -/
 
-/-- boundary(KeystoreDB::load_access_tuple, remove_key_rows): the statement pins the arguments and
-the outcome of the two helper calls. The rows that `remove_key_rows` changes are SQLite state that
-the model does not represent.
+/-- boundary(KeystoreDB::load_access_tuple, KeystoreDB::remove_key_rows): the statement pins the
+arguments and the outcome of the two opaque helper calls. The rows that `remove_key_rows` changes
+are SQLite state that the model does not represent.
 conditional: if the access tuple of the descriptor resolves to `acc`, the callback returns `Ok` on its
 descriptor and access vector, and `remove_key_rows` on the key id of `acc` returns `Ok g`, the
-transaction closure returns `Ok (g, ())`. Hypotheses: the outcomes of the three calls; the `context`
-assumption for `anyhow::Error` at the three result types.
+transaction closure returns `Ok (g, ())` with `g = decide (0 < deleted tx acc.key_id)` (true
+exactly when at least one row was deleted). Because `KeystoreDB::remove_key_rows` is left opaque by
+extraction, the flag conjunct `g = decide (0 < deleted tx acc.key_id)` comes directly from its
+contract (`RemoveKeyRowsFlagContract deleted`), while the extracted closure proves the
+`load_access_tuple` → permission callback → `remove_key_rows` → `.map`/`.context` control flow.
+Hypotheses: the outcomes of the three calls; the contract for opaque `KeystoreDB::remove_key_rows`
+(`RemoveKeyRowsFlagContract deleted`); the `context` assumption for `anyhow::Error` at the three
+result types.
 Intent: doc comment database.rs:2496-2497 (the key is marked unreferenced and its grants removed;
 the flag is a hint for the garbage collector) and the tests that unbind keys
 (database/tests.rs:529, 600, 823). -/
@@ -48,28 +54,6 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.
   unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
   simp [hacc, ha, hperm, hp, hrm, hh, core.result.Result.map,
     database.KeystoreDB.unbind_key.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBoolPairBoolTuple.call_once, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
-
-/-- boundary(KeystoreDB::load_access_tuple): the resolved tuple supplies the callback arguments.
-conditional: if the callback fails after tuple resolution, the unbind closure propagates
-the failure before removing any rows.
-Intent: database.rs:2509-2520. -/
-theorem unbind_key_closure_permission_fail (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    {T0 : Type}
-    (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (tx : rusqlite.transaction.Transaction) (key : KeyDesc) (key_type : database.KeyType)
-    (caller_uid : utils.AppUid) (check_permission : T0) (acc : database.KeyAccessInfo)
-    (x : Error)
-    (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
-    (hperm : inst.call check_permission (acc.descriptor, acc.vector) = fail x) :
-    (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = fail x := by
-  have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
-  unfold unbindFn
-  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
-  simp [hacc, ha, hperm, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 

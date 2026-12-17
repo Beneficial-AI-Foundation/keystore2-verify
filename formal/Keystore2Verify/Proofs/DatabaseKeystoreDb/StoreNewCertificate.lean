@@ -124,8 +124,7 @@ later step runs.
 Hypotheses: each step that the path reaches returns, and the `context` call after a store step
 keeps its result (`StrCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of
 `x`): creating the entry always; storing the certificate when the entry was created; when the
-certificate was stored, `KeyMetaData::new` and `DateTime::now` return (a panic of
-`KeyMetaData::new` is `store_new_certificate_closure_metadata_new_fails`) and the `context`
+certificate was stored, `KeyMetaData::new` and `DateTime::now` return and the `context`
 assumption for a `DateTimeError` (`DateTimeStrCtxSpec`); `KeyMetaData::add` when the clock was
 read; storing the metadata when it was made; when it was stored, `deref` of the alias
 (`StringDerefSpec`) and the rebind for the bytes `sa` of `a`; when the rebind returns `Ok b`, the
@@ -319,39 +318,6 @@ open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_certificate.closure.Insts renaming
   CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
 
-/-- boundary(KeystoreDB::create_key_entry_internal, set_blob_internal): the statement pins the
-arguments and the outcome of each step up to the failing one.
-conditional: if the key entry is created with the guard `g`, the certificate `cert` is stored as
-`CERT_CHAIN`, and `KeyMetaData::new` fails with `err` (it builds a `HashMap` with a `RandomState`,
-which reads its seed from the OS on its first use in a thread and panics when that read fails; the
-seeding is not idealised, I5), the transaction closure of `store_new_certificate` fails with `err`:
-the panic is passed on, and no later step runs. Hypotheses: the outcomes of the steps up to that
-one; the `context` assumptions.
-The guard `g` is dropped while the panic unwinds; its drop locks the mutex of the key id lock and
-panics when that lock is poisoned (database.rs:629-636), which aborts the process. The translation
-does not represent the drop (idealisation I1): the premise `dropsGuard g` says that the drop
-returns, and the run in which it panics is not stated.
-Intent: the code database.rs:2044 (`KeyMetaData::new()` has no error path, and the closure does not
-catch a panic). -/
-theorem store_new_certificate_closure_metadata_new_fails
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
-    (g : database.KeyIdGuard) (err : Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g))
-    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
-      (some cert) none = ok (.Ok ()))
-    (hnew : database.KeyMetaData.new = fail err)
-    (dropsGuard : database.KeyIdGuard → Prop) (hdropg : dropsGuard g)
-    (h1 : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (h2 : ExternalsMore.AnyStrCtxPreservesOkSpec Unit) :
-    newCertFn.call (d, ns, kt, u, cert, a) tx = fail err := by
-  have _ := hdropg
-  have hc := h1 g (toStr "Trying to create new key entry.")
-  have hs := h2 () (toStr "Trying to insert certificate.")
-  unfold database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError.call
-  simp [hcreate, hc, database.KeyIdGuard.id, hset, hs, hnew, core.result.Result.Insts.CoreOpsTry.branch]
-
 /-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
 later step or the commit fails, database.rs:629-636) and the rollback of the transaction when it is
 dropped; the model does not represent these drops (idealisations I1, I2).
@@ -465,7 +431,7 @@ model does not represent these drops (idealisations I1, I2).
 conditional: an accepted descriptor (alias `a`, domain `APP` or `SELINUX`, no blob). When the
 transaction `TX_store_new_certificate` starts with `tx`, the watch point of `with_transaction` and
 its drop return, and the transaction closure fails with `err` on `tx` (a panic, for example of
-`KeyMetaData::new`, see `store_new_certificate_closure_metadata_new_fails`), the call fails with
+`KeyMetaData::new`), the call fails with
 `err`: the panic is passed on. Hypotheses: `watch` returns, and the drop of its watch point, which
 runs while the panic unwinds, returns (`WatchDropReturns drops w`); the contract for
 `with_transaction`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); the

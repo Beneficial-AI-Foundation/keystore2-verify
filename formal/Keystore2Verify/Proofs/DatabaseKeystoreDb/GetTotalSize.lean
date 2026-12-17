@@ -6,28 +6,6 @@ open Keystore2Verify.Externals
 
 open android_security_metrics.aidl.android.security.metrics
 
-/-- boundary(KeystoreDB::do_table_size_query): the statement pins the arguments of the call and
-passes its whole outcome on; the transaction and the SQLite state that the query reads are not in
-its Lean signature (`get_total_size_stats` and `get_total_size_error` state the outcome through the
-contract for `do_table_size_query`).
-conditional: the result, and the returned database, are those of `do_table_size_query` for the
-storage type `DATABASE` (15), the query on `page_count`, `page_size` and `freelist_count` of the
-`persistent` schema, and no parameters. Nothing is said about the size values. Hypothesis: the
-constant `Storage::DATABASE` is 15 (`StorageDatabaseSpec`).
-Intent: the code database.rs:1229-1238 (`get_total_size` asks `do_table_size_query` for
-`MetricsStorage::DATABASE`). -/
-theorem get_total_size_query (self : database.KeystoreDB)
-    (hdb : StorageDatabaseSpec) :
-    database.KeystoreDB.get_total_size self =
-      database.KeystoreDB.do_table_size_query self 15#i32 (toStr
-        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
-         "             FROM pragma_page_count(\'persistent\'),\n" ++
-         "                  pragma_page_size(\'persistent\'),\n" ++
-         "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str)) := by
-  change Storage.Storage.DATABASE = ok (15#i32 : Storage.Storage) at hdb
-  simp only [database.KeystoreDB.get_total_size, lift, hdb, bind_ok, String.reduceAppend]
-
 /-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
 of `get_total_size` is `Ok` of the stats for the storage type `DATABASE` (15) with `size` `a` and
 `unused_size` `b` (the page count and the free-list count of the `persistent` schema, each times the
@@ -57,7 +35,16 @@ theorem get_total_size_stats (self self1 : database.KeystoreDB)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     r = .Ok { storage_type := 15#i32, size := a, unused_size := b } ∧
       DbFrame self self1 := by
-  rw [get_total_size_query self hdb] at hres
+  have hq : database.KeystoreDB.get_total_size self =
+      database.KeystoreDB.do_table_size_query self 15#i32 (toStr
+        ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+         "             FROM pragma_page_count(\'persistent\'),\n" ++
+         "                  pragma_page_size(\'persistent\'),\n" ++
+         "                  persistent.pragma_freelist_count();"))
+        (Array.to_slice (Std.Array.empty Str)) := by
+    change Storage.Storage.DATABASE = ok (15#i32 : Storage.Storage) at hdb
+    simp only [database.KeystoreDB.get_total_size, lift, hdb, bind_ok, String.reduceAppend]
+  rw [hq] at hres
   have h := hc _ _ _ _ _ _ hres
   exact ⟨h.2.1 a b hfirst, h.1⟩
 

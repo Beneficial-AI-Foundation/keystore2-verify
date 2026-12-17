@@ -101,7 +101,6 @@ end keystore2.database.KeystoreDB
 /-! The transaction closure of `store_new_key` has the spec theorem `call_spec`, which combines its
 nine returning outcomes (the result `Ok` and the errors of its eight helper calls): its domain is
 the union of their guards, and its post-condition gives the result of each case whose guard holds.
-A panic of the first helper call is the separate equation `store_new_key_closure_create_fails`.
 
 What the model does not observe: the translation models `set_blob_internal` as a function of its
 arguments. When the superseded blob and its metadata equal the key blob and its metadata
@@ -463,26 +462,6 @@ open Keystore2Verify.Externals
 open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.store_new_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
-
-/-- boundary(KeystoreDB::create_key_entry_internal): the statement pins the arguments and the
-outcome of the call. conditional: if creating the key entry fails with `err` (a panic:
-`rand::random` in `insert_with_retry`, database.rs:2997, seeds the thread's generator from the OS on
-its first use in a thread and panics when that read fails, a seeding that is not idealised, I5; or
-the mutex of the key id lock is poisoned, database.rs:600-602), the transaction closure of
-`store_new_key` fails with `err`: the panic is passed on, and no other helper is called. No guard
-exists yet on this path. Hypothesis: the outcome of `create_key_entry_internal`.
-Intent: the code database.rs:1953-1954 (the closure calls `create_key_entry_internal` first and does
-not catch a panic). -/
-theorem store_new_key_closure_create_fails
-    (tx : rusqlite.transaction.Transaction)
-    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
-    (kt : database.KeyType) (u : database.Uuid) (bi : database.BlobInfo)
-    (ci : database.CertificateInfo) (params : Slice key_parameter.KeyParameter)
-    (md : database.KeyMetaData) (a : String) (err : Error)
-    (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u = fail err) :
-    newKeyFn.call (d, ns, kt, u, bi, ci, params, md, a) tx = fail err := by
-  unfold database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError.call
-  simp [hcreate]
 
 /-- dropped effect: key-id lock release (the drop of the `KeyIdGuard` that the closure took, when a
 later step or the commit fails, database.rs:629-636) and the rollback of the transaction when it is

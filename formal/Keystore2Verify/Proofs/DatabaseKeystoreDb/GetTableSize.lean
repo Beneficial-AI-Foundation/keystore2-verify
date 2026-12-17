@@ -6,23 +6,6 @@ open Keystore2Verify.Externals
 
 open android_security_metrics.aidl.android.security.metrics
 
-/-- boundary(KeystoreDB::do_table_size_query): the statement pins the arguments of the call and
-passes its whole outcome on; the transaction and the SQLite state that the query reads are not in
-its Lean signature (`get_table_size_stats` and `get_table_size_error` state the outcome through the
-contract for `do_table_size_query`).
-exact: the result, and the returned database, are those of `do_table_size_query` for the
-storage type `storage_type`, the query on `dbstat` with the two parameters `schema` (`?1`) and
-`table` (`?2`), in this order. Both strings are passed on unchanged, an empty one included.
-Intent: the code database.rs:1240-1252 (`get_table_size` asks `do_table_size_query` for the size of
-one table or index) and the test `test_query_all_valid_table_sizes` (database/tests.rs:2350). -/
-theorem get_table_size_query (self : database.KeystoreDB) (storage_type : Storage.Storage)
-    (schema table : Str) :
-    database.KeystoreDB.get_table_size self storage_type schema table =
-      database.KeystoreDB.do_table_size_query self storage_type (toStr
-        "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ])) := by
-  simp only [database.KeystoreDB.get_table_size, lift, bind_ok]
-
 /-- conditional: when the first attempt of the size query gives the columns `a` and `b`, the result
 of `get_table_size` is `Ok` of the stats for the requested storage type with `size` `a` (`pgsize`)
 and `unused_size` `b` (`unused`) of the query on `dbstat` for the schema `schema` and the table or
@@ -47,7 +30,7 @@ theorem get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : 
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     r = .Ok { storage_type := storage_type, size := a, unused_size := b } ∧
       DbFrame self self1 := by
-  rw [get_table_size_query] at hres
+  simp only [database.KeystoreDB.get_table_size, lift, bind_ok] at hres
   have h := hc _ _ _ _ _ _ hres
   exact ⟨h.2.1 a b hfirst, h.1⟩
 
@@ -73,6 +56,6 @@ theorem get_table_size_error (self self1 : database.KeystoreDB) (storage_type : 
     (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1 := by
-  rw [get_table_size_query] at hres
+  simp only [database.KeystoreDB.get_table_size, lift, bind_ok] at hres
   have h := hc _ _ _ _ _ _ hres
   exact ⟨h.2.2 failure hfirst hfinal, h.1⟩
