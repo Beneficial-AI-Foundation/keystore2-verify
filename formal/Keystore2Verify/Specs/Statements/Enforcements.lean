@@ -528,6 +528,35 @@ recall get_auth_tokens_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
       (∀ hat, self.state = TimeStampRequired hat →
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ⦄
 
+recall before_update_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
+    (htoken : ∀ hat tst, self.state = Token hat tst →
+      AuthTokenCloneSpec ∧ OptionTimeStampCloneSpec)
+    (hwait : ∀ req, self.state = Waiting req →
+      ∃ ar r, arcDeref alloc.alloc.Global req = ok ar ∧ AuthRequest.get_auth_tokens ar = ok r ∧
+        StrCtxKeeps root r ∧ (∀ v, r = .Ok v → AuthTokenCloneSpec ∧ OptionTimeStampCloneSpec))
+    (hopreq : ∀ sids ty, self.state = OpAuthRequired sids ty →
+      CoreFmtArgumentsFromStrNonconstSpec ∧ AllocFmtFormatSpec ∧
+        KsStringCtxAssumption root (Option AuthToken × Option TimeStamp) ∧
+        KeyUserNotAuthenticatedSpec)
+    (htsreq : ∀ hat, self.state = TimeStampRequired hat →
+      CoreFmtArgumentsFromStrNonconstSpec ∧ AllocFmtFormatSpec ∧
+        KsStringCtxAssumption root (Option AuthToken × Option TimeStamp) ∧
+        KeyUserNotAuthenticatedSpec) :
+    before_update self
+      ⦃ (result : core.result.Result (Option AuthToken × Option TimeStamp) anyhow.Error ×
+          AuthInfo) =>
+      (self.state = NoAuthRequired → result = (.Ok (none, none), self)) ∧
+      (∀ hat tst, self.state = Token hat tst → result = (.Ok (some hat, tst), self)) ∧
+      (∀ req ar, self.state = Waiting req → arcDeref alloc.alloc.Global req = ok ar →
+        (∀ hat tst, AuthRequest.get_auth_tokens ar = ok (.Ok (hat, tst)) →
+          result = (.Ok (some hat, tst), { self with state := Token hat tst })) ∧
+        (∀ e, AuthRequest.get_auth_tokens ar = ok (.Err e) →
+          ∃ e', result = (.Err e', self) ∧ root e' = root e)) ∧
+      (∀ sids ty, self.state = OpAuthRequired sids ty →
+        ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ∧
+      (∀ hat, self.state = TimeStampRequired hat →
+        ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ⦄
+
 end keystore2.enforcements.AuthInfo
 
 namespace keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault
@@ -726,5 +755,41 @@ recall get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
     (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
     get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
       result = o.map (fun e => e.time_received) ⦄
+
+end keystore2.enforcements.Enforcements
+
+namespace keystore2.enforcements.Enforcements
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.ExternalsMore Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Enforcements
+open core.ops.function std.thread.local
+open core.cell.Ref.Insts.CoreOpsDerefDeref renaming deref → refDeref
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+
+recall find_auth_token_spec {F : Type}
+    (hfn : Fn F database.AuthTokenEntry Bool)
+    (p : F)
+    (hp : AuthTokenPredicate hfn)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (r : core.cell.Ref database.KeystoreDB)
+    (kd : database.KeystoreDB)
+    (pd : database.perboot.PerbootDB)
+    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
+    (hdb : globals.DB = ok lk)
+    (hcell : cell lk = some c)
+    (hb : core.cell.RefCell.borrow c = ok r)
+    (hd : refDeref r = ok kd)
+    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
+    (hfind : FindAuthTokenEntryContract tokens)
+    (htot : ∀ x ∈ tokens pd, ∃ b, hfn.call p x = ok b) :
+    find_auth_token hfn p ⦃ (result : Option database.AuthTokenEntry) =>
+      (result = none ↔ ∀ x ∈ tokens pd, hfn.call p x = ok false) ∧
+      ∀ x, result = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
+        ∀ y ∈ tokens pd, hfn.call p y = ok true →
+          y.time_received.val ≤ x.time_received.val ⦄
 
 end keystore2.enforcements.Enforcements
