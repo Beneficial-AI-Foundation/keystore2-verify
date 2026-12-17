@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -20,7 +25,8 @@ open keystore2.rusqlite.row
 open keystore2.database.utils
 open rusqlite.types.from_sql
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
 boundary(rusqlite::Row::get): `rusqlite::Row::get` is left opaque by extraction, so the panic
 result comes directly from its contract (`ExternalsMore.RowGetAssumption`). If the index is a
@@ -48,7 +54,8 @@ theorem sql_field_get_invalid_type_panics {T : Type} (cell : ExternalsMore.RowCe
   unfold SqlField.get
   exact ((hget row index).2 v hcell).2.2.1 fe hconv hkind hname
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
 boundary(Row::get): if the index is a column of the row and `column_result` fails on its value `v`,
 `get` fails with the same error. Hypothesis: `RowGetAssumption` at the instance `inst`, which the
@@ -77,7 +84,8 @@ open Keystore2Verify Keystore2Verify.Externals
 open keystore2.rusqlite.row
 open rusqlite.types.from_sql
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::new`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::new`**
 
 exact: `new` never fails and returns the pair of the column index and the row. It does not
 check that the index is a column of the row.
@@ -90,7 +98,8 @@ theorem new_spec (index : Std.Usize) (row : Row) :
   unfold new
   step*
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
 `self` is the pair `(index, row)`. `get` reads the column `index` of `row` with `Row::get` and
 converts its value with the `column_result` of `T`. If the index is not a column of the row, it

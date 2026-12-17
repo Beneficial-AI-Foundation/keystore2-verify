@@ -1,4 +1,15 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.DatabaseUtils.SqlField
+
+/-!
+# Exported statements for `DatabaseUtils`
+
+The statements of `Proofs/DatabaseUtils/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.DatabaseUtils
 
@@ -23,6 +34,20 @@ recall sql_field_get_invalid_type_panics {T : Type} (cell : ExternalsMore.RowCel
     (hname : ¬ ExternalsMore.Utf8Ok (colName row index)) :
     SqlField.get inst (index, row) = fail .panic
 
+/-- info: 'Keystore2Verify.DatabaseUtils.sql_field_get_invalid_type_panics' depends on axioms: [propext,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.error.Error,
+ Row,
+ rusqlite.statement.Statement,
+ Usize.Insts.RusqliteRowRowIndex.idx,
+ Row.get,
+ FromSqlError,
+ rusqlite.types.value_ref.ValueRef] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sql_field_get_invalid_type_panics
+
 recall sql_field_get_conversion_fails {T : Type} (cell : ExternalsMore.RowCells)
     (colName : ExternalsMore.ColNames)
     (fsk : FromSqlError → ExternalsMore.FromSqlErrorKind)
@@ -34,6 +59,20 @@ recall sql_field_get_conversion_fails {T : Type} (cell : ExternalsMore.RowCells)
     (hcell : cell row index = some v)
     (hconv : inst.column_result v = fail f) :
     SqlField.get inst (index, row) = fail f
+
+/-- info: 'Keystore2Verify.DatabaseUtils.sql_field_get_conversion_fails' depends on axioms: [propext,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.error.Error,
+ Row,
+ rusqlite.statement.Statement,
+ Usize.Insts.RusqliteRowRowIndex.idx,
+ Row.get,
+ FromSqlError,
+ rusqlite.types.value_ref.ValueRef] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sql_field_get_conversion_fails
 
 end SqlField
 
@@ -48,6 +87,10 @@ open rusqlite.types.from_sql
 recall new_spec (index : Std.Usize) (row : Row) :
     new index row ⦃ (result : SqlField) =>
       result = (index, row) ⦄
+
+/-- info: 'keystore2.database.utils.SqlField.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, Row] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
 
 recall get_spec {T : Type} (cell : ExternalsMore.RowCells)
     (colName : ExternalsMore.ColNames)
@@ -69,5 +112,20 @@ recall get_spec {T : Type} (cell : ExternalsMore.RowCells)
           (cell row index = none ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∨
           ∃ v fe, cell row index = some v ∧ inst.column_result v = ok (.Err fe) ∧
             (fsk fe ≠ .other → walksSql e ∧ rootSql e = ErrRoot.other) ⦄
+
+/-- info: 'keystore2.database.utils.SqlField.get_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.error.Error,
+ Row,
+ rusqlite.statement.Statement,
+ Usize.Insts.RusqliteRowRowIndex.idx,
+ Row.get,
+ FromSqlError,
+ rusqlite.types.value_ref.ValueRef] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_spec
 
 end keystore2.database.utils.SqlField
