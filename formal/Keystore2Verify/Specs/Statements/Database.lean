@@ -999,27 +999,55 @@ end Keystore2Verify.Database
 
 namespace keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry
 open Aeneas Aeneas.Std Result
-open Keystore2Verify.Database
-open database.KeyMetaData.Insts renaming CoreCmpPartialEqKeyMetaData.eq → keyMetaDataEq
+open Keystore2Verify Keystore2Verify.Database
 
-recall eq_spec (self other : database.KeyEntry) (b_blob b_params b_meta : Bool)
-    (hbi : self.id = other.id → self.pure_cert = other.pure_cert →
-      blobInfoEq self.key_blob_info other.key_blob_info = ok b_blob)
-    (hoptC : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+recall eq_spec (self other : database.KeyEntry)
+    (bview : MetaView database.BlobMetaEntry)
+    (kview : MetaView database.KeyMetaEntry)
+    (hoptB : self.id = other.id → self.pure_cert = other.pure_cert →
+      OptionEqSpec (Pair.Insts.CoreCmpPartialEqPair
+        (core.cmp.PartialEqVec core.cmp.PartialEqU8)
+        database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData))
+    (hpair : self.id = other.id → self.pure_cert = other.pure_cert →
+      (∃ x y, self.key_blob_info = some x ∧ other.key_blob_info = some y) →
+      ExternalsMore.BlobInfoPairEqSpec)
+    (hbm : self.id = other.id → self.pure_cert = other.pure_cert →
+      (∃ xb mb nb, self.key_blob_info = some (xb, mb) ∧ other.key_blob_info = some (xb, nb)) →
+      HashMapEqSpec bview database.BlobMetaEntry.Insts.CoreCmpPartialEqBlobMetaEntry)
+    (hoptC : self.id = other.id → self.pure_cert = other.pure_cert →
+      blobInfoEqv bview self.key_blob_info other.key_blob_info →
       OptionEqSpec (core.cmp.PartialEqVec core.cmp.PartialEqU8))
-    (hkp : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+    (hkp : self.id = other.id → self.pure_cert = other.pure_cert →
+      blobInfoEqv bview self.key_blob_info other.key_blob_info →
       self.cert = other.cert → self.cert_chain = other.cert_chain →
       self.km_uuid = other.km_uuid →
-      keyParametersEq self.parameters other.parameters = ok b_params)
-    (hkm : self.id = other.id → self.pure_cert = other.pure_cert → b_blob = true →
+      self.parameters.val.length = other.parameters.val.length →
+      self.parameters.val ≠ [] →
+      KeyParameter.KeyPurposeTraitsSpec ∧
+      KeyParameter.AlgorithmTraitsSpec ∧
+      KeyParameter.BlockModeTraitsSpec ∧
+      KeyParameter.DigestTraitsSpec ∧
+      KeyParameter.PaddingModeTraitsSpec ∧
+      KeyParameter.EcCurveTraitsSpec ∧
+      KeyParameter.MlDsaVariantTraitsSpec ∧
+      DatabasePerboot.HardwareAuthenticatorTypeEqSpec ∧
+      KeyParameter.KeyOriginTraitsSpec ∧
+      KeyParameter.SecurityLevelTraitsSpec)
+    (hkm : self.id = other.id → self.pure_cert = other.pure_cert →
+      blobInfoEqv bview self.key_blob_info other.key_blob_info →
       self.cert = other.cert → self.cert_chain = other.cert_chain →
-      self.km_uuid = other.km_uuid → b_params = true →
-      keyMetaDataEq self.metadata other.metadata = ok b_meta) :
+      self.km_uuid = other.km_uuid → self.parameters = other.parameters →
+      HashMapEqSpec kview database.KeyMetaEntry.Insts.CoreCmpPartialEqKeyMetaEntry) :
     eq self other ⦃ (result : Bool) =>
-      result = (decide (self.id = other.id) && decide (self.pure_cert = other.pure_cert) &&
-        b_blob && decide (self.cert = other.cert) &&
-        decide (self.cert_chain = other.cert_chain) && decide (self.km_uuid = other.km_uuid) &&
-        b_params && b_meta) ⦄
+      result = true ↔
+        self.id = other.id ∧
+        self.pure_cert = other.pure_cert ∧
+        blobInfoEqv bview self.key_blob_info other.key_blob_info ∧
+        self.cert = other.cert ∧
+        self.cert_chain = other.cert_chain ∧
+        self.km_uuid = other.km_uuid ∧
+        self.parameters = other.parameters ∧
+        metaEqv kview self.metadata.data other.metadata.data ⦄
 
 end keystore2.database.KeyEntry.Insts.CoreCmpPartialEqKeyEntry
 
