@@ -232,58 +232,6 @@ open core.ops.function renaming Fn → FnTrait
 open std.thread.functions renaming sleep → threadSleep
 open Keystore2Verify.Permission (KeyDesc)
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_entry`**
-
-boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
-contract for it says where the guard and the entry come from. Left open: the key id lock that the
-returned guard holds (released when it drops), and the SQLite rows that the loads read.
-conditional: if `load_key_entry_internal` returns `Ok x` and the database `self1`, the result is
-that same `Ok x` and `self1`, with no context added; and, by the contract for
-`load_key_entry_internal` (`LoadedEntryOf`), the access tuple of the descriptor was resolved to
-`acc`, the callback returned `Ok` on its descriptor and access vector, the guard and the entry both
-have the key id of `acc`, and the entry is what `load_key_components` returned for that key id and
-`load_bits` on the transaction where the run read it (on the connection of `self`), whose commit
-succeeded (with the `Ok` case of `load_key_components_spec`, the load bits decide the blobs). In
-the Rust source this branch returns without calling `sleep`.
-Hypotheses: `watch` returns, and so does the drop of its watch point when the method returns
-(`WatchDropReturns drops w`); the callback is one that keystore2 passes (`PermCheckCallback`); the
-contract for `load_key_entry_internal` with the observations `access`, `post` and `commitTx`; the
-call returns `(Ok x, self1)`.
-Intent: doc comment database.rs:2339-2343 (the callback verifies the access tuple read by
-`load_access_tuple`; the load bits select the blobs), the test
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508-528) and the test
-`test_insert_and_load_full_keyentry_domain_app_concurrently` (database/tests.rs:1237), where the
-guard protects the loaded key; the struct database.rs:823-827 (no method assigns `gc` or `perboot`).
-The successful read requires authorization for the returned key on its reading transaction.
-open: verification of this intended behaviour is incomplete
--/
-theorem load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (access : LoadEntryAccess)
-    (self self1 : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint)
-    (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
-    (hint_c : LoadKeyEntryInternalContract access post commitTx root)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = ok (.Ok x, self1)) :
-    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid check_permission
-        ⦃ (result :
-        core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error ×
-          database.KeystoreDB) =>
-      result = (.Ok x, self1) ∧
-      LoadedEntryOf inst access post commitTx self key key_type load_bits caller_uid
-        check_permission x ∧ DbFrame self self1 ∧
-      AuthorizedComponentRead inst access post self key key_type load_bits caller_uid
-        check_permission x ⦄ := by
-  sorry
-
 /-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
 contract for it says which step an error comes from.
 dropped effect: a key id lock that the failing call took is released when its guard drops

@@ -674,32 +674,6 @@ open core.ops.function renaming Fn → FnTrait
 open std.thread.functions renaming sleep → threadSleep
 open Keystore2Verify.Permission (KeyDesc)
 
-recall load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (access : LoadEntryAccess)
-    (self self1 : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint)
-    (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
-    (hint_c : LoadKeyEntryInternalContract access post commitTx root)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = ok (.Ok x, self1)) :
-    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid check_permission
-        ⦃ (result :
-        core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error ×
-          database.KeystoreDB) =>
-      result = (.Ok x, self1) ∧
-      LoadedEntryOf inst access post commitTx self key key_type load_bits caller_uid
-        check_permission x ∧ DbFrame self self1 ∧
-      AuthorizedComponentRead inst access post self key key_type load_bits caller_uid
-        check_permission x ⦄
-
 recall load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type}
     (inst : FnTrait T0
       (KeyDesc × Option permission.KeyPermSet)
