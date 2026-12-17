@@ -1,6 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AuditLog
 import Keystore2Verify.Proofs.AuditLog.KeyOwner
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::audit_log::log_key_imported`
+
+Specifications for logging key import audit events.
+
+Source: "keystore2/src/audit_log.rs"
+-/
 
 namespace Keystore2Verify.AuditLog
 open Aeneas Aeneas.Std Result keystore2
