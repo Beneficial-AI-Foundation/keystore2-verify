@@ -250,12 +250,16 @@ is not stated.
 Hypotheses, each only for the atom numbers whose path calls the function: for the three computed
 atom numbers, `watch` returns a watch point `w` whose drop returns (`WatchDropReturns`; when
 `watch` fails, see `MetricsStore_get_atoms_storage_stats_watch_fail` and its siblings). Each pull
-or read premise below holds only once `watch` has returned. For 10103: the contract for
-`pull_storage_stats` with the observation `stat` of its reads, and that the pull returns
-(`MetricsStore_get_atoms_storage_stats_fail`). For 10248: the contract for `pull_keys_per_uid`
-(`PullKeysPerUidContract`) at some observation of its query, and that the pull returns
-(`MetricsStore_get_atoms_keys_per_uid_fail`). For 10125: the contract for
-`read_keystore_crash_count` and that the read returns; when the text reads as a number, the
+or read premise below holds only once `watch` has returned. `pull_storage_stats`,
+`pull_keys_per_uid`, and `read_keystore_crash_count` are left opaque by extraction, so the
+computed-atom results on arms 10103, 10248, and 10125 come from their respective contracts:
+for 10103, the contract for opaque `pull_storage_stats` (`PullStorageStatsContract stat`) with the
+observation `stat` of its reads, and that the pull returns
+(`MetricsStore_get_atoms_storage_stats_fail`); for 10248, the contract for opaque
+`pull_keys_per_uid` (`PullKeysPerUidContract`, bundled via `KeysPerUidPullReady`) at some
+observation of its query, and that the pull returns (`MetricsStore_get_atoms_keys_per_uid_fail`);
+for 10125, the contract for opaque `read_keystore_crash_count` (`ReadKeystoreCrashCountContract`)
+and that the read returns; when the text reads as a number, the
 assumption about `KeystoreAtom::default`; when the property is absent, the assumptions about
 `format_err` (an error that it returns has the class `other`) and `must_use` (it returns its
 argument), and that the call of `format_err` on the literal "Crash count property is not set"
@@ -546,7 +550,12 @@ theorem MetricsStore_get_atoms_storage_stats_watch_fail
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::get_atoms`**
 
-boundary(pull_keys_per_uid): the pull reads the per-UID query from the thread-local database.
+boundary(metrics_store::pull_keys_per_uid): `metrics_store::pull_keys_per_uid` is left opaque by
+extraction; the pull reads the per-UID query from the thread-local database. The `Ok v` result,
+`keysPerUidCallbackCell`, per-row `KeysPerUidAtomOf` mapping, threshold (`5 < count`),
+empty-on-error, and `ObservedUidRows` postconditions come directly from its contract
+(`PullKeysPerUidContract`), while the extracted `get_atoms` arm proves only the `watch` call and
+forwarding of `pull_keys_per_uid`.
 dropped write: the model omits write-back of the returned database to its thread-local cell (I2).
 First access on a thread opens its connection and runs database upgrade and table initialization
 in a transaction. The process-first cleanup requests GC after each of its two successful commits
@@ -559,7 +568,8 @@ conditional: for the atom number 10248 (`KEYS_PER_UID`), when `pull_keys_per_uid
 `(uid, count)` of the query of the pull, in the order of the rows, with `key_count` the count or
 `i32::MAX` when it does not fit (`KeysPerUidAtomOf`); a failed query gives the empty vector. In the
 Rust source this arm bypasses the `self.metrics_store` mutex. Hypotheses: the outer `watch`
-returns `w`, its drop returns (`WatchDropReturns`), and the pull returns. A query error gives an empty vector on any connection.
+returns `w`, its drop returns (`WatchDropReturns`), the contract for opaque
+`metrics_store::pull_keys_per_uid` (`PullKeysPerUidContract`), and the pull returns. A query error gives an empty vector on any connection.
 On a successful query through the current keystore schema of the intact file, SQLite first selects
 up to ten APP namespace groups by `ORDER BY COUNT(*) DESC LIMIT 10` (counting INTEGER and
 numerically equal integral REAL values together), and this execution's selection `q.selected` fixes
