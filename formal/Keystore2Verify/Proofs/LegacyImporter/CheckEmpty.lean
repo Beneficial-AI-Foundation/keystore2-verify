@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `LegacyImporterState::check_empty`
@@ -39,35 +40,16 @@ theorem check_empty_spec (self : legacy_importer.LegacyImporterState)
           legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8) ∧
         (r ≠ .Ok true → result = legacy_importer.LegacyImporter.STATE_READY ∧
           legacy_importer.LegacyImporter.STATE_READY = 1#u8) ⦄ := by
-  obtain ⟨lbl, hl, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 hderef
-  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 (h lbl hl)
   have h2 : legacy_importer.LegacyImporter.STATE_EMPTY = 2#u8 := by
     unfold legacy_importer.LegacyImporter.STATE_EMPTY; rfl
   have h1 : legacy_importer.LegacyImporter.STATE_READY = 1#u8 := by
     unfold legacy_importer.LegacyImporter.STATE_READY; rfl
-  cases r with
-  | Ok b =>
-    cases b with
-    | true =>
-      refine Keystore2Verify.SpecStyle.spec_of_ok
-        (v := legacy_importer.LegacyImporter.STATE_EMPTY) ?_ ⟨lbl, _, hl, hr, ?_, ?_⟩
-      · unfold check_empty
-        simp [hl, hr, lift, core.result.Result.unwrap_or]
-      · intro _; exact ⟨rfl, h2⟩
-      · intro hne; exact absurd rfl hne
-    | false =>
-      refine Keystore2Verify.SpecStyle.spec_of_ok
-        (v := legacy_importer.LegacyImporter.STATE_READY) ?_ ⟨lbl, _, hl, hr, ?_, ?_⟩
-      · unfold check_empty
-        simp [hl, hr, lift, core.result.Result.unwrap_or]
-      · intro h; cases h
-      · intro _; exact ⟨rfl, h1⟩
-  | Err e =>
-    refine Keystore2Verify.SpecStyle.spec_of_ok
-      (v := legacy_importer.LegacyImporter.STATE_READY) ?_ ⟨lbl, _, hl, hr, ?_, ?_⟩
-    · unfold check_empty
-      simp [hl, hr, lift, core.result.Result.unwrap_or]
-    · intro h; cases h
-    · intro _; exact ⟨rfl, h1⟩
-
+  unfold check_empty
+  step with Keystore2Verify.StepAdapters.spec_with_eq hderef as ⟨lbl, hl⟩
+  step with Keystore2Verify.StepAdapters.spec_with_eq (h lbl hl) as ⟨r, hr⟩
+  step*
+  · refine ⟨lbl, r, hl, hr, ?_⟩
+    cases r <;> simp_all [core.result.Result.unwrap_or]
+  · refine ⟨lbl, r, hl, hr, ?_⟩
+    cases r <;> simp_all [core.result.Result.unwrap_or]
 end keystore2.legacy_importer.LegacyImporterState

@@ -1,5 +1,6 @@
 import Keystore2Verify.Specs.Defs.LegacyImporter
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
@@ -31,9 +32,9 @@ theorem eq_spec (self other : legacy_importer.RecentImport)
       (result = true ↔ self.uid = other.uid ∧ self.alias = other.alias) ⦄ := by
   unfold eq
   by_cases hu : self.uid = other.uid
-  · have he := hs hu self.alias other.alias
-    simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, hu, he]
-  · simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, hu]
+  · have := fun a b => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hs hu a b)
+    step*
+  · step*
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialEqRecentImport
 
@@ -55,15 +56,18 @@ theorem cmp_spec (self other : legacy_importer.RecentImport)
     cmp self other ⦃ (result : Ordering) =>
       result = recentImportOrd self other ⦄ := by
   unfold cmp recentImportOrd
-  simp [utils.AppUid.Insts.CoreCmpOrd.cmp]
-  generalize hc : compare self.uid.val other.uid.val = c
-  cases c with
-  | lt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
-  | gt => exact Keystore2Verify.SpecStyle.spec_of_ok rfl rfl
-  | eq =>
-    have hu : self.uid.val = other.uid.val := compare_eq_iff_eq.1 hc
-    exact Keystore2Verify.SpecStyle.spec_of_ok (v := compare self.alias other.alias)
-      (hs hu self.alias other.alias) rfl
+  step as ⟨o, ho⟩
+  split
+  · step*
+    rw [← ho]
+    rfl
+  · have hu : self.uid.val = other.uid.val := compare_eq_iff_eq.1 ho.symm
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hs hu self.alias other.alias)
+    rw [← ho, result_post]
+    rfl
+  · step*
+    rw [← ho]
+    rfl
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpOrd
 
@@ -81,10 +85,9 @@ theorem partial_cmp_spec (self other : legacy_importer.RecentImport)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 h
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := some o) ?_ ⟨o, ho, rfl⟩
   unfold partial_cmp
-  simp [ho]
+  step with Keystore2Verify.StepAdapters.spec_with_eq h as ⟨o, ho⟩
+  exact ⟨o, ho, rfl⟩
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCmpPartialOrdRecentImport
 
@@ -100,8 +103,10 @@ Hypothesis: the assumption about `String::clone` (`StringCloneSpec`). -/
 theorem clone_spec (self : legacy_importer.RecentImport) (hs : StringCloneSpec) :
     clone self ⦃ (result : legacy_importer.RecentImport) =>
       result = self ⦄ := by
-  refine Keystore2Verify.SpecStyle.spec_of_ok (v := self) ?_ rfl
   unfold clone
-  simp [hs self.alias, utils.AppUid.Insts.CoreCloneClone.clone]
+  have := fun a => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hs a)
+  step*
+  cases self
+  simp_all
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
