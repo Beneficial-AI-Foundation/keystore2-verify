@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -133,7 +138,8 @@ theorem get_storage_stat_database (self : database.KeystoreDB) (st : Storage.Sto
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w) :
     database.KeystoreDB.get_storage_stat self st = database.KeystoreDB.get_total_size self := by
   have _ := hwdrop
-  have he : st = (15#i32 : Storage.Storage) := IScalar.val_eq_imp st _ (by simpa [storageDatabase] using h)
+  have he : st = (15#i32 : Storage.Storage) :=
+    IScalar.val_eq_imp st _ (by simpa [storageDatabase] using h)
   subst st
   simp only [database.KeystoreDB.get_storage_stat, hw, bind_ok]
   rfl

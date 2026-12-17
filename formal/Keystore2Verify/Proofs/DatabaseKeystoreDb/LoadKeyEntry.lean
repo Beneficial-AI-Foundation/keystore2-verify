@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -290,7 +295,9 @@ theorem load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
   have _ := hwdrop
-  refine ⟨?_, (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e) self1 hint).1⟩
+  refine ⟨?_,
+    (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e)
+      self1 hint).1⟩
   have hlocked := hlk e hw
   rw [hbl] at hlocked
   unfold database.KeystoreDB.load_key_entry
@@ -342,7 +349,9 @@ theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
-  refine ⟨?_, (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e) self1 hint).1⟩
+  refine ⟨?_,
+    (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e)
+      self1 hint).1⟩
   have hlocked := hlk e hw
   rw [hbl] at hlocked
   unfold database.KeystoreDB.load_key_entry_loop

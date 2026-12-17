@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -32,7 +37,8 @@ open Keystore2Verify.Permission (KeyDesc)
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
   renaming INVALID_ARGUMENT → invalidArgument
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate`**
 
 conditional: a descriptor without an alias, with an alias and a domain that is neither `APP` (0)
 nor `SELINUX` (2), or with an alias, the domain `APP` or `SELINUX` and a blob, is rejected. The
@@ -111,12 +117,18 @@ theorem store_new_certificate_spec (root : anyhow.Error → ErrRoot)
 
 end keystore2.database.KeystoreDB
 
-namespace keystore2.database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError
+namespace keystore2.database.KeystoreDB.store_new_certificate.closure.Insts
+namespace CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.SpecStyle
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate::{impl core::ops::function::Fn<(&'_6 rusqlite::transaction::Transaction<'_7>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate::{closure}<'_0, '_1, '_2, '_3, '_4, '_5>}::call`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate::{impl
+core::ops::function::Fn<(&'_6 rusqlite::transaction::Transaction<'_7>,),
+core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::store_new_certificate::{closure}<'_0,
+'_1, '_2, '_3, '_4, '_5>}::call`**
 
 boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, KeyMetaData::store_in_db,
 rebind_alias): the statement pins the arguments and the outcome of each helper call of the
@@ -130,9 +142,9 @@ add it (`m1`), store `m1`, and bind the alias (the bytes `sa` of `a`) to the new
 `Ok (b, g)` when every step returns: `g` is the guard of the new key entry and `b` is what
 `rebind_alias` returned (a key was displaced); with the contract for `rebind_alias`
 (`RebindAliasFlagContract`, with the observation `updated` of the count of rows that its first
-`UPDATE` changes), `b` is true exactly when that count is positive. If a step returns an error `x`, the closure returns an error `e` with
-the root cause of `x` (for the store steps, `x` with a context added, `WithStrContext`), and no
-later step runs.
+`UPDATE` changes), `b` is true exactly when that count is positive. If a step returns an error
+`x`, the closure returns an error `e` with the root cause of `x` (for the store steps, `x` with a
+context added, `WithStrContext`), and no later step runs.
 Hypotheses: each step that the path reaches returns, and the `context` call after a store step
 keeps its result (`StrCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of
 `x`): creating the entry always; storing the certificate when the entry was created; when the
@@ -315,13 +327,14 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
             have he8 := hkr8 (toStr "Trying to rebind alias.")
             step with of_eq_ok he8 as ⟨r9, hr9⟩; subst r9
             have hbf := hflag g m0 t m1 sa b hstored hsa_val hr8 tx g sa d ns kt b hr8
+            open database.DoGcResultTErrorT.do_gc.closure.Insts in
             simp only [bind_ok, bind_tc_ok,
               core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
-              database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once,
-              WP.spec_ok]
+              CoreOpsFunctionFnOnceTupleTPairBoolT.call_once, WP.spec_ok]
             exact ⟨m0, t, m1, sa, hstored, hsa_val, hr8, hbf⟩
 
-end keystore2.database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError
+end CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError
+end keystore2.database.KeystoreDB.store_new_certificate.closure.Insts
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -373,7 +386,8 @@ theorem store_new_certificate_transaction (root : anyhow.Error → ErrRoot)
     (hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard)
     (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
       database.KeystoreDB.with_transaction newCertFn self
-        (.Immediate (toStr "TX_store_new_certificate")) (key.domain, key.nspace, key_type, km_uuid, cert, a) =
+        (.Immediate (toStr "TX_store_new_certificate"))
+        (key.domain, key.nspace, key_type, km_uuid, cert, a) =
         ok (.Err e, db1) → walks e)
     (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.store_new_certificate self key key_type cert km_uuid =

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -32,7 +37,8 @@ private theorem from_residual_same_spec {T E : Type}
     simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_components`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::load_key_components`**
 
 boundary(KeyMetaData::load_from_db, load_key_parameters, BlobMetaData::load_from_db,
 load_blob_components): the statement relates the result to the outcomes of the metadata read, the
@@ -49,11 +55,11 @@ uuid, the parameters and the metadata; the entry is a pure certificate exactly w
 says that there is no key blob. If a read returns an error `x`, no later read is called and the
 result is an error `e` that is `x` with a context added (`WithStrContext`, at the type of the read)
 and has the root cause of `x`.
-Hypotheses: each read that the path reaches returns (it does not panic), and the `context` call after it keeps
-its result (`StrCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). A
-read is only assumed on the path that reaches it: the blob read when the metadata read returns
-`Ok`, the parameter read when the first two return `Ok`, and the uuid read when the first three
-return `Ok`.
+Hypotheses: each read that the path reaches returns (it does not panic), and the `context` call
+after it keeps its result (`StrCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root
+cause of `x`). A read is only assumed on the path that reaches it: the blob read when the metadata
+read returns `Ok`, the parameter read when the first two return `Ok`, and the uuid read when the
+first three return `Ok`.
 Walked errors: `StrCtxKeeps root` on an error follows from `AnyWalkedStrCtxSpec` or
 `BlobErrorContextSpec` when the error has a cause chain that can be walked, and on an `Ok` from
 `AnyStrCtxPreservesOkSpec`.
@@ -237,11 +243,11 @@ in the newest selected row of `persistent.blobentry`.
 conditional: if the metadata read returns `Ok m`, the blob read returns, the blob rows of the
 key have distinct ids and known subcomponent types, and the newest row of a type whose blob the load
 bits select holds no blob (`NULL`, or a value of another SQL type), `load_key_components` returns an
-error and no key entry. When SQLite gives the rows of the blob query without an error (`scanOk`), its
-root cause is the `rusqlite` error of reading that cell as a blob, of class `other`. Hypotheses as
-in `load_key_components_unknown_subcomponent`, except the premises on the rows, and every blob row
-of the key decodes (`decodes`): a row that does not decode can be the newest of its type and hold a
-blob that `rows` does not list. The ids are distinct in keystore2's schema (`id` is the
+error and no key entry. When SQLite gives the rows of the blob query without an error (`scanOk`),
+its root cause is the `rusqlite` error of reading that cell as a blob, of class `other`. Hypotheses
+as in `load_key_components_unknown_subcomponent`, except the premises on the rows, and every blob
+row of the key decodes (`decodes`): a row that does not decode can be the newest of its type and
+hold a blob that `rows` does not list. The ids are distinct in keystore2's schema (`id` is the
 `INTEGER PRIMARY KEY`, database.rs:1080-1086); with two newest rows of the same id, SQLite can take
 the one that holds a blob, and the call does not fail.
 Walked errors: every error in `r` has a cause chain that can be walked (`hwalk`, the domain

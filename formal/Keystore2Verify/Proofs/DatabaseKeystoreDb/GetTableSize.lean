@@ -1,5 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeystoreDB::get_table_size`
+
+Specifications for querying table storage size statistics.
+
+Source: "keystore2/src/database.rs"
+-/
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -27,7 +40,7 @@ theorem get_table_size_stats (self self1 : database.KeystoreDB) (storage_type : 
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : (first self (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Ok (a, b))
+        (Array.to_slice (Array.make 2#usize [schema, table]))).outcome = .Ok (a, b))
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     r = .Ok { storage_type := storage_type, size := a, unused_size := b } ∧
       DbFrame self self1 := by
@@ -53,7 +66,7 @@ theorem get_table_size_error (self self1 : database.KeystoreDB) (storage_type : 
     (hc : DoTableSizeQueryContract walks code first root)
     (hfirst : (first self (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err failure)
+        (Array.to_slice (Array.make 2#usize [schema, table]))).outcome = .Err failure)
     (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_table_size self storage_type schema table = ok (r, self1)) :
     (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1 := by
@@ -92,18 +105,18 @@ theorem get_table_size_spec (self : database.KeystoreDB) (storage_type : Storage
     (hc : DoTableSizeQueryContract walks code first root)
     (hret : do_table_size_query self storage_type (toStr
         "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-        (Array.to_slice (Array.make 2#usize [ schema, table ])) ⦃ fun _ => True ⦄) :
+        (Array.to_slice (Array.make 2#usize [schema, table])) ⦃ fun _ => True ⦄) :
     get_table_size self storage_type schema table ⦃
         ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
           (self1 : database.KeystoreDB)) =>
       DbFrame self self1 ∧
       (∀ a b, (first self (toStr
           "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Ok (a, b) →
+          (Array.to_slice (Array.make 2#usize [schema, table]))).outcome = .Ok (a, b) →
         res = .Ok { storage_type := storage_type, size := a, unused_size := b }) ∧
       (∀ failure, (first self (toStr
           "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
-          (Array.to_slice (Array.make 2#usize [ schema, table ]))).outcome = .Err failure →
+          (Array.to_slice (Array.make 2#usize [schema, table]))).outcome = .Err failure →
         failure.isFinal first walks code →
         ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e) ⦄ := by
   unfold get_table_size

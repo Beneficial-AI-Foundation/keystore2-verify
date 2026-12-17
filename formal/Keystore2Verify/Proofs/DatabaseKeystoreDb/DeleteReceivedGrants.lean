@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -36,7 +41,8 @@ private theorem from_residual_same_spec {T E : Type}
     simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
 
 boundary(rusqlite::Connection::execute): the statement pins the SQL text
 `DELETE FROM persistent.grant WHERE cast ( (grantee/100000) as int) = ?;`, its one parameter

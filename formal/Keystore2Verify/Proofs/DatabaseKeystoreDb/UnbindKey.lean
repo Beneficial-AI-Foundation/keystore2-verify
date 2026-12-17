@@ -1,5 +1,16 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-! `unbind_key` runs an immediate transaction `TX_unbind_key`. Its closure resolves the access
+tuple of the descriptor with `load_access_tuple`, calls the permission callback on the descriptor
+and the access vector of that tuple, and only if the callback returns `Ok` removes the rows of the
+key with `remove_key_rows`, whose flag asks for garbage collection. The helpers are not translated,
+and their SQLite effects are not modelled. -/
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -9,17 +20,11 @@ open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.unbind_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
 
-/-! `unbind_key` runs an immediate transaction `TX_unbind_key`. Its closure resolves the access tuple
-of the descriptor with `load_access_tuple`, calls the permission callback on the descriptor and the
-access vector of that tuple, and only if the callback returns `Ok` removes the rows of the key with
-`remove_key_rows`, whose flag asks for garbage collection. The helpers are not translated, and
-their SQLite effects are not modelled. -/
-
 /-- boundary(KeystoreDB::load_access_tuple, KeystoreDB::remove_key_rows): the statement pins the
 arguments and the outcome of the two opaque helper calls. The rows that `remove_key_rows` changes
 are SQLite state that the model does not represent.
-conditional: if the access tuple of the descriptor resolves to `acc`, the callback returns `Ok` on its
-descriptor and access vector, and `remove_key_rows` on the key id of `acc` returns `Ok g`, the
+conditional: if the access tuple of the descriptor resolves to `acc`, the callback returns `Ok` on
+its descriptor and access vector, and `remove_key_rows` on the key id of `acc` returns `Ok g`, the
 transaction closure returns `Ok (g, ())` with `g = decide (0 < deleted tx acc.key_id)` (true
 exactly when at least one row was deleted). Because `KeystoreDB::remove_key_rows` is left opaque by
 extraction, the flag conjunct `g = decide (0 < deleted tx acc.key_id)` comes directly from its
@@ -43,7 +48,8 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.
     (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat)
     (hflag : RemoveKeyRowsFlagContract deleted)
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Ok g))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Ok (g, ())) ∧
       g = decide (0 < deleted tx acc.key_id) := by
@@ -52,16 +58,20 @@ theorem unbind_key_closure_ok (root : anyhow.Error → ErrRoot) (walks : anyhow.
   have hh := h3.1 (Or.inr rfl) (g, ()) (toStr "Trying to remove key DB rows")
   refine ⟨?_, hflag tx acc.key_id g hrm⟩
   unfold unbindFn
-  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  open database.KeystoreDB.unbind_key.closure.Insts in
+  unfold CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  open database.KeystoreDB.unbind_key.closure.closure.Insts in
   simp [hacc, ha, hperm, hp, hrm, hh, core.result.Result.map,
-    database.KeystoreDB.unbind_key.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBoolPairBoolTuple.call_once, core.result.Result.Insts.CoreOpsTry.branch,
+    CoreOpsFunctionFnOnceTupleBoolPairBoolTuple.call_once,
+    core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 
 /-- boundary(KeystoreDB::load_access_tuple): the statement pins the arguments and the outcome of the
-call. conditional: if the access tuple resolves to `acc` and the permission callback returns an error
-`e` on its descriptor and access vector, the transaction closure returns an error with the root cause
-of `e`. No hypothesis is made about `remove_key_rows`: it is not called, and no row is removed.
+call. conditional: if the access tuple resolves to `acc` and the permission callback returns an
+error `e` on its descriptor and access vector, the transaction closure returns an error with the
+root cause of `e`. No hypothesis is made about `remove_key_rows`: it is not called, and no row is
+removed.
 Hypotheses: the outcomes of the two calls; the `context` assumption for `anyhow::Error`.
 message text not specified (idealisation I6)
 Intent: the comment database.rs:2512-2515 ("It is vital that we return here if the permission is
@@ -75,14 +85,16 @@ theorem unbind_key_closure_denied (root : anyhow.Error → ErrRoot) (walks : any
     (e : anyhow.Error) (hw : walks e)
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit) :
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
   have ha := h1.1 (Or.inr rfl) acc (toStr "Trying to get access tuple.")
   obtain ⟨e', he, hh⟩ := h2.2 e (toStr "While checking permission.") hw
   refine ⟨e', ?_, hh⟩
   unfold unbindFn
-  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  open database.KeystoreDB.unbind_key.closure.Insts in
+  unfold CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
   simp [hacc, ha, hperm, he, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
@@ -94,7 +106,8 @@ not called. Hypotheses: `load_access_tuple` returns `Err e`; the `context` assum
 `anyhow::Error`.
 message text not specified (idealisation I6)
 Intent: the code database.rs:2509-2510 (`.context(..)?` returns at once). -/
-theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
@@ -107,7 +120,8 @@ theorem unbind_key_closure_access_error (root : anyhow.Error → ErrRoot) (walks
   obtain ⟨e', he, hh⟩ := h1.2 e (toStr "Trying to get access tuple.") hw
   refine ⟨e', ?_, hh⟩
   unfold unbindFn
-  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  open database.KeystoreDB.unbind_key.closure.Insts in
+  unfold CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
   simp [hacc, he, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
@@ -122,7 +136,8 @@ message text not specified (idealisation I6)
 Intent: the code database.rs:2518-2520 (`remove_key_rows(..).map(..).context(..)` keeps the error),
 so that `with_transaction` rolls the transaction back and the key stays bound (doc comment
 database.rs:2496-2497). -/
-theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop)
     {T0 : Type}
     (inst : FnTrait T0 (KeyDesc × Option permission.KeyPermSet)
       (core.result.Result Unit anyhow.Error))
@@ -132,7 +147,8 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks
     (hacc : database.KeystoreDB.load_access_tuple tx key key_type caller_uid = ok (.Ok acc))
     (hperm : inst.call check_permission (acc.descriptor, acc.vector) = ok (.Ok ()))
     (hrm : database.KeystoreDB.remove_key_rows tx acc.key_id = ok (.Err e))
-    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo) (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (h1 : ExternalsMore.AnyWalkedStrCtxSpec walks root database.KeyAccessInfo)
+    (h2 : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
     (h3 : ExternalsMore.AnyWalkedStrCtxSpec walks root (Bool × Unit)) :
     ∃ e', (unbindFn inst).call (key, key_type, caller_uid, check_permission) tx = ok (.Err e') ∧
       root e' = root e := by
@@ -141,8 +157,10 @@ theorem unbind_key_closure_remove_error (root : anyhow.Error → ErrRoot) (walks
   obtain ⟨e', he, hh⟩ := h3.2 e (toStr "Trying to remove key DB rows") hw
   refine ⟨e', ?_, hh⟩
   unfold unbindFn
-  unfold database.KeystoreDB.unbind_key.closure.Insts.CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
-  simp [hacc, ha, hperm, hp, hrm, he, core.result.Result.map, core.result.Result.Insts.CoreOpsTry.branch,
+  open database.KeystoreDB.unbind_key.closure.Insts in
+  unfold CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError.call
+  simp [hacc, ha, hperm, hp, hrm, he, core.result.Result.map,
+    core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 
@@ -195,12 +213,14 @@ theorem unbind_key_transaction (root : anyhow.Error → ErrRoot)
       ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   have _ := hwdrop
-  have hc := hwt.2.2.2.2 inst self (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) hconn
+  have hc := hwt.2.2.2.2 inst self (.Immediate (toStr "TX_unbind_key"))
+    (key, key_type, caller_uid, check_permission) hconn
   obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2521")
   obtain ⟨message, hm⟩ := hfmt fmt
   unfold database.KeystoreDB.unbind_key at hret
   simp only [hwatch, bind_ok] at hret
-  cases ht : database.KeystoreDB.with_transaction (unbindFn inst) self (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) with
+  cases ht : database.KeystoreDB.with_transaction (unbindFn inst) self
+      (.Immediate (toStr "TX_unbind_key")) (key, key_type, caller_uid, check_permission) with
   | vis i k => simp [ht] at hret
   | div => simp [ht] at hret
   | ret pair =>

@@ -1,5 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeystoreDB::get_total_size`
+
+Specifications for querying total database storage size statistics.
+
+Source: "keystore2/src/database.rs"
+-/
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -70,7 +83,8 @@ theorem get_total_size_error (self self1 : database.KeystoreDB) (s : Storage.Sto
          "             FROM pragma_page_count(\'persistent\'),\n" ++
          "                  pragma_page_size(\'persistent\'),\n" ++
          "                  persistent.pragma_freelist_count();"))
-        (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure) (hfinal : failure.isFinal first walks code)
+        (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure)
+    (hfinal : failure.isFinal first walks code)
     (hres : database.KeystoreDB.get_total_size self = ok (r, self1)) :
     (∃ e, r = .Err e ∧ failure.returnedAs first walks code root e) ∧ DbFrame self self1 := by
   simp only [database.KeystoreDB.get_total_size, lift, hdb, bind_ok] at hres

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -119,7 +124,8 @@ of database.rs:1962-1983 are one Lean term, so the model gives both calls the sa
 can accept the first write and return an error (for example `SQLITE_FULL`) on the second. No
 statement about the translation can describe that run, in this form or in any other. -/
 
-namespace keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
+namespace keystore2.database.KeystoreDB.store_new_key.closure.Insts
+namespace CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 
@@ -465,7 +471,12 @@ private lemma call_rebind_err_spec (tx : rusqlite.transaction.Transaction)
     (repeat (step; try subst_vars; try dsimp only)) <;>
     exact ⟨_, rfl, ‹_›⟩
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,), core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{impl
+core::ops::function::Fn<(&'_10 rusqlite::transaction::Transaction<'_11>,),
+core::result::Result<(bool, keystore2::database::KeyIdGuard), anyhow::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::store_new_key::{closure}<'_0, '_1, '_2,
+'_3, '_4, '_5, '_6, '_7, '_8, '_9>}::call`**
 
 boundary(KeystoreDB::create_key_entry_internal, set_blob_internal, insert_keyparameter_internal,
 KeyMetaData::store_in_db, rebind_alias): the statement pins the arguments and the outcome of each
@@ -591,7 +602,8 @@ theorem call_spec (tx : rusqlite.transaction.Transaction)
       (call_rebind_err_spec tx d ns kt u bi ci params md a root walks e g dg sa h)
     exact ⟨e', inj _ hv, hroot⟩
 
-end keystore2.database.KeystoreDB.store_new_key.closure.Insts.CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
+end CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
+end keystore2.database.KeystoreDB.store_new_key.closure.Insts
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -656,12 +668,17 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
       km_uuid = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
   have _ := hwdrop
-  have hc := hwt.2.1 self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) hconn
+  have hc := hwt.2.1 self (.Immediate (toStr "TX_store_new_key"))
+    (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) hconn
   obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2006")
   obtain ⟨message, hm⟩ := hfmt fmt
-  have hmethod : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+  have hmethod :
+      database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
+        km_uuid =
       (do
-        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self
+          (.Immediate (toStr "TX_store_new_key"))
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
         let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2006")
         let msg ← alloc.fmt.format fmt
         let msg' ← core.hint.must_use msg
@@ -677,7 +694,9 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
       · exact False.elim (h0 hd)
       · exact False.elim (h2 hd)
   rw [hmethod] at hret
-  cases ht : database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) with
+  cases ht : database.KeystoreDB.with_transaction newKeyFn self
+      (.Immediate (toStr "TX_store_new_key"))
+      (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) with
   | vis i k => simp [ht] at hret
   | div => simp [ht] at hret
   | ret pair =>
@@ -689,7 +708,8 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     | Ok value =>
       have hx := hctx.1 (Or.inl rfl) value message
       simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
-      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq,
+        Prod.mk.injEq] at hret
       obtain ⟨hre, hdb⟩ := hret
       subst r1
       subst self1
@@ -697,7 +717,8 @@ theorem store_new_key_transaction (root : anyhow.Error → ErrRoot)
     | Err e =>
       obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
       simp only [ht, hf, hm, bind_ok, uncurry_apply_pair, core.hint.must_use] at hret
-      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hret
+      simp only [Keystore2Verify.SpecStyle.stringCtx, hx, bind_ok, Result.ok.injEq,
+        Prod.mk.injEq] at hret
       obtain ⟨hre, hdb⟩ := hret
       subst r1
       subst self1
@@ -748,9 +769,13 @@ theorem store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
         fail err) :
     database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
       km_uuid = fail err := by
-  have hmethod : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+  have hmethod :
+      database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
+        km_uuid =
       (do
-        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+        let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self
+          (.Immediate (toStr "TX_store_new_key"))
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
         let fmt ← core.fmt.Arguments.from_str_nonconst (toStr "keystore2/src/database.rs:2006")
         let msg ← alloc.fmt.format fmt
         let msg' ← core.hint.must_use msg
@@ -766,7 +791,9 @@ theorem store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
       · exact False.elim (h0 hd)
       · exact False.elim (h2 hd)
   have _ := hwdrop
-  have hf := (hwt.2.1 self (.Immediate (toStr "TX_store_new_key")) (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) hconn).2.2 tx err hbegin htw hdtx hfail
+  have hf := (hwt.2.1 self (.Immediate (toStr "TX_store_new_key"))
+    (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+    hconn).2.2 tx err hbegin htw hdtx hfail
   rw [hmethod, hf]
   simp
 

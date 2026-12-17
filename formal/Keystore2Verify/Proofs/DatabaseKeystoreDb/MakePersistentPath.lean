@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -45,7 +50,8 @@ private theorem persistentUtf8Lossy_length (bs : List Std.U8) :
 termination_by bs.length
 decreasing_by simp only [List.length_drop, List.length_cons]; omega
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::make_persistent_path`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::make_persistent_path`**
 
 conditional: `make_persistent_path` never returns an error. The result is `"file:"` followed by
 a text `u`. When `db_root` joined with `persistent.sqlite` (`pathPush` covers an empty root and a

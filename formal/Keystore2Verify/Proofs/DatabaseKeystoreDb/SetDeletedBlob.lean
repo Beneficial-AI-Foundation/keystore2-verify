@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,11 +22,17 @@ closure; the outcome of the method is the separate statement `set_deleted_blob_t
 Source: "keystore2/src/database.rs"
 -/
 
-namespace keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
+namespace keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts
+namespace CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{impl core::ops::function::Fn<(&'_2 rusqlite::transaction::Transaction<'_3>,), core::result::Result<(bool, ()), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{closure}<'_0, '_1>}::call`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{impl
+core::ops::function::Fn<(&'_2 rusqlite::transaction::Transaction<'_3>,),
+core::result::Result<(bool, ()), anyhow::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::set_deleted_blob::{closure}<'_0,
+'_1>}::call`**
 
 boundary(KeystoreDB::set_blob_internal): the statement pins the arguments of the call (the
 transaction, the key id `UNASSIGNED_KEY_ID` (-1), the subcomponent `KEY_BLOB`, the blob and its
@@ -64,7 +75,8 @@ theorem call_spec (tx : rusqlite.transaction.Transaction)
   | Err e =>
     step*
 
-end keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts.CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
+end CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError
+end keystore2.database.KeystoreDB.set_deleted_blob.closure.Insts
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -121,7 +133,8 @@ theorem set_deleted_blob_transaction (root : anyhow.Error → ErrRoot)
   obtain ⟨message, hm⟩ := hfmt fmt
   unfold database.KeystoreDB.set_deleted_blob at hret
   simp only [hwatch, bind_ok] at hret
-  cases ht : database.KeystoreDB.with_transaction deletedBlobFn self (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) with
+  cases ht : database.KeystoreDB.with_transaction deletedBlobFn self
+      (.Immediate (toStr "TX_set_deleted_blob")) (blob, blob_metadata) with
   | vis i k => simp [ht] at hret
   | div => simp [ht] at hret
   | ret pair =>

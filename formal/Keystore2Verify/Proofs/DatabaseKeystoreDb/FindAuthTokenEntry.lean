@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,7 +22,8 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreD
 open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
 open core.ops.function renaming Fn → FnTrait
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::find_auth_token_entry`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::find_auth_token_entry`**
 
 boundary(Arc::deref, PerbootDB::find_auth_token_entry): the statement pins the per-boot state `pd`
 behind the shared `Arc` of the database (the model shows no contents of an `Arc`); the token set in
