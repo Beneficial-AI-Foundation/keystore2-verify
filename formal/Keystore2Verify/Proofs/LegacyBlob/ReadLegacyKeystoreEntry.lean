@@ -491,11 +491,17 @@ private lemma entry_read_ok_some {F : Type} (inst : DecryptFn F)
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_legacy_keystore_entry`**
 
-boundary(decryption callback): when the alias does not start with one of the four prefixes of
+boundary(read_generic_blob_decrypt_with, decryption callback): `read_generic_blob_decrypt_with` is
+left opaque by extraction, so the file-read, blob-header/type decoding, and decryption-callback
+dispatch outcomes come from its contract (`LegacyEntryReadContract`, wrapping
+`ReadGenericBlobDecryptWithAssumption` at the closure instance `inst` on the 64-bit AArch64
+extraction target, EXTRACTION.md:49-52, together with `LegacyEntryDecryptContract` for encrypted
+blobs), while the extracted `read_legacy_keystore_entry` proves the known-prefix check, filename
+construction, context wrapping, and `Option::and_then` filtering of `Generic` vs. non-`Generic`
+blobs. When the alias does not start with one of the four prefixes of
 Keystore 1.0, `owning_user` returns `user` for `uid`, and `read_legacy_keystore_entry` reads the
 file `<root>/user_<user>/<uid>_<encoded alias>` (`entryFileBytes`) with
-`read_generic_blob_decrypt_with`, whose contract (`ReadGenericBlobDecryptWithAssumption` at the
-closure instance `inst`, on the 64-bit AArch64 extraction target, EXTRACTION.md:49-52) relates its
+`read_generic_blob_decrypt_with`, whose contract relates its
 outcome to the partial observation `file` of those bytes: the statement pins the exact outcome
 `fr` at that path, the value `v` of the file when it has one, the arguments `a` of the decryption
 callback when it is called, and the outcome of that one call (its read of the global super key and
@@ -552,18 +558,21 @@ external functions of `PathSpecs` with the contract for `encode_alias`, and twic
 most `isize::MAX` bytes (idealisation I5); the outcome of `owning_user`; the message assumptions;
 the `context` assumption for an `anyhow::Error` (`AnyWalkedCtxSpec`), which keeps the root cause
 of an error whose cause chain can be walked (`walks`; the contract gives `walks` for the errors it
-returns); the contract of the reader and the outcome `fr` of `file` (`file` is a partial
+returns); the contract of opaque `read_generic_blob_decrypt_with` (`LegacyEntryReadContract`) and
+the outcome `fr` of `file` (`file` is a partial
 observation: nothing is said about other paths); the drop of the closure where it is dropped
 unused; the assumption about `and_then` where the reader returns `Ok`; where the closure of
 `and_then` logs, the returning-log assumption `ExternalsMore.LogCallReturnsSpec` at its `info!`
 (legacy_blob.rs:826, target `keystore2::legacy_blob`, level `Info`, `hinfo`); the value 8 of
 `VALUE_CORRUPTED` (`ValueCorruptedSpec`) for a corrupted file; and, for an encrypted blob, the
-arguments `a`, that the call of the closure returns, and, when it returns the plaintext `z`: for
+arguments `a` and `LegacyEntryDecryptContract` (`hdec`), stating that the call of the closure
+returns, and, when it returns the plaintext `z`: for
 `EncryptedGeneric`, whose bytes the reader copies (legacy_blob.rs:502-506), that the slice view of
 `z` returns; for `Encrypted` or `PwEncrypted`, whose plaintext the reader keeps as `Decrypted z`
 without taking its slice view (legacy_blob.rs:491-501), the observed outcome
-`Ok (Some (Blob flags (Decrypted z)))` of the reader at the path of the entry (the contract of the
-reader states that outcome only together with the slice view); and, for an error `x` of the
+`Ok (Some (Blob flags (Decrypted z)))` of opaque `read_generic_blob_decrypt_with` at the path of
+the entry (`ReadGenericBlobDecryptWithAssumption` states that outcome only together with the slice
+view); and, for an error `x` of the
 closure, `walks x` and the `context` assumption for an `anyhow::Error` seen through `detail`
 (`AnyDetailCtxSpec`).
 Intent: the doc comment of `make_legacy_keystore_entry_filename` (legacy_blob.rs:918-920: "Legacy

@@ -914,9 +914,14 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
 
 /-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::read_characteristics_file`**
 
-boundary(SuperKey::decrypt): the statement pins the outcome of `SuperKey::decrypt` on the
-encrypted value (one call): the AES-GCM decryption under the super key is not modelled (ledger row
-BD-111).
+boundary(read_generic_blob, decrypt_if_required, read_key_parameters, SuperKey::decrypt):
+`read_generic_blob`, `decrypt_if_required`, and `read_key_parameters` are left opaque by
+extraction, so the file-read and header/type outcomes come from `ReadGenericBlobContract`, the
+decryption and locked-component dispatch comes from `DecryptIfRequiredContract` (together with the
+`Encrypted` outcome observed in `hdec`), and parameter-list decoding comes from
+`CharacteristicsDecodeContract` / `CharacteristicsCacheDecodeContract`. The statement also pins the
+outcome of `SuperKey::decrypt` on the encrypted value (one call): the AES-GCM decryption under the
+super key is not modelled (ledger row BD-111).
 dropped effect: the `ZVec` `z` of the `Decrypted` value of an unencrypted Keymaster blob is dropped
 when the function returns the error; the plaintext `ZVec` of an encrypted value is dropped: for
 `EncryptedCharacteristics` after its bytes are copied into a `Vec` (legacy_blob.rs:644-652), for
@@ -966,9 +971,11 @@ be walked, it returns an error with the root cause of `x`; when it returns the p
 (`Ok (File params)`, or an error of class `c` when reading the list of `s` fails with the class
 `c`), and an `Encrypted` or `EncryptedGeneric` file, which holds no key characteristics, gives an
 error whose root cause is `Rc VALUE_CORRUPTED` (the decrypted value is `Decrypted` or `Generic`).
-Hypotheses: the outcome `fr` of `file` and the value `v` of a file with a good header (`hv`); the
-`context` assumption for an `anyhow::Error`; and the message assumptions. Where a blob is passed to
-`decrypt_if_required` (`hdir`): its contract and the `context` assumption for an `anyhow::Error`.
+Hypotheses: the contract for opaque `read_generic_blob` (`ReadGenericBlobContract`), the outcome
+`fr` of `file`, and the value `v` of a file with a good header (`hv`); the `context` assumption for
+an `anyhow::Error`; and the message assumptions. Where a blob is passed to opaque
+`decrypt_if_required` (`hdir`): its contract (`DecryptIfRequiredContract`) and the `context`
+assumption for an `anyhow::Error`.
 For a corrupted file: the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`). For a
 file that holds no key characteristics (`hks`, and in `hdec` for a decrypted `Encrypted` or
 `EncryptedGeneric` value): the `context` assumption for a `keystore2::error::Error` and the value
@@ -979,10 +986,11 @@ decryption returns, and an error `x` of it can be walked; for a plaintext `z`: f
 `EncryptedCharacteristics` and `EncryptedGeneric`, whose plaintext bytes `decrypt_if_required`
 copies (legacy_blob.rs:644-652, 669-679), the slice view of `z` returns; for `Encrypted`, whose
 plaintext it keeps as `Decrypted z` without taking its slice view (654-668), the observed outcome
-`Ok (Blob flags (Decrypted z))` of `decrypt_if_required` (its contract states that outcome only
-together with the slice view).
-Where a key parameter list is read (`hchar`, `hcache`, and in `hdec` for
-`EncryptedCharacteristics`): the contract for `read_key_parameters` and the `context` assumption
+`Ok (Blob flags (Decrypted z))` of opaque `decrypt_if_required` (`DecryptIfRequiredContract` states
+that outcome only together with the slice view).
+Where a key parameter list is read (`hchar` via `CharacteristicsDecodeContract`, `hcache` via
+`CharacteristicsCacheDecodeContract`, and in `hdec` for `EncryptedCharacteristics`): the contract for
+opaque `read_key_parameters` and the `context` assumption
 for an `anyhow::Error`; where the list is corrupted (`frameParams` gives `corrupted`, or the
 elements give `corrupted`: a section too long or a bogus tag type), that the constant
 `VALUE_CORRUPTED` returns (`∃ rc, VALUE_CORRUPTED = ok rc`), since the contract gives the error of
