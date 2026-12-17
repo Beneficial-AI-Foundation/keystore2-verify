@@ -451,6 +451,7 @@ recall call_spec (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (ha : (ExternalsMore.utf8Bytes a).length ≤ Std.Usize.max)
     (dropsGuard : database.KeyIdGuard → Prop)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u ⦃ StrCtxKeeps root ⦄)
     (hdropg : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →

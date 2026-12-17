@@ -1,6 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
-import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::store_new_certificate`
@@ -140,6 +139,7 @@ panics is not stated. On a successful return the closure moves `g` into its resu
 (database.rs:2053) and does not drop it, so no premise about the drop is needed there.
 Walked errors: `StrCtxKeeps root` on an error follows from `AnyWalkedStrCtxSpec` when the error
 has a cause chain that can be walked (`walks e`), and on an `Ok` from `AnyStrCtxPreservesOkSpec`.
+Domain: aliases of at most `usize::MAX` bytes (every Rust `String`).
 message text not specified (idealisation I6)
 Intent: doc comment database.rs:2009-2011 (the function creates a new key entry, populates the
 blob field and metadata, and rebinds the alias) and the test
@@ -162,6 +162,7 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
     (tx : rusqlite.transaction.Transaction)
     (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
     (kt : database.KeyType) (u : database.Uuid) (cert : Slice Std.U8) (a : String)
+    (ha : (ExternalsMore.utf8Bytes a).length ≤ Std.Usize.max)
     (dropsGuard : database.KeyIdGuard → Prop)
     (hcreate : database.KeystoreDB.create_key_entry_internal tx d ns kt u ⦃ StrCtxKeeps root ⦄)
     (hdropg : ∀ g, database.KeystoreDB.create_key_entry_internal tx d ns kt u = ok (.Ok g) →
@@ -215,7 +216,99 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
             sa.val = ExternalsMore.utf8Bytes a ∧
             database.KeystoreDB.rebind_alias tx g sa d ns kt = ok (.Err x) ∧
             WithStrContext Bool x e ∧ root e = root x) ⦄ := by
-  sorry
+  have withEq : ∀ {α : Type} {m : Result α} {p : α → Prop}, m ⦃ p ⦄ → m ⦃ r => m = ok r ∧ p r ⦄ :=
+    fun h => by
+      obtain ⟨v, hv, hp⟩ := spec_iff_ok.mp h
+      exact spec_of_ok hv ⟨hv, hp⟩
+  unfold call
+  step with withEq hcreate as ⟨r, hr, hkr⟩
+  cases r with
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hkr (toStr "Trying to create new key entry.")
+    step with of_eq_ok he as ⟨r1, hr1⟩; subst r1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, WP.spec_ok]
+    exact Or.inl ⟨x, hr, ⟨_, he⟩, hroot⟩
+  | Ok g =>
+    have he := hkr (toStr "Trying to create new key entry.")
+    step with of_eq_ok he as ⟨r1, hr1⟩; subst r1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, database.KeyIdGuard.id]
+    step with withEq (hset g hr) as ⟨r2, hr2, hkr2⟩
+    cases r2 with
+    | Err x =>
+      have _ := hdropg g hr (Or.inl ⟨x, hr2⟩)
+      obtain ⟨e, he2, hroot2⟩ := hkr2 (toStr "Trying to insert certificate.")
+      step with of_eq_ok he2 as ⟨r3, hr3⟩; subst r3
+      simp only [bind_ok, bind_tc_ok,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from, WP.spec_ok]
+      exact Or.inr (Or.inl ⟨g, x, hr, hr2, ⟨_, he2⟩, hroot2⟩)
+    | Ok u2 =>
+      cases u2
+      have hblob : CertificateBlobStored tx d ns kt u cert g := ⟨hr, hr2⟩
+      have he2 := hkr2 (toStr "Trying to insert certificate.")
+      step with of_eq_ok he2 as ⟨r3, hr3⟩; subst r3
+      simp only [bind_ok]
+      obtain ⟨hnew_m, hnow, hdt⟩ := hnew g hblob
+      step with withEq hnew_m as ⟨m0, hm0⟩
+      step with withEq hnow as ⟨r4, hr4⟩
+      cases r4 with
+      | Err x =>
+        have _ := hdropg g hr (Or.inr (Or.inl ⟨m0, x, hr2, hm0, hr4⟩))
+        obtain ⟨e, he4, hroot4⟩ := hdt.2 x (toStr "Trying to make creation time.")
+        step with of_eq_ok he4 as ⟨r5, hr5⟩; subst r5
+        simp only [bind_ok, bind_tc_ok,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from, WP.spec_ok]
+        exact Or.inr (Or.inr (Or.inl ⟨g, m0, x, hblob, hm0, hr4, hroot4⟩))
+      | Ok t =>
+        have he4 := hdt.1 t (toStr "Trying to make creation time.")
+        step with of_eq_ok he4 as ⟨r5, hr5⟩; subst r5
+        simp only [bind_ok]
+        step with withEq (hadd g m0 t hblob hm0 hr4) as ⟨m1, hm1⟩
+        have hprep : CertificateMetadataPrepared tx d ns kt u cert g m0 t m1 :=
+          ⟨hblob, hm0, hr4, hm1⟩
+        step with withEq (hmeta g m0 t m1 hprep) as ⟨r6, hr6, hkr6⟩
+        cases r6 with
+        | Err x =>
+          have _ := hdropg g hr (Or.inr (Or.inr (Or.inl ⟨m0, t, m1, x, hr2, hm0, hr4, hm1, hr6⟩)))
+          obtain ⟨e, he6, hroot6⟩ := hkr6 (toStr "Trying to insert key metadata.")
+          step with of_eq_ok he6 as ⟨r7, hr7⟩; subst r7
+          simp only [bind_ok, bind_tc_ok,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from, WP.spec_ok]
+          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨g, m0, t, m1, x, hprep, hr6, ⟨_, he6⟩, hroot6⟩)))
+        | Ok u6 =>
+          cases u6
+          have hstored : CertificateMetadataStored tx d ns kt u cert g m0 t m1 := ⟨hprep, hr6⟩
+          have he6 := hkr6 (toStr "Trying to insert key metadata.")
+          step with of_eq_ok he6 as ⟨r7, hr7⟩; subst r7
+          simp only [bind_ok]
+          obtain ⟨hderef, hreb⟩ := hrebind g m0 t m1 hstored
+          obtain ⟨sa, hsa_eq, hsa_val⟩ := hderef a ha
+          step with of_eq_ok hsa_eq as ⟨s2, hs2⟩; subst s2
+          step with withEq (hreb sa hsa_val) as ⟨r8, hr8, hkr8⟩
+          cases r8 with
+          | Err x =>
+            have _ := hdropg g hr
+              (Or.inr (Or.inr (Or.inr ⟨m0, t, m1, sa, x, hr2, hm0, hr4, hm1, hr6, hsa_val, hr8⟩)))
+            obtain ⟨e, he8, hroot8⟩ := hkr8 (toStr "Trying to rebind alias.")
+            step with of_eq_ok he8 as ⟨r9, hr9⟩; subst r9
+            simp only [bind_ok, bind_tc_ok,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+              core.convert.FromSame.from, WP.spec_ok]
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨g, m0, t, m1, sa, x, hstored, hsa_val, hr8, ⟨_, he8⟩, hroot8⟩)))
+          | Ok b =>
+            have he8 := hkr8 (toStr "Trying to rebind alias.")
+            step with of_eq_ok he8 as ⟨r9, hr9⟩; subst r9
+            have hbf := hflag g m0 t m1 sa b hstored hsa_val hr8 tx g sa d ns kt b hr8
+            simp only [bind_ok, bind_tc_ok,
+              core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc, core.result.Result.map,
+              database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once,
+              WP.spec_ok]
+            exact ⟨m0, t, m1, sa, hstored, hsa_val, hr8, hbf⟩
 
 end keystore2.database.KeystoreDB.store_new_certificate.closure.Insts.CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError
 
