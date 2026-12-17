@@ -15,8 +15,11 @@ open Aeneas Aeneas.Std Result keystore2
 open operation.OperationDb renaming get → operationDbGet
 open std.sync.poison.mutex
 
-/-- boundary(alloc::sync::Weak::upgrade): the callback returns None for an expired slot and a strong
-reference to the same allocation for a live slot within the reference-count bound. The strong count is read inside the library at the upgrade
+/-- boundary(alloc::sync::Weak::upgrade): adapter glue for the closure `Weak::upgrade` passed to
+`Option::and_then`. Because `alloc::sync::Weak::upgrade` is left opaque by extraction, the
+`obs.outcome` postcondition (returning `None` for an expired slot and a strong reference to the
+same allocation for a live slot within the reference-count bound) comes directly from its contract
+(`WeakUpgradeSpec obs w`). The strong count is read inside the library at the upgrade
 (alloc/src/sync.rs, `Weak::upgrade`), including its reference-count limit (idealisation I5).
 Intent: operation.rs:594-597 and the use of live operations at operation.rs:769-778. -/
 theorem operation_db_get_callback {I : Type}
