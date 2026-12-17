@@ -109,6 +109,31 @@ theorem auth_tokens_len_spec (self : PerbootDB)
   unfold auth_tokens_len
   simp [hr, core.result.Result.unwrap, hd g, hn, hlen]
 
+/-- **Spec theorem for
+`keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::new`**
+
+boundary(RwLock::default): `RwLock::default` is left opaque by extraction, so the empty-set
+postcondition comes from its contract (`ExternalsMore.RwLockDefaultSpec`), while `PerbootDB::new`
+proves delegation to `PerbootDB::default`.
+conditional: `new` returns a `PerbootDB` whose `auth_tokens` lock holds an empty token set.
+`tokens` observes the set in a lock and `elems` the entries of a set (`task` is the observation of
+the other value type of the shared assumption). Hypotheses: `ExternalsMore.RwLockDefaultSpec` and
+`ExternalsMore.HasherSeeded` (the OS random hasher seed is available).
+Intent: database/perboot.rs:79-82 (`PerbootDB::new` constructs a new per-boot database via
+`Default::default`) and database/tests.rs:57, 2522-2551 (a fresh `PerbootDB` starts empty). -/
+@[step]
+theorem new_spec
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : Keystore2Verify.ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : Keystore2Verify.ExternalsMore.HasherSeeded) :
+    new ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
+  unfold new
+  step with Insts.CoreDefaultDefault.default_spec task tokens elems hrw hseed
+  exact ⟨rl, result_post, result_post1⟩
+
 end keystore2.database.perboot.PerbootDB
 
 namespace Keystore2Verify.DatabasePerboot

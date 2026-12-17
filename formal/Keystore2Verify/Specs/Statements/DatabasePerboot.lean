@@ -74,6 +74,23 @@ recall eq_spec (self other : AuthTokenEntryWrap)
 
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
 
+namespace keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+recall hash_spec {H : Type} (corehashHasherInst : core.hash.Hasher H)
+    (self : AuthTokenEntryWrap) (state : H)
+    (h_id_hash : AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+      (idOf self.auth_token) state ⦃ fun _ => True ⦄) :
+    hash corehashHasherInst self state ⦃ (result : H) =>
+      AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+        (idOf self.auth_token) state = ok result ∧
+      ∀ other : AuthTokenEntryWrap,
+        idOf other.auth_token = idOf self.auth_token →
+        hash corehashHasherInst other state = ok result ⦄
+
+end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash
+
 namespace keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 open keystore2.std.sync.poison.rwlock
@@ -117,6 +134,15 @@ recall auth_tokens_len_spec (self : PerbootDB)
     (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
     auth_tokens_len self ⦃ (result : Usize) =>
       result.val = (elems (held g)).length ⦄
+
+recall new_spec
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : Keystore2Verify.ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : Keystore2Verify.ExternalsMore.HasherSeeded) :
+    new ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄
 
 end keystore2.database.perboot.PerbootDB
 

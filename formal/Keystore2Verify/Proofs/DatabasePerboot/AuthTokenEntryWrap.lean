@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
 import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenId
 
@@ -91,3 +92,46 @@ theorem auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
   simp only [bind_ok]
 
 end Keystore2Verify.DatabasePerboot
+
+namespace keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+/-- **Spec theorem for `keystore2::database::perboot::AuthTokenEntryWrap::hash`**
+
+boundary(AuthTokenId::hash): `AuthTokenId::hash` calls opaque `core::hash::Hash` instances for
+`i64` and `HardwareAuthenticatorType`, so its termination on `idOf self.auth_token` and `state`
+is taken as `h_id_hash`.
+conditional: when `AuthTokenId::hash` returns on `idOf self.auth_token` and `state`,
+`AuthTokenEntryWrap::hash` returns that same hasher state `result`. Furthermore, every entry
+`other` with `idOf other.auth_token = idOf self.auth_token` hashes to the exact same `result`
+from `state` regardless of `time_received`, `challenge`, `timestamp`, or `mac`, maintaining
+consistency between `Hash` and `PartialEq` for `HashSet`.
+Intent: database/perboot.rs:45-54 (`Hash` delegates to `AuthTokenId::from_auth_token` so `HashSet`
+keys entries solely by `user_id`, `auth_id`, and `authenticator_type`). -/
+@[step]
+theorem hash_spec {H : Type} (corehashHasherInst : core.hash.Hasher H)
+    (self : AuthTokenEntryWrap) (state : H)
+    (h_id_hash : AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+      (idOf self.auth_token) state ⦃ fun _ => True ⦄) :
+    hash corehashHasherInst self state ⦃ (result : H) =>
+      AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+        (idOf self.auth_token) state = ok result ∧
+      ∀ other : AuthTokenEntryWrap,
+        idOf other.auth_token = idOf self.auth_token →
+        hash corehashHasherInst other state = ok result ⦄ := by
+  unfold hash
+  step*
+  have hati : ati = idOf self.auth_token := by
+    rw [ati_post]
+    rfl
+  rw [hati]
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_id_hash as ⟨res, hres⟩
+  refine ⟨hres, fun other hid => ?_⟩
+  unfold AuthTokenId.from_auth_token
+  simp only [bind_ok]
+  change AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst (idOf other.auth_token) state =
+    ok res
+  rw [hid, hres]
+
+end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash
