@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
@@ -42,12 +47,13 @@ root classifier `root` of its errors, and the function `f`:
   `load_key_parameters`, database.rs:2273-2297) through the current schema of the database file and
   with its own comparison, arithmetic and functions, and nothing registered on the connection or for
   the process replaces them. In that schema `persistent.keyentry` and `persistent.keyparameter` are
-  the ordinary tables that `init_tables` creates (database.rs:1046-1056, 1125-1133), whose rows store
-  the values that the queries read; `CREATE TABLE IF NOT EXISTS` keeps an object of another kind with
-  the same name, such as a view that computes `namespace` with `random()`, which SQLite can evaluate
-  once for the `WHERE` clause and once for the result, so that a returned namespace need not satisfy
-  the filter. SQLite reads a column by its position in the schema that the connection
-  has loaded (libsqlite3-sys 0.30.1 `sqlite3/sqlite3.c` 95998-96007), and it checks that this schema
+  the ordinary tables that `init_tables` creates (database.rs:1046-1056, 1125-1133), whose rows
+  store the values that the queries read; `CREATE TABLE IF NOT EXISTS` keeps an object of another
+  kind with the same name, such as a view that computes `namespace` with `random()`, which SQLite
+  can evaluate once for the `WHERE` clause and once for the result, so that a returned namespace
+  need not satisfy the filter. SQLite reads a column by its position in the schema that the
+  connection has loaded (libsqlite3-sys 0.30.1 `sqlite3/sqlite3.c` 95998-96007), and it checks that
+  this schema
   is current only through a 32-bit schema cookie, which can come back to an earlier value after
   schema changes (`sqlite3.c` 123393-123416); a connection that still uses an earlier schema of
   `persistent.keyparameter`, with two columns in the other order, reads the value of one column for
@@ -153,20 +159,28 @@ def GetAppUidsAffectedBySidContract
 entry. A live key outside APP has no app owner. The identity follows the key across
 legacy import and differs for a replacement, including reuse of a database id. -/
 structure LiveKeyState where
+  /-- App UID owning the key if it is live in the `APP` domain, or `none` otherwise. -/
   appOwner : Option utils.AppUid
+  /-- Whether this live key is bound to the given `SecureUserId`. -/
   sidBound : utils.SecureUserId → Prop
 
+/-- Snapshot of all live keys at one instant, indexed by opaque key identity. -/
 abbrev SidStore := Nat → Option LiveKeyState
 
 /-- The state at closure entry and later changes up to its return form a nonempty interval.
 The surrounding service call can also see changes before and after the closure runs. -/
 structure SidCallInterval where
+  /-- Store snapshots observed during the service call before closure entry. -/
   beforeClosure : List SidStore
+  /-- Store snapshot at closure entry. -/
   atClosureEntry : SidStore
+  /-- Store snapshots observed while the closure executes. -/
   duringClosure : List SidStore
+  /-- Store snapshots observed during the service call after the closure returns. -/
   afterClosure : List SidStore
   deriving Inhabited
 
+/-- Scope of the SID query: the outer service call or the inner database closure. -/
 inductive SidQueryScope where
   | service
   | closure
@@ -185,7 +199,8 @@ noncomputable opaque sidCallHistory : SidQueryScope → core.cell.RefCell databa
 key witnessing continuity retains its APP owner whenever live during the call. A returned
 app needs a live bound key at one instant. UID 1017 belongs to keystore itself.
 Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:395-399. -/
-def AffectedApp (scope : SidQueryScope) (history : SidCallInterval) (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+def AffectedApp (scope : SidQueryScope) (history : SidCallInterval)
+    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (uids : List utils.AppUid) : Prop :=
   let inside := history.atClosureEntry :: history.duringClosure
   let states := match scope with

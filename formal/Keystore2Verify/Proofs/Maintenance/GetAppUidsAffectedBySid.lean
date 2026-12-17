@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Maintenance
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -15,13 +20,19 @@ the AIDL method intends are separate statements.
 Source: "keystore2/src/maintenance.rs"
 -/
 
-namespace keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+namespace keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Maintenance
 open Keystore2Verify.DatabaseKeystoreDb (KeystoreConn)
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-/-- **Spec theorem for `keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid::{impl core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<alloc::vec::Vec<keystore2::utils::AppUid>, anyhow::Error>> for keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid::{closure}<'_0, '_1>}::call_once`**
+/-- **Spec theorem for
+`keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid::{impl
+core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<alloc::vec::Vec<keystore2::utils::AppUid>, anyhow::Error>> for
+keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid::
+{closure}<'_0, '_1>}::call_once`**
 
 boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
@@ -137,7 +148,8 @@ theorem call_once_spec
     obtain ⟨id, hmem, hbound⟩ := (huid_mem u).mp hu
     exact ⟨id, hmem, hlive id u hmem hbound, (hagree id u true hmem hbound).mp rfl⟩
 
-end keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+end keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
 
 namespace keystore2.maintenance.Maintenance
 open Aeneas Aeneas.Std Result
@@ -145,7 +157,8 @@ open Keystore2Verify.Externals Keystore2Verify.SpecStyle
 open get_app_uids_affected_by_sid.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError → uidsClosure
 
-/-- **Spec theorem for `keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid`**
+/-- **Spec theorem for
+`keystore2::maintenance::{keystore2::maintenance::Maintenance}::get_app_uids_affected_by_sid`**
 
 boundary(globals::DB, LocalKey::with): when the check passes, the statement pins the outcome `lk`
 of `DB` and the outcome of `LocalKey::with` on it; the thread's database and the legacy store that
@@ -299,9 +312,9 @@ the write-back of its `RefCell` borrow (a dropped write, idealisation I2). -/
 
 /-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
 dropped write: the closure discards database write-back (I2).
-conditional: a successful list contains each client app that continuously owns a live SID-bound key with stable
-domain and namespace. Keys may rotate. Every returned app owned such a bound key at some
-instant during the call. The result has no duplicates. The app belongs to the requested user
+conditional: a successful list contains each client app that continuously owns a live SID-bound
+key with stable domain and namespace. Keys may rotate. Every returned app owned such a bound key at
+some instant during the call. The result has no duplicates. The app belongs to the requested user
 and excludes the keystore daemon. The call history includes the legacy store (I3).
 open: verification of this intended behaviour is incomplete
 The separate database-result statement characterizes enumeration and per-key reads
@@ -360,14 +373,15 @@ theorem get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
   have hctx := hany.1 (Or.inl rfl) () s
   have hw := (hwith.2.2.2.2.1 lk (user, sid)).1 hcell
   unfold getAppUids
-  simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw]
+  simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
+    hdb, hw]
 
 /-- conditional: if the permission check passes, the thread's database is the cell `c`, and the
 closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed or in the
-query), `get_app_uids_affected_by_sid` fails with `er`. Hypotheses: the outcomes of the permission check and
-of `DB`, the assumption about `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`, the failure
-of the closure, and `format` and `from_str_nonconst` do not fail with the `context` assumption at
-the permission check, which keeps an `Ok`.
+query), `get_app_uids_affected_by_sid` fails with `er`. Hypotheses: the outcomes of the permission
+check and of `DB`, the assumption about `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`,
+the failure of the closure, and `format` and `from_str_nonconst` do not fail with the `context`
+assumption at the permission check, which keeps an `Ok`.
 Intent: the closure is called through `LocalKey::with` (maintenance.rs:399), which passes a panic of
 its closure on. -/
 theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop)
@@ -394,9 +408,9 @@ theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Pro
 
 /-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
 dropped write: the closure discards database write-back (I2).
-conditional: a successful list contains each client app that continuously owns a live SID-bound key with stable
-domain and namespace. Keys may rotate. Every returned app owned such a bound key at some
-instant during the call. The result has no duplicates. The app belongs to the requested user
+conditional: a successful list contains each client app that continuously owns a live SID-bound
+key with stable domain and namespace. Keys may rotate. Every returned app owned such a bound key at
+some instant during the call. The result has no duplicates. The app belongs to the requested user
 and excludes the keystore daemon. The call history includes the legacy store (I3).
 open: verification of this intended behaviour is incomplete
 The separate database-result statement characterizes enumeration and per-key reads
@@ -420,7 +434,8 @@ theorem get_app_uids_closure_ok
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (history : SidCallInterval)
     (hread : sidCallHistory .closure c kd user sid = history)
-    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
+    (uids : alloc.vec.Vec utils.AppUid)
+    (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
     uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val := by
   sorry
 

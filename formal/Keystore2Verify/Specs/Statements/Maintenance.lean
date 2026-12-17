@@ -1,6 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Maintenance.GetAppUidsAffectedBySid
 
-namespace keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+/-!
+# Exported statements for `Maintenance`
+
+The statements of `Proofs/Maintenance/`, restated with `recall`.
+-/
+
+namespace keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Maintenance
 open Keystore2Verify.DatabaseKeystoreDb (KeystoreConn)
@@ -39,7 +51,34 @@ recall call_once_spec
             ∀ u ∈ uids.val, ∃ id, (id, u) ∈ ks ∧ live id ∧ storedBound kd id sid
       | .Err e => candidates kd user = none ∧ walks e ∧ root e = ErrRoot.other ⦄
 
-end keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+/-- info: 'keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ database.KeystoreDB.new,
+ std.path.Path,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
+
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError
+end keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
 
 namespace keystore2.maintenance.Maintenance
 open Aeneas Aeneas.Std Result
@@ -70,6 +109,40 @@ recall get_app_uids_affected_by_sid_spec (root : anyhow.Error → ErrRoot)
             globals.DB = ok lk ∧
             std.thread.local.LocalKey.with uidsClosure lk (user, sid) = ok (.Err x) ∧
             WithStringContext (alloc.vec.Vec utils.AppUid) x e ∧ root e = root x) ⦄
+
+/-- info: 'keystore2.maintenance.Maintenance.get_app_uids_affected_by_sid_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.check_android_permission,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.CANNOT_ATTEST_IDS] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_app_uids_affected_by_sid_spec
 
 end keystore2.maintenance.Maintenance
 
@@ -105,6 +178,52 @@ recall get_app_uids_affected_by_sid_ok
     (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
     uids.val.Nodup ∧ AffectedApp .service history user sid uids.val
 
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_ok' depends on axioms: [propext,
+ sorryAx,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.check_android_permission,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.CANNOT_ATTEST_IDS] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_app_uids_affected_by_sid_ok
+
 recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
@@ -117,6 +236,51 @@ recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     getAppUids user sid = fail Error.panic
+
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.check_android_permission,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.CANNOT_ATTEST_IDS] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_app_uids_affected_by_sid_tls_panics
 
 recall get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -133,6 +297,51 @@ recall get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop
     (hcl : uidsClosure.call_once (user, sid) c = fail er) :
     getAppUids user sid = fail er
 
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_closure_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.check_android_permission,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.CANNOT_ATTEST_IDS] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_app_uids_affected_by_sid_closure_fails
+
 recall get_app_uids_closure_ok
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
@@ -145,8 +354,32 @@ recall get_app_uids_closure_ok
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (history : SidCallInterval)
     (hread : sidCallHistory .closure c kd user sid = history)
-    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
+    (uids : alloc.vec.Vec utils.AppUid)
+    (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
     uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val
+
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_closure_ok' depends on axioms: [propext,
+ sorryAx,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_app_uids_closure_ok
 
 end GetAppUidsAffectedBySid
 
