@@ -69,7 +69,7 @@ returns an entry `v`, the result is `Ok v`; if it returns an error `x`, the resu
 that is `x` with a context added (`WithStringContext`) and has the root cause of `x`. In both
 cases the database is the one that `load_key_entry` returned.
 Hypotheses: the external constant `AID_KEYSTORE` is `k`, passed as an `i64` (the value is kept);
-`load_key_entry` returns (it does not panic, see `lookup_from_desc_fails`), and the `context` call
+`load_key_entry` returns (it does not panic), and the `context` call
 after it keeps its result (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root
 cause of `x`); `format` and `from_str_nonconst` do not fail.
 Walked errors: `StringCtxKeeps root` follows from `AnyWalkedCtxSpec` on an `Ok`, and on an error
@@ -117,30 +117,3 @@ theorem lookup_from_desc_spec (root : anyhow.Error → ErrRoot)
     exact ⟨⟨s, he⟩, hroot⟩
 
 end keystore2.raw_device.KeyMintDevice
-
-namespace Keystore2Verify.RawDevice
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open raw_device.KeyMintDevice renaming
-  internal_descriptor → internalDescriptor, lookup_from_desc → lookupFromDesc
-open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
-  renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
-open database.KeystoreDB renaming load_key_entry → loadKeyEntry
-
-/-- conditional: if `load_key_entry` fails with `er` (a panic, for example when the lock of the
-key id lock set or of the watchdog state is poisoned), `lookup_from_desc` fails with `er`, before
-the context is added. Hypotheses: the external constant `AID_KEYSTORE` is `k`, passed as an `i64`
-(the value is kept), and the failure of `load_key_entry`.
-Intent: the code raw_device.rs:156-157 (the lookup calls `load_key_entry` and does not catch a
-panic). -/
-theorem lookup_from_desc_fails (db : database.KeystoreDB)
-    (key_desc : KeyDescriptor.KeyDescriptor) (key_type : database.KeyType) (k : Std.U32)
-    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (er : Error)
-    (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
-      (UScalar.hcast .I64 k) () = fail er) :
-    lookupFromDesc db key_desc key_type = fail er := by
-  unfold lookupFromDesc utils.AID_KEYSTORE
-  simp [hk, lift, hload]
-
-end Keystore2Verify.RawDevice

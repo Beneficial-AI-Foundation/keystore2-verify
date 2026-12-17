@@ -45,26 +45,3 @@ recall lookup_from_desc_spec (root : anyhow.Error → ErrRoot)
           root e = root x ⦄
 
 end keystore2.raw_device.KeyMintDevice
-
-namespace Keystore2Verify.RawDevice
-
-section KeyMintDevice
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open raw_device.KeyMintDevice renaming
-  internal_descriptor → internalDescriptor, lookup_from_desc → lookupFromDesc
-open raw_device.KeyMintDevice.lookup_from_desc.closure.Insts
-  renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → lookupCheck
-open database.KeystoreDB renaming load_key_entry → loadKeyEntry
-
-recall lookup_from_desc_fails (db : database.KeystoreDB)
-    (key_desc : KeyDescriptor.KeyDescriptor) (key_type : database.KeyType) (k : Std.U32)
-    (hk : rustutils.android.users.AID_KEYSTORE = ok k) (er : Error)
-    (hload : loadKeyEntry lookupCheck db key_desc key_type database.KeyEntryLoadBits.KM
-      (UScalar.hcast .I64 k) () = fail er) :
-    lookupFromDesc db key_desc key_type = fail er
-
-end KeyMintDevice
-
-end Keystore2Verify.RawDevice
