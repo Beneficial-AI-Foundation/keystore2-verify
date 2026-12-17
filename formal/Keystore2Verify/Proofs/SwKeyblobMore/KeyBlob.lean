@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SwKeyblobMore
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -62,7 +67,8 @@ private lemma vec_eq_spec {α : Type} (inst : core.cmp.PartialEq α α)
       · intro hv; exact absurd (congrArg List.length hv) hlen
 
 /-- **Spec theorem for
-`keystore2::sw_keyblob::{impl core::cmp::PartialEq<keystore2::sw_keyblob::KeyBlob> for keystore2::sw_keyblob::KeyBlob}::eq`**
+`keystore2::sw_keyblob::{impl core::cmp::PartialEq<keystore2::sw_keyblob::KeyBlob> for
+keystore2::sw_keyblob::KeyBlob}::eq`**
 
 `eq` never fails and is `true` exactly when the key material, the hardware enforced parameters
 and the software enforced parameters are all equal. If the key material differs, the result is
@@ -98,8 +104,9 @@ theorem eq_spec (self other : sw_keyblob.KeyBlob)
     simp [hne]
   | true =>
     have hkm : self.key_material.val = other.key_material.val := hb0_iff.mp rfl
+    open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
     obtain ⟨b1, hb1, hb1_iff⟩ := vec_eq_spec
-      android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+      KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
       self.hw_enforced other.hw_enforced
       (fun hlen hpos => hEq hkm (Or.inl ⟨hlen, hpos⟩))
     simp only [↓reduceIte]
@@ -111,8 +118,9 @@ theorem eq_spec (self other : sw_keyblob.KeyBlob)
       simp [hne]
     | true =>
       have hhw : self.hw_enforced.val = other.hw_enforced.val := hb1_iff.mp rfl
+      open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
       obtain ⟨b2, hb2, hb2_iff⟩ := vec_eq_spec
-        android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
+        KeyParameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
         self.sw_enforced other.sw_enforced
         (fun hlen hpos => hEq hkm (Or.inr ⟨hhw, hlen, hpos⟩))
       simp only [↓reduceIte]
