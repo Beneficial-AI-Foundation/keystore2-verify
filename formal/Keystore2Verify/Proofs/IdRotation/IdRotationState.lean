@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.IdRotation
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -14,7 +19,9 @@ namespace keystore2.id_rotation.IdRotationState.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.IdRotation
 
-/-- **Spec theorem for `keystore2::id_rotation::{impl core::clone::Clone for keystore2::id_rotation::IdRotationState}::clone`**
+/-- **Spec theorem for
+`keystore2::id_rotation::{impl core::clone::Clone for
+keystore2::id_rotation::IdRotationState}::clone`**
 
 conditional: `clone self` never fails. It returns the state `{ timestamp_path := pb }`, where `pb`
 is the result of cloning the path `self.timestamp_path`, and `pb` has the same observation `view`

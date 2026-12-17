@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.IdRotation
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -104,7 +109,9 @@ private theorem open_err_arm_spec (root : anyhow.Error → ErrRoot)
   subst hr2
   exact hp e2 (by rw [hroot2, hroot1, hroot_e0])
 
-/-- **Spec theorem for `keystore2::id_rotation::{keystore2::id_rotation::IdRotationState}::had_factory_reset_since_id_rotation`**
+/-- **Spec theorem for
+`keystore2::id_rotation::{keystore2::id_rotation::IdRotationState}::
+had_factory_reset_since_id_rotation`**
 
 boundary(std::fs::metadata, std::fs::Metadata::modified, std::fs::File::create): the statement
 pins the path `self.timestamp_path` of the stat and of the creation, and relates the result to the

@@ -1,5 +1,16 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.IdRotation.IdRotationState
 import Keystore2Verify.Proofs.IdRotation.HadFactoryResetSinceIdRotation
+
+/-!
+# Exported statements for `IdRotation`
+
+The statements of `Proofs/IdRotation/`, restated with `recall`.
+-/
 
 namespace keystore2.id_rotation.IdRotationState.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
@@ -11,6 +22,14 @@ recall clone_spec {β : Type} (view : std.path.PathBuf → β) (hp : PathBufClon
       ∃ pb, result = { timestamp_path := pb } ∧
         std.path.PathBuf.Insts.CoreCloneClone.clone self.timestamp_path = ok pb ∧
         view pb = view self.timestamp_path ⦄
+
+/-- info: 'keystore2.id_rotation.IdRotationState.Insts.CoreCloneClone.clone_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.PathBuf,
+ std.path.PathBuf.Insts.CoreCloneClone.clone] -/
+#guard_msgs (whitespace := lax) in
+#print axioms clone_spec
 
 end keystore2.id_rotation.IdRotationState.Insts.CoreCloneClone
 
@@ -24,6 +43,18 @@ recall new_spec (keystore_db_path : std.path.Path)
     new keystore_db_path ⦃ (result : IdRotationState) =>
       ∃ p1, result = { timestamp_path := p1 } ∧
         view p1 = LegacyBlob.pathPush (pview keystore_db_path) (toStr "timestamp").val ⦄
+
+/-- info: 'keystore2.id_rotation.IdRotationState.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ std.path.PathBuf.push,
+ std.path.Path.Insts.AllocBorrowToOwnedPathBuf.to_owned] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
 
 recall had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoot)
     (rootIo : core.io.error.Error → ErrRoot)
@@ -68,5 +99,59 @@ recall had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoot
             RotationPeriodOverflow nanos self creation_datetime ∨
             RotationModifiedTimeFailed nanos self creation_datetime ∨
             RotationTimestampCreateFailed self ∨ ∃ e0, TimestampOpenError self e0) ⦄
+
+/-- info: 'keystore2.id_rotation.IdRotationState.had_factory_reset_since_id_rotation_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ core.time.Duration,
+ std.fs.DirEntry,
+ std.fs.File,
+ std.fs.Metadata,
+ std.fs.ReadDir,
+ std.fs.metadata,
+ std.fs.read_dir,
+ std.fs.remove_file,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ std.time.SystemTimeError,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ core.time.Duration.as_millis,
+ core.time.Duration.from_secs,
+ std.fs.File.create,
+ std.fs.Metadata.modified,
+ std.path.Path.read_dir,
+ std.time.SystemTime.UNIX_EPOCH,
+ std.time.SystemTime.checked_add,
+ std.time.SystemTime.duration_since,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ anyhow.Error.Insts.CoreConvertFrom.from,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.AnyhowContextTNever.context,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.time.Duration.Insts.CoreOpsArithMulU32Duration.mul,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.PathBuf.Insts.CoreConvertAsRefPath.as_ref,
+ std.time.SystemTime.Insts.CoreCmpPartialEqSystemTime.eq,
+ std.time.SystemTime.Insts.CoreCmpPartialOrdSystemTime.partial_cmp,
+ std.time.SystemTimeError.Insts.CoreFmtDebug.fmt,
+ std.time.SystemTimeError.Insts.CoreFmtDisplay.fmt,
+ core.io.error.Error.Insts.CoreErrorError.source,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt,
+ core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt,
+ core.num.error.TryFromIntError.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms had_factory_reset_since_id_rotation_spec
 
 end keystore2.id_rotation.IdRotationState
