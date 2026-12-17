@@ -2,6 +2,7 @@ import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Service
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
@@ -78,41 +79,43 @@ theorem get_supplementary_attestation_info_spec (root : anyhow.Error → ErrRoot
   unfold get_supplementary_attestation_info
   by_cases htag : tag = (-1879047468)#i32
   · subst htag
-    obtain ⟨rl, hrl, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_info rfl)
-    obtain ⟨r, hr, g, hg⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_read rl rfl hrl)
-    subst hg
-    obtain ⟨o, ho, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (h_deref rl g rfl hrl hr)
-    obtain ⟨hclone, hrc_spec, hstr⟩ := h_rest rl g o rfl hrl hr ho
-    obtain ⟨rc, hrc, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hrc_spec
-    obtain ⟨a, ha⟩ := hstr (toStr "keystore2/src/service.rs:329: Module info not received.")
-    obtain ⟨s, hs⟩ := hfmt a
     split
-    · cases o with
+    · step with Keystore2Verify.StepAdapters.spec_with_eq (h_info rfl) as ⟨rl, hrl⟩
+      step with Keystore2Verify.StepAdapters.spec_with_eq (h_read rl rfl hrl) as ⟨r, hr, g, hg⟩
+      subst hg
+      simp only [core.result.Result.unwrap]
+      step with Keystore2Verify.StepAdapters.spec_with_eq (h_deref rl g rfl hrl hr) as ⟨o, ho⟩
+      obtain ⟨hclone, hrc_spec, hstr⟩ := h_rest rl g o rfl hrl hr ho
+      have := Keystore2Verify.StepAdapters.option_bytes_clone_spec hclone
+      have := Keystore2Verify.StepAdapters.from_str_nonconst_spec hstr
+      have := Keystore2Verify.StepAdapters.format_spec hfmt
+      have := fun v s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hks.1 v s)
+      have := fun e s => (hks.2 e s).elim fun e' h => Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun r => ∃ e1, r = core.result.Result.Err e1 ∧ root e1 = ErrRoot.ks e)
+        h.1 ⟨e', rfl, h.2⟩
+      cases o with
       | some v =>
-        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Ok v) ?_ ⟨rfl, rl, g, hrl, hr, ho⟩
-        simp only [hrl, bind_ok, hr, core.result.Result.unwrap, ho, hclone (some v), hrc,
-          core.option.Option.ok_or, ha, hs, core.hint.must_use, hks.1 v s]
+        step as ⟨o1, ho1⟩
+        subst ho1
+        step with Keystore2Verify.StepAdapters.spec_with_eq hrc_spec as ⟨rc, hrc⟩
+        simp only [core.option.Option.ok_or]
+        step*
       | none =>
-        obtain ⟨e, he, hroot⟩ := hks.2 (error.Error.Rc rc) s
-        refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_
-          (Or.inr ⟨rfl, rl, g, rc, hrl, hr, ho, hrc, hroot⟩)
-        simp only [hrl, bind_ok, hr, core.result.Result.unwrap, ho, hclone none, hrc,
-          core.option.Option.ok_or, ha, hs, core.hint.must_use, he]
+        step as ⟨o1, ho1⟩
+        subst ho1
+        step with Keystore2Verify.StepAdapters.spec_with_eq hrc_spec as ⟨rc, hrc⟩
+        simp only [core.option.Option.ok_or]
+        step*
     · exfalso; rename_i hne; exact hne rfl
-  · have hnew_dbg : core.fmt.rt.Argument.new_debug
-        Tag.Tag.Insts.CoreFmtDebug tag = ok () := rfl
-    have hnew_args : ∀ (s : Std.Array Std.U8 89#usize)
-        (a : Std.Array core.fmt.rt.Argument 1#usize),
-        core.fmt.Arguments.new s a = ok () := fun _ _ => rfl
-    obtain ⟨s, hs⟩ := hfmt ()
-    obtain ⟨e, he, hroot⟩ := hks.2 invalidArgumentError s
+  · have := Keystore2Verify.StepAdapters.format_spec hfmt
+    have := fun e s => (hks.2 e s).elim fun e' h => Keystore2Verify.SpecStyle.spec_of_ok
+      (p := fun r => ∃ e1, r = core.result.Result.Err e1 ∧ root e1 = ErrRoot.ks e)
+      h.1 ⟨e', rfl, h.2⟩
     split
     · exact absurd rfl htag
-    · refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ (Or.inl ⟨htag, hroot⟩)
-      simp only [hnew_dbg, hnew_args]
-      erw [Std.bind_ok]; erw [Std.bind_ok]
-      simp only [hs, bind_ok, core.hint.must_use]
-      exact he
+    · step*
+      subst_vars
+      exact Or.inl ⟨htag, ‹_›⟩
 
 end keystore2.service.KeystoreService
 

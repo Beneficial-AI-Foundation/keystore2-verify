@@ -1,6 +1,7 @@
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Service
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`
@@ -75,7 +76,7 @@ theorem call_once_spec
   subst he'
   unfold call_once
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
-  exact Keystore2Verify.SpecStyle.spec_of_ok rfl ⟨e', rfl, hwe', hre'⟩
+  step*
 
 end keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 
@@ -141,15 +142,15 @@ theorem count_num_entries_spec (self : service.KeystoreService) (domain : Domain
         countClosure.call_once (k.domain, k.nspace) c = ok result) ∧
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄ := by
-  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hcalls.1
+  unfold count_num_entries
+  step with Keystore2Verify.StepAdapters.spec_with_eq hcalls.1 as ⟨r, hr⟩
   cases r with
   | Ok k =>
-    obtain ⟨lk, hlk, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hcalls.2.1 k hr)
+    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+    step with Keystore2Verify.StepAdapters.spec_with_eq (hcalls.2.1 k hr) as ⟨lk, hlk⟩
     obtain ⟨hwith, hw_spec⟩ := hcalls.2.2 k lk hr hlk
-    obtain ⟨res, hres, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hw_spec
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := res) ?_ ⟨?_, ?_, ?_⟩
-    · unfold count_num_entries
-      simp only [hr, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, hlk, hres]
+    step with Keystore2Verify.StepAdapters.spec_with_eq hw_spec as ⟨res, hres⟩
+    refine ⟨?_, ?_, ?_⟩
     · cases res with
       | Ok v => exact ⟨k, lk, hr, hlk, hres⟩
       | Err e => exact Or.inr ⟨k, lk, hr, hlk, hres⟩
@@ -165,11 +166,11 @@ theorem count_num_entries_spec (self : service.KeystoreService) (domain : Domain
       rw [hr] at he
       exact nomatch Result.ok_injective he
   | Err e =>
-    refine Keystore2Verify.SpecStyle.spec_of_ok (v := .Err e) ?_ ⟨Or.inl hr, ?_, ?_⟩
-    · unfold count_num_entries
-      simp [hr, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+    step*
+    refine ⟨Or.inl hr, ?_, ?_⟩
     · intro k lk c hresolves _ _
       have hk := (hlook self domain «namespace»).1 k hresolves
       rw [hr] at hk
