@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -73,7 +78,8 @@ The missing SID constructs a SYSTEM_ERROR with context. The observation includes
 message formatting at utils.rs:159-160. A present SID discards the message. A missing SID
 attaches it to the error. This phase starts after the Binder reads and context call complete.
 Intent: utils.rs:147-165 and permission.rs:321-339.
-Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
+Domain: completed Binder reads and context construction;
+call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
     (sid : Option core.ffi.c_str.CStr) (ready : PermissionInputsReady)
     (check : permission.KeyPerm → Permission.KeyDesc → Option permission.KeyPermSet →
@@ -88,7 +94,8 @@ def CheckKeyPermissionAssumption (root : anyhow.Error → ErrRoot) (uid : utils.
 it uses an item excluded from the extraction. The SID and UID belong to this invocation
 (idealisation I3).
 Intent: utils.rs:147-165 and permission.rs:321-339.
-Domain: completed Binder reads and context construction; call sites: attestation_key_utils.rs:112. -/
+Domain: completed Binder reads and context construction;
+call sites: attestation_key_utils.rs:112. -/
 def CheckKeyPermissionContract (root : anyhow.Error → ErrRoot) (uid : utils.AppUid)
     (sid : Option core.ffi.c_str.CStr) (ready : PermissionInputsReady) : Prop :=
   CheckKeyPermissionAssumption root uid sid ready utils.check_key_permission

@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -17,13 +22,20 @@ function; the decision of the closure for a caller with a context is a separate 
 Source: "keystore2/src/attestation_key_utils.rs"
 -/
 
-namespace keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+namespace keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
+namespace CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals
 open Keystore2Verify.AttestationKeyUtils (PermissionInputsReady CheckKeyPermissionContract)
 open android_system_keystore2.aidl.android.system.keystore2
 
-/-- **Spec theorem for `keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{impl core::ops::function::Fn<(&'_0 android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor, core::option::Option<keystore2::permission::KeyPermSet>), core::result::Result<(), anyhow::Error>> for keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{closure}}::call`**
+/-- **Spec theorem for
+`keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{impl
+core::ops::function::Fn<(&'_0
+android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor,
+core::option::Option<keystore2::permission::KeyPermSet>),
+core::result::Result<(), anyhow::Error>> for
+keystore2::attestation_key_utils::load_attest_key_blob_and_cert::{closure}}::call`**
 
 boundary(ThreadState::with_calling_sid, utils::check_key_permission): `utils::check_key_permission`
 is left opaque by extraction, so the `Error::sys()` (`SYSTEM_ERROR`) result comes directly from its
@@ -51,7 +63,8 @@ theorem call_spec (root : anyhow.Error → ErrRoot)
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
   exact ⟨e, hr', hroot⟩
 
-end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+end CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
 
 namespace keystore2.attestation_key_utils
 open Aeneas Aeneas.Std Result
@@ -146,8 +159,8 @@ theorem load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
             root e = ErrRoot.ks invalidArgumentError) ⦄ := by
   by_cases hd : key.domain = 3#i32
   · obtain ⟨hks, hkm⟩ := hblob hd
-    have hec : android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.INVALID_ARGUMENT =
-        ok (-38)#i32 := hkm.1
+    open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
+    have hec : ErrorCode.ErrorCode.INVALID_ARGUMENT = ok (-38)#i32 := hkm.1
     have := fun c => (hks.2 (error.Error.Km (-38)#i32) c).elim fun e he =>
       spec_of_ok (p := fun r =>
         ∃ e, r = .Err e ∧ root e = ErrRoot.ks (error.Error.Km (-38)#i32))
@@ -282,8 +295,8 @@ conditional: if the caller has the SELinux context `ctx` and the uid `uid`, the 
 permission check that `load_attest_key_blob_and_cert` passes to `load_key_entry`
 is the decision of the translated `permission::check_key_permission` for `uid`, `ctx`, the
 permission `Use`, the descriptor and the access vector: `Ok(())` exactly when that function grants
-`Use`, and its error otherwise. Hypotheses: the contract for `utils::check_key_permission` with these
-read outcomes and completed context construction.
+`Use`, and its error otherwise. Hypotheses: the contract for `utils::check_key_permission` with
+these read outcomes and completed context construction.
 Intent: the closure at attestation_key_utils.rs:112: the caller needs the `Use` permission on the
 attestation key; utils.rs:147-149, 155-165 (the namesake in `permission` decides, for the caller's
 uid and context). -/
@@ -291,8 +304,10 @@ theorem load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → 
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
     (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
-    loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av := by
-  unfold attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
+    loadCheck.call () (k, av) =
+      permission.check_key_permission uid ctx permission.KeyPerm.Use k av := by
+  open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts in
+  unfold CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call
   exact hperm .Use k av hr
 
 end Keystore2Verify.AttestationKeyUtils
