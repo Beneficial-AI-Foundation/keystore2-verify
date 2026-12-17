@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Database
@@ -27,10 +32,6 @@ import Keystore2Verify.Specs.Defs.SharedSecretNegotiation
 import Keystore2Verify.Specs.Defs.SwKeyblobMore
 import Keystore2Verify.Specs.Defs.EcCrypto
 
-open Aeneas Aeneas.Std Result keystore2
-
-namespace Keystore2Verify.Externals
-
 /-!
 # The assumptions about external functions can hold together
 
@@ -40,6 +41,10 @@ and context types. The crypto length assumptions are tested together by
 `ec_crypto_assumptions_satisfiable`. Neither module supplies a joint model for all closed contracts
 on concrete extracted symbols. Each statement here is proved by an explicit model.
 -/
+
+open Aeneas Aeneas.Std Result keystore2
+
+namespace Keystore2Verify.Externals
 
 theorem vecdeque_assumptions_satisfiable (T : Type) :
     ∃ (Q : Type) (view : Q → List T) (new : Result Q) (len : Q → Result Std.Usize)
@@ -1029,17 +1034,17 @@ private theorem encodeByte_lt (c : Std.U8) : ∀ b ∈ LegacyBlob.encodeByte c, 
   unfold LegacyBlob.encodeByte at hb
   have hc : c.val < 256 := c.hBounds
   split at hb
-  · rename_i h; simp at hb; subst hb; omega
+  · rename_i h; simp only [List.mem_singleton] at hb; subst hb; omega
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
     rcases hb with rfl | rfl
-    · show (BitVec.ofNat 8 _).toNat < 128
+    · change (BitVec.ofNat 8 _).toNat < 128
       simp only [BitVec.toNat_ofNat]; omega
-    · show (BitVec.ofNat 8 _).toNat < 128
+    · change (BitVec.ofNat 8 _).toNat < 128
       simp only [BitVec.toNat_ofNat]; omega
 
 theorem encode_alias_satisfiable : ∃ enc, LegacyBlob.EncodeAliasAssumption enc := by
   refine ⟨fun t => ok (asciiString (LegacyBlob.encodeAlias t.val)), fun t _ => ⟨_, rfl, ?_⟩⟩
-  show utf8Bytes (asciiString _) = _
+  change utf8Bytes (asciiString _) = _
   unfold asciiString
   rw [asciiString_foldl _ _ ?_, utf8Bytes_empty, List.nil_append]
   intro b hb
@@ -1077,10 +1082,19 @@ private theorem vcErr_spec {rc : Std.I32}
 
 private theorem blobValueOf_unique {bs : List Std.U8} {v w : legacy_blob.BlobValue}
     (hv : LegacyBlob.BlobValueOf bs v) (hw : LegacyBlob.BlobValueOf bs w) : v = w := by
-  cases v <;> cases w <;> simp only [LegacyBlob.BlobValueOf] at hv hw <;>
-    simp_all [alloc.vec.Vec.eq_iff]
-  rw [UScalar.eq_equiv]
-  omega
+  cases v <;> cases w <;> simp only [LegacyBlob.BlobValueOf] at hv hw
+  case PwEncrypted.PwEncrypted =>
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hv
+    obtain ⟨h1', h2', h3', h4', h5'⟩ := hw
+    rw [h2] at h2'
+    simp only [Option.some.injEq] at h2'
+    congr 1
+    · rw [alloc.vec.Vec.eq_iff]; exact h3.trans h3'.symm
+    · rw [alloc.vec.Vec.eq_iff]; exact h4.trans h4'.symm
+    · rw [alloc.vec.Vec.eq_iff]; exact h5.trans h5'.symm
+    · rw [alloc.vec.Vec.eq_iff]; exact h2'
+    · rw [UScalar.eq_equiv]; omega
+  all_goals simp_all [alloc.vec.Vec.eq_iff]
 
 private theorem badLen_not_headerOk {bs : List Std.U8} (h : LegacyBlob.BlobBadLen bs) :
     ¬ LegacyBlob.BlobHeaderOk bs := by
@@ -1134,8 +1148,8 @@ private noncomputable def blobRead (zconv : LegacyBlob.ZVecConv) (bs : List Std.
     | .Err _ => ok (.Err (.other, .unknown))
   else if LegacyBlob.BlobBadLen bs then ok (.Err (.other, .unknown)) else ok (.Err vcErr)
 
-private theorem blobRead_spec (h64 : System.Platform.numBits = 64) (zconv : LegacyBlob.ZVecConv) (walks : ModelErr → Prop)
-    (hw : ∀ e, walks e) (bs : List Std.U8) :
+private theorem blobRead_spec (h64 : System.Platform.numBits = 64) (zconv : LegacyBlob.ZVecConv)
+    (walks : ModelErr → Prop) (hw : ∀ e, walks e) (bs : List Std.U8) :
     LegacyBlob.BlobBytesRead h64 zconv Prod.fst walks bs (blobRead zconv bs) := by
   unfold blobRead
   by_cases h : LegacyBlob.BlobHeaderOk bs ∧ ∃ v, LegacyBlob.BlobValueOf bs v
@@ -1205,7 +1219,8 @@ private theorem fromPlain_chars {T : Type} (flags : Std.U8) (wrap : legacy_blob.
 
 /-- `read_generic_blob` has a model for every observation of paths, files and conversions, with an
 observation `walks` that holds of every error. -/
-theorem read_generic_blob_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
+theorem read_generic_blob_satisfiable (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
     (walks : ModelErr → Prop) (hw : ∀ e, walks e) :
     ∃ rgb, LegacyBlob.ReadGenericBlobAssumption h64 pview file zconv
@@ -1275,12 +1290,15 @@ noncomputable def modelDecryptCalled (file : Option LegacyBlob.FileRead) : Bool 
   | _ => false
 
 /-- `read_generic_blob_decrypt_with` has a model for every closure, every observation of paths,
-files and closure drops, and every conversion of a plaintext Keymaster payload, with an observation `walks` that holds of every error. -/
-theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
+files and closure drops, and every conversion of a plaintext Keymaster payload, with an observation
+`walks` that holds of every error. -/
+theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv)
     (walks : ModelErr → Prop) (hw : ∀ e, walks e) (F : Type) (inst : ModelDecryptFn F) :
     ∃ rgbd, ∀ drops : F → Prop, LegacyBlob.ReadGenericBlobDecryptWithAssumption h64 inst pview file
-      Prod.fst Prod.snd walks drops zconv (fun p _ => modelDecryptCalled (file (pview p))) rgbd := by
+      Prod.fst Prod.snd walks drops zconv
+      (fun p _ => modelDecryptCalled (file (pview p))) rgbd := by
   classical
   refine ⟨fun p f => match file (pview p) with
     | some .absent => ok (.Ok none)
@@ -1306,7 +1324,8 @@ theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBit
     rw [blobReadWith_value zconv inst f hh hv]
     cases v <;> simp [LegacyBlob.blobValueIndex] at hi <;> rfl
   · simp only [h]
-    rw [blobReadWith_other zconv inst f (fun h' => kmPlain_no_value hk (Classical.choose_spec h'.2))]
+    rw [blobReadWith_other zconv inst f
+      (fun h' => kmPlain_no_value hk (Classical.choose_spec h'.2))]
     have hn : ¬ (LegacyBlob.BlobHeaderOk bs ∧
         ∃ v a, LegacyBlob.BlobValueOf bs v ∧ LegacyBlob.CallbackArgs v a) := by
       rintro ⟨_, v, _, hv, _⟩
@@ -1488,15 +1507,18 @@ private theorem passwordBytes_unique {pw : keystore2_crypto.Password} {b b' : Li
 
 /-- Apply the two length checks of crypto/lib.rs:209-216 before deriving the key. -/
 def checkedPbkdf2 {P Z : Type}
-    (valid : P → Slice Std.U8 → Std.Usize → Result (core.result.Result Z keystore2_crypto.error.Error))
-    (pw : P) (salt : Slice Std.U8) (n : Std.Usize) : Result (core.result.Result Z keystore2_crypto.error.Error) :=
+    (valid : P → Slice Std.U8 → Std.Usize →
+      Result (core.result.Result Z keystore2_crypto.error.Error))
+    (pw : P) (salt : Slice Std.U8) (n : Std.Usize) :
+    Result (core.result.Result Z keystore2_crypto.error.Error) :=
   if salt.length = 16 then
     if n.val = 16 ∨ n.val = 32 then valid pw salt n else ok (.Err .InvalidKeyLength)
   else ok (.Err .InvalidSaltLength)
 
 theorem checkedPbkdf2_spec {P Z : Type} (slice : Z → Result (Slice Std.U8))
     (pwBytes : P → List Std.U8 → Prop) (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
-    (valid : P → Slice Std.U8 → Std.Usize → Result (core.result.Result Z keystore2_crypto.error.Error))
+    (valid : P → Slice Std.U8 → Std.Usize →
+      Result (core.result.Result Z keystore2_crypto.error.Error))
     (hok : ∀ pw salt n z, valid pw salt n = ok (.Ok z) → ∃ s, slice z = ok s ∧
       s.val.length = n.val ∧ ∀ b, pwBytes pw b → s.val = kdf b salt.val n.val)
     (herr : ∀ pw salt n e, valid pw salt n = ok (.Err e) → ∃ ze, e = .ZVec ze) :
@@ -1585,7 +1607,8 @@ and `detail` hold together, with one type of errors, one pair of classifiers and
 `walks` of walkable errors that holds of every error, for every observation of paths, files,
 conversions and closure drops, every decryption and every set of keys; one `context` (the one that
 returns its input) satisfies both `context` assumptions. -/
-theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pview : std.path.Path → List Std.U8)
+theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option LegacyBlob.FileRead) (zconv : LegacyBlob.ZVecConv) (K : Type)
     (isKey : K → Prop)
     (dec : K → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
@@ -1595,8 +1618,8 @@ theorem legacy_blob_reader_satisfiable (h64 : System.Platform.numBits = 64) (pvi
         std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) ModelErr)),
       ∃ dir rkp, ∃ ctx : core.result.Result T ModelErr → C →
         Result (core.result.Result T ModelErr),
-      LegacyBlob.ReadGenericBlobAssumption h64 pview file zconv (Prod.fst : ModelErr → ErrRoot) walks
-        rgb ∧
+      LegacyBlob.ReadGenericBlobAssumption h64 pview file zconv
+        (Prod.fst : ModelErr → ErrRoot) walks rgb ∧
       (∀ F inst (drops : F → Prop), LegacyBlob.ReadGenericBlobDecryptWithAssumption h64 inst pview
         file Prod.fst Prod.snd walks drops zconv (fun p _ => modelDecryptCalled (file (pview p)))
           (rgbd F inst)) ∧
@@ -1818,8 +1841,9 @@ private def keysPerUidAtom (row : Std.I32 × Std.Usize) : MetricsStore.Atom :=
   { payload := .KeysPerUid { uid := row.1, key_count := keysPerUidCount row.2 }, count := 0#i32 }
 
 /-- The model maps the returned vector in order, or emits an empty vector on a query error.
-The model supplies the observed cell for the query key. The vector size fits at either pointer width because the successful query already returned a vector.
-The SQL row invariant for the observed selection is required only on the supported store. -/
+The model supplies the observed cell for the query key. The vector size fits at either pointer width
+because the successful query already returned a vector. The SQL row invariant for the observed
+selection is required only on the supported store. -/
 theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     (outcome : core.result.Result (alloc.vec.Vec (Std.I32 × Std.Usize)) E)
     (table : MetricsStore.KeyEntryDomains)
@@ -1827,10 +1851,13 @@ theorem pull_keys_per_uid_satisfiable {K C E : Type} (key : K) (cell : C)
     (threshold : ∀ row ∈ MetricsStore.keysPerUidRowsOf outcome, 5 < row.2.val)
     (valid : ∀ queried, outcome = .Ok queried → supported →
       MetricsStore.ObservedUidRows table selected queried.val) :
-    ∃ (observe : K → Option C) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+    ∃ (observe : K → Option C)
+      (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
       (∃ atoms, f = ok (.Ok atoms)) ∧
-      MetricsStore.PullKeysPerUidAssumption observe key cell outcome table selected supported f := by
-  have fits : ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
+      MetricsStore.PullKeysPerUidAssumption observe key cell outcome table selected
+        supported f := by
+  have fits :
+      ((MetricsStore.keysPerUidRowsOf outcome).map keysPerUidAtom).length ≤ Std.Usize.max := by
     rw [List.length_map]
     cases outcome with
     | Ok v => exact v.property
@@ -1870,19 +1897,23 @@ private def sixKeysForUidZero : alloc.vec.Vec (Std.I32 × Std.Usize) :=
   alloc.vec.Vec.from [(0#i32, 6#usize)] (by scalar_tac)
 
 /-- Six APP keys for UID zero yield one eligible group on the supported store. -/
-private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+private theorem six_keys_per_uid_satisfiable :
+    ∃ (observe : Unit → Option Unit)
+      (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
     (∃ atoms, f = ok (.Ok atoms)) ∧
     MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidZero)
       (List.replicate 6 (some 0, .int 0)) (some [⟨.num 0, .int 0, 6⟩]) True f := by
   apply pull_keys_per_uid_satisfiable
   · intro row member
-    simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidZero] at member
+    simp only [MetricsStore.keysPerUidRowsOf, sixKeysForUidZero, alloc.vec.Vec.from_val,
+      List.mem_singleton] at member
     subst row
     decide
   · intro queried same _
     cases same
     refine ⟨_, rfl, selected_single_group _ _ (by decide) (by decide) (by decide) rfl ?_,
-      [(0#i32, 6#usize)], List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil, by simp [sixKeysForUidZero]⟩
+      [(0#i32, 6#usize)], List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil,
+      by simp [sixKeysForUidZero]⟩
     intro row hrow _
     rw [List.eq_of_mem_replicate hrow]
     rfl
@@ -1891,7 +1922,8 @@ private theorem six_keys_per_uid_satisfiable : ∃ (observe : Unit → Option Un
 store: for example a NULL, out-of-range or integral REAL cell that SQLite returns fails decoding. -/
 private theorem keys_per_uid_error_satisfiable (table : MetricsStore.KeyEntryDomains)
     (selected : Option (List MetricsStore.SqlSelectedGroup)) :
-    ∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+    ∃ (observe : Unit → Option Unit)
+      (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
       (∃ atoms, f = ok (.Ok atoms)) ∧
       MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) table selected True f := by
   apply pull_keys_per_uid_satisfiable
@@ -1906,21 +1938,24 @@ private def mixedSevenTable : MetricsStore.KeyEntryDomains :=
 private def sixKeysForUidSeven : alloc.vec.Vec (Std.I32 × Std.Usize) :=
   alloc.vec.Vec.from [(7#i32, 6#usize)] (by scalar_tac)
 
-/-- Three INTEGER `7` and three REAL `7.0` APP keys form one SQLite group of six. When SQLite returns
-the INTEGER cell for the group, the query gives the row `(7, 6)`. When it returns the REAL cell, the
-selection is the same group, no successful query output is compatible with it, and the query error
-gives an empty vector. -/
+/-- Three INTEGER `7` and three REAL `7.0` APP keys form one SQLite group of six. When SQLite
+returns the INTEGER cell for the group, the query gives the row `(7, 6)`. When it returns the REAL
+cell, the selection is the same group, no successful query output is compatible with it, and the
+query error gives an empty vector. -/
 private theorem mixed_int_real_keys_per_uid_satisfiable :
-    (∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
+    (∃ (observe : Unit → Option Unit)
+        (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot)),
       (∃ atoms, f = ok (.Ok atoms)) ∧
       MetricsStore.PullKeysPerUidAssumption observe () () (.Ok (E := Unit) sixKeysForUidSeven)
         mixedSevenTable (some [⟨.num 7, .int 7, 6⟩]) True f) ∧
-    (∃ (observe : Unit → Option Unit) (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot))
+    (∃ (observe : Unit → Option Unit)
+        (f : Result (core.result.Result (alloc.vec.Vec MetricsStore.Atom) ErrRoot))
       (atoms : alloc.vec.Vec MetricsStore.Atom), f = ok (.Ok atoms) ∧ atoms.val = [] ∧
       MetricsStore.PullKeysPerUidAssumption observe () () (.Err ()) mixedSevenTable
         (some [⟨.num 7, .realInt 7, 6⟩]) True f) ∧
     MetricsStore.SqlSelectedGroups mixedSevenTable [⟨.num 7, .realInt 7, 6⟩] ∧
-    ∀ rows, ¬ MetricsStore.ObservedUidRows mixedSevenTable (some [⟨.num 7, .realInt 7, 6⟩]) rows := by
+    ∀ rows, ¬ MetricsStore.ObservedUidRows mixedSevenTable
+      (some [⟨.num 7, .realInt 7, 6⟩]) rows := by
   have honly : ∀ row ∈ mixedSevenTable, row.1 = some 0 →
       row.2.groupKey = MetricsStore.SqlNamespaceGroup.num 7 := by
     intro row hrow _
@@ -1931,7 +1966,8 @@ private theorem mixed_int_real_keys_per_uid_satisfiable :
   refine ⟨?_, ?_, hreal, ?_⟩
   · apply pull_keys_per_uid_satisfiable
     · intro row member
-      simp [MetricsStore.keysPerUidRowsOf, sixKeysForUidSeven] at member
+      simp only [MetricsStore.keysPerUidRowsOf, sixKeysForUidSeven, alloc.vec.Vec.from_val,
+        List.mem_singleton] at member
       subst row
       decide
     · intro queried same _
@@ -1939,7 +1975,8 @@ private theorem mixed_int_real_keys_per_uid_satisfiable :
       exact ⟨_, rfl, selected_single_group _ _ (by decide) (by decide) (by decide) rfl honly,
         [(7#i32, 6#usize)], List.Forall₂.cons ⟨rfl, rfl⟩ List.Forall₂.nil,
         by simp [sixKeysForUidSeven]⟩
-  · obtain ⟨observe, f, ⟨atoms, hf⟩, hp⟩ := pull_keys_per_uid_satisfiable () () (.Err (E := Unit) ())
+  · obtain ⟨observe, f, ⟨atoms, hf⟩, hp⟩ :=
+      pull_keys_per_uid_satisfiable () () (.Err (E := Unit) ())
       mixedSevenTable (some [⟨.num 7, .realInt 7, 6⟩]) True
       (by simp [MetricsStore.keysPerUidRowsOf]) (fun _ h => by cases h)
     obtain ⟨v, hv, _, hempty, _⟩ := hp.2 _ hf
@@ -2223,7 +2260,8 @@ theorem map_binder_status_satisfiable (reads : Utils.BinderStatusReads) :
 
 /-- For every observation `answer` of the permission controller, the model returns the outcome
 that `permOutcome` gives (the classifier is the identity on `ErrRoot`). -/
-theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads) (answer : Str → Utils.PermAnswer) :
+theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads)
+    (answer : Str → Utils.PermAnswer) :
     ∃ check : Str → error.Error → Result (core.result.Result Unit ErrRoot),
       Utils.CheckAndroidPermissionAssumption id reads answer check ∧
       ∀ perm err, ∃ r, check perm err = ok r := by
@@ -2239,7 +2277,7 @@ theorem check_android_permission_satisfiable (reads : Utils.BinderStatusReads) (
 theorem generate_random_data_satisfiable :
     ∃ gen, Entropy.GenerateRandomDataAssumption gen ∧ ∀ size, ∃ v, gen size = ok (.Ok v) := by
   refine ⟨fun size => ok (.Ok (alloc.vec.Vec.from (List.replicate size.val 0#u8)
-    (by simp; scalar_tac))), ?_, fun _ => ⟨_, rfl⟩⟩
+    (by simp only [List.length_replicate]; scalar_tac))), ?_, fun _ => ⟨_, rfl⟩⟩
   intro size r hr
   simp only [Result.ok.injEq] at hr
   subst hr
@@ -2473,16 +2511,16 @@ private theorem extractModel_spec (hkdf kdf : SuperKey.KdfFn) (gcmOpen : SuperKe
       exact ⟨trivial, fun _ => rfl, fun h' => absurd h' hpb⟩
 
 /-- The contracts of `extract_super_key_from_key_entry`,
-`install_credential_encrypted_key_for_user`, `create_super_key` and `lookup_key` hold together in a model with live states, for every function
-`hkdf`, `kdf` and `gcmOpen` (so jointly with any model of the assumptions about the three external
-functions, such as `WitnessC6.password_crypto_satisfiable`): the extraction returns, for a
-password-protected blob, the key whose bytes `passwordDecrypt` gives, with the identifier of the
-entry, and every run is free of operational failure; the installation binds the key in both maps,
-the key index to the key that its weak reference points at (the weak count of every key is 0 in
-the model, so the count premise holds, and every run is one in which the drops that the
-installation makes return); the creation returns a new key with a database identifier; and the
-lookup returns the indexed key while a user entry holds it, and returns none after the last
-user reference disappears. -/
+`install_credential_encrypted_key_for_user`, `create_super_key` and `lookup_key` hold together in a
+model with live states, for every function `hkdf`, `kdf` and `gcmOpen` (so jointly with any model of
+the assumptions about the three external functions, such as
+`WitnessC6.password_crypto_satisfiable`): the extraction returns, for a password-protected blob, the
+key whose bytes `passwordDecrypt` gives, with the identifier of the entry, and every run is free of
+operational failure; the installation binds the key in both maps, the key index to the key that its
+weak reference points at (the weak count of every key is 0 in the model, so the count premise holds,
+and every run is one in which the drops that the installation makes return); the creation returns a
+new key with a database identifier; and the lookup returns the indexed key while a user entry holds
+it, and returns none after the last user reference disappears. -/
 theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     (gcmOpen : SuperKey.GcmOpenFn) :
     ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
@@ -2503,7 +2541,8 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
         rest restEmpty kiEnts weakTo weak drops install ∧
       SuperKey.CreateSuperKeyAssumption view create ∧
-      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live lookup ∧
+      SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live
+        lookup ∧
       (∀ alg entry pw rw, ∃ r, extract alg entry pw rw = ok r) ∧
       (∀ s db user kt pw rw, ∃ k s' db', create s db user kt pw rw = ok (.Ok k, s', db')) ∧
       (∀ s id, ∃ o, lookup s (.DatabaseId id) = ok (.Ok o)) := by
@@ -2515,7 +2554,8 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 WKey, Unit,
     Option WKey, WKey, Unit, ErrRoot, Unit, WKey.fields, WKey.material, fun _ => True, id,
     Prod.fst, Prod.snd, fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
-    fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True, fun _ _ _ => False, live,
+    fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True,
+    fun _ _ _ => False, live,
     extractModel hkdf kdf gcmOpen,
     fun s user k => match k.fields.id with
       | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id k))
@@ -2936,7 +2976,7 @@ theorem time_assumptions_satisfiable :
   · intro a b
     refine ⟨fun h => ⟨⟨_, since_bound a b⟩, by simp only [mSince, h, ↓reduceIte], ?_⟩,
       fun h => ⟨(), ?_⟩⟩
-    · show ((a.val - b.val).toNat : Int) = a.val - b.val
+    · change ((a.val - b.val).toNat : Int) = a.val - b.val
       omega
     · have : ¬ b.val ≤ a.val := by omega
       simp only [mSince, this, ↓reduceIte]
@@ -2947,7 +2987,7 @@ theorem time_assumptions_satisfiable :
   · intro a b
     refine ⟨fun h => ⟨⟨a.val - b.val, by have := a.property; omega⟩,
       by simp only [mDurSub, h, ↓reduceIte], ?_⟩, fun h => ?_⟩
-    · show a.val - b.val + b.val = a.val
+    · change a.val - b.val + b.val = a.val
       omega
     · have : ¬ b.val ≤ a.val := by omega
       simp only [mDurSub, this, ↓reduceIte]
@@ -3268,7 +3308,8 @@ index of the call, and a failing call panics. So the contract holds at the call 
 those domains. -/
 private theorem auditModelObs_assumption (calls : Nat → Option AuditCallArgs) (panics : Nat → Bool)
     (occ : Nat)
-    (f : Std.U32 → android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor →
+    (f : Std.U32 →
+      android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor →
       Std.U32 → Bool → Result Unit)
     (hocc : ∃ inv, (auditModelObs calls panics).invocation occ = some inv ∧
       inv.outcome = f inv.tag inv.key inv.calling_app inv.success)
@@ -3460,7 +3501,8 @@ theorem log_key_event_other_domain_satisfiable (calls : Nat → Option WitnessB8
     (occ : Nat) (a : WitnessB8.AuditCallArgs) (hocc : calls occ = some a)
     (hd : a.2.1.domain = 0#i32 ∨ a.2.1.domain = 2#i32) :
     ∃ f, AuditLog.LogKeyEventAssumption (WitnessB8.auditModelObs calls fun _ => false) occ f ∧
-      ∀ tag (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
+      ∀ tag
+        (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
         calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
         f tag key calling_app success = fail .undef := by
   classical
@@ -3624,48 +3666,48 @@ theorem transaction_assumptions_satisfiable (T F : Type)
       | .Ok (_, v) => match commit inst f tx with
         | .Err e => ok (.Err e, self)
         | .Ok () => ok (.Ok v, self), ?_, ?_⟩
-  intro self b f _
-  have hco : ∀ r : core.result.Result T anyhow.Error, ContextOutcome root r r :=
-    fun r => ⟨fun x h => h, fun e h => ⟨e, h, rfl⟩⟩
-  refine ⟨fun r0 h r self1 hwt => ?_, fun r self1 hwt => ?_,
-    fun tx err hb _ _ hc => by simp [hb, hc]⟩
-  · rcases h with ⟨e, hb, _, rfl⟩ |
-      ⟨tx, hb, _, ⟨e, hc, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
-    · simp only [hb, Result.ok.injEq, Prod.mk.injEq] at hwt
-      obtain ⟨rfl, -⟩ := hwt
-      exact hco _
-    · simp only [hb, hc, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
-      obtain ⟨rfl, -⟩ := hwt
-      exact hco _
-    · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
-      obtain ⟨rfl, -⟩ := hwt
-      exact hco _
-    · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
-      obtain ⟨rfl, -⟩ := hwt
-      exact hco _
-  · suffices hs : self1 = self by subst hs; exact ⟨rfl, rfl⟩
-    dsimp only at hwt
-    revert hwt
-    cases hb : begin self b with
-    | Err e =>
-      simp only [Result.ok.injEq, Prod.mk.injEq]
-      rintro ⟨-, rfl⟩; rfl
-    | Ok tx =>
-      simp only
-      cases hc : inst.call f tx with
-      | ret r' =>
-        rcases r' with ⟨g, v⟩ | e
-        · cases hcm : commit inst f tx with
-          | Err e =>
-            simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+  · intro self b f _
+    have hco : ∀ r : core.result.Result T anyhow.Error, ContextOutcome root r r :=
+      fun r => ⟨fun x h => h, fun e h => ⟨e, h, rfl⟩⟩
+    refine ⟨fun r0 h r self1 hwt => ?_, fun r self1 hwt => ?_,
+      fun tx err hb _ _ hc => by simp [hb, hc]⟩
+    · rcases h with ⟨e, hb, _, rfl⟩ |
+        ⟨tx, hb, _, ⟨e, hc, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
+      · simp only [hb, Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨rfl, -⟩ := hwt
+        exact hco _
+      · simp only [hb, hc, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨rfl, -⟩ := hwt
+        exact hco _
+      · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨rfl, -⟩ := hwt
+        exact hco _
+      · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨rfl, -⟩ := hwt
+        exact hco _
+    · suffices hs : self1 = self by subst hs; exact ⟨rfl, rfl⟩
+      dsimp only at hwt
+      revert hwt
+      cases hb : begin self b with
+      | Err e =>
+        simp only [Result.ok.injEq, Prod.mk.injEq]
+        rintro ⟨-, rfl⟩; rfl
+      | Ok tx =>
+        simp only
+        cases hc : inst.call f tx with
+        | ret r' =>
+          rcases r' with ⟨g, v⟩ | e
+          · cases hcm : commit inst f tx with
+            | Err e =>
+              simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+              rintro ⟨-, rfl⟩; rfl
+            | Ok u =>
+              simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+              rintro ⟨-, rfl⟩; rfl
+          · simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
             rintro ⟨-, rfl⟩; rfl
-          | Ok u =>
-            simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
-            rintro ⟨-, rfl⟩; rfl
-        · simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
-          rintro ⟨-, rfl⟩; rfl
-      | vis i k => simp
-      | div => simp
+        | vis i k => simp
+        | div => simp
   · intro self b f h
     rcases h with ⟨e, hb⟩ | ⟨tx, r', hb, hc⟩
     · exact ⟨.Err e, self, by simp [hb]⟩
@@ -3759,7 +3801,8 @@ private noncomputable def afterCheck {access : LoadEntryAccess} (post : LoadEntr
     | .Err e => if txConn tx = ok self.conn then ok (.Err e) else fail .panic
     | .Ok _ => readCommit commitTx self lb acc tx
 
-private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost access} {commitTx : LoadEntryCommit}
+private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost access}
+    {commitTx : LoadEntryCommit}
     {self : database.KeystoreDB} {key : Keystore2Verify.Permission.KeyDesc}
     {kt : database.KeyType} {lb : database.KeyEntryLoadBits} {uid : utils.AppUid}
     {acc : database.KeyAccessInfo} {r : LRes}
@@ -3798,13 +3841,13 @@ private theorem afterCheck_spec {access : LoadEntryAccess} {post : LoadEntryPost
     | vis i k => simp
     | div => simp
 
-private theorem readTx_unique {access : LoadEntryAccess} {post : LoadEntryPost access} {self : database.KeystoreDB}
+private theorem readTx_unique {access : LoadEntryAccess} {post : LoadEntryPost access}
+    {self : database.KeystoreDB}
     {key : Keystore2Verify.Permission.KeyDesc} {kt : database.KeyType} {uid : utils.AppUid}
     {acc : database.KeyAccessInfo} {tx tx' : rusqlite.transaction.Transaction}
     (h : LoadEntryReadTx post self key kt uid acc tx)
     (h' : LoadEntryReadTx post self key kt uid acc tx') : tx = tx' := by
-  rcases h.2 with h | ⟨h, -⟩ <;> rcases h'.2 with h' | ⟨h', -⟩ <;> rw [h] at h' <;> simp at h' <;>
-    exact h'
+  rcases h.2 with h | ⟨h, -⟩ <;> rcases h'.2 with h' | ⟨h', -⟩ <;> rw [h] at h' <;> cases h' <;> rfl
 
 theorem load_key_entry_internal_satisfiable (T0 : Type)
     (inst : core.ops.function.Fn T0
@@ -3842,153 +3885,156 @@ theorem load_key_entry_internal_satisfiable (T0 : Type)
         | core.result.Result.Err e => ok (core.result.Result.Err e)
         | core.result.Result.Ok () => afterCheck post commitTx self key kt lb uid acc)
     ok (r, self), ?_, ?_⟩
-  intro self key kt lb uid cp r self1 h
-  obtain ⟨h, hs⟩ := bind_pair_ok h
-  refine ⟨⟨by rw [hs], by rw [hs]⟩, ?_⟩
-  -- the run up to the callback
-  have hX : (∃ e, access self key kt uid = .Err e ∧ r = .Err e) ∨
-      (∃ acc, access self key kt uid = .Ok acc ∧
-        ((∃ e, inst.call cp (acc.descriptor, acc.vector) = ok (.Err e) ∧ r = .Err e) ∨
-         (inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
-          afterCheck post commitTx self key kt lb uid acc = ok r))) := by
-    revert h
-    cases ha : access self key kt uid with
-    | Err e =>
-      simp only [Result.ok.injEq]
-      rintro rfl
-      exact Or.inl ⟨e, rfl, rfl⟩
-    | Ok acc =>
-      simp only
-      cases hc : inst.call cp (acc.descriptor, acc.vector) with
-      | ret c =>
-        rcases c with u | e
-        · simp only [bind_ok]
-          intro h
-          exact Or.inr ⟨acc, rfl, Or.inr ⟨hc, h⟩⟩
-        · simp only [bind_ok, Result.ok.injEq]
-          rintro rfl
-          exact Or.inr ⟨acc, rfl, Or.inl ⟨e, hc, rfl⟩⟩
-      | vis i k => simp
-      | div => simp
-  refine ⟨fun x hx => ?_, fun e he => ?_, fun e he => ?_,
-    fun acc ha => ⟨fun e he => ?_, fun hok => ?_⟩⟩
-  · -- a success
-    subst hx
-    rcases hX with ⟨e, -, he⟩ | ⟨acc, ha, ⟨e, -, he⟩ | ⟨hc, haf⟩⟩
-    · cases he
-    · cases he
-    rcases afterCheck_spec ha haf with ⟨e, -, he⟩ | ⟨tx, e, -, -, -, he⟩ | ⟨tx, hrt, hrc⟩
-    · cases he
-    · cases he
-    obtain ⟨hd, ⟨e, -, he⟩ | ⟨ent, hcomp, ⟨e, -, he⟩ | ⟨hcm, hid, he⟩⟩⟩ := readCommit_spec hrc
-    · cases he
-    · cases he
-    simp only [core.result.Result.Ok.injEq] at he
-    subst he
-    exact ⟨acc, ha, hc, rfl, hid, tx, hd, hrt, hcomp, hcm⟩
-  · -- an error
-    subst he
-    rcases hX with ⟨e0, ha, he⟩ | ⟨acc, ha, ⟨e0, hc, he⟩ | ⟨hc, haf⟩⟩
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inl ⟨e, ha, rfl⟩
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inr ⟨acc, ha, Or.inl ⟨e, hc, rfl⟩⟩
-    refine Or.inr ⟨acc, ha, Or.inr ⟨hc, ?_⟩⟩
-    rcases afterCheck_spec ha haf with ⟨e0, hp, he⟩ | ⟨tx, e0, hp, hd, hl, he⟩ | ⟨tx, hrt, hrc⟩
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inl ⟨e, hp, rfl⟩
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inr (Or.inl ⟨tx, e, hp, hd, hl, rfl⟩)
-    obtain ⟨hd, ⟨e0, hcomp, he⟩ | ⟨ent, hcomp, ⟨e0, hcm, he⟩ | ⟨-, -, he⟩⟩⟩ := readCommit_spec hrc
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inr (Or.inr ⟨tx, hd, hrt, Or.inl ⟨e, hcomp, rfl⟩⟩)
-    · simp only [core.result.Result.Err.injEq] at he; subst he
-      exact Or.inr (Or.inr ⟨tx, hd, hrt, Or.inr ⟨ent, e, hcomp, hcm, rfl⟩⟩)
-    · cases he
-  · -- the access tuple fails
-    rcases hX with ⟨e0, ha, hr⟩ | ⟨acc, ha', -⟩
-    · rw [he] at ha
-      simp only [core.result.Result.Err.injEq] at ha
-      subst ha
-      exact ⟨e, hr, rfl⟩
-    · rw [he] at ha'
-      cases ha'
-  · -- the callback fails
-    rcases hX with ⟨e0, ha', -⟩ | ⟨acc', ha', ⟨e0, hc, hr⟩ | ⟨hc, -⟩⟩
-    · rw [ha] at ha'; cases ha'
-    · rw [ha] at ha'
-      simp only [core.result.Result.Ok.injEq] at ha'
-      subst ha'
-      rw [he] at hc
-      simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hc
-      subst hc
-      exact ⟨e, hr, rfl⟩
-    · rw [ha] at ha'
-      simp only [core.result.Result.Ok.injEq] at ha'
-      subst ha'
-      rw [he] at hc
-      simp at hc
-  · -- after the callback accepted the tuple
-    have haf : afterCheck post commitTx self key kt lb uid acc = ok r := by
-      rcases hX with ⟨e0, ha', -⟩ | ⟨acc', ha', ⟨e0, hc, -⟩ | ⟨-, haf⟩⟩
+  · intro self key kt lb uid cp r self1 h
+    obtain ⟨h, hs⟩ := bind_pair_ok h
+    refine ⟨⟨by rw [hs], by rw [hs]⟩, ?_⟩
+    -- the run up to the callback
+    have hX : (∃ e, access self key kt uid = .Err e ∧ r = .Err e) ∨
+        (∃ acc, access self key kt uid = .Ok acc ∧
+          ((∃ e, inst.call cp (acc.descriptor, acc.vector) = ok (.Err e) ∧ r = .Err e) ∨
+           (inst.call cp (acc.descriptor, acc.vector) = ok (.Ok ()) ∧
+            afterCheck post commitTx self key kt lb uid acc = ok r))) := by
+      revert h
+      cases ha : access self key kt uid with
+      | Err e =>
+        simp only [Result.ok.injEq]
+        rintro rfl
+        exact Or.inl ⟨e, rfl, rfl⟩
+      | Ok acc =>
+        simp only
+        cases hc : inst.call cp (acc.descriptor, acc.vector) with
+        | ret c =>
+          rcases c with u | e
+          · simp only [bind_ok]
+            intro h
+            exact Or.inr ⟨acc, rfl, Or.inr ⟨hc, h⟩⟩
+          · simp only [bind_ok, Result.ok.injEq]
+            rintro rfl
+            exact Or.inr ⟨acc, rfl, Or.inl ⟨e, hc, rfl⟩⟩
+        | vis i k => simp
+        | div => simp
+    refine ⟨fun x hx => ?_, fun e he => ?_, fun e he => ?_,
+      fun acc ha => ⟨fun e he => ?_, fun hok => ?_⟩⟩
+    · -- a success
+      subst hx
+      rcases hX with ⟨e, -, he⟩ | ⟨acc, ha, ⟨e, -, he⟩ | ⟨hc, haf⟩⟩
+      · cases he
+      · cases he
+      rcases afterCheck_spec ha haf with ⟨e, -, he⟩ | ⟨tx, e, -, -, -, he⟩ | ⟨tx, hrt, hrc⟩
+      · cases he
+      · cases he
+      obtain ⟨hd, ⟨e, -, he⟩ | ⟨ent, hcomp, ⟨e, -, he⟩ | ⟨hcm, hid, he⟩⟩⟩ := readCommit_spec hrc
+      · cases he
+      · cases he
+      simp only [core.result.Result.Ok.injEq] at he
+      subst he
+      exact ⟨acc, ha, hc, rfl, hid, tx, hd, hrt, hcomp, hcm⟩
+    · -- an error
+      subst he
+      rcases hX with ⟨e0, ha, he⟩ | ⟨acc, ha, ⟨e0, hc, he⟩ | ⟨hc, haf⟩⟩
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inl ⟨e, ha, rfl⟩
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inr ⟨acc, ha, Or.inl ⟨e, hc, rfl⟩⟩
+      refine Or.inr ⟨acc, ha, Or.inr ⟨hc, ?_⟩⟩
+      rcases afterCheck_spec ha haf with ⟨e0, hp, he⟩ | ⟨tx, e0, hp, hd, hl, he⟩ | ⟨tx, hrt, hrc⟩
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inl ⟨e, hp, rfl⟩
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inr (Or.inl ⟨tx, e, hp, hd, hl, rfl⟩)
+      obtain ⟨hd, ⟨e0, hcomp, he⟩ | ⟨ent, hcomp, ⟨e0, hcm, he⟩ | ⟨-, -, he⟩⟩⟩ :=
+        readCommit_spec hrc
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inr (Or.inr ⟨tx, hd, hrt, Or.inl ⟨e, hcomp, rfl⟩⟩)
+      · simp only [core.result.Result.Err.injEq] at he; subst he
+        exact Or.inr (Or.inr ⟨tx, hd, hrt, Or.inr ⟨ent, e, hcomp, hcm, rfl⟩⟩)
+      · cases he
+    · -- the access tuple fails
+      rcases hX with ⟨e0, ha, hr⟩ | ⟨acc, ha', -⟩
+      · rw [he] at ha
+        simp only [core.result.Result.Err.injEq] at ha
+        subst ha
+        exact ⟨e, hr, rfl⟩
+      · rw [he] at ha'
+        cases ha'
+    · -- the callback fails
+      rcases hX with ⟨e0, ha', -⟩ | ⟨acc', ha', ⟨e0, hc, hr⟩ | ⟨hc, -⟩⟩
       · rw [ha] at ha'; cases ha'
       · rw [ha] at ha'
         simp only [core.result.Result.Ok.injEq] at ha'
         subst ha'
-        rw [hok] at hc
-        simp at hc
+        rw [he] at hc
+        simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hc
+        subst hc
+        exact ⟨e, hr, rfl⟩
       · rw [ha] at ha'
         simp only [core.result.Result.Ok.injEq] at ha'
         subst ha'
-        exact haf
-    have hs := afterCheck_spec ha haf
-    refine ⟨fun e hp => ?_, fun tx e hp hl => ?_, fun tx hrt => ⟨fun e hcomp => ?_, fun ent hcomp =>
-      ⟨fun e hcm => ?_, fun hcm => ?_⟩⟩⟩
-    · rcases hs with ⟨e0, hp', hr⟩ | ⟨tx, e0, hp', -⟩ | ⟨tx, hrt, -⟩
-      · rw [hp] at hp'
-        simp only [LoadEntryTx.restartFailed.injEq] at hp'
-        subst hp'
-        exact ⟨e, hr, rfl⟩
-      · rw [hp] at hp'; cases hp'
-      · rcases hrt.2 with hp' | ⟨hp', -⟩ <;> rw [hp] at hp' <;> cases hp'
-    · rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', hr⟩ | ⟨tx', hrt, -⟩
-      · rw [hp] at hp'; cases hp'
-      · rw [hp] at hp'
-        simp only [LoadEntryTx.restarted.injEq] at hp'
-        subst hp'
-        rw [hl] at hl'
-        simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hl'
-        subst hl'
-        exact ⟨e, hr, rfl⟩
-      · rcases hrt.2 with hp' | ⟨hp', acc', hl'⟩
+        rw [he] at hc
+        simp at hc
+    · -- after the callback accepted the tuple
+      have haf : afterCheck post commitTx self key kt lb uid acc = ok r := by
+        rcases hX with ⟨e0, ha', -⟩ | ⟨acc', ha', ⟨e0, hc, -⟩ | ⟨-, haf⟩⟩
+        · rw [ha] at ha'; cases ha'
+        · rw [ha] at ha'
+          simp only [core.result.Result.Ok.injEq] at ha'
+          subst ha'
+          rw [hok] at hc
+          simp at hc
+        · rw [ha] at ha'
+          simp only [core.result.Result.Ok.injEq] at ha'
+          subst ha'
+          exact haf
+      have hs := afterCheck_spec ha haf
+      refine ⟨fun e hp => ?_, fun tx e hp hl => ?_,
+        fun tx hrt => ⟨fun e hcomp => ?_, fun ent hcomp => ⟨fun e hcm => ?_, fun hcm => ?_⟩⟩⟩
+      · rcases hs with ⟨e0, hp', hr⟩ | ⟨tx, e0, hp', -⟩ | ⟨tx, hrt, -⟩
+        · rw [hp] at hp'
+          simp only [LoadEntryTx.restartFailed.injEq] at hp'
+          subst hp'
+          exact ⟨e, hr, rfl⟩
+        · rw [hp] at hp'; cases hp'
+        · rcases hrt.2 with hp' | ⟨hp', -⟩ <;> rw [hp] at hp' <;> cases hp'
+      · rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', hr⟩ | ⟨tx', hrt, -⟩
         · rw [hp] at hp'; cases hp'
         · rw [hp] at hp'
           simp only [LoadEntryTx.restarted.injEq] at hp'
           subst hp'
           rw [hl] at hl'
-          simp at hl'
-    all_goals
-      rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', -⟩ | ⟨tx', hrt', hrc⟩
-      · rcases hrt.2 with hp | ⟨hp, -⟩ <;> rw [hp] at hp' <;> cases hp'
-      · rcases hrt.2 with hp | ⟨hp, acc', hl⟩
-        · rw [hp] at hp'; cases hp'
-        · rw [hp] at hp'
-          simp only [LoadEntryTx.restarted.injEq] at hp'
-          subst hp'
-          rw [hl] at hl'
-          simp at hl'
-      · have htx := readTx_unique hrt hrt'
-        subst htx
-        obtain ⟨-, ⟨e0, hcomp', hr⟩ | ⟨ent', hcomp', ⟨e0, hcm', hr⟩ | ⟨hcm', -, hr⟩⟩⟩ :=
-          readCommit_spec hrc
-        all_goals (rw [hcomp] at hcomp'; simp only [Result.ok.injEq, core.result.Result.Err.injEq,
-          core.result.Result.Ok.injEq, reduceCtorEq] at hcomp')
-        all_goals first
-          | (subst hcomp'; exact ⟨_, hr, rfl⟩)
-          | (rw [hcm] at hcm'; simp only [core.result.Result.Err.injEq] at hcm'; subst hcm';
-              exact ⟨_, hr, rfl⟩)
-          | (subst hcomp'; exact hr)
-          | (rw [hcm] at hcm'; exact absurd hcm' (by simp))
+          simp only [Result.ok.injEq, core.result.Result.Err.injEq] at hl'
+          subst hl'
+          exact ⟨e, hr, rfl⟩
+        · rcases hrt.2 with hp' | ⟨hp', acc', hl'⟩
+          · rw [hp] at hp'; cases hp'
+          · rw [hp] at hp'
+            simp only [LoadEntryTx.restarted.injEq] at hp'
+            subst hp'
+            rw [hl] at hl'
+            simp at hl'
+      all_goals
+        rcases hs with ⟨e0, hp', -⟩ | ⟨tx', e0, hp', -, hl', -⟩ | ⟨tx', hrt', hrc⟩
+        · rcases hrt.2 with hp | ⟨hp, -⟩ <;> rw [hp] at hp' <;> cases hp'
+        · rcases hrt.2 with hp | ⟨hp, acc', hl⟩
+          · rw [hp] at hp'; cases hp'
+          · rw [hp] at hp'
+            simp only [LoadEntryTx.restarted.injEq] at hp'
+            subst hp'
+            rw [hl] at hl'
+            simp at hl'
+        · have htx := readTx_unique hrt hrt'
+          subst htx
+          obtain ⟨-, ⟨e0, hcomp', hr⟩ | ⟨ent', hcomp', ⟨e0, hcm', hr⟩ | ⟨hcm', -, hr⟩⟩⟩ :=
+            readCommit_spec hrc
+          all_goals
+            rw [hcomp] at hcomp'
+            simp only [Result.ok.injEq, core.result.Result.Err.injEq,
+              core.result.Result.Ok.injEq, reduceCtorEq] at hcomp'
+          all_goals first
+            | (subst hcomp'; exact ⟨_, hr, rfl⟩)
+            | (rw [hcm] at hcm'; simp only [core.result.Result.Err.injEq] at hcm'; subst hcm';
+                exact ⟨_, hr, rfl⟩)
+            | (subst hcomp'; exact hr)
+            | (rw [hcm] at hcm'; exact absurd hcm' (by simp))
   · intro self key kt lb uid cp h
     rcases h with ⟨e, ha⟩ | ⟨acc, ha, ⟨e, hc⟩ | ⟨hc, hp⟩⟩
     · exact ⟨.Err e, self, by simp [ha]⟩
@@ -4512,11 +4558,18 @@ theorem check_and_update_key_usage_count_satisfiable (C B : Type)
         exact h.1.symm
     · simp only [hr, Result.ok.injEq, Prod.mk.injEq] at h
       exact ⟨_, h.1.symm, trivial, rfl⟩
-    · by_cases last : input.selected.val = 1 <;>
-        simp [hi, Enforcements.UsageCountAttempt.branch, last, state] at h <;>
-        rw [← h.2] <;> simp [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last]
-      intro cell _
-      cases cell <;> simp [stepCell, Enforcements.SqlUsageSignedStep]
+    · by_cases last : input.selected.val = 1
+      · simp only [hi, Enforcements.UsageCountAttempt.branch, last, ↓reduceIte, state,
+          Result.ok.injEq, Prod.mk.injEq] at h
+        rw [← h.2]
+        simp [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last]
+      · simp only [hi, Enforcements.UsageCountAttempt.branch, last, ↓reduceIte, state,
+          Result.ok.injEq, Prod.mk.injEq] at h
+        rw [← h.2]
+        simp only [Enforcements.UsageCommitLifecycle, Enforcements.UsageCommitRemoval, post, last,
+          ↓reduceIte, true_and, and_true, List.forall₂_map_right_iff, List.forall₂_same]
+        intro _ cell _
+        cases cell <;> simp [stepCell, Enforcements.SqlUsageSignedStep]
   · intro db k
     dsimp only
     cases (first db.1 k).branch <;> exact ⟨_, _, rfl⟩
@@ -4911,10 +4964,10 @@ the four external functions together: the bytes of the derived keys
 decrypts back to its plaintext (`SuperKey.AesGcmSealAssumption`) with the lengths of its result
 (`EcCrypto.AesGcmEncryptLenAssumption`), and the authenticated decryption
 (`LegacyBlob.AesGcmOpenAssumption`) with the length of its plaintext
-(`EcCrypto.AesGcmDecryptLenAssumption`). The PBKDF2 model rejects invalid lengths in source order. The other models and
-valid PBKDF2 inputs return `Ok`. The model of a `ZVec` is its slice. With `WitnessB7.super_key_contracts_satisfiable`, which
-holds for every `hkdf`, `kdf` and `gcmOpen`, the contract of `extract_super_key_from_key_entry`
-holds jointly with these assumptions.
+(`EcCrypto.AesGcmDecryptLenAssumption`). The PBKDF2 model rejects invalid lengths in source order.
+The other models and valid PBKDF2 inputs return `Ok`. The model of a `ZVec` is its slice. With
+`WitnessB7.super_key_contracts_satisfiable`, which holds for every `hkdf`, `kdf` and `gcmOpen`, the
+contract of `extract_super_key_from_key_entry` holds jointly with these assumptions.
 -/
 
 theorem password_crypto_satisfiable :
@@ -4937,7 +4990,8 @@ theorem password_crypto_satisfiable :
       (∀ data iv tag key, ∃ p, dec data iv tag key = ok (.Ok p)) := by
   let zeros : keystore2_crypto.Password → Slice Std.U8 → Std.Usize →
       Result (core.result.Result (Slice Std.U8) keystore2_crypto.error.Error) :=
-    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac)))
+    fun _ _ n => ok (.Ok (Slice.from (List.replicate n.val 0#u8)
+      (by simp only [List.length_replicate]; scalar_tac)))
   have hzeros : SuperKey.DeriveKeyHkdfAssumption ok LegacyBlob.PasswordBytes
       (fun _ _ n => List.replicate n 0#u8) zeros := by
     intro pw salt n z hz
@@ -4955,7 +5009,8 @@ theorem password_crypto_satisfiable :
     WitnessB5.checkedPbkdf2_spec _ _ _ _ hzeros (fun _ _ _ _ h => by simp [zeros] at h),
     ?_, ?_, fun data iv tag key _ _ _ => ⟨fun p hp => ?_, fun e he _ => by simp at he⟩, ?_,
     fun _ _ _ => ⟨_, rfl⟩,
-    fun _ _ n hs hn => ⟨Slice.from (List.replicate n.val 0#u8) (by simp; scalar_tac),
+    fun _ _ n hs hn => ⟨Slice.from (List.replicate n.val 0#u8)
+        (by simp only [List.length_replicate]; scalar_tac),
       by simp [WitnessB5.checkedPbkdf2, hs, hn, zeros]⟩,
     fun _ _ => ⟨_, rfl⟩, fun data _ _ _ => ⟨data, rfl⟩⟩
   · intro m key ct iv tag h
