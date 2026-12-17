@@ -91,9 +91,9 @@ theorem queue_lo_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.S
       b = true ∧ disposition = .movedToQueue ∧
       ∃ st, locked self = some st ∧ calls self () f false = [(st, true)] ∧
         (alwaysTrueCond inst).call_once () st = ok true ⦄ := by
-  obtain ⟨hdisp, st, hlock, hcalls, hcall, hb⟩ := hc.1 b h
-  unfold queue_lo queue
-  simp only [h, bind_ok, WP.spec_ok]
-  exact ⟨hb, hdisp, st, hlock, hcalls, hcall⟩
+  unfold queue_lo
+  step with queue_spec inst locked calls self f false b disposition hc h as
+    ⟨hb, hd, st, hl, hcs, hcl⟩
+  exact ⟨hb, hd, st, hl, hcs, hcl⟩
 
 end keystore2.async_task.AsyncTask

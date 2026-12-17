@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `State::eq`
@@ -21,6 +22,8 @@ are the same variant: `eq` returns `true` for `(Exiting, Exiting)` and `(Running
 theorem eq_spec (self other : async_task.State) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  cases self <;> cases other <;> simp [eq, async_task.State.read_discriminant]
+  unfold eq
+  step*
+  cases self <;> cases other <;> simp [async_task.State.read_discriminant]
 
 end keystore2.async_task.State.Insts.CoreCmpPartialEqState

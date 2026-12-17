@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.AsyncTask
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `AsyncTask::queue`
@@ -44,7 +45,7 @@ theorem queue_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.Shel
         (alwaysTrueCond inst).call_once () st = ok true ⦄ := by
   obtain ⟨hdisp, st, hlock, hcalls, hcall, hb⟩ := hc.1 b h
   unfold queue
-  simp only [h, bind_ok, WP.spec_ok]
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h
   exact ⟨hb, hdisp, st, hlock, hcalls, hcall⟩
 
 end keystore2.async_task.AsyncTask
@@ -102,6 +103,7 @@ theorem call_once_spec {F : Type} (inst : core.ops.function.FnOnce F async_task.
     (c : async_task.AsyncTask.queue.closure F) (_state : async_task.AsyncTaskState) :
     call_once inst c _state ⦃ (result : Bool) =>
       result = true ⦄ := by
-  simp [call_once]
+  unfold call_once
+  step*
 
 end keystore2.async_task.AsyncTask.queue.closure.Insts.CoreOpsFunctionFnOnceTupleShared0AsyncTaskStateBool
