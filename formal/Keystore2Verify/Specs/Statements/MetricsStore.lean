@@ -391,7 +391,8 @@ recall insert_atom_full_overflow_existing_ok
         ok (Entry.Occupied o2, e3b))
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1) :
+    (hc : c.val < 2 ^ 31 - 1)
+    (hlog : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄
 
@@ -473,6 +474,25 @@ recall insert_atom_full_existing_count_overflow
     (hc : c.val = 2 ^ 31 - 1) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow
 
+recall insert_atom_full_existing_uses_overflow
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
+    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
+    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
+    (hdm : guardDerefMut g = ok (hm, dmb))
+    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
+    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
+    (hlen : HashMap.len m = ok i)
+    (hi : 250 ≤ i.val)
+    (o : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (e1b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
+    (hover : OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) :
+    metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
+      result = () ⦄
+
 end InsertAtom
 
 section ProcessSecurityLevel
@@ -523,6 +543,12 @@ recall round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
       result.val = (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
         (2 ^ 63 - 1) : Nat) ∧
       (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄
+
+recall round_logarithmic_high_bucket_overflows (hil : U64Ilog10Spec) (hpow : U64PowSpec)
+    (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
+    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
+    metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
+      fail Error.integerOverflow
 
 end RoundLogarithmic
 

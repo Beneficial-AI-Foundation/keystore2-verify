@@ -251,4 +251,35 @@ theorem round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
       (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄ := by
   sorry
 
+/-- conditional: if `val > no_round_threshold` and `10 ^ 19 ≤ val`, `val.ilog10()` returns `19`
+and `10u64.pow(20)` overflows `u64` (`metrics_store.rs:780-781`), so `round_logarithmic` fails
+with an integer overflow. Hypotheses: the assumptions about `u64::ilog10` and `u64::pow`. -/
+theorem round_logarithmic_high_bucket_overflows (hil : U64Ilog10Spec) (hpow : U64PowSpec)
+    (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
+    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val) :
+    metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold =
+      fail Error.integerOverflow := by
+  have hnle : ¬ (val ≤ no_round_threshold) := by scalar_tac
+  obtain ⟨exp, hexp, hexpv⟩ := hil val (by omega)
+  have hexp_ge : 19 ≤ exp.val := by
+    rw [hexpv]
+    have h1 : Nat.log 10 (10 ^ 19) ≤ Nat.log 10 val.val := Nat.log_mono_right hval
+    have h2 : Nat.log 10 (10 ^ 19) = 19 := Nat.log_pow (by decide) 19
+    omega
+  have hexp_le : exp.val ≤ 19 := by
+    rw [hexpv]
+    have hv_lt : val.val < 10 ^ 20 := by
+      have : val.val < 2 ^ 64 := by scalar_tac
+      omega
+    have := Nat.log_lt_of_lt_pow (by omega) hv_lt
+    omega
+  have hexp19 : exp.val = 19 := by omega
+  obtain ⟨i, hi, hiv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (UScalar.add_spec (x := exp) (y := 1#u32) (by scalar_tac))
+  have hi20 : i.val = 20 := by scalar_tac
+  have hpow_fail : core.num.U64.pow 10#u64 i = fail Error.integerOverflow :=
+    (hpow i (by omega) (by omega)).2 (by rw [hi20]; decide)
+  unfold metrics_store.round_logarithmic
+  simp only [hnle, ↓reduceIte, hexp, bind_ok, hi, hpow_fail, bind_fail]
+
 end Keystore2Verify.MetricsStore

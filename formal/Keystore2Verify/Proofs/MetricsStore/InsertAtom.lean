@@ -52,10 +52,11 @@ Otherwise, for a new `atom`, the overflow map (the inner map of `KEYSTORE2_ATOM_
 (`entry` on it gives a vacant entry), nothing is counted and the call logs an error, if the log
 level allows it. The statement covers an inner map with fewer than 250 entries, and, when the inner
 map has 250 or more entries, an `atom` that it does not hold yet (a new object: `entry` on it gives
-a vacant entry). An `atom` that a full inner map already holds is covered by the separate open
-statements `insert_atom_full_existing_ok` and `insert_atom_full_existing_count_overflow`; an
-overflow atom object that a full overflow map already holds, by the separate open statements
-`insert_atom_full_overflow_existing_ok` and `insert_atom_full_overflow_existing_count_overflow`.
+a vacant entry). An `atom` that a full inner map already holds is covered by
+`insert_atom_full_existing_uses_overflow` and the separate open statements
+`insert_atom_full_existing_ok` and `insert_atom_full_existing_count_overflow`; an overflow atom
+object that a full overflow map already holds, by `insert_atom_full_overflow_existing_ok` and the
+separate open statement `insert_atom_full_overflow_existing_count_overflow`.
 Hypotheses: `lock` returns a guard (a poison error panics, `insert_atom_poisoned`); every call on
 the path returns: `deref_mut`, `entry` and `or_default` on the outer map, `len` of the inner map,
 and then either `entry` and `or_insert` on the inner map, or the second `deref_mut`, the constant
@@ -203,7 +204,8 @@ theorem insert_atom_count_overflow
     subst this
     change IScalar.tryMk .I32 (2147483647 + 1) = fail Error.integerOverflow
     simp [IScalar.tryMk, IScalar.tryMkOpt]
-  unfold metrics_store.MetricsStore.insert_atom metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  unfold metrics_store.MetricsStore.insert_atom
+    metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
   simp [hlock, core.result.Result.unwrap, hdm, hent, hod, hlen, hi, hent2, hins, hover]
 
 /-- dropped write: the count that the Rust source increments through the mutex guard
@@ -256,28 +258,26 @@ theorem insert_atom_overflow_count_overflow
     subst this
     change IScalar.tryMk .I32 (2147483647 + 1) = fail Error.integerOverflow
     simp [IScalar.tryMk, IScalar.tryMkOpt]
-  unfold metrics_store.MetricsStore.insert_atom metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  unfold metrics_store.MetricsStore.insert_atom
+    metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
   simp [hlock, core.result.Result.unwrap, hdm, hent, hod, hlen, Nat.not_lt.mpr hi, hdm2, hai, he2,
     hod2, hlen2, hi1, hent3, hins, hover]
 
 /-- **Spec theorem for `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::insert_atom`**
 
-dropped write: the count that the intended behaviour increments through the mutex guard is not
-written back by the translation (idealisation I2), nor are the inner and overflow maps that
-`entry(..).or_default()` creates through it; no statement claims the counts that the store holds
-afterwards.
-conditional: if both the inner map of `atom_id` and the overflow map have 250 or more entries,
-`atom` is not in the inner map (a new object) and the overflow map already holds the overflow atom
-object of `atom_id`, with the count `c` below `i32::MAX`, `insert_atom` returns `()`: the count of
-the overflow atom object is incremented, as for an overflow map that is not full, and does not
-overflow. Hypotheses: the outcomes of the calls on the intended path, in the order of the Rust
-source, as in `insert_atom_full` but without its assumptions about the log calls (the intended path
-does not log), except that `entry` on the overflow atom object gives an occupied entry (an
-observation of the map) and that `or_insert` on that entry returns its count `c`.
-open: verification of this intended behaviour is incomplete
-Intent: the doc comments metrics_store.rs:84-92 (the count of an atom object that is already in
-the inner map is incremented) and metrics_store.rs:120-125 (the overflow atom object of an atom is
-created once the atom has more than 250 atom objects, and counted afterwards). -/
+dropped write: no count is written on this path; the counts that the other paths write through
+the mutex guard are not applied by the translation (idealisation I2), nor are the inner and
+overflow maps that `entry(..).or_default()` creates through it; no statement claims the counts
+that the store holds afterwards.
+conditional: when both the inner map of `atom_id` and the overflow map have 250 or more entries,
+`insert_atom` logs an error (if the log level allows it) and returns `()` without incrementing
+the overflow map entry (`metrics_store.rs:196-205`). Hypotheses: the outcomes of `lock`,
+`deref_mut`, `entry`, `or_default`, and `len` for both maps (`250 ≤ i.val` and `250 ≤ i1.val`),
+the map observations for `atom` and the overflow atom object of `atom_id`, and the returning-log
+assumption `ExternalsMore.LogCallReturnsSpec` at target `"keystore2::metrics_store"` and level
+`Error`.
+Intent: the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) and the full-map branch
+(metrics_store.rs:196-205). -/
 theorem insert_atom_full_overflow_existing_ok
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
@@ -312,10 +312,29 @@ theorem insert_atom_full_overflow_existing_ok
         ok (Entry.Occupied o2, e3b))
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1) :
+    (hc : c.val < 2 ^ 31 - 1)
+    (hlog : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  have _ := hnew
+  have _ := hent3
+  have _ := hins
+  have _ := hc
+  have hnlt : ¬ (i < 250#usize) := by scalar_tac
+  have hnlt1 : ¬ (i1 < 250#usize) := by scalar_tac
+  unfold metrics_store.MetricsStore.insert_atom
+    metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen,
+    hnlt, ↓reduceIte, hdm2, hai, he2, hod2, hlen2, hnlt1]
+  rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+  · simp [hfalse]
+  · simp [htrue, hmax, hdyn]
+  · have hfrom : core.fmt.Arguments.from_str
+        (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
+    have hapi' := hapi () ()
+    simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
+    erw [Std.bind_ok]
+    exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
 
 /-- dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2); no statement claims the counts that the store
@@ -435,5 +454,65 @@ theorem insert_atom_full_existing_count_overflow
     (hc : c.val = 2 ^ 31 - 1) :
     metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow := by
   sorry
+
+/-- dropped write: the count that the Rust source increments through the mutex guard
+(`*atom_count += 1`) is not written back by the translation (idealisation I2), nor are the inner
+and overflow maps that `entry(..).or_default()` creates through it; no statement claims the counts
+that the store holds afterwards.
+conditional: when the inner map of `atom_id` has 250 or more entries (`250 ≤ i.val`),
+`insert_atom` checks `atom_count_map.len() < SINGLE_ATOM_STORE_MAX_SIZE` before looking up `atom`
+(`metrics_store.rs:188-205`), so even when `atom` is already present in the inner map
+(`Entry.Occupied o`), execution enters the overflow branch (`OverflowAtomInsertReady`) and returns
+`()`. Hypotheses: the outcomes of `lock`, `deref_mut`, `entry`, `or_default`, and `len` on the
+outer and inner maps with `250 ≤ i.val`, the observation that `atom` is already in `m`, and
+`OverflowAtomInsertReady atom_id (dmb (eb (odb m)))` for the overflow branch.
+Intent: the length check and overflow branch in `metrics_store.rs:188-205`. -/
+theorem insert_atom_full_existing_uses_overflow
+    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+    (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
+    (e : Entry Std.I32 AtomMap alloc.alloc.Global)
+    (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
+    (m : AtomMap) (odb : AtomMap → Entry Std.I32 AtomMap alloc.alloc.Global) (i : Std.Usize)
+    (hlock : Mutex.lock self.metrics_store = ok (ROk g))
+    (hdm : guardDerefMut g = ok (hm, dmb))
+    (hent : HashMap.entry atomIdEq atomIdHash buildHasher hm atom_id = ok (e, eb))
+    (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
+    (hlen : HashMap.len m = ok i)
+    (hi : 250 ≤ i.val)
+    (o : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
+    (e1b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
+    (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
+    (hover : OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) :
+    metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
+      result = () ⦄ := by
+  have _ := hent2
+  have hnlt : ¬ (i < 250#usize) := by scalar_tac
+  obtain ⟨hm2, dmb2, hdm2, hp4⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hover
+  obtain ⟨ai, hai, hp5⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp4
+  obtain ⟨e2, eb2, he2, hp6⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp5
+  obtain ⟨m2, odb2, hod2, hp7⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hp6
+  obtain ⟨i1, hlen2, hlt2_spec, hge2_spec⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hp7
+  unfold metrics_store.MetricsStore.insert_atom
+    metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
+  simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod, hlen,
+    hnlt, ↓reduceIte, hdm2, hai, he2, hod2, hlen2]
+  by_cases hi1 : i1.val < 250
+  · have hlt2 : i1 < 250#usize := by scalar_tac
+    obtain ⟨e3, e3b, hent3, hor3⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp (hlt2_spec hi1)
+    obtain ⟨c, cb, hins3, hc_lt⟩ := Keystore2Verify.SpecStyle.spec_pair_iff.mp hor3
+    simp only [hlt2, ↓reduceIte, hent3, bind_ok, uncurry_apply_pair, hins3]
+    step
+  · have hnlt2 : ¬ (i1 < 250#usize) := by scalar_tac
+    obtain ⟨_, hlog⟩ := hge2_spec (by omega)
+    simp only [hnlt2, ↓reduceIte]
+    rcases hlog with (hfalse | ⟨htrue, lf, hmax, hdyn⟩) | ⟨htrue, ⟨lf, hmax, hdyn⟩, l, hloc, hapi⟩
+    · simp [hfalse]
+    · simp [htrue, hmax, hdyn]
+    · have hfrom : core.fmt.Arguments.from_str
+          (toStr "In insert_atom: Maximum storage limit reached for overflow atom.") = ok () := rfl
+      have hapi' := hapi () ()
+      simp only [htrue, ↓reduceIte, hmax, bind_ok, hdyn, hfrom, hloc]
+      erw [Std.bind_ok]
+      exact Keystore2Verify.SpecStyle.spec_of_ok hapi' trivial
 
 end Keystore2Verify.MetricsStore
