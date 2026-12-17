@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -101,3 +103,68 @@ theorem check_keystore_permission_ok_of_result (root : anyhow.Error → ErrRoot)
     simp [fromResidual] at h
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission
+open Aeneas Aeneas.Std Result Keystore2Verify.Externals Keystore2Verify.Permission
+open core.ffi.c_str
+open permission.KeystorePerm.Insts
+
+/-- **Spec theorem for `keystore2::permission::check_keystore_permission`**
+
+boundary(keystore2_selinux::getcon, keystore2_selinux::Context::deref,
+keystore2_selinux::check_permission): the result comes from the opaque SELinux calls `getcon`,
+`Context::deref`, and `check_permission` together with `AnyhowStrCtxSpec` for `.context(..)`.
+conditional: on returning runs of `getcon`, `Context::deref`, and `check_permission` for `perm` in
+class `keystore2`, `check_keystore_permission` returns `Ok ()` iff `getcon` returned a target
+context `ctx` (view `c`) and `check_permission` authorized `caller_ctx` for `perm` against `c`;
+otherwise it returns `Err e` where either `getcon` returned an error with the same root cause as
+`e` or `check_permission` returned `Err e`.
+Intent: permission.rs:267-270. -/
+@[step]
+theorem check_keystore_permission_spec
+    (root : anyhow.Error → ErrRoot)
+    (h_ctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (caller_ctx : CStr) (perm : permission.KeystorePerm)
+    (h_getcon : keystore2_selinux.getcon ⦃ fun _ => True ⦄)
+    (h_deref : ∀ ctx, keystore2_selinux.getcon = ok (.Ok ctx) → ∃ c, contextCStr ctx = ok c)
+    (h_check : ∀ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) → contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+        ok r) :
+    check_keystore_permission caller_ctx perm ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok () =>
+        ∃ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) ∧ contextCStr ctx = ok c ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+            ok (.Ok ())
+      | .Err e =>
+        (∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+        (∃ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) ∧ contextCStr ctx = ok c ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+            ok (.Err e)) ⦄ := by
+  unfold check_keystore_permission
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_getcon as ⟨r, hr⟩
+  cases r with
+  | Ok ctx =>
+    step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 ctx _) as ⟨r1, hr1⟩
+    subst r1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+    obtain ⟨c, hc⟩ := h_deref ctx hr
+    have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+    step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+    subst c'
+    obtain ⟨r_chk, hr_chk⟩ := h_check ctx c hr hc
+    step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+    subst res
+    cases r_chk with
+    | Ok u =>
+      cases u
+      exact ⟨ctx, c, hr, hc, hr_chk⟩
+    | Err e =>
+      exact Or.inr ⟨ctx, c, hr, hc, hr_chk⟩
+  | Err e_get =>
+    obtain ⟨e', he', hroot⟩ := h_ctx.2 e_get _
+    step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+    subst r1
+    step*
+
+end keystore2.permission

@@ -1,4 +1,5 @@
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -51,3 +52,57 @@ theorem key_perm_set_partial_cmp (a b : permission.KeyPermSet) :
   simp [setPartialCmp, setCmp, CoreCmpOrd.cmp, OrdI32.cmp]
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreConvertFromKeyPerm
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+/-- **Spec theorem for `keystore2::permission::KeyPermSet::from(KeyPerm)`**
+
+exact: `KeyPermSet::from(KeyPerm)` never fails and returns the bit set whose integer value is
+`keyPermValue p` (0 for `KeyPerm::None`, and the single AIDL permission bit for every other
+variant).
+Intent: permission.rs:216-218. -/
+@[step]
+theorem from_spec (p : permission.KeyPerm) :
+    «from» p ⦃ (result : permission.KeyPermSet) =>
+      result.val = keyPermValue p ⦄ := by
+  unfold «from»
+  step*
+  subst i_post
+  cases p <;> rfl
+
+end keystore2.permission.KeyPermSet.Insts.CoreConvertFromKeyPerm
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreConvertFromI32
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::permission::KeyPermSet::from(i32)`**
+
+exact: `KeyPermSet::from(i32)` never fails and wraps the raw `i32` bitmask `p` unchanged,
+preserving all 32 bits.
+Intent: permission.rs:223-225. -/
+@[step]
+theorem from_spec (p : Std.I32) :
+    «from» p ⦃ (result : permission.KeyPermSet) =>
+      result = p ⦄ := by
+  unfold «from»
+  step*
+
+end keystore2.permission.KeyPermSet.Insts.CoreConvertFromI32
+
+namespace keystore2.I32.Insts.CoreConvertFromKeyPermSet
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `i32::from(keystore2::permission::KeyPermSet)`**
+
+exact: `i32::from(KeyPermSet)` never fails and returns the underlying `i32` bitmask of `p`
+unchanged.
+Intent: permission.rs:229-231. -/
+@[step]
+theorem from_spec (p : permission.KeyPermSet) :
+    «from» p ⦃ (result : Std.I32) =>
+      result = p ⦄ := by
+  unfold «from»
+  step*
+
+end keystore2.I32.Insts.CoreConvertFromKeyPermSet

@@ -1,5 +1,7 @@
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.PermissionGrantTail
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Error.Sys
 import Keystore2Verify.Proofs.Permission.Includes
 import Keystore2Verify.Proofs.Permission.IntoIter
@@ -345,3 +347,366 @@ theorem check_grant_permission_of_ok (root : anyhow.Error → ErrRoot)
   exact ⟨hbit, ctx, c, hc, htarget, hcheck, hall⟩
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission
+open Aeneas Aeneas.Std Result Keystore2Verify.Externals Keystore2Verify.Permission
+open core.ffi.c_str
+open permission.KeyPerm.Insts
+open CoreConvertFromI32 renaming «from» → keyPermFromI32
+
+private theorem key_perm_from_i32_total (x : Std.I32) : ∃ kp, keyPermFromI32 x = ok kp := by
+  unfold keyPermFromI32
+  split <;> exact ⟨_, rfl⟩
+
+private theorem check_grant_permission_loop0_spec
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_fmt : AllocFmtFormatSpec) (h_ctxS : AnyhowStringCtxSpec walks root Unit)
+    (caller_ctx : CStr) (access_vec : permission.KeyPermSet)
+    (ctx : keystore2_selinux.Context) (c : CStr) (hc : contextCStr ctx = ok c)
+    (h_loop_chk : ∀ i, i < 32 → HasBit access_vec i → ∀ kp, keyPermFromI32 (bitVal i) = ok kp →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+        ok r ∧ ∀ e, r = .Err e → walks e) :
+    check_grant_permission_loop0 { vec := access_vec, pos := 0#u8 } caller_ctx ctx
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+        match result with
+        | .Ok () =>
+          ∀ i, i < 32 → HasBit access_vec i →
+            ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
+              keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+                ok (.Ok ())
+        | .Err e =>
+          ∃ i kp e_p, i < 32 ∧ HasBit access_vec i ∧ keyPermFromI32 (bitVal i) = ok kp ∧
+            (∀ j, j < i → HasBit access_vec j →
+              ∃ kp_j, keyPermFromI32 (bitVal j) = ok kp_j ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                  caller_ctx c kp_j = ok (.Ok ())) ∧
+            keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+              ok (.Err e_p) ∧
+            root e = root e_p ⦄ := by
+  classical
+  by_cases hall : ∀ i, i < 32 → HasBit access_vec i →
+      ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
+        keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+          ok (.Ok ())
+  · have hok := grant_loop_ok h_fmt walks root h_ctxS caller_ctx ctx c hc
+      32 { vec := access_vec, pos := 0#u8 } rfl (by scalar_tac)
+      (fun j _ hj32 hbj => hall j hj32 hbj)
+    exact Keystore2Verify.SpecStyle.spec_of_ok hok hall
+  · have hex : ∃ i, i < 32 ∧ HasBit access_vec i ∧
+        ¬ ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+            ok (.Ok ()) := by
+      by_contra hno
+      apply hall
+      intro i hi hbi
+      by_contra hfail
+      exact hno ⟨i, hi, hbi, hfail⟩
+    let i := Nat.find hex
+    have hspec := Nat.find_spec hex
+    have hi : i < 32 := hspec.1
+    have hbi : HasBit access_vec i := hspec.2.1
+    have hlow : ∀ j, j < i → HasBit access_vec j →
+        ∃ kp, keyPermFromI32 (bitVal j) = ok kp ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+            ok (.Ok ()) := by
+      intro j hj hbj
+      by_contra hfail
+      exact Nat.find_min hex hj ⟨by omega, hbj, hfail⟩
+    obtain ⟨kp, hkp⟩ := key_perm_from_i32_total (bitVal i)
+    obtain ⟨r, hr, hwr⟩ := h_loop_chk i hi hbi kp hkp
+    cases r with
+    | Ok u =>
+      cases u
+      exact absurd ⟨kp, hkp, hr⟩ hspec.2.2
+    | Err e_p =>
+      have hwe : walks e_p := hwr e_p rfl
+      have herr : ∃ e', check_grant_permission_loop0 { vec := access_vec, pos := 0#u8 }
+          caller_ctx ctx = ok (.Err e') ∧ root e' = root e_p :=
+        grant_loop_first h_fmt walks root h_ctxS caller_ctx ctx c hc
+          (fun res => ∃ e', res = ok (.Err e') ∧ root e' = root e_p) access_vec i hi hbi hlow
+          (fun it _ hnb => by
+            obtain ⟨e', hb, hrt⟩ := grant_body_some_err (h_fmt _) caller_ctx ctx c hc it i hnb
+              kp hkp e_p hwe hr root h_ctxS
+            exact ⟨e', grant_loop_done caller_ctx ctx it _ hb, hrt⟩)
+          i { vec := access_vec, pos := 0#u8 } rfl (by scalar_tac) rfl
+      obtain ⟨e', he', hroot⟩ := herr
+      exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨i, kp, e_p, hi, hbi, hkp, hlow, hr, hroot⟩
+
+/-- **Spec theorem for `keystore2::permission::check_grant_permission`**
+
+boundary(keystore2_selinux::getcon, permission::lookup_keystore2_key_context,
+keystore2_selinux::Context::deref, keystore2_selinux::check_permission): target resolution and
+permission decisions come from those opaque SELinux calls together with `AllocFmtFormatSpec`,
+`AnyhowStrCtxSpec`, `AnyhowStringCtxSpec`, `SelinuxStrCtxSpec`, and `KsStringCtxSpec`.
+conditional: on returning runs of the SELinux calls along the taken path, `check_grant_permission`
+returns `Ok ()` iff bit 3 (`Grant`) is clear in `access_vec`, the key domain is `APP` (with
+`caller_uid = key.nspace` and `getcon` returning `ctx`) or `SELINUX` (with `lookup` returning
+`ctx`), `Grant` is authorized against `ctx`, and every set bit `i < 32` of `access_vec` is
+authorized as `KeyPerm::from(1 << i)`. Otherwise it returns `Err e` with the matching root cause:
+`PermissionDenied` on foreign `APP` ownership or when `access_vec` includes `Grant`, `SYSTEM_ERROR`
+on any domain other than `APP` or `SELINUX`, or the root cause of the first failing `getcon`,
+namespace lookup, `Grant` check, or ascending-bit permission check.
+Intent: permission.rs:285-319. -/
+@[step]
+theorem check_grant_permission_spec
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (h_ctxU : AnyhowStrCtxSpec root Unit)
+    (h_ctxS : AnyhowStringCtxSpec walks root Unit)
+    (h_sel : SelinuxStrCtxSpec root)
+    (h_ks : KsStringCtxSpec root)
+    (caller_uid : utils.AppUid) (caller_ctx : CStr)
+    (access_vec : permission.KeyPermSet) (key : KeyDesc)
+    (h_getcon : key.domain = domainApp → caller_uid = key.nspace →
+      keystore2_selinux.getcon ⦃ fun _ => True ⦄)
+    (h_lookup : key.domain = domainSelinux →
+      lookup_keystore2_key_context key.nspace ⦃ fun _ => True ⦄)
+    (h_deref : ∀ ctx,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      ∃ c, contextCStr ctx = ok c)
+    (h_grant_chk : ∀ ctx c,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.Grant = ok r)
+    (h_loop_chk : ∀ ctx c,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      contextCStr ctx = ok c →
+      keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.Grant = ok (.Ok ()) →
+      ¬ HasBit access_vec 3 →
+      ∀ i, i < 32 → HasBit access_vec i → ∀ kp, keyPermFromI32 (bitVal i) = ok kp →
+        ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+          ok r ∧ ∀ e, r = .Err e → walks e) :
+    check_grant_permission caller_uid caller_ctx access_vec key
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+        match result with
+        | .Ok () =>
+          ¬ HasBit access_vec 3 ∧
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) ∧
+            keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+              KeyPerm.Grant = ok (.Ok ()) ∧
+            ∀ i, i < 32 → HasBit access_vec i →
+              ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                  caller_ctx c kp = ok (.Ok ())
+        | .Err e =>
+          (key.domain = domainApp ∧ caller_uid ≠ key.nspace ∧ root e = deniedRoot) ∨
+          (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+            ∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+          (key.domain = domainSelinux ∧
+            ∃ e_look, lookup_keystore2_key_context key.nspace = ok (.Err e_look) ∧
+              root e = root e_look) ∨
+          (key.domain ≠ domainApp ∧ key.domain ≠ domainSelinux ∧ root e = .ks sysError) ∨
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) ∧
+            ((∃ e_g, keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                caller_ctx c KeyPerm.Grant = ok (.Err e_g) ∧ root e = root e_g) ∨
+              (keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                caller_ctx c KeyPerm.Grant = ok (.Ok ()) ∧
+                ((HasBit access_vec 3 ∧ root e = deniedRoot) ∨
+                  (¬ HasBit access_vec 3 ∧
+                    ∃ i kp e_p, i < 32 ∧ HasBit access_vec i ∧
+                      keyPermFromI32 (bitVal i) = ok kp ∧
+                      (∀ j, j < i → HasBit access_vec j →
+                        ∃ kp_j, keyPermFromI32 (bitVal j) = ok kp_j ∧
+                          keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                            caller_ctx c kp_j = ok (.Ok ())) ∧
+                      keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                        caller_ctx c kp = ok (.Err e_p) ∧
+                      root e = root e_p)))) ⦄ := by
+  unfold check_grant_permission
+  dsimp only
+  split
+  · rename_i hdom
+    have hdom' : key.domain = domainApp := hdom
+    split
+    · rename_i hne
+      have hne' : caller_uid ≠ key.nspace := by
+        intro heq
+        simp only [heq, bne_self_eq_false, Bool.false_eq_true] at hne
+      have hperm : keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+      step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+      subst e0
+      obtain ⟨e', he', hroot⟩ := h_sel.2 keystore2_selinux.Error.PermissionDenied _
+      step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+      subst res
+      exact Or.inl ⟨hdom', hne', hroot⟩
+    · rename_i hneq
+      have heq : caller_uid = key.nspace := by
+        simp only [bne_iff_ne, ne_eq, not_not] at hneq
+        exact hneq
+      step with Keystore2Verify.StepAdapters.spec_with_eq (h_getcon hdom' heq) as ⟨r, hr⟩
+      cases r with
+      | Err e_get =>
+        obtain ⟨e', he', hroot⟩ := h_ctxC.2 e_get _
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+        subst r1
+        step*
+      | Ok ctx =>
+        step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctxC.1 ctx _) as ⟨r1, hr1⟩
+        subst r1
+        simp only [core.result.Result.Insts.CoreOpsTry.branch]
+        have htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+            keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+          (key.domain = domainSelinux ∧
+            lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) :=
+          Or.inl ⟨hdom', heq, hr⟩
+        obtain ⟨c, hc⟩ := h_deref ctx htarget
+        have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+        step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+        subst c'
+        obtain ⟨r_g, hr_g⟩ := h_grant_chk ctx c htarget hc
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr_g as ⟨r2, hr2⟩
+        subst r2
+        cases r_g with
+        | Err e_g =>
+          obtain ⟨e', he', hroot⟩ := h_ctxU.2 e_g _
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r3, hr3⟩
+          subst r3
+          step*
+          · exact e'
+          · rfl
+          · subst result
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, htarget, Or.inl ⟨e_g, hr_g, hroot⟩⟩)))
+        | Ok u =>
+          cases u
+          step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctxU.1 () _) as ⟨r3, hr3⟩
+          subst r3
+          obtain ⟨b, hb, hb_iff⟩ := grant_includes access_vec
+          step with Keystore2Verify.SpecStyle.of_eq_ok hb as ⟨b', hb_eq⟩
+          subst b'
+          split
+          · rename_i hbt
+            have hbit : HasBit access_vec 3 := hb_iff.mp hbt
+            have hperm :
+                keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+            step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+            subst e0
+            obtain ⟨e', he', hroot⟩ := h_sel.2 keystore2_selinux.Error.PermissionDenied _
+            step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+            subst res
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, htarget, Or.inr ⟨hr_g, Or.inl ⟨hbit, hroot⟩⟩⟩)))
+          · rename_i hbf
+            have hnbit : ¬ HasBit access_vec 3 := fun hb => hbf (hb_iff.mpr hb)
+            step with Keystore2Verify.SpecStyle.of_eq_ok (key_perm_set_into_iter access_vec)
+              as ⟨iter, hiter⟩
+            subst iter
+            step with check_grant_permission_loop0_spec walks root h_fmt h_ctxS caller_ctx
+              access_vec ctx c hc (h_loop_chk ctx c htarget hc hr_g hnbit) as ⟨res, hres⟩
+            cases res with
+            | Ok u =>
+              cases u
+              exact ⟨hnbit, ctx, c, hc, htarget, hr_g, hres⟩
+            | Err e =>
+              exact Or.inr (Or.inr (Or.inr (Or.inr
+                ⟨ctx, c, hc, htarget, Or.inr ⟨hr_g, Or.inr ⟨hnbit, hres⟩⟩⟩)))
+  · rename_i hdom
+    have hdom' : key.domain = domainSelinux := hdom
+    step with Keystore2Verify.StepAdapters.spec_with_eq (h_lookup hdom') as ⟨r, hr⟩
+    cases r with
+    | Err e_look =>
+      obtain ⟨e', he', hroot⟩ := h_ctxC.2 e_look _
+      step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+      subst r1
+      step*
+    | Ok ctx =>
+      step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctxC.1 ctx _) as ⟨r1, hr1⟩
+      subst r1
+      simp only [core.result.Result.Insts.CoreOpsTry.branch]
+      have htarget : (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) :=
+        Or.inr ⟨hdom', hr⟩
+      obtain ⟨c, hc⟩ := h_deref ctx htarget
+      have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+      step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+      subst c'
+      obtain ⟨r_g, hr_g⟩ := h_grant_chk ctx c htarget hc
+      step with Keystore2Verify.SpecStyle.of_eq_ok hr_g as ⟨r2, hr2⟩
+      subst r2
+      cases r_g with
+      | Err e_g =>
+        obtain ⟨e', he', hroot⟩ := h_ctxU.2 e_g _
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r3, hr3⟩
+        subst r3
+        step*
+        · exact e'
+        · rfl
+        · subst result
+          exact Or.inr (Or.inr (Or.inr (Or.inr
+            ⟨ctx, c, hc, htarget, Or.inl ⟨e_g, hr_g, hroot⟩⟩)))
+      | Ok u =>
+        cases u
+        step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctxU.1 () _) as ⟨r3, hr3⟩
+        subst r3
+        obtain ⟨b, hb, hb_iff⟩ := grant_includes access_vec
+        step with Keystore2Verify.SpecStyle.of_eq_ok hb as ⟨b', hb_eq⟩
+        subst b'
+        split
+        · rename_i hbt
+          have hbit : HasBit access_vec 3 := hb_iff.mp hbt
+          have hperm :
+              keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+          step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+          subst e0
+          obtain ⟨e', he', hroot⟩ := h_sel.2 keystore2_selinux.Error.PermissionDenied _
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+          subst res
+          exact Or.inr (Or.inr (Or.inr (Or.inr
+            ⟨ctx, c, hc, htarget, Or.inr ⟨hr_g, Or.inl ⟨hbit, hroot⟩⟩⟩)))
+        · rename_i hbf
+          have hnbit : ¬ HasBit access_vec 3 := fun hb => hbf (hb_iff.mpr hb)
+          step with Keystore2Verify.SpecStyle.of_eq_ok (key_perm_set_into_iter access_vec)
+            as ⟨iter, hiter⟩
+          subst iter
+          change check_grant_permission_loop0 { vec := access_vec, pos := 0#u8 } caller_ctx ctx
+            ⦃ _ ⦄
+          step with check_grant_permission_loop0_spec walks root h_fmt h_ctxS caller_ctx
+            access_vec ctx c hc (h_loop_chk ctx c htarget hc hr_g hnbit) as ⟨res, hres⟩
+          cases res with
+          | Ok u =>
+            cases u
+            exact ⟨hnbit, ctx, c, hc, htarget, hr_g, hres⟩
+          | Err e =>
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, htarget, Or.inr ⟨hr_g, Or.inr ⟨hnbit, hres⟩⟩⟩)))
+  · rename_i hnotapp hnotsel
+    have happ : key.domain ≠ domainApp := hnotapp
+    have hsel : key.domain ≠ domainSelinux := hnotsel
+    step*
+    obtain ⟨e', he', hroot⟩ := h_ks.2 sysError s1
+    have he'' : core.result.Result.Insts.AnyhowContext.context (T := Unit)
+        (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay (.Err e) s1 = ok (.Err e') := by
+      have hsys : sysError = error.Error.Rc 4#i32 := by
+        open android_system_keystore2.aidl.android.system.keystore2.ResponseCode in
+        unfold sysError ResponseCode.SYSTEM_ERROR
+        rfl
+      rw [e_post, ← hsys]
+      exact he'
+    step with Keystore2Verify.SpecStyle.of_eq_ok he'' as ⟨res, hres⟩
+    subst res
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨happ, hsel, hroot⟩)))
+
+end keystore2.permission

@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Error.Sys
 import Keystore2Verify.Proofs.Permission.Includes
 import Keystore2Verify.Proofs.Permission.KeyPermSet
@@ -715,3 +717,459 @@ theorem check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyho
       exact absurd hok (ctx_err_not_ok hks _ _ _)
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission
+open Aeneas Aeneas.Std Result Keystore2Verify.Externals Keystore2Verify.Permission
+open core.ffi.c_str
+open permission.KeyPerm.Insts
+
+private theorem sysError_eq_rc4 : sysError = error.Error.Rc 4#i32 := by
+  open android_system_keystore2.aidl.android.system.keystore2.ResponseCode in
+  unfold sysError ResponseCode.SYSTEM_ERROR
+  rfl
+
+private theorem key_perm_name_total (perm : permission.KeyPerm) :
+    ∃ n, Keystore2_selinuxClassPermission.name perm = ok n := by
+  cases perm <;> exact ⟨_, rfl⟩
+
+/-- **Spec theorem for `keystore2::permission::check_key_permission`**
+
+boundary(keystore2_selinux::getcon, permission::lookup_keystore2_key_context,
+keystore2_selinux::Context::deref, keystore2_selinux::check_permission): when `access_vector` does
+not cover `perm`, target resolution and permission checks come from those opaque SELinux calls
+together with `CoreFmtArgumentsFromStrNonconstSpec`, `AllocFmtFormatSpec`, `AnyhowStringCtxSpec`,
+`SelinuxStrCtxSpec`, `SelinuxStringCtxSpec`, and `KsStringCtxSpec`.
+conditional: on returning runs of the SELinux calls along the taken path, `check_key_permission`
+returns `Ok ()` iff either `access_vector` covers `perm`, or `check_permission` authorizes `perm`
+against a resolved target context `ctx` (from `getcon` on `APP` with `caller_uid = key.nspace`,
+from `lookup` on `SELINUX`, or from `lookup` plus a passing `ManageBlob` check on `BLOB`).
+Otherwise `access_vector` does not cover `perm` and it returns `Err e` with the matching cause:
+`PermissionDenied` on foreign `APP` ownership or `GRANT` with `some _`, `SYSTEM_ERROR` on `GRANT`
+with `none` or on `KEY_ID`, `INVALID_ARGUMENT` on any unknown domain, the root cause of a failing
+`getcon` or namespace lookup, or the exact error returned by a failing `ManageBlob` or `perm`
+SELinux check.
+Intent: permission.rs:340-408. -/
+@[step]
+theorem check_key_permission_spec
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
+    (h_selStr : SelinuxStrCtxSpec root)
+    (h_selString : SelinuxStringCtxSpec root)
+    (h_ks : KsStringCtxSpec root)
+    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
+    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
+    (h_getcon : ¬ Covers perm access_vector → key.domain = domainApp → caller_uid = key.nspace →
+      ∃ r, keystore2_selinux.getcon = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_lookup : ¬ Covers perm access_vector →
+      (key.domain = domainSelinux ∨ key.domain = domainBlob) →
+      ∃ r, lookup_keystore2_key_context key.nspace = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_deref : ¬ Covers perm access_vector → ∀ ctx,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        ((key.domain = domainSelinux ∨ key.domain = domainBlob) ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      ∃ c, contextCStr ctx = ok c)
+    (h_manage : ¬ Covers perm access_vector → key.domain = domainBlob → ∀ ctx c,
+      lookup_keystore2_key_context key.nspace = ok (.Ok ctx) → contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.ManageBlob = ok r)
+    (h_check : ¬ Covers perm access_vector → ∀ ctx c, contextCStr ctx = ok c →
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+        (key.domain = domainBlob ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+            KeyPerm.ManageBlob = ok (.Ok ()))) →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+        ok r) :
+    check_key_permission caller_uid caller_ctx perm key access_vector
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+        match result with
+        | .Ok () =>
+          Covers perm access_vector ∨
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+              ok (.Ok ()) ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+              (key.domain = domainBlob ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                  KeyPerm.ManageBlob = ok (.Ok ())))
+        | .Err e =>
+          ¬ Covers perm access_vector ∧
+          ((key.domain = domainApp ∧ caller_uid ≠ key.nspace ∧ root e = deniedRoot) ∨
+            (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+              ∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+            ((key.domain = domainSelinux ∨ key.domain = domainBlob) ∧
+              ∃ e_look, lookup_keystore2_key_context key.nspace = ok (.Err e_look) ∧
+                root e = root e_look) ∨
+            (key.domain = domainGrant ∧
+              ((access_vector.isSome ∧ root e = deniedRoot) ∨
+                (access_vector = none ∧ root e = .ks sysError))) ∨
+            (key.domain = domainKeyId ∧ root e = .ks sysError) ∨
+            (key.domain ≠ domainApp ∧ key.domain ≠ domainGrant ∧
+              key.domain ≠ domainSelinux ∧ key.domain ≠ domainBlob ∧
+              key.domain ≠ domainKeyId ∧ root e = .ks invalidArgumentError) ∨
+            (key.domain = domainBlob ∧
+              ∃ ctx c, lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                contextCStr ctx = ok c ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                  KeyPerm.ManageBlob = ok (.Err e)) ∨
+            ∃ ctx c, contextCStr ctx = ok c ∧
+              keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                perm = ok (.Err e) ∧
+              ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                  keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+                (key.domain = domainSelinux ∧
+                  lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+                (key.domain = domainBlob ∧
+                  lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                  keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                    KeyPerm.ManageBlob = ok (.Ok ())))) ⦄ := by
+  unfold check_key_permission
+  rcases access_vector with _ | av
+  · have hnc : ¬ Covers perm none := by
+      rintro ⟨_, _, h, _, _⟩
+      cases h
+    dsimp only
+    split
+    · rename_i hdom
+      have hdom' : key.domain = domainApp := hdom
+      split
+      · rename_i hne
+        have hne' : caller_uid ≠ key.nspace := by
+          intro heq
+          simp only [heq, bne_self_eq_false, Bool.false_eq_true] at hne
+        have hperm :
+            keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+        step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+        subst e0
+        obtain ⟨e', he', hroot⟩ := h_selStr.2 keystore2_selinux.Error.PermissionDenied _
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+        subst res
+        exact ⟨hnc, Or.inl ⟨hdom', hne', hroot⟩⟩
+      · rename_i hneq
+        have heq : caller_uid = key.nspace := by
+          simp only [bne_iff_ne, ne_eq, not_not] at hneq
+          exact hneq
+        obtain ⟨r, hr, hwr⟩ := h_getcon hnc hdom' heq
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+        subst r0
+        step*
+        cases r with
+        | Err e_get =>
+          obtain ⟨e', he', hroot⟩ := h_ctx.2 e_get s1 (hwr e_get rfl)
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+          subst r1
+          step*
+        | Ok ctx =>
+          step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+          subst r1
+          simp only [core.result.Result.Insts.CoreOpsTry.branch]
+          obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inl ⟨hdom', heq, hr⟩)
+          have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+          step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+          subst c'
+          obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inl ⟨hdom', heq, hr⟩)
+          step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+          subst res
+          cases r_chk with
+          | Ok u =>
+            cases u
+            exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inl ⟨hdom', heq, hr⟩⟩
+          | Err e =>
+            exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, hr_chk, Or.inl ⟨hdom', heq, hr⟩⟩))))))⟩
+    · rename_i hdom
+      have hdom' : key.domain = domainSelinux := hdom
+      obtain ⟨r, hr, hwr⟩ := h_lookup hnc (Or.inl hdom')
+      step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+      subst r0
+      step*
+      cases r with
+      | Err e_look =>
+        obtain ⟨e', he', hroot⟩ := h_ctx.2 e_look s1 (hwr e_look rfl)
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+        subst r1
+        step*
+      | Ok ctx =>
+        step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+        subst r1
+        simp only [core.result.Result.Insts.CoreOpsTry.branch]
+        obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inr ⟨Or.inl hdom', hr⟩)
+        have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+        step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+        subst c'
+        obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inr (Or.inl ⟨hdom', hr⟩))
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+        subst res
+        cases r_chk with
+        | Ok u =>
+          cases u
+          exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inr (Or.inl ⟨hdom', hr⟩)⟩
+        | Err e =>
+          exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+            ⟨ctx, c, hc, hr_chk, Or.inr (Or.inl ⟨hdom', hr⟩)⟩))))))⟩
+    · rename_i hdom
+      have hdom' : key.domain = domainGrant := hdom
+      step*
+      obtain ⟨e', he', hroot⟩ := h_ks.2 sysError s1
+      have he'' : core.result.Result.Insts.AnyhowContext.context (T := Unit)
+          (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay (.Err e) s1 = ok (.Err e') := by
+        rw [e_post, ← sysError_eq_rc4]
+        exact he'
+      step with Keystore2Verify.SpecStyle.of_eq_ok he'' as ⟨res, hres⟩
+      subst res
+      exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inl ⟨hdom', Or.inr hroot⟩)))⟩
+    · rename_i hdom
+      have hdom' : key.domain = domainKeyId := hdom
+      step*
+      obtain ⟨e', he', hroot⟩ := h_ks.2 sysError s1
+      have he'' : core.result.Result.Insts.AnyhowContext.context (T := Unit)
+          (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+          alloc.string.String.Insts.CoreFmtDisplay (.Err e) s1 = ok (.Err e') := by
+        rw [e_post, ← sysError_eq_rc4]
+        exact he'
+      step with Keystore2Verify.SpecStyle.of_eq_ok he'' as ⟨res, hres⟩
+      subst res
+      exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hdom', hroot⟩))))⟩
+    · rename_i hdom
+      have hdom' : key.domain = domainBlob := hdom
+      obtain ⟨r, hr, hwr⟩ := h_lookup hnc (Or.inr hdom')
+      step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+      subst r0
+      step*
+      cases r with
+      | Err e_look =>
+        obtain ⟨e', he', hroot⟩ := h_ctx.2 e_look s1 (hwr e_look rfl)
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+        subst r1
+        step*
+      | Ok ctx =>
+        step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+        subst r1
+        simp only [core.result.Result.Insts.CoreOpsTry.branch]
+        obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inr ⟨Or.inr hdom', hr⟩)
+        have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+        step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+        subst c'
+        obtain ⟨r_m, hr_m⟩ := h_manage hnc hdom' ctx c hr hc
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr_m as ⟨r2, hr2⟩
+        subst r2
+        cases r_m with
+        | Err e_m =>
+          step*
+          · exact e_m
+          · rfl
+          · subst result
+            exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+              ⟨hdom', ctx, c, hr, hc, hr_m⟩))))))⟩
+        | Ok u =>
+          cases u
+          obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inr (Or.inr ⟨hdom', hr, hr_m⟩))
+          step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+          subst res
+          cases r_chk with
+          | Ok u =>
+            cases u
+            exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inr (Or.inr ⟨hdom', hr, hr_m⟩)⟩
+          | Err e =>
+            exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, hr_chk, Or.inr (Or.inr ⟨hdom', hr, hr_m⟩)⟩))))))⟩
+    · rename_i h0 h2 h1 h4 h3
+      have h0' : key.domain ≠ domainApp := h0
+      have h1' : key.domain ≠ domainGrant := h1
+      have h2' : key.domain ≠ domainSelinux := h2
+      have h3' : key.domain ≠ domainBlob := h3
+      have h4' : key.domain ≠ domainKeyId := h4
+      step*
+      obtain ⟨e', he', hroot⟩ := h_ks.2 invalidArgumentError s1
+      unfold invalidArgumentError at he'
+      step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+      subst res
+      exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+        ⟨h0', h1', h2', h3', h4', hroot⟩)))))⟩
+  · obtain ⟨o, b, ho, hb, hiff⟩ := includes_key_perm av perm
+    step with Keystore2Verify.SpecStyle.of_eq_ok hb as ⟨b', hb_eq⟩
+    subst b'
+    split
+    · rename_i hbt
+      step*
+      exact Or.inl ⟨av, o, rfl, ho, hiff.mp hbt⟩
+    · rename_i hbf
+      have hnc : ¬ Covers perm (some av) := by
+        rintro ⟨s, o', hs, ho', hinc⟩
+        obtain rfl := Option.some.inj hs
+        rw [ho] at ho'
+        obtain rfl := Result.ok_injective ho'
+        exact hbf (hiff.mpr hinc)
+      split
+      · rename_i hdom
+        have hdom' : key.domain = domainApp := hdom
+        split
+        · rename_i hne
+          have hne' : caller_uid ≠ key.nspace := by
+            intro heq
+            simp only [heq, bne_self_eq_false, Bool.false_eq_true] at hne
+          have hperm :
+              keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+          step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+          subst e0
+          obtain ⟨e', he', hroot⟩ := h_selStr.2 keystore2_selinux.Error.PermissionDenied _
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+          subst res
+          exact ⟨hnc, Or.inl ⟨hdom', hne', hroot⟩⟩
+        · rename_i hneq
+          have heq : caller_uid = key.nspace := by
+            simp only [bne_iff_ne, ne_eq, not_not] at hneq
+            exact hneq
+          obtain ⟨r, hr, hwr⟩ := h_getcon hnc hdom' heq
+          step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+          subst r0
+          step*
+          cases r with
+          | Err e_get =>
+            obtain ⟨e', he', hroot⟩ := h_ctx.2 e_get s1 (hwr e_get rfl)
+            step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+            subst r1
+            step*
+          | Ok ctx =>
+            step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+            subst r1
+            simp only [core.result.Result.Insts.CoreOpsTry.branch]
+            obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inl ⟨hdom', heq, hr⟩)
+            have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+            step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+            subst c'
+            obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inl ⟨hdom', heq, hr⟩)
+            step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+            subst res
+            cases r_chk with
+            | Ok u =>
+              cases u
+              exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inl ⟨hdom', heq, hr⟩⟩
+            | Err e =>
+              exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+                ⟨ctx, c, hc, hr_chk, Or.inl ⟨hdom', heq, hr⟩⟩))))))⟩
+      · rename_i hdom
+        have hdom' : key.domain = domainSelinux := hdom
+        obtain ⟨r, hr, hwr⟩ := h_lookup hnc (Or.inl hdom')
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+        subst r0
+        step*
+        cases r with
+        | Err e_look =>
+          obtain ⟨e', he', hroot⟩ := h_ctx.2 e_look s1 (hwr e_look rfl)
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+          subst r1
+          step*
+        | Ok ctx =>
+          step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+          subst r1
+          simp only [core.result.Result.Insts.CoreOpsTry.branch]
+          obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inr ⟨Or.inl hdom', hr⟩)
+          have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+          step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+          subst c'
+          obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inr (Or.inl ⟨hdom', hr⟩))
+          step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+          subst res
+          cases r_chk with
+          | Ok u =>
+            cases u
+            exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inr (Or.inl ⟨hdom', hr⟩)⟩
+          | Err e =>
+            exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨ctx, c, hc, hr_chk, Or.inr (Or.inl ⟨hdom', hr⟩)⟩))))))⟩
+      · rename_i hdom
+        have hdom' : key.domain = domainGrant := hdom
+        have hperm :
+            keystore2_selinux.Error.perm = ok keystore2_selinux.Error.PermissionDenied := rfl
+        step with Keystore2Verify.SpecStyle.of_eq_ok hperm as ⟨e0, he0⟩
+        subst e0
+        obtain ⟨n, hn⟩ := key_perm_name_total perm
+        step with Keystore2Verify.SpecStyle.of_eq_ok hn as ⟨n', hn'⟩
+        subst n'
+        step*
+        obtain ⟨e', he', hroot⟩ := h_selString.2 keystore2_selinux.Error.PermissionDenied s1
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+        subst res
+        exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inl ⟨hdom', Or.inl ⟨rfl, hroot⟩⟩)))⟩
+      · rename_i hdom
+        have hdom' : key.domain = domainKeyId := hdom
+        step*
+        obtain ⟨e', he', hroot⟩ := h_ks.2 sysError s1
+        have he'' : core.result.Result.Insts.AnyhowContext.context (T := Unit)
+            (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+            alloc.string.String.Insts.CoreFmtDisplay (.Err e) s1 = ok (.Err e') := by
+          rw [e_post, ← sysError_eq_rc4]
+          exact he'
+        step with Keystore2Verify.SpecStyle.of_eq_ok he'' as ⟨res, hres⟩
+        subst res
+        exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hdom', hroot⟩))))⟩
+      · rename_i hdom
+        have hdom' : key.domain = domainBlob := hdom
+        obtain ⟨r, hr, hwr⟩ := h_lookup hnc (Or.inr hdom')
+        step with Keystore2Verify.SpecStyle.of_eq_ok hr as ⟨r0, hr0⟩
+        subst r0
+        step*
+        cases r with
+        | Err e_look =>
+          obtain ⟨e', he', hroot⟩ := h_ctx.2 e_look s1 (hwr e_look rfl)
+          step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨r1, hr1⟩
+          subst r1
+          step*
+        | Ok ctx =>
+          step with Keystore2Verify.SpecStyle.of_eq_ok (h_ctx.1 (Or.inl rfl) ctx s1) as ⟨r1, hr1⟩
+          subst r1
+          simp only [core.result.Result.Insts.CoreOpsTry.branch]
+          obtain ⟨c, hc⟩ := h_deref hnc ctx (Or.inr ⟨Or.inr hdom', hr⟩)
+          have hc' : keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref ctx = ok c := hc
+          step with Keystore2Verify.SpecStyle.of_eq_ok hc' as ⟨c', hc_eq⟩
+          subst c'
+          obtain ⟨r_m, hr_m⟩ := h_manage hnc hdom' ctx c hr hc
+          step with Keystore2Verify.SpecStyle.of_eq_ok hr_m as ⟨r2, hr2⟩
+          subst r2
+          cases r_m with
+          | Err e_m =>
+            step*
+            · exact e_m
+            · rfl
+            · subst result
+              exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+                ⟨hdom', ctx, c, hr, hc, hr_m⟩))))))⟩
+          | Ok u =>
+            cases u
+            obtain ⟨r_chk, hr_chk⟩ := h_check hnc ctx c hc (Or.inr (Or.inr ⟨hdom', hr, hr_m⟩))
+            step with Keystore2Verify.SpecStyle.of_eq_ok hr_chk as ⟨res, hres⟩
+            subst res
+            cases r_chk with
+            | Ok u =>
+              cases u
+              exact Or.inr ⟨ctx, c, hc, hr_chk, Or.inr (Or.inr ⟨hdom', hr, hr_m⟩)⟩
+            | Err e =>
+              exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+                ⟨ctx, c, hc, hr_chk, Or.inr (Or.inr ⟨hdom', hr, hr_m⟩)⟩))))))⟩
+      · rename_i h0 h2 h1 h4 h3
+        have h0' : key.domain ≠ domainApp := h0
+        have h1' : key.domain ≠ domainGrant := h1
+        have h2' : key.domain ≠ domainSelinux := h2
+        have h3' : key.domain ≠ domainBlob := h3
+        have h4' : key.domain ≠ domainKeyId := h4
+        step*
+        obtain ⟨e', he', hroot⟩ := h_ks.2 invalidArgumentError s1
+        unfold invalidArgumentError at he'
+        step with Keystore2Verify.SpecStyle.of_eq_ok he' as ⟨res, hres⟩
+        subst res
+        exact ⟨hnc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+          ⟨h0', h1', h2', h3', h4', hroot⟩)))))⟩
+
+end keystore2.permission

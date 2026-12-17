@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -188,3 +190,88 @@ theorem into_iter_next_none (it : permission.perm.IntoIter) (hpos : it.pos.val �
   simp [iterNext, CoreIterTraitsIteratorIteratorKeyPerm.next, h2]
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission.perm.IntoIter
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::permission::perm::IntoIter::new`**
+
+exact: `IntoIter::new` never fails and returns an iterator over `v` starting at bit position 0.
+Intent: permission.rs:192-194. -/
+@[step]
+theorem new_spec (v : permission.KeyPermSet) :
+    new v ⦃ (result : permission.perm.IntoIter) =>
+      result = { vec := v, pos := 0#u8 } ⦄ := by
+  unfold new
+  step*
+
+end keystore2.permission.perm.IntoIter
+
+namespace keystore2.permission.perm.IntoIter.Insts.CoreIterTraitsIteratorIteratorKeyPerm
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+private theorem next_loop_spec (self : permission.perm.IntoIter) (hpos : self.pos.val ≤ 32) :
+    next_loop self ⦃ (result : Option permission.KeyPerm × permission.KeyPermSet × Std.U8) =>
+      result.2.1 = self.vec ∧
+      match result.1 with
+      | some kp =>
+        ∃ i, NextBit self.vec self.pos.val i ∧
+          permission.KeyPerm.Insts.CoreConvertFromI32.from (bitVal i) = ok kp ∧
+          result.2.2.val = i + 1
+      | none =>
+        (∀ j, self.pos.val ≤ j → j < 32 → ¬ HasBit self.vec j) ∧
+        result.2.2.val = 32 ⦄ := by
+  classical
+  by_cases hex : ∃ j, self.pos.val ≤ j ∧ j < 32 ∧ HasBit self.vec j
+  · have hspec := Nat.find_spec hex
+    have hnb : NextBit self.vec self.pos.val (Nat.find hex) :=
+      ⟨hspec.1, hspec.2.1, hspec.2.2,
+        fun j hj hlt hb => Nat.find_min hex hlt ⟨hj, by omega, hb⟩⟩
+    obtain ⟨kp, pos', hkp, hloop, hpos'⟩ := next_loop_some _ self (Nat.find hex) rfl hnb
+    exact Keystore2Verify.SpecStyle.spec_of_ok hloop ⟨rfl, Nat.find hex, hnb, hkp, hpos'⟩
+  · have hnone : ∀ j, self.pos.val ≤ j → j < 32 → ¬ HasBit self.vec j :=
+      fun j hj hlt hb => hex ⟨j, hj, hlt, hb⟩
+    obtain ⟨pos', hloop, hpos'⟩ := next_loop_none _ self rfl hpos hnone
+    exact Keystore2Verify.SpecStyle.spec_of_ok hloop ⟨rfl, hnone, hpos'⟩
+
+/-- **Spec theorem for `keystore2::permission::perm::IntoIter::next`**
+
+exact: when `self.pos` is at most 32, `IntoIter::next` never fails and preserves `self.vec`. If
+some bit at or above `self.pos` is set, it yields `some kp` for the lowest such bit `i` (decoded
+from `1 << i` via `KeyPerm::from`) and advances `pos` to `i + 1`; if no bit at or above `self.pos`
+is set, it yields `none` and moves `pos` to 32.
+Intent: permission.rs:200-211. -/
+@[step]
+theorem next_spec (self : permission.perm.IntoIter) (hpos : self.pos.val ≤ 32) :
+    next self ⦃ (result : Option permission.KeyPerm × permission.perm.IntoIter) =>
+      result.2.vec = self.vec ∧
+      match result.1 with
+      | some kp =>
+        ∃ i, NextBit self.vec self.pos.val i ∧
+          permission.KeyPerm.Insts.CoreConvertFromI32.from (bitVal i) = ok kp ∧
+          result.2.pos.val = i + 1
+      | none =>
+        (∀ j, self.pos.val ≤ j → j < 32 → ¬ HasBit self.vec j) ∧
+        result.2.pos.val = 32 ⦄ := by
+  unfold next
+  step with next_loop_spec self hpos as ⟨o, kps, i, hvec, hmatch⟩
+  exact ⟨hvec, hmatch⟩
+
+end keystore2.permission.perm.IntoIter.Insts.CoreIterTraitsIteratorIteratorKeyPerm
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
+open Aeneas Aeneas.Std Result
+
+/-- **Spec theorem for `keystore2::permission::KeyPermSet::into_iter`**
+
+exact: `KeyPermSet::into_iter` never fails and returns an `IntoIter` over `self` starting at bit
+position 0.
+Intent: permission.rs:260-262. -/
+@[step]
+theorem into_iter_spec (self : permission.KeyPermSet) :
+    into_iter self ⦃ (result : permission.perm.IntoIter) =>
+      result = { vec := self, pos := 0#u8 } ⦄ := by
+  unfold into_iter
+  step*
+
+end keystore2.permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
