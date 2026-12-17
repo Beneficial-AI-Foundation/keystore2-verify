@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -15,7 +20,8 @@ open Aeneas Aeneas.Std Result
 open alloc.sync
 open alloc.alloc.Global.Insts renaming CoreAllocAllocatorClone → globalAllocClone
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::TokenReceiver}::is_obsolete`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::TokenReceiver}::is_obsolete`**
 
 boundary(Weak::upgrade): the statement pins the outcome `o` of the upgrade of the weak reference
 `self.req` (one read); whether the auth request is still alive is ambient state, the strong count

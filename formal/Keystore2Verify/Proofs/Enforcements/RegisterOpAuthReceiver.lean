@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -17,7 +22,8 @@ open Keystore2Verify Keystore2Verify.Enforcements
 open std.sync.poison
 open std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::register_op_auth_receiver`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::register_op_auth_receiver`**
 
 boundary(TokenReceiverMap::add_receiver): `TokenReceiverMap::add_receiver` is left opaque by
 extraction, so the return value `()` and the entire `AddReceiverTransition` postcondition come

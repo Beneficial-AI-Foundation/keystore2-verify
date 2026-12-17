@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
@@ -19,7 +24,9 @@ open std.collections.hash.map
 open std.sync.poison
 open std.collections.hash.set
 
-/-- **Spec theorem for `keystore2::enforcements::{impl core::default::Default for keystore2::enforcements::Enforcements}::default`**
+/-- **Spec theorem for
+`keystore2::enforcements::{impl core::default::Default for
+keystore2::enforcements::Enforcements}::default`**
 
 conditional: the derived `default` returns the struct whose set of unlocked users is empty,
 whose lock-state task is absent, whose map of challenges is empty with the cleanup counter 26

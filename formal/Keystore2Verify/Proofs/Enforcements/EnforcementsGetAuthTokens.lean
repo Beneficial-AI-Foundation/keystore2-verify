@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
@@ -113,7 +118,8 @@ open closure_1.Insts renaming CoreOpsFunctionFnTupleShared4AuthTokenEntryBool â†
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open HardwareAuthenticatorType.HardwareAuthenticatorType renaming ANY â†’ authTypeAny
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_auth_tokens`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_auth_tokens`**
 
 boundary(get_timestamp_token): when a search finds an entry, the timestamp token comes from the
 secure clock through `get_timestamp_token`, and the statement pins its outcome.

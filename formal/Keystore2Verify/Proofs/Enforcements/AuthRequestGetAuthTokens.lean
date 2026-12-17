@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -24,7 +29,8 @@ open CoreOpsDerefDeref renaming deref → guardDeref
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
   renaming KEY_USER_NOT_AUTHENTICATED → keyUserNotAuthenticated
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthRequest}::get_auth_tokens`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthRequest}::get_auth_tokens`**
 
 boundary(MutexGuard::deref_mut): the statement pins the content `o` of the token slot (one
 read); on the slot-only paths (an empty slot, and a request in the state `OpAuth`) this is the

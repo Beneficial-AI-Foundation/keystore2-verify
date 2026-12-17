@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -122,7 +127,8 @@ private lemma super_enc_loop0_eq (domain a : Domain.Domain) (isApp : Bool)
     rw [hdrop, superEncChoose, hpair]
     split <;> rfl
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::super_encryption_required`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::super_encryption_required`**
 
 boundary(KEY_FLAG_AUTH_BOUND_WITHOUT_CRYPTOGRAPHIC_LSKF_BINDING): the statement pins the value `k`
 of the AIDL constant, which the translation keeps opaque (BD-118).

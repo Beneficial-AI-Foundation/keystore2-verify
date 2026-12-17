@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
@@ -21,7 +26,8 @@ open Keystore2Verify.SpecStyle
 open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
 open enforcements.DeferredAuthState
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::get_auth_tokens`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthInfo}::get_auth_tokens`**
 
 boundary(Arc::deref): in the state `Waiting req`, the statement pins the request `ar` that the
 `Arc` `req` gives (one access); the request is shared with the token receiver of the operation, and

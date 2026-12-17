@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Enforcements.AuthRequestOpAuth
 import Keystore2Verify.Proofs.Enforcements.AuthRequestTimestamp
 import Keystore2Verify.Proofs.Enforcements.AuthRequestGetAuthTokens
@@ -17,6 +22,12 @@ import Keystore2Verify.Proofs.Enforcements.SuperEncryptionRequired
 import Keystore2Verify.Proofs.Enforcements.EnforcementsGetAuthTokens
 import Keystore2Verify.Proofs.Enforcements.GetLastAuthTime
 
+/-!
+# Exported statements for `Enforcements`
+
+The statements of `Proofs/Enforcements/`, restated with `recall`.
+-/
+
 namespace Keystore2Verify.Enforcements
 open Aeneas Aeneas.Std Result keystore2
 
@@ -34,6 +45,30 @@ recall timestamp_token_request_sent (sendObs : TimestampSendObs)
     enforcements.timestamp_token_request challenge sender = ok () →
       sendObs.attempts sender r = [.queued r]
 
+/-- info: 'Keystore2Verify.Enforcements.timestamp_token_request_sent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ core.panic.location.Location,
+ Sender,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ Sender.send,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ SendError.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms timestamp_token_request_sent
+
 recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
     (hsendSpec : TimestampSendSpec sendObs)
     (logged : Str → log.Level → Bool) (hdispatch : ExternalsMore.LogDispatchSpec logged)
@@ -47,10 +82,58 @@ recall timestamp_token_request_hung_up (sendObs : TimestampSendObs)
       (ExternalsMore.LogLevelEnabled log.Level.Info →
         logged (toStr "keystore2::enforcements") log.Level.Info = true)
 
+/-- info: 'Keystore2Verify.Enforcements.timestamp_token_request_hung_up' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ core.panic.location.Location,
+ Sender,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ Sender.send,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ SendError.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms timestamp_token_request_hung_up
+
 recall timestamp_token_request_clock_panics (challenge : utils.Challenge)
     (sender : Sender (TsResult))
     (hget : enforcements.get_timestamp_token challenge = fail Error.panic) :
     enforcements.timestamp_token_request challenge sender = fail Error.panic
+
+/-- info: 'Keystore2Verify.Enforcements.timestamp_token_request_clock_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ core.panic.location.Location,
+ Sender,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ Sender.send,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ SendError.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms timestamp_token_request_clock_panics
 
 end TimestampTokenRequest
 
@@ -79,6 +162,30 @@ recall timestamp_token_request_spec (sendObs : TimestampSendObs)
           ∀ logged : Str → log.Level → Bool, ExternalsMore.LogDispatchSpec logged →
             logged (toStr "keystore2::enforcements") log.Level.Info = true)) ⦄
 
+/-- info: 'keystore2.enforcements.timestamp_token_request_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ get_timestamp_token,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ core.panic.location.Location,
+ Sender,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ Sender.send,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ SendError.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms timestamp_token_request_spec
+
 end keystore2.enforcements
 
 namespace Keystore2Verify.Enforcements
@@ -90,6 +197,42 @@ open enforcements.DeferredAuthState
 
 recall auth_info_before_update (self : enforcements.AuthInfo) :
     enforcements.AuthInfo.before_update self = enforcements.AuthInfo.get_auth_tokens self
+
+/-- info: 'Keystore2Verify.Enforcements.auth_info_before_update' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.fmt.Arguments.from_str_nonconst,
+ std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.sync.mpsc.Receiver.recv,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.mutex.MutexGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.CoreCloneClone.clone,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.sync.poison.mutex.Mutex.lock,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDebug.fmt,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDisplay.fmt,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDeref.deref,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDerefMut.deref_mut,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.KEY_USER_NOT_AUTHENTICATED,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone.clone,
+ android_hardware_security_secureclock.aidl.android.hardware.security.secureclock.TimeStampToken.TimeStampToken.Insts.CoreCloneClone.clone] -/
+#guard_msgs (whitespace := lax) in
+#print axioms auth_info_before_update
 
 end AuthInfoBeforeUpdate
 
@@ -113,6 +256,50 @@ recall auth_info_after_finish_closure_fails
     (hcl : afterFinishOnce.call_once key_id c = fail er) :
     enforcements.AuthInfo.after_finish self = fail er
 
+/-- info: 'Keystore2Verify.Enforcements.auth_info_after_finish_closure_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms auth_info_after_finish_closure_fails
+
 recall auth_info_after_finish_tls_panics
     (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
@@ -123,18 +310,112 @@ recall auth_info_after_finish_tls_panics
     (hcell : cell lk = none) :
     enforcements.AuthInfo.after_finish self = fail Error.panic
 
+/-- info: 'Keystore2Verify.Enforcements.auth_info_after_finish_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms auth_info_after_finish_tls_panics
+
 recall after_finish_closure_borrow_panics (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
     afterFinishOnce.call_once key_id c = fail Error.panic
 
+/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_borrow_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context] -/
+#guard_msgs (whitespace := lax) in
+#print axioms after_finish_closure_borrow_panics
+
 recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
     (hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
-    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
+    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit)
+    (domain : UsageStore stock tables db)
     (observed : run.first db key = .committed input)
     (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
     r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)
+
+/-- info: 'Keystore2Verify.Enforcements.usage_count_commit_accounted' depends on axioms: [propext,
+ sorryAx,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.new,
+ std.path.Path,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock] -/
+#guard_msgs (whitespace := lax) in
+#print axioms usage_count_commit_accounted
 
 recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
@@ -157,6 +438,37 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
       result = .Ok () ∧
       UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄
 
+/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_used' depends on axioms: [propext,
+ sorryAx,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.new,
+ std.path.Path,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context] -/
+#guard_msgs (whitespace := lax) in
+#print axioms after_finish_closure_used
+
 recall after_finish_closure_update_fails (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -168,6 +480,32 @@ recall after_finish_closure_update_fails (key_id : Std.I64)
     (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = fail er) :
     afterFinishOnce.call_once key_id c = fail er
+
+/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_update_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context] -/
+#guard_msgs (whitespace := lax) in
+#print axioms after_finish_closure_update_fails
 
 end AuthInfoAfterFinish
 
@@ -196,6 +534,44 @@ recall find_auth_token_with {F : Type}
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) :
     enforcements.Enforcements.find_auth_token hfn p = (findOnce hfn).call_once p c
 
+/-- info: 'Keystore2Verify.Enforcements.find_auth_token_with' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms find_auth_token_with
+
 recall find_auth_token_tls_panics {F : Type}
     (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
     (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
@@ -204,6 +580,44 @@ recall find_auth_token_tls_panics {F : Type}
     (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     enforcements.Enforcements.find_auth_token hfn p = fail Error.panic
+
+/-- info: 'Keystore2Verify.Enforcements.find_auth_token_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms find_auth_token_tls_panics
 
 recall find_auth_token_closure_search {F : Type}
     (hfn : Fn F database.AuthTokenEntry Bool) (hp : AuthTokenPredicate hfn) (p : F)
@@ -220,11 +634,56 @@ recall find_auth_token_closure_search {F : Type}
         ∀ y ∈ tokens pd, hfn.call p y = ok true →
           y.time_received.val ≤ x.time_received.val
 
+/-- info: 'Keystore2Verify.Enforcements.find_auth_token_closure_search' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms find_auth_token_closure_search
+
 recall find_auth_token_closure_borrow_panics {F : Type}
     (hfn : Fn F database.AuthTokenEntry Bool) (p : F)
     (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow c = fail Error.panic) :
     (findOnce hfn).call_once p c = fail Error.panic
+
+/-- info: 'Keystore2Verify.Enforcements.find_auth_token_closure_borrow_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms find_auth_token_closure_borrow_panics
 
 recall get_auth_tokens_by_challenge_predicate (ch : utils.Challenge)
     (v : alloc.vec.Vec utils.SecureUserId) (t : AuthType) (x : database.AuthTokenEntry) :
@@ -232,6 +691,13 @@ recall get_auth_tokens_by_challenge_predicate (ch : utils.Challenge)
       if ch = x.auth_token.challenge then
         database.AuthTokenEntry.satisfies x (alloc.vec.Vec.deref v) t
       else ok false
+
+/-- info: 'Keystore2Verify.Enforcements.get_auth_tokens_by_challenge_predicate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_auth_tokens_by_challenge_predicate
 
 recall get_auth_tokens_by_age_predicate (now : database.BootTime) (max_age : Std.I64)
     (v : alloc.vec.Vec utils.SecureUserId) (t : AuthType) (x : database.AuthTokenEntry) :
@@ -242,10 +708,24 @@ recall get_auth_tokens_by_age_predicate (now : database.BootTime) (max_age : Std
         else ok false
       | none => ok false
 
+/-- info: 'Keystore2Verify.Enforcements.get_auth_tokens_by_age_predicate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_auth_tokens_by_age_predicate
+
 recall get_last_auth_time_predicate (sid : utils.SecureUserId) (t : AuthType)
     (x : database.AuthTokenEntry) :
     lastAuthPredicate.call (sid, t) x =
       database.AuthTokenEntry.satisfies x (Array.to_slice (Array.make 1#usize [sid])) t
+
+/-- info: 'Keystore2Verify.Enforcements.get_last_auth_time_predicate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_last_auth_time_predicate
 
 end FindAuthToken
 
@@ -261,6 +741,19 @@ recall is_given_time_passed_inclusive (nanos : SystemTime → Int)
     enforcements.Enforcements.is_given_time_passed given_time true ⦃ (result : Bool) =>
       result = decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 64) ⦄
 
+/-- info: 'Keystore2Verify.Enforcements.is_given_time_passed_inclusive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Duration,
+ SystemTime,
+ SystemTimeError,
+ Duration.as_millis,
+ SystemTime.UNIX_EPOCH,
+ SystemTime.duration_since,
+ SystemTime.now] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_given_time_passed_inclusive
+
 recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos) (hms : Database.DurationAsMillisSpec dnanos)
@@ -268,6 +761,19 @@ recall is_given_time_passed_exclusive (nanos : SystemTime → Int)
     (hfit : nanos st / 1000000 ≤ Std.I64.max) :
     enforcements.Enforcements.is_given_time_passed given_time false ⦃ (result : Bool) =>
       result = decide (nanos st / 1000000 > given_time.val % 2 ^ 64) ⦄
+
+/-- info: 'Keystore2Verify.Enforcements.is_given_time_passed_exclusive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Duration,
+ SystemTime,
+ SystemTimeError,
+ Duration.as_millis,
+ SystemTime.UNIX_EPOCH,
+ SystemTime.duration_since,
+ SystemTime.now] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_given_time_passed_exclusive
 
 end IsGivenTimePassed
 
@@ -291,6 +797,52 @@ recall enforcements_get_auth_tokens_by_challenge_clock_panics
     (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic
 
+/-- info: 'Keystore2Verify.Enforcements.enforcements_get_auth_tokens_by_challenge_clock_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ globals.DB,
+ rusqlite.Connection,
+ utils.get_current_time_in_milliseconds,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.fmt.Arguments.from_str_nonconst,
+ core.fmt.Formatter.debug_tuple_field2_finish,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ binder.ExceptionCode.Insts.CoreFmtDebug.fmt,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.NO_AUTH_TOKEN_FOUND,
+ HardwareAuthenticatorType.HardwareAuthenticatorType.ANY,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms enforcements_get_auth_tokens_by_challenge_clock_panics
+
 recall enforcements_get_auth_tokens_by_age_clock_panics
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType)
@@ -304,6 +856,52 @@ recall enforcements_get_auth_tokens_by_age_clock_panics
     (hts : enforcements.get_timestamp_token challenge = fail Error.panic) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail Error.panic
 
+/-- info: 'Keystore2Verify.Enforcements.enforcements_get_auth_tokens_by_age_clock_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ globals.DB,
+ rusqlite.Connection,
+ utils.get_current_time_in_milliseconds,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.fmt.Arguments.from_str_nonconst,
+ core.fmt.Formatter.debug_tuple_field2_finish,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ binder.ExceptionCode.Insts.CoreFmtDebug.fmt,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.NO_AUTH_TOKEN_FOUND,
+ HardwareAuthenticatorType.HardwareAuthenticatorType.ANY,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms enforcements_get_auth_tokens_by_age_clock_panics
+
 recall enforcements_get_auth_tokens_search_fails
     (self : enforcements.Enforcements) (challenge : utils.Challenge) (sid : utils.SecureUserId)
     (max_age : Std.I64) (any : HardwareAuthenticatorType.HardwareAuthenticatorType) (er : Error)
@@ -311,6 +909,52 @@ recall enforcements_get_auth_tokens_search_fails
     (hfind : enforcements.Enforcements.find_auth_token byChallenge (challenge, sidVec sid, any)
       = fail er) :
     enforcements.Enforcements.get_auth_tokens self challenge sid max_age = fail er
+
+/-- info: 'Keystore2Verify.Enforcements.enforcements_get_auth_tokens_search_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ enforcements.get_timestamp_token,
+ globals.DB,
+ rusqlite.Connection,
+ utils.get_current_time_in_milliseconds,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.fmt.Arguments.from_str_nonconst,
+ core.fmt.Formatter.debug_tuple_field2_finish,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ binder.ExceptionCode.Insts.CoreFmtDebug.fmt,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.NO_AUTH_TOKEN_FOUND,
+ HardwareAuthenticatorType.HardwareAuthenticatorType.ANY,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms enforcements_get_auth_tokens_search_fails
 
 end EnforcementsGetAuthTokens
 
@@ -323,6 +967,37 @@ recall get_last_auth_time_search_fails (self : enforcements.Enforcements)
     (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type)
       = fail er) :
     enforcements.Enforcements.get_last_auth_time self sid auth_type = fail er
+
+/-- info: 'Keystore2Verify.Enforcements.get_last_auth_time_search_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_last_auth_time_search_fails
 
 end GetLastAuthTime
 
@@ -343,6 +1018,19 @@ recall op_auth_spec
       (target result).state = AuthRequestState.OpAuth ∧
       slot (target result).hat = none ⦄
 
+/-- info: 'keystore2.enforcements.AuthRequest.op_auth_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ Arc,
+ Arc.new,
+ std.sync.mpsc.Receiver,
+ Mutex,
+ Mutex.new] -/
+#guard_msgs (whitespace := lax) in
+#print axioms op_auth_spec
+
 end keystore2.enforcements.AuthRequest
 
 namespace keystore2.enforcements.AuthRequest
@@ -360,6 +1048,19 @@ recall timestamp_spec (hat : AuthToken) (receiver : TsReceiver)
     timestamp hat receiver ⦃ (result : alloc.sync.Arc AuthRequest) =>
       ∃ m, (target result).state = AuthRequestState.TimeStamp m ∧
         held m = receiver ∧ slot (target result).hat = some hat ⦄
+
+/-- info: 'keystore2.enforcements.AuthRequest.timestamp_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ Arc,
+ Arc.new,
+ std.sync.mpsc.Receiver,
+ Mutex,
+ Mutex.new] -/
+#guard_msgs (whitespace := lax) in
+#print axioms timestamp_spec
 
 end keystore2.enforcements.AuthRequest
 
@@ -400,6 +1101,36 @@ recall get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
         (∀ re, Receiver.recv r = ok (.Err re) →
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.other)) ⦄
 
+/-- info: 'keystore2.enforcements.AuthRequest.get_auth_tokens_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.fmt.Arguments.from_str_nonconst,
+ Receiver,
+ PoisonError,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ Receiver.recv,
+ Mutex,
+ MutexGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ Mutex.lock,
+ RecvError.Insts.CoreFmtDebug.fmt,
+ RecvError.Insts.CoreFmtDisplay.fmt,
+ PoisonError.Insts.CoreFmtDebug.fmt,
+ CoreOpsDerefDeref.deref,
+ CoreOpsDerefDerefMut.deref_mut,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.KEY_USER_NOT_AUTHENTICATED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_auth_tokens_spec
+
 end keystore2.enforcements.AuthRequest
 
 namespace keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault
@@ -419,6 +1150,22 @@ recall default_spec
       ∃ m, result = { map_and_cleanup_counter := m } ∧
         ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄
 
+/-- info: 'keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.sync.Weak,
+ RandomState,
+ std.sync.mpsc.Receiver,
+ HashMap,
+ Mutex,
+ HashMapKVRandomStateGlobal.new,
+ Mutex.new,
+ RandomState.Insts.CoreDefaultDefault.default] -/
+#guard_msgs (whitespace := lax) in
+#print axioms default_spec
+
 end keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault
 
 namespace keystore2.enforcements.TokenReceiver
@@ -431,6 +1178,19 @@ recall is_obsolete_spec (self : TokenReceiver)
     (hup : Weak.upgrade globalAllocClone self.req = ok o) :
     is_obsolete self ⦃ (result : Bool) =>
       result = o.isNone ⦄
+
+/-- info: 'keystore2.enforcements.TokenReceiver.is_obsolete_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ Arc,
+ Weak,
+ Weak.upgrade,
+ std.sync.mpsc.Receiver,
+ std.sync.poison.mutex.Mutex] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_obsolete_spec
 
 end keystore2.enforcements.TokenReceiver
 
@@ -458,9 +1218,54 @@ recall after_finish_spec (root : anyhow.Error → ErrRoot)
         (∀ e, afterFinishOnce.call_once key_id c = ok (.Err e) →
           ∃ e', result = .Err e' ∧ root e' = root e)) ⦄
 
+/-- info: 'keystore2.enforcements.AuthInfo.after_finish_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms after_finish_spec
+
 end keystore2.enforcements.AuthInfo
 
-namespace keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+namespace keystore2.enforcements.AuthInfo.after_finish.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open Keystore2Verify.Enforcements
@@ -490,7 +1295,38 @@ recall call_once_spec (walks : anyhow.Error → Prop)
       (∀ c', (run.first kd key_id).branch = .failed c' →
         ∃ e, result = .Err e ∧ walks e ∧ root e = c') ⦄
 
-end keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+/-- info: 'keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.new,
+ std.path.Path,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
+
+end CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+end keystore2.enforcements.AuthInfo.after_finish.closure.Insts
 
 namespace keystore2.enforcements.AuthInfo
 open Aeneas Aeneas.Std Result
@@ -528,6 +1364,42 @@ recall get_auth_tokens_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
       (∀ hat, self.state = TimeStampRequired hat →
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ⦄
 
+/-- info: 'keystore2.enforcements.AuthInfo.get_auth_tokens_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.fmt.Arguments.from_str_nonconst,
+ std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.sync.mpsc.Receiver.recv,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.mutex.MutexGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.CoreCloneClone.clone,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.sync.poison.mutex.Mutex.lock,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDebug.fmt,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDisplay.fmt,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDeref.deref,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDerefMut.deref_mut,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.KEY_USER_NOT_AUTHENTICATED,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone.clone,
+ android_hardware_security_secureclock.aidl.android.hardware.security.secureclock.TimeStampToken.TimeStampToken.Insts.CoreCloneClone.clone] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_auth_tokens_spec
+
 recall before_update_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
     (htoken : ∀ hat tst, self.state = Token hat tst →
       AuthTokenCloneSpec ∧ OptionTimeStampCloneSpec)
@@ -556,6 +1428,42 @@ recall before_update_spec (root : anyhow.Error → ErrRoot) (self : AuthInfo)
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ∧
       (∀ hat, self.state = TimeStampRequired hat →
         ∃ e, result = (.Err e, self) ∧ root e = ErrRoot.ks (error.Error.Km (-26)#i32)) ⦄
+
+/-- info: 'keystore2.enforcements.AuthInfo.before_update_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.fmt.Arguments.from_str_nonconst,
+ std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.sync.mpsc.Receiver.recv,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.mutex.MutexGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.CoreCloneClone.clone,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.sync.poison.mutex.Mutex.lock,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDebug.fmt,
+ std.sync.mpsc.RecvError.Insts.CoreFmtDisplay.fmt,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDeref.deref,
+ std.sync.poison.mutex.MutexGuard.Insts.CoreOpsDerefDerefMut.deref_mut,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.KEY_USER_NOT_AUTHENTICATED,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthToken.HardwareAuthToken.Insts.CoreCloneClone.clone,
+ android_hardware_security_secureclock.aidl.android.hardware.security.secureclock.TimeStampToken.TimeStampToken.Insts.CoreCloneClone.clone] -/
+#guard_msgs (whitespace := lax) in
+#print axioms before_update_spec
 
 end keystore2.enforcements.AuthInfo
 
@@ -596,6 +1504,33 @@ recall default_spec
         users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
         (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄
 
+/-- info: 'keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ RandomState,
+ std.sync.mpsc.Receiver,
+ HashMap,
+ HashSet,
+ condvar.Condvar,
+ mutex.Mutex,
+ rwlock.RwLock,
+ alloc.sync.Arc.Insts.CoreDefaultDefault.default,
+ core.option.Option.Insts.CoreDefaultDefault.default,
+ HashMapKVRandomStateGlobal.new,
+ mutex.Mutex.new,
+ RandomState.Insts.CoreDefaultDefault.default,
+ HashMapKVSGlobal.Insts.CoreDefaultDefault.default,
+ HashSetTSGlobal.Insts.CoreDefaultDefault.default,
+ mutex.Mutex.Insts.CoreDefaultDefault.default,
+ rwlock.RwLock.Insts.CoreDefaultDefault.default] -/
+#guard_msgs (whitespace := lax) in
+#print axioms default_spec
+
 end keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault
 
 namespace keystore2.enforcements.Enforcements
@@ -621,6 +1556,30 @@ recall install_confirmation_token_receiver_spec (self : Enforcements)
       ⦃ (result : Unit) =>
       result = () ⦄
 
+/-- info: 'keystore2.enforcements.Enforcements.install_confirmation_token_receiver_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ PoisonError,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ condvar.Condvar,
+ Mutex,
+ MutexGuard,
+ rwlock.RwLock,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ Mutex.lock,
+ PoisonError.Insts.CoreFmtDebug.fmt,
+ CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms install_confirmation_token_receiver_spec
+
 end keystore2.enforcements.Enforcements
 
 namespace keystore2.enforcements.Enforcements
@@ -636,6 +1595,19 @@ recall is_given_time_passed_spec (nanos : SystemTime → Int)
     (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
       result = false ⦄
+
+/-- info: 'keystore2.enforcements.Enforcements.is_given_time_passed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ Duration,
+ SystemTime,
+ SystemTimeError,
+ Duration.as_millis,
+ SystemTime.UNIX_EPOCH,
+ SystemTime.duration_since,
+ SystemTime.now] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_given_time_passed_spec
 
 end keystore2.enforcements.Enforcements
 
@@ -656,6 +1628,36 @@ recall set_device_locked_spec (self : Enforcements) (user : utils.AndroidUserId)
     (hins : device_locked_status = false → ∃ r, userSetInsert hs user = ok r) :
     set_device_locked self user device_locked_status ⦃ (result : Unit) =>
       result = () ⦄
+
+/-- info: 'keystore2.enforcements.Enforcements.set_device_locked_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ I32.Insts.CoreHashHash.hash,
+ std.hash.random.DefaultHasher,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ PoisonError,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ condvar.Condvar,
+ Mutex,
+ MutexGuard,
+ rwlock.RwLock,
+ std.collections.hash.set.HashSet.insert,
+ std.collections.hash.set.HashSet.remove,
+ Mutex.lock,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.finish,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.write,
+ std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher.build_hasher,
+ PoisonError.Insts.CoreFmtDebug.fmt,
+ CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms set_device_locked_spec
 
 end keystore2.enforcements.Enforcements
 
@@ -680,6 +1682,28 @@ recall register_op_auth_receiver_spec (obs : AddReceiverObs)
         (obs.after self.op_auth_map challenge recv) challenge recv
         (obs.obsolete self.op_auth_map challenge recv) ⦄
 
+/-- info: 'keystore2.enforcements.Enforcements.register_op_auth_receiver_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ TokenReceiverMap.add_receiver,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ PoisonError,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ condvar.Condvar,
+ Mutex,
+ MutexGuard,
+ rwlock.RwLock,
+ Mutex.lock] -/
+#guard_msgs (whitespace := lax) in
+#print axioms register_op_auth_receiver_spec
+
 end keystore2.enforcements.Enforcements
 
 namespace keystore2.enforcements.Enforcements
@@ -703,6 +1727,15 @@ recall super_encryption_required_spec (domain : Domain.Domain)
       (∀ f, flags = some f → (f &&& k) ≠ 0#i32 → result = SuperEncryptionType.None) ∧
       ((∀ f, flags = some f → (f &&& k) = 0#i32) →
         result = superEncChoose isApp key_parameters.val (0, SuperEncryptionType.None)) ⦄
+
+/-- info: 'keystore2.enforcements.Enforcements.super_encryption_required_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ IKeystoreSecurityLevel.KEY_FLAG_AUTH_BOUND_WITHOUT_CRYPTOGRAPHIC_LSKF_BINDING,
+ Domain.Domain.APP,
+ Domain.Domain.Insts.CoreCmpPartialEqDomain.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms super_encryption_required_spec
 
 end keystore2.enforcements.Enforcements
 
@@ -742,6 +1775,55 @@ recall get_auth_tokens_spec (root : anyhow.Error → ErrRoot)
         (o' = none → NoMatchingAuthToken root detail result) ∧
         (∀ e, o' = some e → AuthTokenWithTimestamp root challenge e result)) ⦄
 
+/-- info: 'keystore2.enforcements.Enforcements.get_auth_tokens_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ get_timestamp_token,
+ globals.DB,
+ rusqlite.Connection,
+ utils.get_current_time_in_milliseconds,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ core.cell.RefCell.borrow,
+ core.fmt.Arguments.from_str_nonconst,
+ core.fmt.Formatter.debug_tuple_field2_finish,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ binder.ExceptionCode.Insts.CoreFmtDebug.fmt,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.NO_AUTH_TOKEN_FOUND,
+ HardwareAuthenticatorType.HardwareAuthenticatorType.ANY,
+ android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_auth_tokens_spec
+
 end keystore2.enforcements.Enforcements
 
 namespace keystore2.enforcements.Enforcements
@@ -755,6 +1837,37 @@ recall get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
     (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
     get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
       result = o.map (fun e => e.time_received) ⦄
+
+/-- info: 'keystore2.enforcements.Enforcements.get_last_auth_time_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_last_auth_time_spec
 
 end keystore2.enforcements.Enforcements
 
@@ -791,5 +1904,43 @@ recall find_auth_token_spec {F : Type}
       ∀ x, result = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
         ∀ y ∈ tokens pd, hfn.call p y = ok true →
           y.time_received.val ≤ x.time_received.val ⦄
+
+/-- info: 'keystore2.enforcements.Enforcements.find_auth_token_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ globals.DB,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms find_auth_token_spec
 
 end keystore2.enforcements.Enforcements

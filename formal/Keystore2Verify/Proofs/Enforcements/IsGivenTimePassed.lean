@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Specs.Defs.Database
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
@@ -27,7 +32,8 @@ millisecond value of `given_time : Std.I64` is `given_time.val % 2 ^ 64`. For an
 to `Std.I64.max` ms after the epoch, comparing `duration.as_millis()` against `given_time as u128`
 agrees with comparing `nanos st / 1000000` against `given_time.val % 2 ^ 64`. -/
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
 
 boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
 I3).
@@ -87,7 +93,8 @@ theorem is_given_time_passed_inclusive (nanos : SystemTime → Int)
     rw [h128, h64]
     exact decide_eq_decide.mpr (by omega)
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
 
 boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
 I3).
@@ -151,7 +158,8 @@ open Keystore2Verify Keystore2Verify.Enforcements
 open std.time
 open core.time
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::is_given_time_passed`**
 
 boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
 I3).

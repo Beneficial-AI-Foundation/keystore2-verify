@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -18,7 +23,8 @@ open std.sync.poison.mutex
 open MutexGuard.Insts
 open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::set_device_locked`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::set_device_locked`**
 
 dropped write: the user is removed from or inserted into the set of unlocked users through
 the mutex guard (enforcements.rs:719-725); the translation discards the new set (idealisation

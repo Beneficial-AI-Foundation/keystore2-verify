@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Proofs.Enforcements.FindAuthToken
@@ -38,7 +43,8 @@ open Keystore2Verify Keystore2Verify.Enforcements
 open get_last_auth_time.closure.Insts renaming
   CoreOpsFunctionFnTupleShared2AuthTokenEntryBool → lastAuthPredicate
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_last_auth_time`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::get_last_auth_time`**
 
 conditional: if the search for a token that satisfies `(sid, auth_type)` returns `o`,
 `get_last_auth_time` returns the time at which the entry of `o` was received: `None` when the

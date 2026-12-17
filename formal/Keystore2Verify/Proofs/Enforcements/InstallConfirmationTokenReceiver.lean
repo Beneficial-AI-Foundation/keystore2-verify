@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
@@ -20,7 +25,9 @@ open std.sync.poison.mutex
 open MutexGuard.Insts
 open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::install_confirmation_token_receiver`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::
+install_confirmation_token_receiver`**
 
 dropped write: the receiver is stored in the slot through the mutex guard
 (enforcements.rs:395); the translation discards that write (idealisation I2), and no
