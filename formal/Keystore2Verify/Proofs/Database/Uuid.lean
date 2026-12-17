@@ -64,8 +64,9 @@ open Keystore2Verify.Database
 
 /-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::Uuid}::cmp`**
 
-conditional: `cmp` returns the lexicographic order of the 16 bytes. Hypothesis:
-`ArrayU8Cmp16Spec` (assumption about the `cmp` of byte arrays). -/
+conditional: `cmp` returns the lexicographic order of the 16 bytes. Because `[u8; 16]` `Ord::cmp`
+is left opaque by extraction, the lexicographic ordering comes directly from its contract
+(`ArrayU8Cmp16Spec`). Hypothesis: `ArrayU8Cmp16Spec` (contract for opaque `[u8; 16]` `Ord::cmp`). -/
 @[step]
 theorem cmp_spec (self other : database.Uuid) (h : ArrayU8Cmp16Spec) :
     cmp self other ⦃ (result : Ordering) =>

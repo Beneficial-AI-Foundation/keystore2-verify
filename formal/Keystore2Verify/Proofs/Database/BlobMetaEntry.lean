@@ -227,12 +227,14 @@ kind whose name, seen through `colName`, is not valid UTF-8. The private decoder
 column 1 of `SELECT tag, data` (ASCII column name `data`, database.rs:244, 256), so the panic of
 `SqlField::get` on a column name that is not valid UTF-8 is unreachable on its callers (see the
 generic `sql_field_get_invalid_type_panics` in `DatabaseUtils/SqlField.lean`).
-Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread` holds, for
-the number of a variant, the component of `RowGetSpec` at the type of the read (the errors that
-`Row::get` builds at this type have no source, so their cause chain can be walked: `walksSql`) and,
-when the index is a column of the row, the assumption about the `column_result` of that type
-(`EncryptedByFromSqlContract`, `VecU8FromSqlSpec`, `UuidFromSqlContract` or
-`I32FromSqlSpec`);
+Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread`
+(`BlobMetaRowReadContract`) holds, for the number of a variant, the component of `RowGetSpec` for
+opaque `rusqlite::Row::get` at the type of the read (the errors that `Row::get` builds at this type
+have no source, so their cause chain can be walked: `walksSql`) and, when the index is a column of
+the row, the contract for the opaque `FromSql::column_result` decoder of that type
+(`EncryptedByFromSqlContract` for tag 0 `EncryptedBy::column_result`, `VecU8FromSqlSpec`,
+`UuidFromSqlContract` for tag 4 `Uuid::column_result`, or `I32FromSqlSpec`), from which the
+per-column decoding results come;
 `hctx` holds, when the read returns `Ok v`, that `with_context` returns `Ok v`
 (`MetadataContextKeepsOk`; the closure is not called), and, when the read fails (the conditions of
 the `Err` case below), `RusqliteWithContextAssumption` at its call of `with_context` with the same

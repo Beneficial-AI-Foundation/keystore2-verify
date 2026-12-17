@@ -186,11 +186,13 @@ UTF-8. The private decoder is called only on column 1 of `SELECT tag, data` (ASC
 `data`, database.rs:168, 182), so the panic of `SqlField::get` on a column name that is not valid
 UTF-8 is unreachable on its callers (see the generic `sql_field_get_invalid_type_panics` in
 `DatabaseUtils/SqlField.lean`).
-Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread` holds, for
-the number of a variant, the component of `RowGetSpec` at the type of the read (the errors that
-`Row::get` builds at this type have no source, so their cause chain can be walked: `walksSql`) and,
-when the index is a column of the row, the assumption about the `column_result` of that type
-(`DateTimeFromSqlContract` or `VecU8FromSqlSpec`);
+Hypotheses, each only on the runs that make the call, grouped in three bundles: `hread`
+(`KeyMetaRowReadContract`) holds, for the number of a variant, the component of `RowGetSpec` for
+opaque `rusqlite::Row::get` at the type of the read (the errors that `Row::get` builds at this type
+have no source, so their cause chain can be walked: `walksSql`) and, when the index is a column of
+the row, the contract for the opaque `FromSql::column_result` decoder of that type
+(`DateTimeFromSqlContract` for `DateTime::column_result` or `VecU8FromSqlSpec`), from which the
+per-column decoding results come;
 `hctx` holds, when the read returns `Ok v`, that `with_context` returns `Ok v`
 (`MetadataContextKeepsOk`; the closure is not called), and, when the read fails (the conditions of
 the `Err` case below), `RusqliteWithContextAssumption` at its call of `with_context` with the same

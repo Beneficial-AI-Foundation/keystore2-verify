@@ -373,10 +373,12 @@ open std.time
 conditional: the closure `|d| now.checked_sub(d)` that `try_into` passes to `Option::and_then`
 on the earlier branch (database.rs:463), called at its translated `call_once` with the captured
 clock reading `c` and any duration `tupled_args`, returns `Some` of the time `tupled_args` before
-`c` when that time is in the range of a Unix `SystemTime`, and `None` otherwise. The closure goes
+`c` when that time is in the range of a Unix `SystemTime`, and `None` otherwise. Because
+`SystemTime::checked_sub` is left opaque by extraction, the result comes directly from its contract
+(`SystemTimeCheckedSubSpec`). The closure goes
 to the opaque `and_then`, so it has its own statement; `OptionAndThenSpec` (a hypothesis of
-`try_into_spec` on that branch) is the assumption about that call. Hypothesis: the assumption
-about `SystemTime::checked_sub` (`SystemTimeCheckedSubSpec`).
+`try_into_spec` on that branch) is the assumption about that call. Hypothesis: the contract for
+opaque `SystemTime::checked_sub` (`SystemTimeCheckedSubSpec`).
 Intent: the comment database.rs:460 (`then = now - (now_epoch - then_epoch)`) and the error
 `TimeArithmetic` (database.rs:410-412: checked time arithmetic failed), which `ok_or` returns for
 `None` (database.rs:464). -/
