@@ -1,4 +1,6 @@
 import Keystore2Verify.Specs.Defs.AuditLog
+import Keystore2Verify.Proofs.AuditLog.KeyOwner
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 namespace Keystore2Verify.AuditLog
 open Aeneas Aeneas.Std Result keystore2
@@ -58,3 +60,58 @@ theorem log_key_deleted_event (obs : AuditEnqueueObs) (occ : Nat)
     rwa [htag, hkey, happ, hsucc] at hfresh
   · intro e hfail
     exact h3 210026#u32 key calling_app success hdom e hfail
+
+end Keystore2Verify.AuditLog
+
+namespace keystore2.audit_log
+open Aeneas Aeneas.Std Result
+open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.AuditLog
+
+/-- **Spec theorem for `keystore2::audit_log::log_key_deleted`**
+
+boundary(audit_log::log_key_event): `log_key_event` is left opaque by extraction, so the enqueue
+postcondition (`FreshAuditEnqueue`) comes from its contract (`LogKeyEventContract obs occ`), while
+`log_key_deleted` proves the forwarding of `TAG_KEY_DESTROYED` (`210026`), `key`, `calling_app`,
+and `success`, and `key_owner_spec` determines the encoded owner `o`. The audit queue and backend
+delivery are ambient state not represented in the model (idealisation I9).
+conditional: for a key of domain `APP` (0) or `SELINUX` (2), when `log_key_event` returns on tag
+`210026`, `key`, `calling_app`, and `success` at call occurrence `occ` of `obs`,
+`log_key_deleted` returns `()` and enqueues a fresh low-priority security audit job with tag
+`210026` and the owner `o` encoded by `key_owner` (`o.bv = calling_app.bv` for `APP`;
+`o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32` and `o.val < 0` for `SELINUX`).
+Intent: audit_log.rs:28, 55-58 (`log_key_deleted` forwards `TAG_KEY_DESTROYED` = 210026 to
+`log_key_event` to log key deletion events to the NIAP audit log). -/
+@[step]
+theorem log_key_deleted_spec (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool)
+    (obs : AuditEnqueueObs) (occ : Nat)
+    (hc : LogKeyEventContract obs occ)
+    (hocc : HasCallArgs obs occ 210026#u32 key calling_app success)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hret : log_key_event 210026#u32 key calling_app success ⦃ fun _ => True ⦄) :
+    log_key_deleted key calling_app success ⦃ (result : Unit) =>
+      result = () ∧
+      ∃ o : Std.I32,
+        (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
+        (key.domain = 2#i32 →
+          o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        FreshAuditEnqueue obs occ 210026#u32 key calling_app success o ⦄ := by
+  unfold log_key_deleted TAG_KEY_DESTROYED
+  step with Keystore2Verify.StepAdapters.spec_with_eq hret as ⟨hr⟩
+  let c : Std.I32 := ⟨calling_app.bv⟩
+  have hown : key_owner key.domain key.nspace c ⦃ (o : Std.I32) =>
+      (key.domain = 0#i32 → o = c) ∧
+      (key.domain = 2#i32 → o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+      (key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → o = 0#i32) ⦄ :=
+    key_owner_spec key.domain key.nspace c
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+  obtain ⟨o, ho, happ, hsel, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hown
+  refine ⟨o, fun h0 => by rw [happ h0], hsel, ?_⟩
+  have hev := (log_key_deleted_event obs occ hc key calling_app success hocc hdom c o rfl ho).1
+  exact hev (by unfold log_key_deleted TAG_KEY_DESTROYED; exact hr)
+
+end keystore2.audit_log
