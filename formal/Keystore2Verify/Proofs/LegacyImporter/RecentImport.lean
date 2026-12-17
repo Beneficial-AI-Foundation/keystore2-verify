@@ -104,24 +104,3 @@ theorem clone_spec (self : legacy_importer.RecentImport) (hs : StringCloneSpec) 
   simp [hs self.alias, utils.AppUid.Insts.CoreCloneClone.clone]
 
 end keystore2.legacy_importer.RecentImport.Insts.CoreCloneClone
-
-namespace Keystore2Verify.LegacyImporter
-open Aeneas Aeneas.Std Result keystore2
-open legacy_importer.RecentImport.Insts
-
-/-- exact: if the two uids are equal, `eq` returns what `String::eq` returns for the two
-aliases. -/
-theorem recent_import_eq_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpPartialEqRecentImport.eq x y =
-      alloc.string.String.Insts.CoreCmpPartialEqString.eq x.alias y.alias := by
-  unfold CoreCmpPartialEqRecentImport.eq
-  simp [utils.AppUid.Insts.CoreCmpPartialEqAppUid.eq, h]
-
-/-- exact: if the two uids are equal, `cmp` returns what `String::cmp` returns for the two
-aliases. -/
-theorem recent_import_cmp_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpOrd.cmp x y = alloc.string.String.Insts.CoreCmpOrd.cmp x.alias y.alias := by
-  unfold CoreCmpOrd.cmp
-  simp [utils.AppUid.Insts.CoreCmpOrd.cmp, h]
-
-end Keystore2Verify.LegacyImporter

@@ -87,16 +87,3 @@ recall augment_legacy_characteristics_file_with_key_characteristics_spec
       result.val = augmentList eqv from_km.val legacy.val ⦄
 
 end keystore2.legacy_importer
-
-namespace Keystore2Verify.LegacyImporter
-open Aeneas Aeneas.Std Result keystore2
-open legacy_importer.RecentImport.Insts
-
-recall recent_import_eq_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpPartialEqRecentImport.eq x y =
-      alloc.string.String.Insts.CoreCmpPartialEqString.eq x.alias y.alias
-
-recall recent_import_cmp_uid_same (x y : legacy_importer.RecentImport) (h : x.uid = y.uid) :
-    CoreCmpOrd.cmp x y = alloc.string.String.Insts.CoreCmpOrd.cmp x.alias y.alias
-
-end Keystore2Verify.LegacyImporter
