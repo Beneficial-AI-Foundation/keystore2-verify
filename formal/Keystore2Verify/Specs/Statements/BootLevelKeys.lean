@@ -42,14 +42,14 @@ recall boot_level_eq (a b : BootLevel) :
     ∃ r, bootLevelEq a b = ok r ∧ (r = true ↔ a.val = b.val)
 
 /-- info: 'Keystore2Verify.BootLevelKeys.boot_level_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms boot_level_eq
 
 recall boot_level_cmp (a b : BootLevel) :
     bootLevelCmp a b = ok (compare a.val b.val)
 
 /-- info: 'Keystore2Verify.BootLevelKeys.boot_level_cmp' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms boot_level_cmp
 
 recall boot_level_partial_cmp (a b : BootLevel) :
