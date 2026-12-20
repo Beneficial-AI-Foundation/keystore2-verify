@@ -43,19 +43,8 @@ theorem db_tag_spec (self : database.BlobMetaEntry) :
       database.BlobMetaData.MaxBootLevel, blobMetaEntryRank] <;>
     step*
 
-@[local step]
-private lemma from_residual_same_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) (.Err e) ⦃ (res : core.result.Result T E) => res = .Err e ⦄ := by
-  unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-  dsimp only [core.convert.FromSame]
-  step*
-
-@[local step]
-private lemma adhoc_kind_default_spec {T : Type} (x : T) :
-    anyhow.kind.AdhocKind.anyhow_kind.default x ⦃ _ => True ⦄ := by
-  unfold anyhow.kind.AdhocKind.anyhow_kind.default
-  step*
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_err_spec
+  Keystore2Verify.StepAdapters.adhoc_kind_default_spec
 
 private lemma meta_msg_ok (hfs : CoreFmtArgumentsFromStrNonconstSpec)
     (hfmt : AllocFmtFormatSpec) (field : MetadataMessage) :

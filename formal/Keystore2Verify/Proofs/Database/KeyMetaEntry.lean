@@ -138,14 +138,9 @@ private lemma sqlField_get_vecU8_spec (data : database.utils.SqlField)
       exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hnot, hw, hr⟩
 
 attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_err_spec
+  Keystore2Verify.StepAdapters.adhoc_kind_default_spec
 
 open Keystore2Verify.StepAdapters (with_context_ok_spec with_context_err_spec)
-
-@[local step]
-private theorem adhoc_kind_default_spec {T : Type} (x : T) :
-    anyhow.kind.AdhocKind.anyhow_kind.default x ⦃ _ => True ⦄ := by
-  unfold anyhow.kind.AdhocKind.anyhow_kind.default
-  step*
 
 @[local step]
 private theorem adhoc_new_spec {root : anyhow.Error → ErrRoot} (h : AnyhowAdhocNewSpec root)

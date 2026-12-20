@@ -103,8 +103,8 @@ theorem partial_cmp_spec (self other : database.DateTime) :
 
 end keystore2.database.DateTime.Insts.CoreCmpPartialOrdDateTime
 
-attribute [local step] Keystore2Verify.StepAdapters.result_branch_ok_spec
-  Keystore2Verify.StepAdapters.result_branch_err_spec
+attribute [local step] Aeneas.Std.core.result.Result.Insts.CoreOpsTry.branch_Ok.spec
+  Aeneas.Std.core.result.Result.Insts.CoreOpsTry.branch_Err.spec
 
 open Aeneas Aeneas.Std Result keystore2 in
 @[local step]
