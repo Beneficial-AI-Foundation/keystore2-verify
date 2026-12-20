@@ -32,13 +32,7 @@ open raw_device.KeyMintDevice renaming get → kmGet, get_or_none → kmGetOrNon
 open rustutils.android.system_properties renaming read → readProperty,
   PropertyWatcherError → PropWatchErr
 
-/-- On an error `x` that `ctx` keeps, `ctx (.Err x) c` is a triple that also gives the equation. -/
-private theorem ctx_err_spec {T C : Type}
-    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
-    {root : anyhow.Error → ErrRoot} {x : anyhow.Error} (h : CtxKeeps ctx root (.Err x)) (c : C) :
-    ctx (.Err x) c
-      ⦃ r1 => ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ :=
-  (h c).elim fun e he => spec_of_ok he.1 ⟨he.1, e, rfl, he.2⟩
+open Keystore2Verify.StepAdapters (ctx_err_spec)
 
 /-! `get_level_zero_key_km_and_strategy` picks the KeyMint device that protects the level 0 key
 and the strategy that keeps later boot stages from using it. The property
