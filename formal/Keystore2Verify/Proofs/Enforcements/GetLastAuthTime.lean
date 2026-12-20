@@ -13,10 +13,10 @@ import Keystore2Verify.Proofs.Enforcements.FindAuthToken
 
 `get_last_auth_time` returns the time at which the latest token for a secure user ID and an
 authenticator type was received, or `None` when no token matches. The primary `@[step]` spec
-composes with `find_auth_token_spec`, `get_last_auth_time_predicate`, and
-`AuthTokenEntry.satisfies_spec` to tie the result directly to the stored per-boot token set; the
-search-outcome projection (`get_last_auth_time_of_find`) and search failure
-(`get_last_auth_time_search_fails`) stay as plain theorems.
+(`get_last_auth_time_spec`) obtains the search equation from `find_auth_token_spec`,
+`get_last_auth_time_predicate`, and `AuthTokenEntry.satisfies_spec`, and delegates the `Option.map`
+receipt-time projection to `get_last_auth_time_of_find`; `get_last_auth_time_of_find` and search
+failure (`get_last_auth_time_search_fails`) stay as plain theorems.
 
 Source: "keystore2/src/enforcements.rs"
 -/
@@ -90,9 +90,12 @@ boundary(Arc::deref, PerbootDB::find_auth_token_entry): the statement pins the p
 behind the shared `Arc` of the thread-local database `kd`, and reads the process-wide token set
 through `tokens` (one read, idealisation I3). `PerbootDB::find_auth_token_entry` is left opaque by
 extraction, so the search property (`None` vs. newest matching entry) comes from its contract
-(`FindAuthTokenEntryContract tokens`), composed with `find_auth_token_spec`,
-`find_auth_token_closure_search`, `get_last_auth_time_predicate`, and
-`AuthTokenEntry.satisfies_spec`.
+(`FindAuthTokenEntryContract tokens`) via `find_auth_token_spec` (with
+`find_auth_token_closure_search` as a parallel result about the inner closure),
+`get_last_auth_time_predicate`, and `AuthTokenEntry.satisfies_spec`. The proof obtains the search
+equation from `find_auth_token_spec` and delegates the receipt-time projection to
+`get_last_auth_time_of_find` (so `get_last_auth_time_spec` depends on `get_last_auth_time_of_find`,
+not the other way round).
 conditional: for the token set `tokens pd` that the search reads, `get_last_auth_time` returns
 `None` exactly when no stored token matches `(sid, auth_type)` (either `userId = sid` or
 `authenticatorId = sid`, and `auth_type &&& authenticatorType ≠ 0`), and `Some t` only when `t` is
@@ -177,23 +180,18 @@ theorem get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
     | true =>
       simp only [ok.injEq, Bool.true_eq_false, false_iff, not_not]
       exact hb_iff.mp rfl
-  unfold get_last_auth_time
-  step with find_auth_token_spec lastAuthPredicate (sid, auth_type) AuthTokenPredicate.bySid
-    cell hwith lk c r kd pd tokens hdb hcell hb hd hpd hfind htot as ⟨o, hnone, hsome⟩
+  obtain ⟨o, hfind_eq, hnone, hsome⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (find_auth_token_spec lastAuthPredicate (sid, auth_type) AuthTokenPredicate.bySid
+      cell hwith lk c r kd pd tokens hdb hcell hb hd hpd hfind htot)
+  refine WP.spec_mono (get_last_auth_time_of_find self sid auth_type o hfind_eq) ?_
+  intro result hres
+  subst hres
   cases o with
   | none =>
-    unfold core.option.Option.map
-    step*
-    refine ⟨⟨fun _ x hx => (hfalse x).mp (hnone.mp rfl x hx), fun _ => trivial⟩, ?_⟩
+    refine ⟨⟨fun _ x hx => (hfalse x).mp (hnone.mp rfl x hx), fun _ => rfl⟩, ?_⟩
     intro t ht
     cases ht
   | some e =>
-    unfold core.option.Option.map
-    dsimp only
-    unfold
-      get_last_auth_time.closure_1.Insts.CoreOpsFunctionFnOnceTupleAuthTokenEntryBootTime.call_once
-      database.AuthTokenEntry.impl.time_received
-    step*
     obtain ⟨he_mem, he_true, he_max⟩ := hsome e rfl
     obtain ⟨he_sid, he_ty⟩ := (htrue e).mp he_true
     refine ⟨⟨fun h => (Option.some_ne_none _ h).elim,
