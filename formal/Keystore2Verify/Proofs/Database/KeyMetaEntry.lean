@@ -137,25 +137,9 @@ private lemma sqlField_get_vecU8_spec (data : database.utils.SqlField)
           alloc.vec.VecU8.Insts.RusqliteTypesFrom_sqlFromSql (idx, row) = ok (.Err e) := he
       exact Keystore2Verify.SpecStyle.spec_of_ok hget ⟨hnot, hw, hr⟩
 
-@[local step]
-private theorem result_branch_ok_spec {T E : Type} (v : T) :
-    core.result.Result.Insts.CoreOpsTry.branch (.Ok v : core.result.Result T E)
-      ⦃ cf => cf = .Continue v ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_err_spec
 
-@[local step]
-private theorem result_branch_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry.branch (.Err e : core.result.Result T E)
-      ⦃ cf => cf = .Break (.Err e) ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
-
-@[local step]
-private theorem from_residual_same_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
-      (core.convert.FromSame E) (.Err e) ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
-  unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-    core.convert.FromSame core.convert.FromSame.from
-  step*
+open Keystore2Verify.StepAdapters (with_context_ok_spec with_context_err_spec)
 
 @[local step]
 private theorem adhoc_kind_default_spec {T : Type} (x : T) :
@@ -172,29 +156,6 @@ private theorem adhoc_new_spec {root : anyhow.Error → ErrRoot} (h : AnyhowAdho
   obtain ⟨e, he, hroot⟩ := h a s
   exact Keystore2Verify.SpecStyle.spec_of_ok he hroot
 
-private theorem with_context_ok_spec {T : Type} {inst : rusqlite.types.from_sql.FromSql T}
-    {field : MetadataMessage} {data : database.utils.SqlField} {v : T}
-    (hok : MetadataContextKeepsOk inst field data)
-    (hget : database.utils.SqlField.get inst data = ok (.Ok v)) :
-    core.result.Result.Insts.AnyhowContext.with_context
-      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Ok v) ()
-      ⦃ (r : core.result.Result T anyhow.Error) => r = .Ok v ⦄ :=
-  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hok v hget)
-
-private theorem with_context_err_spec {T : Type} {walksSql : rusqlite.error.Error → Prop}
-    {rootSql : rusqlite.error.Error → ErrRoot} {root : anyhow.Error → ErrRoot}
-    {field : MetadataMessage} {e0 : rusqlite.error.Error}
-    (hctx : RusqliteWithContextAssumption (T := T) walksSql rootSql root field)
-    (hw0 : walksSql e0) (hmsg : field.inst.call_once () () ⦃ _ => True ⦄) :
-    core.result.Result.Insts.AnyhowContext.with_context
-      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Err e0) ()
-      ⦃ (r : core.result.Result T anyhow.Error) =>
-        ∃ e, r = .Err e ∧ root e = rootSql e0 ⦄ := by
-  obtain ⟨s, hs, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hmsg
-  obtain ⟨e, he, hroot⟩ := hctx.2 e0 s hw0 hs
-  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, hroot⟩
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeyMetaEntry}::db_tag`**
 

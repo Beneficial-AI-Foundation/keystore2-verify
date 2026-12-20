@@ -98,18 +98,7 @@ private lemma meta_msg_ok (hfs : CoreFmtArgumentsFromStrNonconstSpec)
   obtain ⟨s, hs, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hspec
   exact ⟨s, hs⟩
 
-private lemma with_context_ok_spec {T : Type} {v : T}
-    {inst : rusqlite.types.from_sql.FromSql T} {field : MetadataMessage}
-    {data : database.utils.SqlField}
-    (hget : database.utils.SqlField.get inst data = ok (.Ok v))
-    (hkeeps : MetadataContextKeepsOk inst field data) :
-    core.result.Result.Insts.AnyhowContext.with_context
-      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Ok v) ()
-      ⦃ r => r = .Ok v ⦄ :=
-  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hkeeps v hget)
-
-private lemma with_context_err_spec {T : Type} {field : MetadataMessage}
+private lemma blob_with_context_err_spec {T : Type} {field : MetadataMessage}
     {walksSql : rusqlite.error.Error → Prop} {rootSql : rusqlite.error.Error → ErrRoot}
     {root : anyhow.Error → ErrRoot} {eSql : rusqlite.error.Error}
     (hw : walksSql eSql) (hroot : rootSql eSql = ErrRoot.other)
@@ -122,8 +111,10 @@ private lemma with_context_err_spec {T : Type} {field : MetadataMessage}
       ⦃ (r : core.result.Result T anyhow.Error) =>
         ∃ e, r = .Err e ∧ root e = ErrRoot.other ⦄ := by
   obtain ⟨msg, hmsg⟩ := meta_msg_ok hfs hfmt field
-  obtain ⟨e, he, hre⟩ := hctx.2 eSql msg hw hmsg
-  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, by rw [hre, hroot]⟩
+  exact Aeneas.Std.WP.spec_mono
+    (Keystore2Verify.StepAdapters.with_context_err_spec hctx hw
+      (Keystore2Verify.SpecStyle.spec_of_ok hmsg trivial))
+    (fun _ ⟨e, he, hr⟩ => ⟨e, he, hr.trans hroot⟩)
 
 private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntry}
     {field : MetadataMessage} {cell : ExternalsMore.RowCells}
@@ -172,7 +163,7 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
         data = ok (.Err eSql) := by
       unfold database.utils.SqlField.get; exact heSql
     have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-    have hctx' := with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
+    have hctx' := blob_with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
     step; subst r_post
     step; subst r1_post
     step; subst cf_post
@@ -189,7 +180,7 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
         unfold database.utils.SqlField.get
         exact ((hrow data.2 data.1).2 v hcell).1 x hx
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-      have hctx' := with_context_ok_spec hget hkeeps
+      have hctx' := Keystore2Verify.StepAdapters.with_context_ok_spec hkeeps hget
       step; subst r_post
       step; subst r1_post
       step; subst cf_post
@@ -210,7 +201,7 @@ private lemma vec_tag_branch {f : alloc.vec.Vec Std.U8 → database.BlobMetaEntr
           data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-      have hctx' := with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
+      have hctx' := blob_with_context_err_spec hw hroot (hctx hnob) (hfs hnob) (hfmt hnob)
       step; subst r_post
       step; subst r1_post
       step; subst cf_post
@@ -325,7 +316,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           database.EncryptedBy.Insts.RusqliteTypesFrom_sqlFromSql data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-      have hctx' := with_context_err_spec hw hroot
+      have hctx' := blob_with_context_err_spec hw hroot
         (hctx.2.2.2.2.2.2.2.1 htag hnn hni) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
       dsimp only [MetadataMessage.inst] at hctx'
       step; subst r_post
@@ -346,7 +337,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           unfold database.utils.SqlField.get
           exact ((hrow data.2 data.1).2 v hcell).1 .Password hcr
         have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-        have hctx' := with_context_ok_spec hget hkeeps
+        have hctx' := Keystore2Verify.StepAdapters.with_context_ok_spec hkeeps hget
         dsimp only [MetadataMessage.inst] at hctx'
         step; subst r_post
         step; subst r1_post
@@ -365,7 +356,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           unfold database.utils.SqlField.get
           exact ((hrow data.2 data.1).2 v hcell).1 (.KeyId i) hcr
         have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-        have hctx' := with_context_ok_spec hget hkeeps
+        have hctx' := Keystore2Verify.StepAdapters.with_context_ok_spec hkeeps hget
         dsimp only [MetadataMessage.inst] at hctx'
         step; subst r_post
         step; subst r1_post
@@ -393,7 +384,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           unfold database.utils.SqlField.get; exact heSql
         have hrej : BlobMetaColumnRejected cell vref 0#i64 data := Or.inl ⟨htag, hnn, hni⟩
         have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-        have hctx' := with_context_err_spec hw hroot
+        have hctx' := blob_with_context_err_spec hw hroot
           (hctx.2.2.2.2.2.2.2.1 htag hnn hni) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
         dsimp only [MetadataMessage.inst] at hctx'
         step; subst r_post
@@ -469,7 +460,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           data = ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-      have hctx' := with_context_err_spec hw hroot
+      have hctx' := blob_with_context_err_spec hw hroot
         (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
       dsimp only [MetadataMessage.inst] at hctx'
       step; subst r_post
@@ -490,7 +481,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             unfold database.utils.SqlField.get
             exact ((hrow data.2 data.1).2 v hcell).1 u hu
           have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-          have hctx' := with_context_ok_spec hget hkeeps
+          have hctx' := Keystore2Verify.StepAdapters.with_context_ok_spec hkeeps hget
           dsimp only [MetadataMessage.inst] at hctx'
           step; subst r_post
           step; subst r1_post
@@ -517,7 +508,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           have hrej : BlobMetaColumnRejected cell vref 4#i64 data :=
             Or.inr (Or.inr (Or.inl ⟨htag, hnob⟩))
           have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-          have hctx' := with_context_err_spec hw hroot
+          have hctx' := blob_with_context_err_spec hw hroot
             (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
           dsimp only [MetadataMessage.inst] at hctx'
           step; subst r_post
@@ -544,7 +535,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
         have hrej : BlobMetaColumnRejected cell vref 4#i64 data :=
           Or.inr (Or.inr (Or.inl ⟨htag, hnob⟩))
         have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-        have hctx' := with_context_err_spec hw hroot
+        have hctx' := blob_with_context_err_spec hw hroot
           (hctx.2.2.2.2.2.2.2.2.2.2.2.1 htag hnob) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
         dsimp only [MetadataMessage.inst] at hctx'
         step; subst r_post
@@ -588,7 +579,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           ok (.Err eSql) := by
         unfold database.utils.SqlField.get; exact heSql
       have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-      have hctx' := with_context_err_spec hw hroot
+      have hctx' := blob_with_context_err_spec hw hroot
         (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
       dsimp only [MetadataMessage.inst] at hctx'
       step; subst r_post
@@ -609,7 +600,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
             unfold database.utils.SqlField.get
             exact ((hrow data.2 data.1).2 v hcell).1 x hx
           have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-          have hctx' := with_context_ok_spec hget hkeeps
+          have hctx' := Keystore2Verify.StepAdapters.with_context_ok_spec hkeeps hget
           dsimp only [MetadataMessage.inst] at hctx'
           step; subst r_post
           step; subst r1_post
@@ -637,7 +628,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
           have hrej : BlobMetaColumnRejected cell vref 6#i64 data :=
             Or.inr (Or.inr (Or.inr ⟨htag, hnoi⟩))
           have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-          have hctx' := with_context_err_spec hw hroot
+          have hctx' := blob_with_context_err_spec hw hroot
             (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
           dsimp only [MetadataMessage.inst] at hctx'
           step; subst r_post
@@ -663,7 +654,7 @@ theorem new_from_sql_spec (db_tag : Std.I64) (data : database.utils.SqlField)
         have hrej : BlobMetaColumnRejected cell vref 6#i64 data :=
           Or.inr (Or.inr (Or.inr ⟨htag, hnoi⟩))
         have hget' := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget
-        have hctx' := with_context_err_spec hw hroot
+        have hctx' := blob_with_context_err_spec hw hroot
           (hctx.2.2.2.2.2.2.2.2.2.2.2.2.2 htag hnoi) (hfmt.1 hrej) (hfmt.2.1 (Or.inl hrej))
         dsimp only [MetadataMessage.inst] at hctx'
         step; subst r_post
