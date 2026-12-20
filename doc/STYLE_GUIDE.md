@@ -270,19 +270,23 @@ on raw file bytes or SQL cells), still use `step` for the monadic plumbing betwe
 Every exported theorem in `formal/Keystore2Verify/Proofs/<Module>/` is restated with `recall`
 in `formal/Keystore2Verify/Specs/Statements/<Module>.lean`.
 
-Immediately after **every** `recall`, add an axiom guard matching:
+Immediately after **every** `recall`, add an axiom guard recording only the dependencies that
+`#print axioms` prints for that declaration (omitting any optional group not reached):
 
 ```lean
-/-- info: '<Full.Qualified.Name>' depends on axioms: [propext,
- Classical.choice, Quot.sound, <extraction axioms if reached>] -/
+/-- info: '<Full.Qualified.Name>' depends on axioms: [<reached standard axioms: propext,
+ Classical.choice, Quot.sound>, <generated bv_decide axioms if reached>,
+ <extraction axioms if reached>] -/
 #guard_msgs (whitespace := lax) in
 #print axioms <name>
 ```
 
-- Hand-written files add no axioms. A guard for a proved statement lists Lean's standard axioms
-  (`propext`, `Classical.choice`, `Quot.sound`), Lean's `bv_decide` axioms where `bv_decide` is
-  used, and the extraction axioms (opaque Rust items declared in `Keystore2Verify.Extraction`)
-  that the proof reaches; external behaviour enters only as named contract hypotheses.
+- Hand-written files add no manually declared `axiom` declarations. A guard for a proved statement
+  lists only the dependencies that `#print axioms` prints for it: the subset of Lean's standard
+  axioms (`propext`, `Classical.choice`, `Quot.sound`) it reaches, any generated `bv_decide` axioms
+  (`_native.bv_decide.ax_*`) where `bv_decide` is used, and the extraction axioms (opaque Rust
+  items declared in `Keystore2Verify.Extraction`) that the proof reaches; external behaviour enters
+  only as named contract hypotheses.
 - Explicitly tracked open statements that still carry `sorry` must also be guarded and show
   `sorryAx` in their `#guard_msgs` block so open obligations remain auditable on every build.
 
