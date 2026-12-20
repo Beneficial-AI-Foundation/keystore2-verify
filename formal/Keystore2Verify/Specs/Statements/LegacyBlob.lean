@@ -1453,6 +1453,20 @@ recall with_retry_interrupted_spec {F T : Type}
 #guard_msgs (whitespace := lax) in
 #print axioms with_retry_interrupted_spec
 
+recall with_retry_interrupted_not_interrupted {F T : Type}
+    (inst : RetryFn F T) (f : F) (y : core.result.Result T IoError)
+    (h : with_retry_interrupted inst f = ok y) :
+    (∃ v, y = .Ok v) ∨
+      ∃ e k, y = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioInterrupted
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.with_retry_interrupted_not_interrupted' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ core.io.error.Error,
+ core.io.error.Error.kind] -/
+#guard_msgs (whitespace := lax) in
+#print axioms with_retry_interrupted_not_interrupted
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
