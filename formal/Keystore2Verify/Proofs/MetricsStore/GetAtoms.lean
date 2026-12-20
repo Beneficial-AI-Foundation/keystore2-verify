@@ -279,13 +279,6 @@ private lemma get_atoms_stored_arm
       subst hi
       exact ⟨v, hres, hv⟩
 
-private theorem from_residual_same_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) (core.result.Result.Err e)
-      ⦃ (r : core.result.Result T E) => r = core.result.Result.Err e ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
-  step*
 
 /-- **Spec theorem for
 `keystore2::metrics_store::{keystore2::metrics_store::MetricsStore}::get_atoms`**
@@ -436,7 +429,7 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
       subst hr
       step as ⟨cf, hcf⟩
       subst hcf
-      step with from_residual_same_spec as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec as ⟨res, hres⟩
       subst hres
       refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
         fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
@@ -472,7 +465,7 @@ theorem get_atoms_spec (root : anyhow.Error → ErrRoot) (drops : watchdog_rs.Wa
           subst hr
           step as ⟨cf, hcf⟩
           subst hcf
-          step with from_residual_same_spec as ⟨res, hres⟩
+          step with Keystore2Verify.StepAdapters.from_residual_same_err_spec as ⟨res, hres⟩
           subst hres
           refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ⟨?_, ?_, ?_, ?_⟩,
             fun h => (by exfalso; revert h; decide), fun h => (by exfalso; apply h; decide)⟩
