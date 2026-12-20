@@ -141,11 +141,10 @@ open Keystore2Verify.Externals
 open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
-/-- boundary(std::fs::rename): pins the source and destination paths built by one of the two
-production filename callbacks (`MakeFilenameClosure`, legacy_blob.rs:1202, 1216) and a final
+/-- boundary(std::fs::rename): pins the source and destination paths built by `inst` and a final
 `NotFound` result of `rename`.
 conditional: on a final `NotFound` error from `rename`, `move_keystore_file_if_exists` returns
-`Ok ()` without moving any file.
+`Ok ()`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4), at legacy_blob.rs:1170,
 with source and destination in the same owning-user directory: `move_keystore_entry` rejects moves
 across Android users (legacy_blob.rs:1189-1191), and both `make_blob_filename` and
@@ -156,7 +155,6 @@ with no side effect when the source does not exist. The test at legacy_blob/test
 exercises the absent-source case. -/
 theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
-    (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
     (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
@@ -165,7 +163,6 @@ theorem move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (hk : ioErrorKind e = ok ioNotFound) :
     move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l =
       ok (.Ok ()) := by
-  have _ := hmk
   open move_keystore_file_if_exists.closure.Insts in
   have hcall : CoreOpsFunctionFnTupleResultTupleError.call
       inst (src, dest) () = ok (.Err e) := by

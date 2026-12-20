@@ -1535,7 +1535,6 @@ open core.ops.function renaming Fn → functionFn
 
 recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
-    (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
     (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
@@ -1549,25 +1548,16 @@ recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
  Quot.sound,
  anyhow.Error,
  alloc.fmt.format,
- encode_alias,
  std.fs.rename,
  std.path.Path,
  std.path.PathBuf,
  Shared0T.Insts.CoreConvertAsRef.as_ref,
- Str.Insts.AllocBorrowToOwnedString.to_owned,
- alloc.string.String.push_str,
  core.fmt.Arguments.from_str_nonconst,
  core.io.error.Error,
- rustutils.android.users.multiuser_get_user_id,
- std.path.PathBuf.push,
- alloc.string.ToString.Blanket.to_string,
  core.io.error.Error.kind,
- alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
  alloc.string.String.Insts.CoreFmtDisplay.fmt,
- alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
  anyhow.context.ext.StdError.Blanket.ext_context,
  core.result.Result.Insts.AnyhowContext.context,
- std.path.PathBuf.Insts.CoreCloneClone.clone,
  std.path.PathBuf.Insts.CoreConvertAsRefPath.as_ref,
  core.io.error.Error.Insts.CoreFmtDebug.fmt,
  core.io.error.Error.Insts.CoreFmtDisplay.fmt,
