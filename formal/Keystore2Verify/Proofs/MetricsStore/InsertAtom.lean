@@ -84,10 +84,12 @@ Otherwise, for a new `atom`, the overflow map (the inner map of `KEYSTORE2_ATOM_
 (`entry` on it gives a vacant entry), nothing is counted and the call logs an error, if the log
 level allows it. The statement covers an inner map with fewer than 250 entries, and, when the inner
 map has 250 or more entries, an `atom` that it does not hold yet (a new object: `entry` on it gives
-a vacant entry). An `atom` that a full inner map already holds is covered by
-`insert_atom_full_existing_uses_overflow` and the separate open statements
-`insert_atom_full_existing_ok` and `insert_atom_full_existing_count_overflow`; an overflow atom
-object that a full overflow map already holds, by `insert_atom_full_overflow_existing_ok` and the
+a vacant entry). When the inner map is full, the return result of the overflow branch (whether or
+not `atom` is already present) is covered by `insert_atom_full_overflow_returns`, while the
+intended count-update cases for an `atom` that a full inner map already holds are the separate open
+statements `insert_atom_full_existing_ok` and `insert_atom_full_existing_count_overflow`; when both
+maps are full, the return result is covered by `insert_atom_full_overflow_existing_ok`, and the
+intended count-overflow case for an overflow atom object already in the overflow map is the
 separate open statement `insert_atom_full_overflow_existing_count_overflow`.
 Hypotheses: `lock` returns a guard (a poison error panics, `insert_atom_poisoned`); every call on
 the path returns: `deref_mut`, `entry` and `or_default` on the outer map, `len` of the inner map,
@@ -324,12 +326,17 @@ theorem insert_atom_full_overflow_existing_ok
 /-- dropped write: the count that the intended behaviour increments through the mutex guard is not
 written back by the translation (idealisation I2); no statement claims the counts that the store
 holds afterwards.
-conditional: the same as `insert_atom_full_overflow_existing_ok` (both maps full, `atom` new, the
-overflow atom object of `atom_id` already in the overflow map), but its count `c` is `i32::MAX`: the
-increment of that count overflows and `insert_atom` fails with an integer overflow, as for an
-overflow map that is not full (`insert_atom_overflow_count_overflow`). Hypotheses: the outcomes of
-the calls on the intended path, in the order of the Rust source, with the occupied entry of the
-overflow atom object (an observation of the map) and the count `c` that `or_insert` returns for it.
+conditional: when both maps are full (`250 ≤ i.val` and `250 ≤ i1.val`), `atom` is new in the inner
+map (`entry` gives a vacant entry), the overflow atom object of `atom_id` is already in the
+overflow map (`entry` gives an occupied entry `o2`), and its count `c` returned by `or_insert` is
+`i32::MAX`, the intended increment of that count overflows and `insert_atom` fails with an integer
+overflow, as for an overflow map that is not full (`insert_atom_overflow_count_overflow`). Unlike
+`insert_atom_full_overflow_existing_ok` (which states only that `insert_atom` logs and returns `()`
+when both maps are full), this open statement adds the vacant-inner-entry observation (`hnew`), the
+occupied-overflow-entry observation (`hent3`), the `or_insert` count observation (`hins`), and
+`c.val = 2 ^ 31 - 1` (`hc`) to pin the intended count update. Hypotheses: the outcomes of
+the calls on the intended path, in the order of the Rust source, together with those entry and
+count observations.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comments metrics_store.rs:84-92 (the count of an atom object that is already in
 the inner map is incremented) and metrics_store.rs:120-125 (the overflow atom object of an atom is
