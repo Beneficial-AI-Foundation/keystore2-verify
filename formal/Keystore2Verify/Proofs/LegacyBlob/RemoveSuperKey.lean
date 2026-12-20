@@ -83,7 +83,8 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
     simp only [hpp, bind_ok]
     exact hr1 pp (by rw [hvpp, hvp])
   step with Keystore2Verify.StepAdapters.retry_callReturns_spec
-    remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError p hcr1
+    remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
+    Keystore2Verify.ExternalsMore.DropSafe.pathBuf p hcr1
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr his as ⟨r', hr'⟩
   subst r'
   cases r with
@@ -102,6 +103,7 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
         simp only [hpp2, bind_ok]
         exact hr2 rfl pp2 (by rw [hvpp2, hvpath1])
       step with Keystore2Verify.StepAdapters.retry_callReturns_spec
-        remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError path1 hcr2
+        remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError
+        Keystore2Verify.ExternalsMore.DropSafe.pathBuf path1 hcr2
 
 end keystore2.legacy_blob.LegacyBlobLoader

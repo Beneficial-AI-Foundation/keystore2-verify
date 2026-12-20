@@ -98,7 +98,8 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
         simp only [hpp, bind_ok]
         exact hr rfl pp (by rw [hvpp, hvp])
       step with Keystore2Verify.StepAdapters.retry_callReturns_spec
-        remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError path hcr
+        remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
+        Keystore2Verify.ExternalsMore.DropSafe.pathBuf path hcr
       step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

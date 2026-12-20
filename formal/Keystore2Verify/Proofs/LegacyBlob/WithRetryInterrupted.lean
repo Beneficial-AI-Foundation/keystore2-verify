@@ -42,22 +42,8 @@ theorem with_retry_interrupted_spec {F T : Type}
     (f : F) (r : core.result.Result T IoError) (h : inst.call f () = ok r)
     (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) :
     with_retry_interrupted inst f ⦃ (result : core.result.Result T core.io.error.Error) =>
-      result = r ⦄ := by
-  have _ := hds
-  unfold with_retry_interrupted with_retry_interrupted_loop
-  rw [loop]
-  unfold with_retry_interrupted_loop.body
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨r', hr'⟩
-  subst hr'
-  cases r' with
-  | Ok v => step*
-  | Err e =>
-    obtain ⟨k, hek, hne⟩ := hk e rfl
-    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek as ⟨ek, hek'⟩
-    subst hek'
-    cases ek <;> first
-      | exact absurd rfl hne
-      | step*
+      result = r ⦄ :=
+  Keystore2Verify.StepAdapters.retry_first_attempt_spec inst hds f r h hk
 
 private theorem loop_cont_not_ok {β : Type} (y : β) :
     loop (fun () => ok (ControlFlow.cont () : ControlFlow Unit β)) () ≠ ok y := by
