@@ -36,18 +36,6 @@ private lemma pathPush_len' (base s : List Std.U8) (h : s.head? ≠ some 47#u8) 
   simp only [h, ↓reduceIte]
   split_ifs <;> simp
 
-private lemma retry_callReturns_spec {F T : Type}
-    (inst : RetryFn F T) (hds : ExternalsMore.DropSafe F) (f : F)
-    (h : CallReturns (inst.call f ())) :
-    with_retry_interrupted inst f ⦃ _ => True ⦄ := by
-  rcases h with ⟨v, hv⟩ | ⟨e, k, hv, hk, hne⟩
-  · exact Aeneas.Std.WP.spec_mono
-      (with_retry_interrupted_spec inst hds f (.Ok v) hv (fun _ h => by cases h))
-      (fun _ _ => trivial)
-  · exact Aeneas.Std.WP.spec_mono
-      (with_retry_interrupted_spec inst hds f (.Err e) hv
-        (fun e' he' => by cases he'; exact ⟨k, hk, hne⟩))
-      (fun _ _ => trivial)
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
@@ -94,9 +82,8 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
     unfold remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
     simp only [hpp, bind_ok]
     exact hr1 pp (by rw [hvpp, hvp])
-  step with retry_callReturns_spec
-    remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
-    ExternalsMore.DropSafe.pathBuf p hcr1
+  step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+    remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError p hcr1
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr his as ⟨r', hr'⟩
   subst r'
   cases r with
@@ -114,8 +101,7 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
         unfold remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError.call
         simp only [hpp2, bind_ok]
         exact hr2 rfl pp2 (by rw [hvpp2, hvpath1])
-      step with retry_callReturns_spec
-        remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError
-        ExternalsMore.DropSafe.pathBuf path1 hcr2
+      step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+        remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError path1 hcr2
 
 end keystore2.legacy_blob.LegacyBlobLoader

@@ -128,48 +128,8 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 open read_legacy_keystore_entry.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleBlobOptionVecU8 → entryClosureInst
 
-private lemma any_ctx_ok_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α) (v : α) (s : String) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
-      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
-  Keystore2Verify.SpecStyle.of_eq_ok (hctx.1 (Or.inl rfl) v s)
-
-private lemma any_ctx_err_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α) (e : anyhow.Error)
-    (s : String) (hw : walks e) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
-
-private lemma any_ctx_err_detail_spec {walks : anyhow.Error → Prop}
-    {root : anyhow.Error → ErrRoot} {detail : anyhow.Error → ExternalsMore.ErrDetail} {α : Type}
-    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α) (hdctx : AnyDetailCtxSpec walks detail α)
-    (e : anyhow.Error) (s : String) (hw : walks e) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = root e ∧ detail e' = detail e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
-  obtain ⟨e'', he'', hdet⟩ := hdctx.2 e s hw
-  have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
-    Result.ok_injective (he'.symm.trans he'')
-  injection heq with heq
-  subst heq
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot, hdet⟩
-
-private lemma from_residual_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) (.Err e)
-      ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+open Keystore2Verify.StepAdapters
+  (any_ctx_ok_spec any_ctx_err_spec any_ctx_err_detail_spec)
 
 private lemma entryFalse_ok (hik : IsKeystoreAliasContract)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
@@ -353,7 +313,7 @@ private lemma entry_read_err {F : Type} (inst : DecryptFn F)
   subst hr1
   step as ⟨cf, hcf⟩
   subst hcf
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot⟩
 
@@ -385,7 +345,7 @@ private lemma entry_read_err_detail {F : Type} (inst : DecryptFn F)
   subst hr1
   step as ⟨cf, hcf⟩
   subst hcf
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot, hdet⟩
 

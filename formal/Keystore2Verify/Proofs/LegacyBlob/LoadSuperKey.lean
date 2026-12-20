@@ -26,13 +26,8 @@ open Keystore2Verify.ExternalsMore (AnyWalkedCtxSpec)
 open Aeneas.Std.alloc.vec.Vec renaming deref → vecDeref
 open keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error renaming try_from → tryFromVec
 
-private lemma pathbuf_deref_spec {pview : std.path.Path → List Std.U8}
-    {view : std.path.PathBuf → List Std.U8} (hps : PathSpecs pview view)
-    (path : std.path.PathBuf) :
-    std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref path
-      ⦃ (p : std.path.Path) => pview p = view path ⦄ := by
-  obtain ⟨p, hp, hvp⟩ := hps.2.2.2.1 path
-  exact Keystore2Verify.SpecStyle.spec_of_ok hp hvp
+open Keystore2Verify.StepAdapters
+  (pathbuf_deref_spec any_ctx_ok_spec any_ctx_err_spec ks_err_ctx_spec)
 
 private lemma flags_encrypted_spec :
     legacy_blob.flags.ENCRYPTED ⦃ (r : Std.U8) => r = 1#u8 ⦄ := by
@@ -44,34 +39,6 @@ private lemma value_corrupted_spec (hvc : ValueCorruptedSpec) :
       ⦃ (r : Std.I32) => r = 8#i32 ⦄ :=
   Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hvc
 
-private lemma any_ctx_ok_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (v : α) (s : String) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
-      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
-  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) v s)
-
-private lemma any_ctx_err_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (e : anyhow.Error) (s : String)
-    (hw : walks e) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
-
-private lemma ks_err_ctx_spec {root : anyhow.Error → ErrRoot} {α : Type}
-    (hks : KsErrCtxSpec root α) (e : error.Error) (s : String) :
-    core.result.Result.Insts.AnyhowContext.context
-      (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ErrWithRoot root r (ErrRoot.ks e) ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hks.2 e s
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
 
 private lemma crypto_ctx_ok_spec {root : anyhow.Error → ErrRoot} {α : Type}
     (hcc : CryptoCtxSpec root α) (v : α) (s : String) :
@@ -109,12 +76,6 @@ private lemma zvec_ctx_err_spec {root : anyhow.Error → ErrRoot} {α : Type}
   obtain ⟨e', he', hroot⟩ := hz.2 e s
   exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
 
-private lemma from_residual_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) (.Err e)
-      ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
 private lemma u8_val_le_255 (b : Std.U8) : b.val ≤ 255 := by scalar_tac
 
@@ -311,7 +272,7 @@ private lemma load_super_key_pw_encrypted_body
     subst hr3
     step as ⟨cf1, hcf1⟩
     subst hcf1
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     have hsalt16 : (vecDeref salt).length = 16 := by
       have hs_eq : salt.val = sl := by
@@ -349,7 +310,7 @@ private lemma load_super_key_pw_encrypted_body
       subst hr3
       step as ⟨cf1, hcf1⟩
       subst hcf1
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       refine ⟨fun ht => (by cases ht), ⟨?_, ?_⟩⟩
       · intro z' hz'; rw [hr] at hz'; simp at hz'
@@ -466,7 +427,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
   obtain ⟨hfmt, hfrom⟩ := hmsg
   unfold load_super_key
   step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
-  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some fr := by rw [hvp, hvpath, hfile]
   have hrgb_p := hrgb p
   cases hfr : fr with
@@ -496,7 +457,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
     subst hr1
     step as ⟨cf, hcf⟩
     subst hcf
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     exact ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
       fun _ h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩
@@ -512,7 +473,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
       subst hr1
       step as ⟨cf, hcf⟩
       subst hcf
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       have hnhdr : ¬ BlobHeaderOk bs := by
         intro ⟨h40, hv0, hlen_ok⟩
@@ -536,7 +497,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
         subst hr1
         step as ⟨cf, hcf⟩
         subst hcf
-        step with from_residual_err_spec e' as ⟨res, hres⟩
+        step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
         subst hres
         refine ⟨fun h => (by cases h), fun hfail => ?_,
           fun bs' hbs' _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
@@ -755,7 +716,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
               subst hr1
               step as ⟨cf, hcf⟩
               subst hcf
-              step with from_residual_err_spec e' as ⟨res, hres⟩
+              step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
               subst hres
               refine ⟨fun h => (by cases h), fun _ => ⟨e', rfl, by rw [hroot_e', hroot_e]⟩,
                 fun bs' hbs' hc => ?_, fun bs' hbs' _ hwrong => ?_, fun bs' hbs' _ hpw => ?_⟩
@@ -1022,13 +983,13 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
     simpa [vecDeref, Slice.length] using hs'_len
   unfold load_super_key
   step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
-  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
   have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
   step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
   subst hr
   step*
-  step with any_ctx_ok_spec hctx
+  step with Keystore2Verify.StepAdapters.any_ctx_ok_spec hctx
     (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1 as ⟨r1, hr1⟩
   subst hr1
   step as ⟨cf, hcf⟩
@@ -1205,13 +1166,13 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
     simpa [vecDeref] using herr
   unfold load_super_key
   step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
-  step with pathbuf_deref_spec hps path as ⟨p, hvp⟩
+  step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
   have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
   step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
   subst hr
   step*
-  step with any_ctx_ok_spec hctx
+  step with Keystore2Verify.StepAdapters.any_ctx_ok_spec hctx
     (some { flags := bs.getD 2 0#u8, value := .PwEncrypted iv tag data salt n }) s1 as ⟨r1, hr1⟩
   subst hr1
   step as ⟨cf, hcf⟩
@@ -1243,7 +1204,7 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
   subst hr5
   step as ⟨cf2, hcf2⟩
   subst hcf2
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot_e', hks_val, herr'⟩
 

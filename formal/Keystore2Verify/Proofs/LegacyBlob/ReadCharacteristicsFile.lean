@@ -51,70 +51,13 @@ private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
   rcases System.Platform.numBits_eq with h | h <;>
     simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
 
-private lemma pathbuf_deref_spec {pview : std.path.Path → List Std.U8}
-    {view : std.path.PathBuf → List Std.U8} (hps : PathSpecs pview view)
-    (pb : std.path.PathBuf) :
-    std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb
-      ⦃ (pp : std.path.Path) => pview pp = view pb ⦄ := by
-  obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.1 pb
-  exact Keystore2Verify.SpecStyle.spec_of_ok hpp hvpp
-
-private lemma any_ctx_ok_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (v : α) (s : String) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
-      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
-  Keystore2Verify.SpecStyle.of_eq_ok (hctx.1 (Or.inl rfl) v s)
-
-private lemma any_ctx_err_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
-    {α : Type} (hctx : AnyWalkedCtxSpec walks root α) (e : anyhow.Error) (s : String)
-    (hw : walks e) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
-
-private lemma any_ctx_err_detail_spec {walks : anyhow.Error → Prop}
-    {root : anyhow.Error → ErrRoot} {detail : anyhow.Error → ExternalsMore.ErrDetail} {α : Type}
-    (hctx : AnyWalkedCtxSpec walks root α) (hdctx : AnyDetailCtxSpec walks detail α)
-    (e : anyhow.Error) (s : String) (hw : walks e) :
-    core.result.Result.Insts.AnyhowContext.context
-      anyhow.Error.Insts.AnyhowContextExtStdError
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = root e ∧ detail e' = detail e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
-  obtain ⟨e'', he'', hdet⟩ := hdctx.2 e s hw
-  have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
-    Result.ok_injective (he'.symm.trans he'')
-  injection heq with heq
-  subst heq
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot, hdet⟩
-
-private lemma ks_err_ctx_spec {root : anyhow.Error → ErrRoot} {α : Type}
-    (hks : KsErrCtxSpec root α) (e : error.Error) (s : String) :
-    core.result.Result.Insts.AnyhowContext.context
-      (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
-      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
-      ⦃ (r : core.result.Result α anyhow.Error) =>
-        ∃ e', r = .Err e' ∧ root e' = ErrRoot.ks e ⦄ := by
-  obtain ⟨e', he', hroot⟩ := hks.2 e s
-  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+open Keystore2Verify.StepAdapters
+  (pathbuf_deref_spec any_ctx_ok_spec any_ctx_err_spec any_ctx_err_detail_spec ks_err_ctx_spec)
 
 private lemma value_corrupted_spec (hvc : ValueCorruptedSpec) :
     VALUE_CORRUPTED ⦃ (r : Std.I32) => r = 8#i32 ⦄ :=
   Keystore2Verify.SpecStyle.of_eq_ok hvc
 
-private lemma from_residual_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) (.Err e)
-      ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
 
 private lemma vec_index_full_spec (data : alloc.vec.Vec Std.U8) :
     alloc.vec.Vec.index (core.slice.index.SliceIndexRangeFullSlice Std.U8) data ()
@@ -363,7 +306,7 @@ private lemma rcf_read_err (self : legacy_blob.LegacyBlobLoader) (uid : utils.Ap
   subst hr1
   step as ⟨cf, hcf⟩
   subst hcf
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot⟩
 
@@ -402,7 +345,7 @@ private lemma rcf_decrypt_err (self : legacy_blob.LegacyBlobLoader) (uid : utils
   subst hr3
   step as ⟨cf1, hcf1⟩
   subst hcf1
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot⟩
 
@@ -443,7 +386,7 @@ private lemma rcf_decrypt_err_detail (self : legacy_blob.LegacyBlobLoader) (uid 
   subst hr3
   step as ⟨cf1, hcf1⟩
   subst hcf1
-  step with from_residual_err_spec e' as ⟨res, hres⟩
+  step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
   subst hres
   exact ⟨e', rfl, hroot, hdet⟩
 
@@ -558,7 +501,7 @@ private lemma rcf_char_file_ok (self : legacy_blob.LegacyBlobLoader) (uid : util
     subst hr5
     step as ⟨cf2, hcf2⟩
     subst hcf2
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     refine ⟨fun f hf => (by rw [hfp] at hf; cases hf), fun c hc_fail => ?_⟩
     rcases hc_fail with ⟨_, rfl⟩ | ⟨⟨_, h⟩ | ⟨_, h, _⟩, _⟩
@@ -576,7 +519,7 @@ private lemma rcf_char_file_ok (self : legacy_blob.LegacyBlobLoader) (uid : util
     subst hr5
     step as ⟨cf2, hcf2⟩
     subst hcf2
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     refine ⟨fun f hf => (by rw [hfp] at hf; cases hf), fun c hc_fail => ?_⟩
     rcases hc_fail with ⟨h1 | ⟨_, h1, _⟩, _⟩ | ⟨_, rc', hrc', rfl⟩
@@ -599,7 +542,7 @@ private lemma rcf_char_file_ok (self : legacy_blob.LegacyBlobLoader) (uid : util
       subst hr5
       step as ⟨cf2, hcf2⟩
       subst hcf2
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       refine ⟨fun f' hf' vals hvals => ?_, fun c hc_fail => ?_⟩
       · rw [hfp] at hf'; cases hf'; rw [hde] at hvals; cases hvals
@@ -617,7 +560,7 @@ private lemma rcf_char_file_ok (self : legacy_blob.LegacyBlobLoader) (uid : util
       subst hr5
       step as ⟨cf2, hcf2⟩
       subst hcf2
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       refine ⟨fun f' hf' vals hvals => ?_, fun c hc_fail => ?_⟩
       · rw [hfp] at hf'; cases hf'; rw [hde] at hvals; cases hvals
@@ -731,7 +674,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
     subst hr5
     step as ⟨cf2, hcf2⟩
     subst hcf2
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     refine ⟨fun f1 hf1 => (by rw [hfp1] at hf1; cases hf1), fun c hc_fail => ?_⟩
     rcases hc_fail with ⟨_, rfl⟩ | ⟨⟨_, h⟩ | ⟨_, h, _⟩, _⟩
@@ -749,7 +692,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
     subst hr5
     step as ⟨cf2, hcf2⟩
     subst hcf2
-    step with from_residual_err_spec e' as ⟨res, hres⟩
+    step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
     subst hres
     refine ⟨fun f1 hf1 => (by rw [hfp1] at hf1; cases hf1), fun c hc_fail => ?_⟩
     rcases hc_fail with ⟨h1 | ⟨_, h1, _⟩, _⟩ | ⟨_, rc', hrc', rfl⟩
@@ -772,7 +715,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
       subst hr5
       step as ⟨cf2, hcf2⟩
       subst hcf2
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_fail => ?_⟩
       · rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'
@@ -790,7 +733,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
       subst hr5
       step as ⟨cf2, hcf2⟩
       subst hcf2
-      step with from_residual_err_spec e' as ⟨res, hres⟩
+      step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
       subst hres
       refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_fail => ?_⟩
       · rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'
@@ -841,7 +784,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
         subst hr7
         step as ⟨cf3, hcf3⟩
         subst hcf3
-        step with from_residual_err_spec e' as ⟨res, hres⟩
+        step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
         subst hres
         refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_f => False.elim (hnot_fail1 c hc_f)⟩
         rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'
@@ -861,7 +804,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
         subst hr7
         step as ⟨cf3, hcf3⟩
         subst hcf3
-        step with from_residual_err_spec e' as ⟨res, hres⟩
+        step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
         subst hres
         refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_f => False.elim (hnot_fail1 c hc_f)⟩
         rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'
@@ -886,7 +829,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
           subst hr7
           step as ⟨cf3, hcf3⟩
           subst hcf3
-          step with from_residual_err_spec e' as ⟨res, hres⟩
+          step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
           subst hres
           refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_f => False.elim (hnot_fail1 c hc_f)⟩
           rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'
@@ -906,7 +849,7 @@ private lemma rcf_char_cache_ok (self : legacy_blob.LegacyBlobLoader) (uid : uti
           subst hr7
           step as ⟨cf3, hcf3⟩
           subst hcf3
-          step with from_residual_err_spec e' as ⟨res, hres⟩
+          step with Keystore2Verify.StepAdapters.from_residual_same_err_spec e' as ⟨res, hres⟩
           subst hres
           refine ⟨fun f1' hf1' hwl' hhwl' => ?_, fun c hc_f => False.elim (hnot_fail1 c hc_f)⟩
           rw [hfp1] at hf1'; cases hf1'; rw [hde1] at hhwl'; cases hhwl'

@@ -22,18 +22,6 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-private lemma retry_callReturns_spec {F T : Type}
-    (inst : RetryFn F T) (hds : ExternalsMore.DropSafe F) (f : F)
-    (h : CallReturns (inst.call f ())) :
-    with_retry_interrupted inst f ⦃ _ => True ⦄ := by
-  rcases h with ⟨v, hv⟩ | ⟨e, k, hv, hk, hne⟩
-  · exact Aeneas.Std.WP.spec_mono
-      (with_retry_interrupted_spec inst hds f (.Ok v) hv (fun _ h => by cases h))
-      (fun _ _ => trivial)
-  · exact Aeneas.Std.WP.spec_mono
-      (with_retry_interrupted_spec inst hds f (.Err e) hv
-        (fun e' he' => by cases he'; exact ⟨k, hk, hne⟩))
-      (fun _ _ => trivial)
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_user_dir_if_empty`**
@@ -109,9 +97,8 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
         unfold remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
         simp only [hpp, bind_ok]
         exact hr rfl pp (by rw [hvpp, hvp])
-      step with retry_callReturns_spec
-        remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
-        ExternalsMore.DropSafe.pathBuf path hcr
+      step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+        remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError path hcr
       step*
 
 end keystore2.legacy_blob.LegacyBlobLoader
