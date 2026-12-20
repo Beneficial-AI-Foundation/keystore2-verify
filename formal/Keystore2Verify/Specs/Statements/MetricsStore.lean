@@ -1143,9 +1143,6 @@ recall insert_atom_full_overflow_existing_ok
     (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
     (hlen : HashMap.len m = ok i)
     (hi : 250 ≤ i.val)
-    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
     (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
     (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
@@ -1158,14 +1155,6 @@ recall insert_atom_full_overflow_existing_ok
       ok (m2, odb2))
     (hlen2 : HashMap.len m2 = ok i1)
     (hi1 : 250 ≤ i1.val)
-    (o2 : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (e3b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hent3 : HashMap.entry payloadEq payloadHash buildHasher m2
-      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
-        ok (Entry.Occupied o2, e3b))
-    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1)
     (hlog : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄
@@ -1431,7 +1420,7 @@ recall insert_atom_full_existing_count_overflow
 #guard_msgs (whitespace := lax) in
 #print axioms insert_atom_full_existing_count_overflow
 
-recall insert_atom_full_existing_uses_overflow
+recall insert_atom_full_overflow_returns
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
@@ -1443,14 +1432,11 @@ recall insert_atom_full_existing_uses_overflow
     (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
     (hlen : HashMap.len m = ok i)
     (hi : 250 ≤ i.val)
-    (o : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (e1b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
     (hover : OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄
 
-/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_existing_uses_overflow' depends on axioms: [propext,
+/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_overflow_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  log.Metadata,
@@ -1493,7 +1479,7 @@ recall insert_atom_full_existing_uses_overflow
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreCmpPartialEqKeystoreAtomPayload.eq,
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreHashHash.hash] -/
 #guard_msgs (whitespace := lax) in
-#print axioms insert_atom_full_existing_uses_overflow
+#print axioms insert_atom_full_overflow_returns
 
 end InsertAtom
 

@@ -276,9 +276,8 @@ conditional: when both the inner map of `atom_id` and the overflow map have 250 
 `insert_atom` logs an error (if the log level allows it) and returns `()` without incrementing
 the overflow map entry (`metrics_store.rs:196-205`). Hypotheses: the outcomes of `lock`,
 `deref_mut`, `entry`, `or_default`, and `len` for both maps (`250 ≤ i.val` and `250 ≤ i1.val`),
-the map observations for `atom` and the overflow atom object of `atom_id`, and the returning-log
-assumption `ExternalsMore.LogCallReturnsSpec` at target `"keystore2::metrics_store"` and level
-`Error`.
+and the returning-log assumption `ExternalsMore.LogCallReturnsSpec` at target
+`"keystore2::metrics_store"` and level `Error`.
 Intent: the limit `SINGLE_ATOM_STORE_MAX_SIZE` (metrics_store.rs:125) and the full-map branch
 (metrics_store.rs:196-205). -/
 theorem insert_atom_full_overflow_existing_ok
@@ -293,9 +292,6 @@ theorem insert_atom_full_overflow_existing_ok
     (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
     (hlen : HashMap.len m = ok i)
     (hi : 250 ≤ i.val)
-    (v : VacantEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (vb : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hnew : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Vacant v, vb))
     (hm2 : AtomStore) (dmb2 : AtomStore → MutexGuard AtomStore) (ai : Std.I32)
     (e2 : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb2 : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
@@ -308,21 +304,9 @@ theorem insert_atom_full_overflow_existing_ok
       ok (m2, odb2))
     (hlen2 : HashMap.len m2 = ok i1)
     (hi1 : 250 ≤ i1.val)
-    (o2 : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (e3b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hent3 : HashMap.entry payloadEq payloadHash buildHasher m2
-      (KeystoreAtomPayload.KeystoreAtomPayload.Keystore2AtomWithOverflow { atom_id := atom_id }) =
-        ok (Entry.Occupied o2, e3b))
-    (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
-    (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1)
     (hlog : ExternalsMore.LogCallReturnsSpec (toStr "keystore2::metrics_store") log.Level.Error) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
-  have _ := hnew
-  have _ := hent3
-  have _ := hins
-  have _ := hc
   unfold metrics_store.MetricsStore.insert_atom
     metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
   simp only [hlock, bind_ok, core.result.Result.unwrap, hdm, uncurry_apply_pair, hent, hod]
@@ -462,14 +446,13 @@ theorem insert_atom_full_existing_count_overflow
 and overflow maps that `entry(..).or_default()` creates through it; no statement claims the counts
 that the store holds afterwards.
 conditional: when the inner map of `atom_id` has 250 or more entries (`250 ≤ i.val`),
-`insert_atom` checks `atom_count_map.len() < SINGLE_ATOM_STORE_MAX_SIZE` before looking up `atom`
-(`metrics_store.rs:188-205`), so even when `atom` is already present in the inner map
-(`Entry.Occupied o`), execution enters the overflow branch (`OverflowAtomInsertReady`) and returns
-`()`. Hypotheses: the outcomes of `lock`, `deref_mut`, `entry`, `or_default`, and `len` on the
-outer and inner maps with `250 ≤ i.val`, the observation that `atom` is already in `m`, and
+`insert_atom` returns `()` whenever the overflow branch returns
+(`OverflowAtomInsertReady atom_id (dmb (eb (odb m)))`), whether or not `atom` is already present
+in `m` (`metrics_store.rs:188-205`). Hypotheses: the outcomes of `lock`, `deref_mut`, `entry`,
+`or_default`, and `len` on the outer and inner maps with `250 ≤ i.val`, and
 `OverflowAtomInsertReady atom_id (dmb (eb (odb m)))` for the overflow branch.
 Intent: the length check and overflow branch in `metrics_store.rs:188-205`. -/
-theorem insert_atom_full_existing_uses_overflow
+theorem insert_atom_full_overflow_returns
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
@@ -481,13 +464,9 @@ theorem insert_atom_full_existing_uses_overflow
     (hod : entryOrDefault (hashMapDefault AtomPayload Std.I32 randomStateDefault) e = ok (m, odb))
     (hlen : HashMap.len m = ok i)
     (hi : 250 ≤ i.val)
-    (o : OccupiedEntry AtomPayload Std.I32 alloc.alloc.Global)
-    (e1b : Entry AtomPayload Std.I32 alloc.alloc.Global → AtomMap)
-    (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
     (hover : OverflowAtomInsertReady atom_id (dmb (eb (odb m)))) :
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
       result = () ⦄ := by
-  have _ := hent2
   unfold OverflowAtomInsertReady AtomIncrementReady at hover
   unfold metrics_store.MetricsStore.insert_atom
     metrics_store.MetricsStore.SINGLE_ATOM_STORE_MAX_SIZE
