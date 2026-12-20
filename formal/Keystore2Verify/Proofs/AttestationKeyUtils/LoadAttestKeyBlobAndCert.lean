@@ -77,13 +77,7 @@ open load_attest_key_blob_and_cert.closure.Insts
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 open Keystore2Verify.AttestationKeyUtils (loadAttestationEntry AttestationEntryUseContract)
 
-/-- On an error `x` that `ctx` keeps, `ctx (.Err x) c` is a triple that also gives the equation. -/
-private theorem ctx_err_spec {T C : Type}
-    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
-    {root : anyhow.Error → ErrRoot} {x : anyhow.Error} (h : CtxKeeps ctx root (.Err x)) (c : C) :
-    ctx (.Err x) c
-      ⦃ r1 => ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ :=
-  (h c).elim fun e he => spec_of_ok he.1 ⟨he.1, e, rfl, he.2⟩
+open Keystore2Verify.StepAdapters (ctx_err_spec)
 
 /-- **Spec theorem for `keystore2::attestation_key_utils::load_attest_key_blob_and_cert`**
 
