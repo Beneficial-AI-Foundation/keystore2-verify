@@ -478,26 +478,47 @@ theorem pathbuf_deref_spec {pview : std.path.Path → List Std.U8}
   obtain ⟨p, hp, hvp⟩ := hps.2.2.2.1 path
   exact Keystore2Verify.SpecStyle.spec_of_ok hp hvp
 
-/-- Step adapter for `with_retry_interrupted` when the first attempt returns (`CallReturns`). -/
-theorem retry_callReturns_spec {F T : Type}
-    (inst : Keystore2Verify.LegacyBlob.RetryFn F T) (f : F)
-    (h : Keystore2Verify.LegacyBlob.CallReturns (inst.call f ())) :
-    legacy_blob.LegacyBlobLoader.with_retry_interrupted inst f ⦃ _ => True ⦄ := by
+/-- Shared first-attempt proof for `with_retry_interrupted` when the first call returns a final
+(non-`Interrupted`) result `r`, for a closure type in `DropSafe` (idealisation I1). -/
+theorem retry_first_attempt_spec {F T : Type}
+    (inst : Keystore2Verify.LegacyBlob.RetryFn F T) (hds : ExternalsMore.DropSafe F) (f : F)
+    (r : core.result.Result T Keystore2Verify.LegacyBlob.IoError) (h : inst.call f () = ok r)
+    (hk : ∀ e, r = .Err e →
+      ∃ k, Keystore2Verify.LegacyBlob.ioErrorKind e = ok k ∧
+        k ≠ Keystore2Verify.LegacyBlob.ioInterrupted) :
+    legacy_blob.LegacyBlobLoader.with_retry_interrupted inst f
+      ⦃ (result : core.result.Result T core.io.error.Error) => result = r ⦄ := by
+  have _ := hds
   unfold legacy_blob.LegacyBlobLoader.with_retry_interrupted
     legacy_blob.LegacyBlobLoader.with_retry_interrupted_loop
   rw [loop]
   unfold legacy_blob.LegacyBlobLoader.with_retry_interrupted_loop.body
-  rcases h with ⟨v, hv⟩ | ⟨e, k, hv, hk, hne⟩
-  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hv as ⟨r', hr'⟩
-    subst hr'
-    step*
-  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hv as ⟨r', hr'⟩
-    subst hr'
-    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨ek, hek'⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨r', hr'⟩
+  subst hr'
+  cases r' with
+  | Ok v => step*
+  | Err e =>
+    obtain ⟨k, hek, hne⟩ := hk e rfl
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek as ⟨ek, hek'⟩
     subst hek'
     cases ek <;> first
       | exact absurd rfl hne
       | step*
+
+/-- Step adapter for `with_retry_interrupted` when the first attempt returns (`CallReturns`),
+for a closure type in `DropSafe` (idealisation I1). -/
+theorem retry_callReturns_spec {F T : Type}
+    (inst : Keystore2Verify.LegacyBlob.RetryFn F T) (hds : ExternalsMore.DropSafe F) (f : F)
+    (h : Keystore2Verify.LegacyBlob.CallReturns (inst.call f ())) :
+    legacy_blob.LegacyBlobLoader.with_retry_interrupted inst f ⦃ _ => True ⦄ := by
+  rcases h with ⟨v, hv⟩ | ⟨e, k, hv, hk, hne⟩
+  · exact WP.spec_mono
+      (retry_first_attempt_spec inst hds f (.Ok v) hv (fun _ he => by cases he))
+      (fun _ _ => trivial)
+  · exact WP.spec_mono
+      (retry_first_attempt_spec inst hds f (.Err e) hv
+        (fun e' he' => by cases he'; exact ⟨k, hk, hne⟩))
+      (fun _ _ => trivial)
 
 /-- Step adapter for `Result::with_context` on `Ok v` under `MetadataContextKeepsOk`. -/
 theorem with_context_ok_spec {T : Type} {inst : rusqlite.types.from_sql.FromSql T}
