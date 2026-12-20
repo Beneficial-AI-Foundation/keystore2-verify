@@ -58,3 +58,6 @@ jobs:
 
       - name: Build the Lean package
         run: lake build
+
+      - name: Run Lean linters
+        run: bash formal/scripts/check-lint.sh
