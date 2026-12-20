@@ -778,6 +778,11 @@ an effect the translation does not show, are listed in
   through the recipient's serialized private key needs marshal/parse and public-point agreement,
   equal derived key bytes at the sender and recipient, and inverse AES operations on those bytes.
   The present length contracts supply none of these identities.
+* Five formatting functions have their formatted output erased by the translation (idealisations
+  I6 and I10): `metrics_store::show_purpose`, `metrics_store::show_padding`,
+  `metrics_store::show_digest`, `metrics_store::show_blockmode`, and
+  `shared_secret_negotiation::SharedSecretParticipant::fmt`. Their `@[step]` specifications assert
+  termination only and make no claim about the output string or `fmt::Result`.
 
 Every `recall` across all 34 `Specs/Statements/*.lean` files is followed by a
 `#guard_msgs (whitespace := lax) in #print axioms` guard pinning the axioms its proof rests on.
