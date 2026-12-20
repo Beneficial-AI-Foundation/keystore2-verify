@@ -371,19 +371,11 @@ theorem aid_user_offset_spec (h : ExternalsMore.AidUserOffsetSpec) :
 
 /-! ## Result, Try, and Context adapters -/
 
-/-- Step adapter for `core::ops::Try::branch` on `Result::Ok`. -/
-theorem result_branch_ok_spec {T E : Type} (v : T) :
-    core.result.Result.Insts.CoreOpsTry.branch (.Ok v : core.result.Result T E)
-      ⦃ (cf : core.ops.control_flow.ControlFlow (core.result.Result Never E) T) =>
-        cf = .Continue v ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
-
-/-- Step adapter for `core::ops::Try::branch` on `Result::Err`. -/
-theorem result_branch_err_spec {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry.branch (.Err e : core.result.Result T E)
-      ⦃ (cf : core.ops.control_flow.ControlFlow (core.result.Result Never E) T) =>
-        cf = .Break (.Err e) ⦄ := by
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+/-- Step adapter for `anyhow::kind::AdhocKind::anyhow_kind` default dispatch. -/
+theorem adhoc_kind_default_spec {T : Type} (x : T) :
+    anyhow.kind.AdhocKind.anyhow_kind.default x ⦃ _ => True ⦄ := by
+  unfold anyhow.kind.AdhocKind.anyhow_kind.default
+  step*
 
 /-- Step adapter for `Result::from_residual` with `FromSame` on `Result::Err e`. -/
 theorem from_residual_same_err_spec {T E : Type} (e : E) :
