@@ -112,7 +112,7 @@ recall key_perm_class_name (p : permission.KeyPerm) :
 recall key_perm_clone (p : permission.KeyPerm) : keyPermClone p = ok p
 
 /-- info: 'Keystore2Verify.Permission.key_perm_clone' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_clone
 
 
@@ -285,7 +285,7 @@ recall key_perm_set_eq (a b : permission.KeyPermSet) :
     ∃ r, setEq a b = ok r ∧ (r = true ↔ a = b)
 
 /-- info: 'Keystore2Verify.Permission.key_perm_set_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_set_eq
 
 
@@ -293,7 +293,7 @@ recall key_perm_set_cmp (a b : permission.KeyPermSet) :
     setCmp a b = ok (compare a.val b.val)
 
 /-- info: 'Keystore2Verify.Permission.key_perm_set_cmp' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_set_cmp
 
 
