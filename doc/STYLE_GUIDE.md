@@ -46,10 +46,12 @@ lines** between the header and the imports.
 
 ### Linters
 
-The `Keystore2Verify` library in `lakefile.toml` enables the Mathlib standard linter set and
-disables relaxed auto-implicits (alongside package-wide `autoImplicit = false`):
+The `Keystore2Verify` library in `lakefile.toml` enables the Mathlib standard linter set,
+checks the file license header, and disables relaxed auto-implicits (alongside package-wide
+`autoImplicit = false`):
 
 - `weak.linter.mathlibStandardSet = true`
+- `weak.linter.style.header.license = "Released under Apache 2.0 license as described in the file NOTICE."`
 - `relaxedAutoImplicit = false`
 
 These options apply to the hand-written `Keystore2Verify` library only, not to
@@ -57,8 +59,10 @@ These options apply to the hand-written `Keystore2Verify` library only, not to
 
 Run `formal/scripts/check-lint.sh` to verify both:
 
-1. A clean `lake build` with no warnings other than `sorry` on explicitly tracked open
-   statements.
+1. A clean `lake build` with no errors and no warnings outside the script's documented allowlists:
+   `sorry` on the 11 explicitly tracked open statements (each hit exactly once), 4 frozen-signature
+   `(result : Unit)` `linter.unusedVariables` warnings, and 7 unbreakable >100-character
+   Aeneas-identifier `linter.style.longLine` warnings.
 2. `lake exe runLinter` over `Keystore2Verify`.
 
 Linter warnings should be **resolved, not suppressed**. Remove `#check`/`#eval` leftovers and
@@ -188,7 +192,8 @@ theorem function_name_spec (a : ArgType) (b : ArgType)
 
 ### Named Contract Hypotheses in `Specs/Defs/`
 
-External and opaque Rust functions are never axiomatized. External behaviour enters
+Hand-written files add no axioms. The generated translation in `formal/Keystore2Verify/Extraction/`
+declares opaque Rust items as axioms (`formal/EXTRACTION.md`), while external behaviour enters
 specifications **only** as named `Prop`-valued contract hypotheses defined in
 `formal/Keystore2Verify/Specs/Defs/` and passed explicitly as hypotheses to the theorems that
 use them.
@@ -269,13 +274,15 @@ Immediately after **every** `recall`, add an axiom guard matching:
 
 ```lean
 /-- info: '<Full.Qualified.Name>' depends on axioms: [propext,
- Classical.choice, Quot.sound] -/
+ Classical.choice, Quot.sound, <extraction axioms if reached>] -/
 #guard_msgs (whitespace := lax) in
 #print axioms <name>
 ```
 
-- Proved statements depend only on Lean's standard axioms (`propext`, `Classical.choice`,
-  `Quot.sound`), plus Lean's `bv_decide` axioms where `bv_decide` is used.
+- Hand-written files add no axioms. A guard for a proved statement lists Lean's standard axioms
+  (`propext`, `Classical.choice`, `Quot.sound`), Lean's `bv_decide` axioms where `bv_decide` is
+  used, and the extraction axioms (opaque Rust items declared in `Keystore2Verify.Extraction`)
+  that the proof reaches; external behaviour enters only as named contract hypotheses.
 - Explicitly tracked open statements that still carry `sorry` must also be guarded and show
   `sorryAx` in their `#guard_msgs` block so open obligations remain auditable on every build.
 

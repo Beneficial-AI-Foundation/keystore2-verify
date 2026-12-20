@@ -20,7 +20,9 @@ srcDir = "formal"
 globs = ["Keystore2Verify.Extraction.+"]
 leanOptions = { weak.linter.style.nameCheck = false }
 
-# Handwritten definitions and statements (Specs) and theorem origins (Proofs) use Mathlib's standard linters.
+# Handwritten definitions and statements (Specs) and theorem origins (Proofs) use Mathlib's
+# standard linters, the NOTICE Apache 2.0 header license check (`weak.linter.style.header.license`),
+# and `relaxedAutoImplicit = false`.
 [[lean_lib]]
 name = "Keystore2Verify"
 srcDir = "formal"
