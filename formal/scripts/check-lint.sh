@@ -3,13 +3,15 @@
 #
 # Usage:
 #   formal/scripts/check-lint.sh [--no-build] [--build-log <path>] [--check-log <path>]
+#   formal/scripts/check-lint.sh --self-test
 #
 # What this script checks:
 #   1. Runs `lake build` (unless `--no-build` or `--check-log` is passed) with
 #      `LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}` and verifies exit code 0.
 #   2. Parses the `lake build` log and fails on ANY error or ANY warning outside
 #      the documented allowlist:
-#        - 11 kept-sorry statements (by file and declaration name),
+#        - 11 kept-sorry statements (by file and declaration name; every entry
+#          must be hit exactly once and total sorry count must equal 11),
 #        -  4 frozen-signature `(result : Unit)` `linter.unusedVariables` warnings,
 #        -  7 unbreakable >100-char Aeneas-identifier `linter.style.longLine` warnings.
 #   3. Runs Batteries' `runLinter --no-build` from `formal/` (so its CWD-relative
@@ -34,9 +36,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 NO_BUILD=0
 BUILD_LOG=""
 CHECK_LOG=""
+SELF_TEST=0
 
 usage() {
-  sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -53,6 +56,10 @@ while [[ $# -gt 0 ]]; do
     --check-log)
       CHECK_LOG="${2:?missing path for --check-log}"
       shift 2
+      ;;
+    --self-test)
+      SELF_TEST=1
+      shift
       ;;
     -h|--help)
       usage
@@ -73,14 +80,17 @@ cleanup() {
 trap cleanup EXIT
 
 check_build_log() {
-  local log_path="$1"
-  python3 - "$REPO_ROOT" "$log_path" <<'PY'
+  local mode="$1"
+  local log_path="${2:-}"
+  python3 - "$REPO_ROOT" "$mode" "$log_path" <<'PY'
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-log_path = Path(sys.argv[2])
+mode = sys.argv[2]
+log_path = Path(sys.argv[3]) if sys.argv[3] else None
 
 DIAG_RE = re.compile(r"^(warning|error): (\S+?):(\d+):(\d+): (.*)$")
 BARE_DIAG_RE = re.compile(r"^(warning|error): (.*)$")
@@ -89,8 +99,10 @@ UNUSED_RESULT_RE = re.compile(r"^Variable name [`']result[`'] is not explicitly 
 LONG_LINE_RE = re.compile(r"^This line exceeds the 100 character limit, please shorten it!$")
 
 DECL_START_RE = re.compile(
-    r"^[ \t]*(?:(?:private|protected|noncomputable|unsafe|partial)[ \t]+)*"
-    r"(?:theorem|lemma|def|abbrev|instance|example)\b[ \t]*([^\s(:{\[\n]*)"
+    r"^[ \t]*(?:@\[(?:[^\[\]]|\[[^\[\]]*\])*\][ \t]+)*"
+    r"(?:(?:private|protected|noncomputable|unsafe|partial|scoped|local|nonrec)[ \t]+)*"
+    r"(?:theorem|lemma|def|abbrev|instance|example|structure|inductive|class|opaque|axiom)"
+    r"\b[ \t]*([^\s(:{\[\n]*)"
 )
 NAMESPACE_RE = re.compile(r"^[ \t]*namespace[ \t]+([^\s]+)")
 SECTION_RE = re.compile(r"^[ \t]*section(?:[ \t]+([^\s]+))?[ \t]*$")
@@ -267,51 +279,208 @@ def get_source_line(lean_file: Path, line_no: int) -> str:
     return lines[line_no - 1] if line_no <= len(lines) else ""
 
 
-log_text = log_path.read_text(encoding="utf-8", errors="replace")
-errors = []
-sorry_count = 0
-unused_count = 0
-long_line_counts = {}
+def check_log_text(root: Path, log_text: str):
+    errors = []
+    sorry_count = 0
+    sorry_hits = {}
+    unused_count = 0
+    long_line_counts = {}
 
-for line in log_text.splitlines():
-    m = DIAG_RE.match(line)
-    if m:
-        kind, rel_path, lineno_s, _col, msg = m.groups()
-        lineno = int(lineno_s)
-        msg_s = msg.strip()
-        if kind == "error":
-            errors.append(f"build error: {line}")
-            continue
-        if SORRY_MSG_RE.match(msg_s):
-            decl = lookup_decl_at_line(repo_root / rel_path, lineno)
-            if (rel_path, decl) in KEPT_SORRY_ALLOWLIST:
+    for line in log_text.splitlines():
+        m = DIAG_RE.match(line)
+        if m:
+            kind, rel_path, lineno_s, _col, msg = m.groups()
+            lineno = int(lineno_s)
+            msg_s = msg.strip()
+            if kind == "error":
+                errors.append(f"build error: {line}")
+                continue
+            if SORRY_MSG_RE.match(msg_s):
                 sorry_count += 1
+                decl = lookup_decl_at_line(root / rel_path, lineno)
+                key = (rel_path, decl)
+                if key in KEPT_SORRY_ALLOWLIST:
+                    sorry_hits[key] = sorry_hits.get(key, 0) + 1
+                    if sorry_hits[key] > 1:
+                        errors.append(
+                            f"duplicate kept sorry warning at {rel_path}:{lineno} (decl={decl})"
+                        )
+                else:
+                    errors.append(
+                        f"unlisted sorry warning at {rel_path}:{lineno} (decl={decl or '?'})"
+                    )
+            elif UNUSED_RESULT_RE.match(msg_s):
+                decl = lookup_decl_at_line(root / rel_path, lineno)
+                if (rel_path, decl) in FROZEN_UNUSED_RESULT_ALLOWLIST:
+                    unused_count += 1
+                else:
+                    errors.append(f"unlisted unused-variable warning: {line}")
+            elif LONG_LINE_RE.match(msg_s):
+                spec = LONG_LINE_ALLOWLIST.get(rel_path)
+                src_line = get_source_line(root / rel_path, lineno)
+                if spec is not None and spec[1] in src_line:
+                    long_line_counts[rel_path] = long_line_counts.get(rel_path, 0) + 1
+                    if long_line_counts[rel_path] > spec[0]:
+                        errors.append(
+                            f"too many allowlisted longLine warnings in {rel_path}: {line}"
+                        )
+                else:
+                    errors.append(f"unlisted longLine warning: {line}")
             else:
-                errors.append(f"unlisted sorry warning at {rel_path}:{lineno} (decl={decl or '?'})")
-        elif UNUSED_RESULT_RE.match(msg_s):
-            decl = lookup_decl_at_line(repo_root / rel_path, lineno)
-            if (rel_path, decl) in FROZEN_UNUSED_RESULT_ALLOWLIST:
-                unused_count += 1
-            else:
-                errors.append(f"unlisted unused-variable warning: {line}")
-        elif LONG_LINE_RE.match(msg_s):
-            spec = LONG_LINE_ALLOWLIST.get(rel_path)
-            src_line = get_source_line(repo_root / rel_path, lineno)
-            if spec is not None and spec[1] in src_line:
-                long_line_counts[rel_path] = long_line_counts.get(rel_path, 0) + 1
-                if long_line_counts[rel_path] > spec[0]:
-                    errors.append(f"too many allowlisted longLine warnings in {rel_path}: {line}")
-            else:
-                errors.append(f"unlisted longLine warning: {line}")
-        else:
-            errors.append(f"disallowed warning: {line}")
-        continue
-    m2 = BARE_DIAG_RE.match(line)
-    if m2:
-        kind, _msg = m2.groups()
-        errors.append(f"build {kind}: {line}")
+                errors.append(f"disallowed warning: {line}")
+            continue
+        m2 = BARE_DIAG_RE.match(line)
+        if m2:
+            kind, _msg = m2.groups()
+            errors.append(f"build {kind}: {line}")
 
-long_line_total = sum(long_line_counts.values())
+    expected_sorries = len(KEPT_SORRY_ALLOWLIST)
+    for entry in sorted(KEPT_SORRY_ALLOWLIST):
+        hits = sorry_hits.get(entry, 0)
+        if hits != 1:
+            errors.append(
+                f"kept sorry allowlist entry hit {hits} time(s) (expected 1): "
+                f"{entry[0]}::{entry[1]}"
+            )
+    if sorry_count != expected_sorries:
+        errors.append(
+            f"sorry warning count is {sorry_count}, expected {expected_sorries}"
+        )
+
+    return errors, sorry_count, unused_count, sum(long_line_counts.values())
+
+
+def run_self_test() -> int:
+    """Self-test DECL_START_RE and exact kept-sorry accounting on scratch copies."""
+    with tempfile.TemporaryDirectory(prefix="k2-check-lint-selftest-") as td:
+        root = Path(td)
+        by_file = {}
+        for rel_path, full_decl in sorted(KEPT_SORRY_ALLOWLIST):
+            by_file.setdefault(rel_path, []).append(full_decl)
+
+        base_lines = {}
+        base_log_lines = []
+        for rel_path, full_decls in sorted(by_file.items()):
+            ns, _ = full_decls[0].rsplit(".", 1)
+            lines = [f"namespace {ns}"]
+            for fd in full_decls:
+                short = fd.rsplit(".", 1)[1]
+                decl_line = len(lines) + 1
+                lines.append(f"theorem {short} : True := by sorry")
+                base_log_lines.append(
+                    f"warning: {rel_path}:{decl_line}:8: declaration uses `sorry`"
+                )
+            lines.append(f"end {ns}")
+            dst = root / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            base_lines[rel_path] = (ns, lines)
+
+        failures = []
+
+        # 1. Exact baseline: all 11 kept entries hit once -> must pass.
+        errs, sc, _, _ = check_log_text(root, "\n".join(base_log_lines))
+        if errs or sc != len(KEPT_SORRY_ALLOWLIST):
+            failures.append(f"baseline should pass, got errs={errs}, sc={sc}")
+
+        # 2. Attributed declaration with sorry placed after a kept one -> must fail.
+        target_file = "formal/Keystore2Verify/Proofs/Database/BootTime.lean"
+        ns, orig_lines = base_lines[target_file]
+        for label, extra_decl, expected_name in [
+            (
+                "attributed_after_kept",
+                "@[local step] private theorem extra_after_kept : True := by sorry",
+                f"{ns}.extra_after_kept",
+            ),
+            (
+                "multi_attr_after_kept",
+                "@[simp] @[local step] theorem multi_attr_extra : True := by sorry",
+                f"{ns}.multi_attr_extra",
+            ),
+            (
+                "nonrec_after_kept",
+                "nonrec theorem nonrec_extra : True := by sorry",
+                f"{ns}.nonrec_extra",
+            ),
+            (
+                "structure_after_kept",
+                "structure ExtraStruct where x : Nat := sorry",
+                f"{ns}.ExtraStruct",
+            ),
+            (
+                "inductive_after_kept",
+                "inductive ExtraInd : Type | mk : ExtraInd",
+                f"{ns}.ExtraInd",
+            ),
+            (
+                "class_after_kept",
+                "class ExtraClass where p : Prop := sorry",
+                f"{ns}.ExtraClass",
+            ),
+            (
+                "opaque_after_kept",
+                "opaque extraOpaque : Nat := sorry",
+                f"{ns}.extraOpaque",
+            ),
+            (
+                "axiom_after_kept",
+                "axiom extraAxiom : False",
+                f"{ns}.extraAxiom",
+            ),
+        ]:
+            mod_lines = orig_lines[:-1] + [extra_decl, orig_lines[-1]]
+            extra_lineno = len(mod_lines) - 1
+            (root / target_file).write_text("\n".join(mod_lines) + "\n", encoding="utf-8")
+            log_with_extra = "\n".join(
+                base_log_lines
+                + [f"warning: {target_file}:{extra_lineno}:8: declaration uses `sorry`"]
+            )
+            errs_e, _, _, _ = check_log_text(root, log_with_extra)
+            if not errs_e or not any(expected_name in e for e in errs_e):
+                failures.append(
+                    f"{label}: expected failure naming `{expected_name}`, got {errs_e}"
+                )
+            # Also test replacing one kept warning so total count stays 11.
+            log_swapped = "\n".join(
+                base_log_lines[:-1]
+                + [f"warning: {target_file}:{extra_lineno}:8: declaration uses `sorry`"]
+            )
+            errs_s, _, _, _ = check_log_text(root, log_swapped)
+            if not errs_s or not any(expected_name in e for e in errs_s):
+                failures.append(
+                    f"{label}_swapped: expected failure naming `{expected_name}`, got {errs_s}"
+                )
+
+        # Restore target_file for count/duplicate checks.
+        (root / target_file).write_text("\n".join(orig_lines) + "\n", encoding="utf-8")
+
+        # 3. Missing kept sorry (10 instead of 11) -> must fail.
+        errs_miss, _, _, _ = check_log_text(root, "\n".join(base_log_lines[:-1]))
+        if not errs_miss:
+            failures.append("missing_kept: expected failure when a kept entry is missing")
+
+        # 4. Duplicate kept sorry (11 total by dropping another) -> must fail.
+        errs_dup, _, _, _ = check_log_text(
+            root, "\n".join([base_log_lines[0]] + base_log_lines[:-1])
+        )
+        if not errs_dup or not any("duplicate kept sorry" in e for e in errs_dup):
+            failures.append(f"duplicate_kept: expected duplicate error, got {errs_dup}")
+
+        if failures:
+            print(f"[FAIL] check-lint.sh self-test ({len(failures)} failure(s)):", file=sys.stderr)
+            for f in failures:
+                print(f"  - {f}", file=sys.stderr)
+            return 1
+        print("[OK] check-lint.sh self-test passed (all 19 cases).")
+        return 0
+
+
+if mode == "self-test":
+    sys.exit(run_self_test())
+
+log_text = log_path.read_text(encoding="utf-8", errors="replace")
+errors, sorry_count, unused_count, long_line_total = check_log_text(repo_root, log_text)
+
 if errors:
     print(
         f"[FAIL] lake build diagnostics: {len(errors)} disallowed issue(s) "
@@ -332,9 +501,14 @@ print(
 PY
 }
 
+if [[ "$SELF_TEST" -eq 1 ]]; then
+  check_build_log self-test
+  exit 0
+fi
+
 if [[ -n "$CHECK_LOG" ]]; then
   echo "=== [1/2] Checking build log ($CHECK_LOG) ==="
-  check_build_log "$CHECK_LOG"
+  check_build_log check "$CHECK_LOG"
 elif [[ "$NO_BUILD" -eq 0 ]]; then
   echo "=== [1/2] Running lake build ==="
   if [[ -n "$BUILD_LOG" ]]; then
@@ -356,7 +530,7 @@ elif [[ "$NO_BUILD" -eq 0 ]]; then
     tail -n 40 "$LOG_TARGET" >&2 || true
     exit "$BUILD_RC"
   fi
-  check_build_log "$LOG_TARGET"
+  check_build_log check "$LOG_TARGET"
 else
   echo "=== [1/2] Skipping lake build (--no-build) ==="
 fi
