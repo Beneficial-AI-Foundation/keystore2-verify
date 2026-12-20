@@ -5,6 +5,8 @@ Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
@@ -366,5 +368,162 @@ theorem option_bytes_clone_spec (h : ExternalsMore.OptionBytesCloneSpec)
 theorem aid_user_offset_spec (h : ExternalsMore.AidUserOffsetSpec) :
     rustutils.android.users.AID_USER_OFFSET ⦃ (r : Std.U32) => r = 100000#u32 ⦄ := by
   rw [h, WP.spec_ok]
+
+/-! ## Result, Try, and Context adapters -/
+
+/-- Step adapter for `core::ops::Try::branch` on `Result::Ok`. -/
+theorem result_branch_ok_spec {T E : Type} (v : T) :
+    core.result.Result.Insts.CoreOpsTry.branch (.Ok v : core.result.Result T E)
+      ⦃ (cf : core.ops.control_flow.ControlFlow (core.result.Result Never E) T) =>
+        cf = .Continue v ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+
+/-- Step adapter for `core::ops::Try::branch` on `Result::Err`. -/
+theorem result_branch_err_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry.branch (.Err e : core.result.Result T E)
+      ⦃ (cf : core.ops.control_flow.ControlFlow (core.result.Result Never E) T) =>
+        cf = .Break (.Err e) ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+
+/-- Step adapter for `Result::from_residual` with `FromSame` on `Result::Err e`. -/
+theorem from_residual_same_err_spec {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) (.Err e)
+      ⦃ (r : core.result.Result T E) => r = .Err e ⦄ := by
+  simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+
+/-- Step adapter for `Result::from_residual` with `FromSame` on any residual
+`r : Result Never E`. -/
+theorem from_residual_same_spec {T E : Type} (r : core.result.Result Never E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      T (core.convert.FromSame E) r
+      ⦃ (res : core.result.Result T E) =>
+        match r with
+        | .Ok x => nomatch x
+        | .Err e => res = .Err e ⦄ := by
+  cases r with
+  | Ok x => nomatch x
+  | Err e => exact from_residual_same_err_spec e
+
+/-- Step adapter for an `anyhow::Context::context` wrapper satisfying `CtxKeeps` on `Err x`. -/
+theorem ctx_err_spec {T C : Type}
+    {ctx : core.result.Result T anyhow.Error → C → Result (core.result.Result T anyhow.Error)}
+    {root : anyhow.Error → ErrRoot} {x : anyhow.Error}
+    (h : Keystore2Verify.SpecStyle.CtxKeeps ctx root (.Err x)) (c : C) :
+    ctx (.Err x) c
+      ⦃ (r1 : core.result.Result T anyhow.Error) =>
+        ctx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x ⦄ := by
+  obtain ⟨e, he, hr⟩ := h c
+  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨he, e, rfl, hr⟩
+
+/-- Step adapter for `Result::context` on `Ok v` under `AnyWalkedCtxSpec`. -/
+theorem any_ctx_ok_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
+    {α : Type} (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α) (v : α) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay (.Ok v) s
+      ⦃ (r : core.result.Result α anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) v s)
+
+/-- Step adapter for `Result::context` on `Err e` under `AnyWalkedCtxSpec`. -/
+theorem any_ctx_err_spec {walks : anyhow.Error → Prop} {root : anyhow.Error → ErrRoot}
+    {α : Type} (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α) (e : anyhow.Error) (s : String)
+    (hw : walks e) :
+    core.result.Result.Insts.AnyhowContext.context
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = root e ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+/-- Step adapter for `Result::context` on `Err e` preserving both `root` and `detail`. -/
+theorem any_ctx_err_detail_spec {walks : anyhow.Error → Prop}
+    {root : anyhow.Error → ErrRoot} {detail : anyhow.Error → ExternalsMore.ErrDetail} {α : Type}
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root α)
+    (hdctx : Keystore2Verify.LegacyBlob.AnyDetailCtxSpec walks detail α)
+    (e : anyhow.Error) (s : String) (hw : walks e) :
+    core.result.Result.Insts.AnyhowContext.context
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = root e ∧ detail e' = detail e ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hctx.2 e s hw
+  obtain ⟨e'', he'', hdet⟩ := hdctx.2 e s hw
+  have heq : core.result.Result.Err e' = core.result.Result.Err e'' :=
+    Result.ok_injective (he'.symm.trans he'')
+  injection heq with heq
+  subst heq
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot, hdet⟩
+
+/-- Step adapter for `Result::context` on `Err (e : keystore2::error::Error)` under
+`KsErrCtxSpec`. -/
+theorem ks_err_ctx_spec {root : anyhow.Error → ErrRoot} {α : Type}
+    (hks : Keystore2Verify.LegacyBlob.KsErrCtxSpec root α) (e : error.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay (.Err e) s
+      ⦃ (r : core.result.Result α anyhow.Error) =>
+        ∃ e', r = .Err e' ∧ root e' = ErrRoot.ks e ⦄ := by
+  obtain ⟨e', he', hroot⟩ := hks.2 e s
+  exact Keystore2Verify.SpecStyle.spec_of_ok he' ⟨e', rfl, hroot⟩
+
+/-- Step adapter for `PathBuf::deref` under `PathSpecs`. -/
+theorem pathbuf_deref_spec {pview : std.path.Path → List Std.U8}
+    {view : std.path.PathBuf → List Std.U8} (hps : Keystore2Verify.LegacyBlob.PathSpecs pview view)
+    (path : std.path.PathBuf) :
+    std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref path
+      ⦃ (p : std.path.Path) => pview p = view path ⦄ := by
+  obtain ⟨p, hp, hvp⟩ := hps.2.2.2.1 path
+  exact Keystore2Verify.SpecStyle.spec_of_ok hp hvp
+
+/-- Step adapter for `with_retry_interrupted` when the first attempt returns (`CallReturns`). -/
+theorem retry_callReturns_spec {F T : Type}
+    (inst : Keystore2Verify.LegacyBlob.RetryFn F T) (f : F)
+    (h : Keystore2Verify.LegacyBlob.CallReturns (inst.call f ())) :
+    legacy_blob.LegacyBlobLoader.with_retry_interrupted inst f ⦃ _ => True ⦄ := by
+  unfold legacy_blob.LegacyBlobLoader.with_retry_interrupted
+    legacy_blob.LegacyBlobLoader.with_retry_interrupted_loop
+  rw [loop]
+  unfold legacy_blob.LegacyBlobLoader.with_retry_interrupted_loop.body
+  rcases h with ⟨v, hv⟩ | ⟨e, k, hv, hk, hne⟩
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hv as ⟨r', hr'⟩
+    subst hr'
+    step*
+  · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hv as ⟨r', hr'⟩
+    subst hr'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨ek, hek'⟩
+    subst hek'
+    cases ek <;> first
+      | exact absurd rfl hne
+      | step*
+
+/-- Step adapter for `Result::with_context` on `Ok v` under `MetadataContextKeepsOk`. -/
+theorem with_context_ok_spec {T : Type} {inst : rusqlite.types.from_sql.FromSql T}
+    {field : Keystore2Verify.Database.MetadataMessage} {data : database.utils.SqlField} {v : T}
+    (hok : Keystore2Verify.Database.MetadataContextKeepsOk inst field data)
+    (hget : database.utils.SqlField.get inst data = ok (.Ok v)) :
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Ok v) ()
+      ⦃ (r : core.result.Result T anyhow.Error) => r = .Ok v ⦄ :=
+  Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hok v hget)
+
+/-- Step adapter for `Result::with_context` on `Err e0` under `RusqliteWithContextAssumption`. -/
+theorem with_context_err_spec {T : Type} {walksSql : rusqlite.error.Error → Prop}
+    {rootSql : rusqlite.error.Error → ErrRoot} {root : anyhow.Error → ErrRoot}
+    {field : Keystore2Verify.Database.MetadataMessage} {e0 : rusqlite.error.Error}
+    (hctx : Keystore2Verify.Database.RusqliteWithContextAssumption (T := T)
+      walksSql rootSql root field)
+    (hw0 : walksSql e0) (hmsg : field.inst.call_once () () ⦃ _ => True ⦄) :
+    core.result.Result.Insts.AnyhowContext.with_context
+      (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay field.inst (.Err e0) ()
+      ⦃ (r : core.result.Result T anyhow.Error) =>
+        ∃ e, r = .Err e ∧ root e = rootSql e0 ⦄ := by
+  obtain ⟨s, hs, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hmsg
+  obtain ⟨e, he, hroot⟩ := hctx.2 e0 s hw0 hs
+  exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨e, rfl, hroot⟩
 
 end Keystore2Verify.StepAdapters
