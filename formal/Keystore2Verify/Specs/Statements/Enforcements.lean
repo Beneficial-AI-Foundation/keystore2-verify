@@ -999,6 +999,44 @@ recall get_last_auth_time_search_fails (self : enforcements.Enforcements)
 #guard_msgs (whitespace := lax) in
 #print axioms get_last_auth_time_search_fails
 
+recall get_last_auth_time_of_find (self : enforcements.Enforcements) (sid : utils.SecureUserId)
+    (auth_type : AuthType) (o : Option database.AuthTokenEntry)
+    (hfind : enforcements.Enforcements.find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
+    enforcements.Enforcements.get_last_auth_time self sid auth_type
+      ⦃ (result : Option database.BootTime) =>
+        result = o.map (fun e => e.time_received) ⦄
+
+/-- info: 'Keystore2Verify.Enforcements.get_last_auth_time_of_find' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ alloc.sync.Arc,
+ alloc.sync.Weak,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefCell.borrow,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.sync.mpsc.Receiver,
+ std.thread.local.LocalKey,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_last_auth_time_of_find
+
 end GetLastAuthTime
 
 end Keystore2Verify.Enforcements
@@ -1829,42 +1867,86 @@ end keystore2.enforcements.Enforcements
 namespace keystore2.enforcements.Enforcements
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Enforcements
-open get_last_auth_time.closure.Insts renaming
-  CoreOpsFunctionFnTupleShared2AuthTokenEntryBool → lastAuthPredicate
+open Keystore2Verify.ExternalsMore Keystore2Verify.DatabaseKeystoreDb
+open std.thread.local
+open core.cell.Ref.Insts.CoreOpsDerefDeref renaming deref → refDeref
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open database.AuthTokenEntry.satisfies.closure.Insts renaming
+  CoreOpsFunctionFnMutTupleShared0SecureUserIdBool → satisfiesFnMut
 
 recall get_last_auth_time_spec (self : Enforcements) (sid : utils.SecureUserId)
-    (auth_type : AuthType) (o : Option database.AuthTokenEntry)
-    (hfind : find_auth_token lastAuthPredicate (sid, auth_type) = ok o) :
+    (auth_type : AuthType)
+    (cell : LocalKey (core.cell.RefCell database.KeystoreDB) →
+      Option (core.cell.RefCell database.KeystoreDB))
+    (hwith : DbWithSpec cell)
+    (lk : LocalKey (core.cell.RefCell database.KeystoreDB))
+    (c : core.cell.RefCell database.KeystoreDB)
+    (r : core.cell.Ref database.KeystoreDB)
+    (kd : database.KeystoreDB)
+    (pd : database.perboot.PerbootDB)
+    (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
+    (hdb : globals.DB = ok lk)
+    (hcell : cell lk = some c)
+    (hb : core.cell.RefCell.borrow c = ok r)
+    (hd : refDeref r = ok kd)
+    (hpd : arcDeref alloc.alloc.Global kd.perboot = ok pd)
+    (hfind : FindAuthTokenEntryContract tokens)
+    (hany : Keystore2Verify.Database.IterAnySpec satisfiesFnMut) :
     get_last_auth_time self sid auth_type ⦃ (result : Option database.BootTime) =>
-      result = o.map (fun e => e.time_received) ⦄
+      (result = none ↔ ∀ x ∈ tokens pd,
+        ¬ ((sid = x.auth_token.userId ∨ sid = x.auth_token.authenticatorId) ∧
+          (auth_type &&& x.auth_token.authenticatorType) ≠ 0#i32)) ∧
+      ∀ t, result = some t →
+        ∃ x ∈ tokens pd,
+          (sid = x.auth_token.userId ∨ sid = x.auth_token.authenticatorId) ∧
+          (auth_type &&& x.auth_token.authenticatorType) ≠ 0#i32 ∧
+          x.time_received = t ∧
+          ∀ y ∈ tokens pd,
+            (sid = y.auth_token.userId ∨ sid = y.auth_token.authenticatorId) →
+            (auth_type &&& y.auth_token.authenticatorType) ≠ 0#i32 →
+            y.time_received.val ≤ t.val ⦄
 
 /-- info: 'keystore2.enforcements.Enforcements.get_last_auth_time_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ anyhow.Error,
  async_task.AsyncTaskState,
  binder.ExceptionCode,
  binder.StatusCode,
  globals.DB,
  rusqlite.Connection,
+ utils.count_key_entries,
+ utils.list_key_entries,
  alloc.sync.Arc,
  alloc.sync.Weak,
  core.cell.Ref,
  core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
  core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
  core.sync.atomic.Atomic,
  database.perboot.PerbootDB.find_auth_token_entry,
  std.hash.random.RandomState,
  std.sync.mpsc.Receiver,
- std.thread.local.LocalKey,
+ LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
  core.sync.atomic.private.Align1,
  std.collections.hash.map.HashMap,
  std.collections.hash.set.HashSet,
  std.sync.poison.condvar.Condvar,
  std.sync.poison.mutex.Mutex,
  std.sync.poison.rwlock.RwLock,
- std.thread.local.LocalKey.with,
+ LocalKey.with,
  alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
  core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
 #guard_msgs (whitespace := lax) in
 #print axioms get_last_auth_time_spec
