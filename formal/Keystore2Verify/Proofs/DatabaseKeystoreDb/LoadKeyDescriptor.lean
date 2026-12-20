@@ -44,20 +44,7 @@ private theorem descriptorUtf8Bytes_inj {s t : String}
   simp only at he
   rw [Array.toList_inj.mp he]
 
-@[local step]
-private theorem from_residual_same_spec {T E : Type}
-    (r : core.result.Result Never E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) r
-      ⦃ (res : core.result.Result T E) =>
-        match r with
-        | .Ok x => nomatch x
-        | .Err e => res = .Err e ⦄ := by
-  cases r with
-  | Ok x => cases x
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_spec
 
 -- The extracted name repeats `closure`: the row reader is a closure inside the transaction closure.
 set_option linter.dupNamespace false in

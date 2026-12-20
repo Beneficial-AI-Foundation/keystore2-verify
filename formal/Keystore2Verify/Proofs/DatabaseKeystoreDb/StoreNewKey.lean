@@ -129,20 +129,7 @@ namespace CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 
-@[local step]
-private theorem from_residual_same_spec {T E : Type}
-    (r : core.result.Result Never E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) r
-      ⦃ (res : core.result.Result T E) =>
-        match r with
-        | .Ok x => nomatch x
-        | .Err e => res = .Err e ⦄ := by
-  cases r with
-  | Ok x => cases x
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_spec
 
 @[local step]
 private theorem do_gc_ok_spec {T : Type} (v : T) (need_gc : Bool) :

@@ -22,20 +22,7 @@ namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb Keystore2Verify.SpecStyle
 
-@[local step]
-private theorem from_residual_same_spec {T E : Type}
-    (r : core.result.Result Never E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      T (core.convert.FromSame E) r
-      ⦃ (res : core.result.Result T E) =>
-        match r with
-        | .Ok x => nomatch x
-        | .Err e => res = .Err e ⦄ := by
-  cases r with
-  | Ok x => cases x
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_spec
 
 /-- **Spec theorem for
 `keystore2::database::{keystore2::database::KeystoreDB}::load_key_components`**
