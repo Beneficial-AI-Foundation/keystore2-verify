@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::is_empty_user`
@@ -16,7 +23,18 @@ open std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError rena
   next → readDirNextFn
 open std.path.Path renaming is_dir → pathIsDir
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::is_empty_user`**
+private lemma utf8Bytes_append' (a b : String) :
+    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
+      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
+  unfold Keystore2Verify.ExternalsMore.utf8Bytes
+  simp [String.toByteArray_append]
+
+private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
+  rcases System.Platform.numBits_eq with h | h <;>
+    simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::is_empty_user`**
 
 boundary(std::path::Path::is_dir, std::path::Path::read_dir): `is_empty_user` tests and reads the
 directory `<root>/user_<user>`, the user in decimal (`userDirBytes`). Its bytes are pinned: a
@@ -75,6 +93,102 @@ theorem is_empty_user_spec (pview : std.path.Path → List Std.U8)
       | .Err e' => b = true ∧ root e' = ErrRoot.other ∧ ∀ rd,
           (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
           ∃ e, rd = .Err e ⦄ := by
-  sorry
+  obtain ⟨hclone, hpushS, -, hderef, has, hto, hpstr, hsderef, hts⟩ := hps
+  have hsz := hszM
+  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
+      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
+    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
+        (userDirBytes (view self.path) user).length := by
+      unfold userDirBytes pathPush
+      split_ifs <;> first
+        | exact le_rfl
+        | (simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+    have h2 := congrArg List.length
+      (utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val))
+    simp only [List.length_append] at h2
+    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
+    omega
+  have hclone_spec : std.path.PathBuf.Insts.CoreCloneClone.clone self.path
+      ⦃ (q : std.path.PathBuf) => view q = view self.path ⦄ :=
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hclone self.path)
+  have hpush_spec : ∀ q s,
+      std.path.PathBuf.push alloc.string.String.Insts.CoreConvertAsRefPath q s
+        ⦃ (r : std.path.PathBuf) => view r = pathPush (view q) (utf8Bytes s) ⦄ :=
+    fun q s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpushS q s)
+  have has_spec : ∀ r, std.path.PathBuf.as_path r ⦃ (p : std.path.Path) => pview p = view r ⦄ :=
+    fun r => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (has r)
+  unfold is_empty_user
+  step with hclone_spec as ⟨q, hvq⟩
+  step as ⟨dir, hdir⟩
+  subst dir
+  step as ⟨s, hs⟩
+  subst s
+  step with StepAdapters.string_deref_spec hsderef _ hl as ⟨s1, hs1v⟩
+  step with StepAdapters.string_push_str_spec hpstr "user_"
+    (Keystore2Verify.ExternalsMore.decimal user.val) s1 hs1v.symm as ⟨dir1, hdir1⟩
+  subst dir1
+  step with hpush_spec q _ as ⟨r, hvr⟩
+  have hvr' : view r = userDirBytes (view self.path) user := by
+    rw [hvr, hvq]; rfl
+  step with has_spec r as ⟨p, hvpp⟩
+  have hb0 : std.path.Path.is_dir p = ok b := hdir p (by rw [hvpp, hvr'])
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
+  subst b'
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    step*
+  · simp only [↓reduceIte]
+    obtain ⟨rd, hrd1, hrd2, hrd3⟩ := hrd rfl
+    obtain ⟨hfmt, hfrom⟩ := hmsg rfl
+    have hctx' := hctx rfl
+    obtain ⟨pp2, hpp2, hvpp2⟩ := hderef r
+    have hrc := hrd1 pp2 (by rw [hvpp2, hvr'])
+    have hcall : is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call r ()
+        = ok rd := by
+      unfold is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
+      simp only [hpp2, bind_ok]
+      exact hrc
+    step with with_retry_interrupted_spec
+      is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError
+      ExternalsMore.DropSafe.pathBuf r rd hcall (fun e he => (hrd3 e he).1) as ⟨rd', hrd'⟩
+    subst rd'
+    cases rd with
+    | Ok dir =>
+      have := fun s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+        (hctx'.1 ExternalsMore.DropSafe.string dir s)
+      obtain ⟨o, dir', hnext, -⟩ := hrd2 dir rfl
+      have hnext_spec := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext
+      step; step; step; step
+      subst r1_post
+      step; subst cf_post
+      step with hnext_spec as ⟨o1, dir1, hnext1⟩
+      subst o1
+      refine Or.inr fun rd' hrd' => ⟨dir, ?_, ?_⟩
+      · have h2 := hrd' pp2 (by rw [hvpp2, hvr'])
+        rw [hrc] at h2
+        simpa only [Std.Result.ok.injEq] using h2.symm
+      · intro o' dir'' hn
+        rw [hnext] at hn
+        simp only [Std.Result.ok.injEq, Prod.mk.injEq] at hn
+        rw [hn.1]
+    | Err eio =>
+      have hfs : ExternalsMore.IoFromFs eio :=
+        Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨pp2, hrc⟩))))
+      have := fun s => (hctx'.2 eio s hfs).elim fun e' h =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo eio)
+          h.1 ⟨e', rfl, h.2⟩
+      step; step; step; step
+      subst r1_post
+      have hrootO : root e' = ErrRoot.other := r1_post1.trans ((hrd3 eio rfl).2 eio hfs).2
+      step*
+      subst result
+      cases (by assumption : cf = _).symm.trans cf_post
+      cases residual_post
+      subst e_post
+      refine ⟨hrootO, fun rd' hrd' => ⟨eio, ?_⟩⟩
+      have h2 := hrd' pp2 (by rw [hvpp2, hvr'])
+      rw [hrc] at h2
+      simpa only [Std.Result.ok.injEq] using h2.symm
 
 end keystore2.legacy_blob.LegacyBlobLoader

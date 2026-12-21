@@ -1,3 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -61,7 +68,65 @@ theorem getpriority_spec (s0 s1 s2 : ThreadPrioState)
         s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
         (ExternalsMore.LogLevelEnabled log.Level.Warn →
           logged (toStr "keystore2::utils") log.Level.Warn = true)) ⦄ := by
-  sorry
+  have ht := (hprio p r e hcl hp hr he).2
+  unfold getpriority
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcl
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hp as ⟨p', hp'⟩
+  subst p'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst r'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨e', he'⟩
+  subst e'
+  split
+  · rename_i hz
+    subst e
+    step*
+    have hs := ht.read_after_libc.symm
+    rcases ht.libc_outcome with ⟨_, hv⟩ | ⟨hne, -⟩
+    · exact ⟨fun _ => ⟨ht, hs, hv, ht.libc_nice, hv ▸ ht.valid_libc_nice,
+        fun h => ⟨hv.trans h, ht.libc_nice.trans h⟩⟩, fun h => (h rfl).elim⟩
+    · exact (hne hs).elim
+  · rename_i hz
+    have hs : s2.errno ≠ 0#i32 := ht.read_after_libc ▸ hz
+    rcases ht.libc_outcome with ⟨h, -⟩ | ⟨_, rfl⟩
+    · exact (hs h).elim
+    · have hdisp : ExternalsMore.LogLevelEnabled log.Level.Warn →
+          logged (toStr "keystore2::utils") log.Level.Warn = true := by
+        rintro ⟨hstatic, lf, hlevel, hdyn⟩
+        rcases hlogRet hz with (h0 | ⟨_, lf', hl', hf⟩) | ⟨_, _, _, _, hlog⟩
+        · simp only [h0, ok.injEq, Bool.false_eq_true] at hstatic
+        · have hlEq : lf' = lf := by simpa only [hlevel, ok.injEq] using hl'.symm
+          subst lf'
+          simp only [hf, ok.injEq, Bool.false_eq_true] at hdyn
+        · exact hdispatch hz () () _ _ (hlog () ())
+      rcases hlogRet hz with (h0 | ⟨h0, lf, hl, hf⟩) | ⟨h0, ⟨lf, hl, hf⟩, l, hloc, hlog⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; step*
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; simp only [↓reduceIte]
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+        subst lf'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+        subst b1; step*
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
+      · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨b, hb⟩
+        subst b; simp only [↓reduceIte]
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hl as ⟨lf', hlf⟩
+        subst lf'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hf as ⟨b1, hb1⟩
+        subst b1; simp only [↓reduceIte]
+        step; step
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hloc as ⟨l', hl'⟩
+        subst l'
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hlog () _)
+        exact ⟨fun h => (hz h).elim, fun _ =>
+          ⟨ht, ht.read_after_libc.symm, hs, ht.libc_nice,
+            fun h => ht.libc_nice.trans h, hdisp⟩⟩
 
 end keystore2.utils
 
@@ -70,6 +135,10 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open libc.unix.linux_like.linux.gnu renaming PRIO_PROCESS → prioProcess,
   getpriority → libcGetpriority
+
+private lemma returningBind {A B : Type} {x : Result A} {f : A → Result B} {y : B}
+    (h : Std.bind x f = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
+  cases x <;> simp_all
 
 /-- boundary(utils::errno_clear, libc::getpriority, utils::errno_read): relates one call of
 `utils::getpriority` to the shared current-thread state `ThreadPrioState` through the assumed
@@ -81,9 +150,10 @@ not constrain `utils.errno_read`, so in one interpretation the premises of this 
 together with those of `setpriority_ok` and with those of `setpriority_failed` (a successful
 `getpriority` followed by a failed `setpriority`, the failing path of `self_renice`; witness
 `WitnessB7.thread_priority_shared_read_satisfiable`).
-conditional: whenever `utils::getpriority` returns `Some r`, inverting the returning call establishes
-`GetpriorityTrace s0 s1 s2 r 0#i32`, `s2.errno = 0`, `r.val = s1.nice` and `s2.nice = s1.nice`
-(the nice value at the libc call, admitting `Some (-1)` when it is `-1` and `errno` is 0), and
+conditional: whenever `utils::getpriority` returns `Some r`, inverting the returning call
+establishes `GetpriorityTrace s0 s1 s2 r 0#i32`, `s2.errno = 0`, `r.val = s1.nice` and
+`s2.nice = s1.nice` (the nice value at the libc call, admitting `Some (-1)` when it is `-1` and
+`errno` is 0), and
 `ValidNice r.val` (`-20 ≤ r.val ≤ 19`). Another thread or process may change the nice value
 between entry `s0` and the libc call `s1` (utils.rs:871-872); when none does
 (`EnvNiceUnchanged s0 s1`), `r.val` and `s2.nice` equal the entry value `s0.nice`. In the Rust
@@ -98,7 +168,38 @@ theorem getpriority_ok (s0 s1 s2 : ThreadPrioState)
       GetpriorityTrace s0 s1 s2 r 0#i32 ∧ s2.errno = 0#i32 ∧
       r.val = s1.nice ∧ s2.nice = s1.nice ∧ ValidNice r.val ∧
       (EnvNiceUnchanged s0 s1 → r.val = s0.nice ∧ s2.nice = s0.nice) := by
-  sorry
+  intro h
+  unfold keystore2.utils.getpriority at h
+  obtain ⟨u, hcl, h⟩ := returningBind h
+  cases u
+  obtain ⟨p, hp, h⟩ := returningBind h
+  obtain ⟨r', hr, h⟩ := returningBind h
+  obtain ⟨e, he, h⟩ := returningBind h
+  have ht := (hprio p r' e hcl hp hr he).2
+  split at h
+  · rename_i hz
+    have hret : r' = r := by simpa using h
+    subst r'
+    subst e
+    have hs := ht.read_after_libc.symm
+    rcases ht.libc_outcome with ⟨_, hv⟩ | ⟨hne, -⟩
+    · exact ⟨ht, hs, hv, ht.libc_nice, hv ▸ ht.valid_libc_nice,
+        ht.nice_eq_entry_of_no_env⟩
+    · exact (hne hs).elim
+  · obtain ⟨b, -, h⟩ := returningBind h
+    cases b
+    · simp at h
+    · simp only [ite_true] at h
+      obtain ⟨lf, -, h⟩ := returningBind h
+      obtain ⟨b, -, h⟩ := returningBind h
+      cases b
+      · simp at h
+      · simp only [ite_true] at h
+        obtain ⟨_, -, h⟩ := returningBind h
+        obtain ⟨_, -, h⟩ := returningBind h
+        obtain ⟨_, -, h⟩ := returningBind h
+        obtain ⟨_, -, h⟩ := returningBind h
+        simp at h
 
 /-- boundary(utils::errno_clear, libc::getpriority, utils::errno_read): relates one call of
 `utils::getpriority` to the shared current-thread state `ThreadPrioState` through the assumed
@@ -129,6 +230,29 @@ theorem getpriority_errno (s0 s1 s2 : ThreadPrioState)
         s2.nice = s1.nice ∧ (EnvNiceUnchanged s0 s1 → s2.nice = s0.nice) ∧
         (ExternalsMore.LogLevelEnabled log.Level.Warn →
           logged (toStr "keystore2::utils") log.Level.Warn = true) := by
-  sorry
+  intro h
+  unfold keystore2.utils.getpriority at h
+  obtain ⟨u, hcl, h⟩ := returningBind h
+  cases u
+  obtain ⟨p, hp, h⟩ := returningBind h
+  obtain ⟨r', hr, h⟩ := returningBind h
+  obtain ⟨e, he, h⟩ := returningBind h
+  have ht := (hprio p r' e hcl hp hr he).2
+  by_cases hz : e = 0#i32
+  · simp [hz] at h
+  have hs : s2.errno ≠ 0#i32 := ht.read_after_libc ▸ hz
+  rcases ht.libc_outcome with ⟨hzero, -⟩ | ⟨_, rfl⟩
+  · exact (hs hzero).elim
+  simp only [ite_eq_right hz] at h
+  refine ⟨e, ht, hs, ht.libc_nice, fun h => ht.libc_nice.trans h, ?_⟩
+  intro he
+  obtain ⟨hs, lf, hl, hf⟩ := he
+  simp only [hs, hl, hf, bind_ok, ite_true] at h
+  obtain ⟨_, -, h⟩ := returningBind h
+  obtain ⟨_, -, h⟩ := returningBind h
+  obtain ⟨l, -, h⟩ := returningBind h
+  obtain ⟨u, hlog, -⟩ := returningBind h
+  cases u
+  exact hdispatch _ _ _ _ hlog
 
 end Keystore2Verify.Utils

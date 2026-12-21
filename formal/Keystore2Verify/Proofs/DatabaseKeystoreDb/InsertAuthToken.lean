@@ -1,4 +1,13 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Database.BootTime
+import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::insert_auth_token`
@@ -37,6 +46,15 @@ theorem insert_auth_token_spec (self : database.KeystoreDB)
     (hins : insertAuthTokenEntry pd ate = ok ()) :
     insert_auth_token self auth_token ⦃ (result : database.KeystoreDB) =>
       result = self ⦄ := by
-  sorry
+  unfold insert_auth_token
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef as ⟨pd', hpd'⟩
+  subst hpd'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hclone as ⟨hat', hhat'⟩
+  subst hhat'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨bt', hbt'⟩
+  subst hbt'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnew as ⟨ate', hate'⟩
+  subst hate'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hins
 
 end keystore2.database.KeystoreDB

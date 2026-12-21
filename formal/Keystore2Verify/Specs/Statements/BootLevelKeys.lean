@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.BootLevelKeys.BootLevel
 import Keystore2Verify.Proofs.BootLevelKeys.Constants
 import Keystore2Verify.Proofs.BootLevelKeys.New
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.BootLevelKeys.AdvanceBootLevel
 import Keystore2Verify.Proofs.BootLevelKeys.Finish
 import Keystore2Verify.Proofs.BootLevelKeys.ExpandKey
 import Keystore2Verify.Proofs.BootLevelKeys.AesKey
+
+/-!
+# Exported statements for `BootLevelKeys`
+
+The statements of `Proofs/BootLevelKeys/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -31,14 +42,14 @@ recall boot_level_eq (a b : BootLevel) :
     ∃ r, bootLevelEq a b = ok r ∧ (r = true ↔ a.val = b.val)
 
 /-- info: 'Keystore2Verify.BootLevelKeys.boot_level_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms boot_level_eq
 
 recall boot_level_cmp (a b : BootLevel) :
     bootLevelCmp a b = ok (compare a.val b.val)
 
 /-- info: 'Keystore2Verify.BootLevelKeys.boot_level_cmp' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms boot_level_cmp
 
 recall boot_level_partial_cmp (a b : BootLevel) :
@@ -894,3 +905,233 @@ recall BootLevelKeyCache_aes_key_fail_get_hkdf_key
 #print axioms BootLevelKeyCache_aes_key_fail_get_hkdf_key
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys
+open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
+  deref → zvecDeref
+
+recall new_spec (view : View)
+    (h_new : ZVecQueueNewSpec view)
+    (h_push : ZVecQueuePushBackSpec view)
+    (level_zero_key : keystore2_crypto.zvec.ZVec) :
+    new level_zero_key ⦃ (result : BootLevelKeyCache) =>
+      result.current.val = 0 ∧
+      view result.cache = [level_zero_key] ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.new_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ alloc.collections.vec_deque.VecDeque,
+ alloc.collections.vec_deque.VecDeque.push_back,
+ alloc.collections.vec_deque.VecDequeTGlobal.new] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
+
+recall level_accessible_spec (view : View)
+    (h_empty : ZVecQueueIsEmptySpec view)
+    (self : BootLevelKeyCache)
+    (boot_level : BootLevel) :
+    level_accessible self boot_level ⦃ (result : Bool) =>
+      result = true ↔ self.current.val ≤ boot_level.val ∧ view self.cache ≠ [] ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.level_accessible_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ alloc.collections.vec_deque.VecDeque,
+ alloc.collections.vec_deque.VecDeque.is_empty] -/
+#guard_msgs (whitespace := lax) in
+#print axioms level_accessible_spec
+
+recall advance_boot_level_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_empty : ZVecQueueIsEmptySpec view)
+    (h_len : ZVecQueueLenSpec view)
+    (h_split : ZVecQueueSplitOffSpec view)
+    (h_max : LogMaxLevelSpec) (h_cmp : LogLevelPartialCmpSpec)
+    (h_loc : LogLocSpec) (h_log : LogPrivateApiLogSpec)
+    (h_ctx : ContextKeySpec walks root)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self self1 : BootLevelKeyCache)
+    (new_boot_level : BootLevel)
+    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
+    (h_get : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      get_hkdf_key self new_boot_level = ok (r0, self1))
+    (h_ok : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      ∀ o, r0 = .Ok o →
+        self1.current.val ≤ new_boot_level.val ∧
+        new_boot_level.val - self1.current.val ≤ (view self1.cache).length)
+    (h_err : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      ∀ e, r0 = .Err e → walks e) :
+    advance_boot_level self new_boot_level
+      ⦃ (result : core.result.Result Unit anyhow.Error × BootLevelKeyCache) =>
+      (¬ (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok (), self)) ∧
+      (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ [] →
+        match r0 with
+        | .Ok _ =>
+          result.1 = .Ok () ∧
+          result.2.current = new_boot_level ∧
+          view result.2.cache = (view self1.cache).drop (new_boot_level.val - self1.current.val)
+        | .Err e =>
+          result.2 = self1 ∧
+          ∃ e', result.1 = .Err e' ∧ root e' = root e) ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.advance_boot_level_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ alloc.fmt.format,
+ get_hkdf_key,
+ keystore2_crypto.zvec.ZVec,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ alloc.collections.vec_deque.VecDeque,
+ core.fmt.Arguments.from_str_nonconst,
+ core.panic.location.Location,
+ alloc.collections.vec_deque.VecDeque.is_empty,
+ alloc.collections.vec_deque.VecDeque.len,
+ alloc.collections.vec_deque.VecDeque.split_off,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.result.Result.Insts.AnyhowContext.context,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log] -/
+#guard_msgs (whitespace := lax) in
+#print axioms advance_boot_level_spec
+
+recall finish_spec (view : View)
+    (h_clear : ZVecQueueClearSpec view)
+    (self : BootLevelKeyCache) :
+    finish self ⦃ (result : BootLevelKeyCache) =>
+      result.current = self.current ∧
+      view result.cache = [] ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.finish_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ alloc.collections.vec_deque.VecDeque,
+ alloc.collections.vec_deque.VecDeque.clear] -/
+#guard_msgs (whitespace := lax) in
+#print axioms finish_spec
+
+recall expand_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_ctx : ContextKeySpec walks root)
+    (h_cc : ContextCryptoSpec root)
+    (h_hkdf : KeystoreCryptoHkdfExpandSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self self1 : BootLevelKeyCache)
+    (boot_level : BootLevel) (out_len : Std.Usize) (info : Slice Std.U8)
+    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
+    (h_get : get_hkdf_key self boot_level = ok (r0, self1))
+    (h_err : ∀ e, r0 = .Err e → walks e)
+    (h_exp : ∀ k, r0 = .Ok (some k) →
+      ∃ sl r_exp, zvecDeref k = ok sl ∧ keystore2_crypto.hkdf_expand out_len sl info = ok r_exp) :
+    expand_key self boot_level out_len info
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
+          BootLevelKeyCache) =>
+      result.2 = self1 ∧
+      match r0 with
+      | .Err e => ∃ e', result.1 = .Err e' ∧ root e' = root e
+      | .Ok none => result.1 = .Ok none
+      | .Ok (some k) =>
+        ∃ sl, zvecDeref k = ok sl ∧
+          match result.1 with
+          | .Ok (some z) =>
+            keystore2_crypto.hkdf_expand out_len sl info = ok (.Ok z) ∧
+            ∃ s, zvecDeref z = ok s ∧ s.length = out_len.val
+          | .Ok none => False
+          | .Err e' =>
+            ∃ ce, keystore2_crypto.hkdf_expand out_len sl info = ok (.Err ce) ∧
+              root e' = ErrRoot.crypto ce ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.expand_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.hkdf_expand,
+ alloc.fmt.format,
+ get_hkdf_key,
+ keystore2_crypto.zvec.ZVec,
+ alloc.collections.vec_deque.VecDeque,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms expand_key_spec
+
+recall aes_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_ctx : ContextKeySpec walks root)
+    (h_cc : ContextCryptoSpec root)
+    (h_hkdf : KeystoreCryptoHkdfExpandSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self self1 : BootLevelKeyCache)
+    (boot_level : BootLevel)
+    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
+    (h_exp : expand_key self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES =
+      ok (r0, self1))
+    (h_err : ∀ e, r0 = .Err e → walks e) :
+    aes_key self boot_level
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
+          BootLevelKeyCache) =>
+      result.2 = self1 ∧
+      match r0 with
+      | .Ok none => result.1 = .Ok none
+      | .Ok (some z) =>
+        result.1 = .Ok (some z) ∧
+        ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32
+      | .Err e =>
+        ∃ e', result.1 = .Err e' ∧ root e' = root e ⦄
+
+/-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.aes_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.hkdf_expand,
+ alloc.fmt.format,
+ get_hkdf_key,
+ keystore2_crypto.zvec.ZVec,
+ alloc.collections.vec_deque.VecDeque,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms aes_key_spec
+
+end keystore2.boot_level_keys.BootLevelKeyCache

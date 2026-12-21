@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 
 /-!
@@ -20,8 +25,8 @@ def HardwareAuthTokenCloneAssumption
       Result HardwareAuthToken.HardwareAuthToken) : Prop :=
   ∀ t, clone t = ok t
 
-/-- Assumption about an external function: the clone of a `HardwareAuthToken` (record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthtoken-hardwareauthtoken-insts-corecloneclone-clone`).
+/-- Assumption about an external function: `Clone::clone` of the KeyMint AIDL parcelable
+`HardwareAuthToken`.
 It is `HardwareAuthTokenCloneAssumption` at the extracted symbol. Idealisation: allocation never
 fails (the clone copies the `mac` vector). Source: the AIDL stand-in derives `Clone` for
 `HardwareAuthToken`, and a derived clone copies each field.
@@ -100,7 +105,8 @@ inductive DropSafe : Type → Prop where
   impl; dropping the vector frees memory only. -/
   | keystoreAtoms :
       DropSafe
-        (alloc.vec.Vec android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom)
+        (alloc.vec.Vec
+          android_security_metrics.aidl.android.security.metrics.KeystoreAtom.KeystoreAtom)
   /-- `PathBuf`: the closures that `with_retry_interrupted` takes in `remove_legacy_keystore_entry`
   (legacy_blob.rs:839), `is_empty_user` (994), `list_user` (1015), `remove_user_dir_if_empty`
   (1233) and `remove_super_key` (1349, 1352) capture one `&PathBuf`, a shared reference, which is
@@ -148,11 +154,13 @@ entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K` and `V` ar
 no code of the key or value type, only `RandomState::new`. Source:
 `std/src/collections/hash/map.rs`, `HashMap::new` (`Default::default()`), and
 `std/src/hash/random.rs`, `RandomState::new`.
-Domain: RandomState maps with an inhabited empty-state predicate; call sites: globals.rs:142, enforcements.rs:164. -/
+Domain: RandomState maps with an inhabited empty-state predicate;
+call sites: globals.rs:142, enforcements.rs:164. -/
 def HashMapNewSpec (K V : Type)
     (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
       Prop) : Prop :=
-  (∃ m, empty m) ∧ EmptyCollectionAssumption empty (std.collections.hash.map.HashMapKVRandomStateGlobal.new K V)
+  (∃ m, empty m) ∧
+    EmptyCollectionAssumption empty (std.collections.hash.map.HashMapKVRandomStateGlobal.new K V)
 
 /-- Assumption about an external function: `Default` of `HashMap` (record
 `ks2-ext-std-collections-hash-map-hashmapkvsglobal-insts-coredefaultdefault-default`) at the hasher
@@ -163,7 +171,8 @@ map has no entry. It is `EmptyCollectionAssumption` at the extracted symbol. `K`
 (`HashMap::with_hasher(Default::default())`).
 The derived `Default` of `KeyEntry` calls the derived `Default` of its `KeyMetaData` field.
 Domain: each key and value type with an inhabited empty-state predicate at RandomState;
-call sites: apc.rs:167, database.rs:141, 212, 708, entropy.rs:31, globals.rs:143, super_key.rs:284. -/
+call sites: apc.rs:167, database.rs:141, 212, 708, entropy.rs:31, globals.rs:143,
+super_key.rs:284. -/
 def HashMapDefaultSpec (K V : Type)
     (empty : std.collections.hash.map.HashMap K V std.hash.random.RandomState alloc.alloc.Global →
       Prop) : Prop :=
@@ -192,8 +201,8 @@ container it returns holds a value with the property `P`. The `Default` of a con
 default of the value type inside the same call; the assumption states what can be observed of that
 nested value (for example that a set is empty, or that an option is `None`), and does not relate it
 to another call of the value type's `default`. Idealisation: allocation never fails.
-Domain: the observed default inner value satisfies the property fixed by each closed instance; call sites: those of `MutexDefaultSpec`, `RwLockDefaultSpec` and
-`ArcDefaultSpec` (through them). -/
+Domain: the observed default inner value satisfies the property fixed by each closed instance;
+call sites: those of `MutexDefaultSpec`, `RwLockDefaultSpec` and `ArcDefaultSpec` (through them). -/
 def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (mk : Result C) :
     Prop :=
   ∃ c, mk = ok c ∧ P (inner c)
@@ -205,7 +214,8 @@ mutex. It is `ContainerNewAssumption` at the extracted symbol. Source:
 Domain: every input value lies in the image of the fresh-mutex observer; call sites:
 enforcements.rs:71, 79-80, 164 and globals.rs:157 (the initializer of `TIME_STAMP_DEVICE`). -/
 def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
-  Function.Surjective inner ∧ ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
+  Function.Surjective inner ∧
+    ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
 
 /-- The set of unlocked users of `Enforcements` (`HashSet<AndroidUserId>`). -/
 abbrev UserIdSet : Type :=
@@ -220,7 +230,8 @@ abbrev AtomCountMap : Type :=
 
 /-- The map of `MetricsStore`: atom ids with their inner maps. -/
 abbrev AtomStoreMap : Type :=
-  std.collections.hash.map.HashMap android_security_metrics.aidl.android.security.metrics.AtomID.AtomID
+  std.collections.hash.map.HashMap
+    android_security_metrics.aidl.android.security.metrics.AtomID.AtomID
     AtomCountMap std.hash.random.RandomState alloc.alloc.Global
 
 /-- The set of auth tokens of `PerbootDB` (`HashSet<AuthTokenEntryWrap>`). -/
@@ -284,12 +295,14 @@ def RwLockDefaultSpec
     (HasherSeeded → ContainerDefaultAssumption tokens (fun s => tokenElems s = [])
       (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default
         (std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault
-          database.perboot.AuthTokenEntryWrap std.hash.random.RandomState.Insts.CoreDefaultDefault)))
+          database.perboot.AuthTokenEntryWrap
+          std.hash.random.RandomState.Insts.CoreDefaultDefault)))
 
 /-- Assumption about an external function: `Arc::new` (record `ks2-ext-alloc-sync-arc-new`), with
 the observation `inner` of the value behind the pointer. It is `ContainerNewAssumption` at the
 extracted symbol. Source: `alloc/src/sync.rs`, `Arc::new`. Idealisation: allocation never fails.
-Domain: each input lies in the image of the fresh-Arc observer; call sites: enforcements.rs:71, 78. -/
+Domain: each input lies in the image of the fresh-Arc observer;
+call sites: enforcements.rs:71, 78. -/
 def ArcNewSpec (T : Type) (inner : alloc.sync.Arc T → T) : Prop :=
   Function.Surjective inner ∧ ContainerNewAssumption inner (alloc.sync.Arc.new (T := T))
 
@@ -369,12 +382,14 @@ borrowed string) or `String`, whose drop runs no code that can panic.
 A call that blocks forever (the capture of a backtrace for the new error, waiting on a lock that
 another thread never releases) does not return: nothing is stated about it (idealisation I7).
 Idealisation: allocation never fails.
-Domain: the success clause at String and borrowed str, the error clause for stable returning cause chains; call sites:
+Domain: the success clause at String and borrowed str, the error clause for stable returning cause
+chains; call sites:
 database.rs:2491, 2530, 3050, 3129; database/versioning.rs:68 (through
 `DatabaseKeystoreDb.RusqliteStrCtxSpec`, `DatabaseKeystoreDb.RusqliteCtxSpec` and
 `DatabaseVersioning.RusqliteCtxSpec`); database.rs:2779 (through
 `DatabaseKeystoreDb.BlobErrorContextSpec`); legacy_blob.rs:707, 821 (through
-`LegacyBlob.AnyDetailCtxSpec`). See also the sites under `AnyWalkedCtxSpec` and `AnyWalkedStrCtxSpec`. -/
+`LegacyBlob.AnyDetailCtxSpec`). See also the sites under `AnyWalkedCtxSpec` and
+`AnyWalkedStrCtxSpec`. -/
 def WalkedContextAssumption {T E Err C O : Type} (walksE : E → Prop) (rootE : E → O)
     (root : Err → O)
     (context : core.result.Result T E → C → Result (core.result.Result T Err)) : Prop :=
@@ -402,11 +417,7 @@ def AidUserOffsetSpec : Prop :=
   AidlConstAssumption rustutils.android.users.AID_USER_OFFSET 100000#u32
 
 open android_security_apc.aidl.android.security.apc.ResponseCode.ResponseCode in
-/-- Assumption about four external constants of the APC `ResponseCode` (records
-`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-operation-pending`,
-`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-ignored`,
-`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-system-error`,
-`ks2-ext-android-security-apc-aidl-android-security-apc-responsecode-responsecode-unimplemented`):
+/-- Assumption about four external constants of the APC AIDL enum `ResponseCode`:
 `OPERATION_PENDING` is 3, `IGNORED` is 4, `SYSTEM_ERROR` is 5 and `UNIMPLEMENTED` is 6.
 Source: keystore2/aidl/android/security/apc/ResponseCode.aidl:43-55.
 keystore2 reads them in the shorthands of `apc::Error` (apc.rs:57, 62, 67, 72) and in
@@ -417,14 +428,7 @@ def ApcResponseCodesSpec : Prop :=
   AidlConstAssumption SYSTEM_ERROR 5#i32 ∧ AidlConstAssumption UNIMPLEMENTED 6#i32
 
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode in
-/-- Assumption about seven external constants of the keystore2 `ResponseCode` (records
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-permission-denied`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-backend-busy`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-too-much-data`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-requires-system-upgrade`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-pending-internet-connectivity`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-transient-error`,
-`ks2-ext-android-system-keystore2-aidl-android-system-keystore2-responsecode-responsecode-out-of-keys-permanent-error`):
+/-- Assumption about seven external constants of the keystore2 AIDL enum `ResponseCode`:
 `PERMISSION_DENIED` is 6, `BACKEND_BUSY` 18, `TOO_MUCH_DATA` 21,
 `OUT_OF_KEYS_REQUIRES_SYSTEM_UPGRADE` 23, `OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY` 24,
 `OUT_OF_KEYS_TRANSIENT_ERROR` 25 and `OUT_OF_KEYS_PERMANENT_ERROR` 26. (`SYSTEM_ERROR`, 4, is a
@@ -443,9 +447,7 @@ def KsResponseCodesSpec : Prop :=
   AidlConstAssumption OUT_OF_KEYS_PERMANENT_ERROR 26#i32
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode in
-/-- Assumption about two external constants of the KeyMint `ErrorCode` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-invalid-argument`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-unsupported-key-format`):
+/-- Assumption about two external constants of the KeyMint AIDL enum `ErrorCode`:
 `INVALID_ARGUMENT` is -38 and `UNSUPPORTED_KEY_FORMAT` is -17. Source: the AIDL stand-in
 fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:131, 152 (KeyMint `ErrorCode.aidl`).
 Domain: the two constants; call sites: all translated uses (not restricted). -/
@@ -586,10 +588,8 @@ the `TraitsSpec` assumptions). -/
 def AidlCmpAssumption (cmp : Std.I32 → Std.I32 → Result Ordering) : Prop :=
   ∀ a b, cmp a b = ok (compare a.val b.val)
 
-/-- Assumption about external functions: the derived `Clone` and `Ord` of the AIDL enum
-`HardwareAuthenticatorType` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `Clone` and `Ord` of the KeyMint AIDL enum
+`HardwareAuthenticatorType`.
 It is `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols; its equality is
 `DatabasePerboot.HardwareAuthenticatorTypeEqSpec`. Source: `declare_binder_enum!`
 (fvs-harness/binder/src/lib.rs:471), the traits of the backing `i32`.
@@ -1124,7 +1124,8 @@ def PairEqAssumption {A B : Type} (pa : core.cmp.PartialEq A A) (pb : core.cmp.P
 /-- The extracted pair comparison for the key-blob field of `KeyEntry`.
 Rust compares the bytes first, then the metadata
 when the bytes agree (`core/src/tuple.rs`, `tuple_impls!`).
-Domain: every pair of a byte vector and blob metadata; call sites: all translated uses (not restricted), database.rs:708. -/
+Domain: every pair of a byte vector and blob metadata;
+call sites: all translated uses (not restricted), database.rs:708. -/
 def BlobInfoPairEqSpec : Prop :=
   PairEqAssumption (core.cmp.PartialEqVec core.cmp.PartialEqU8)
     database.BlobMetaData.Insts.CoreCmpPartialEqBlobMetaData
@@ -1133,14 +1134,16 @@ def BlobInfoPairEqSpec : Prop :=
 
 /-- The extracted pair comparison for the version of a shared-secret participant.
 The major and minor components are compared in order.
-Domain: every pair of `usize` values; call sites: all translated uses (not restricted), shared_secret_negotiation.rs:57. -/
+Domain: every pair of `usize` values;
+call sites: all translated uses (not restricted), shared_secret_negotiation.rs:57. -/
 def UsizePairEqSpec : Prop :=
   PairEqAssumption core.cmp.PartialEqUsize core.cmp.PartialEqUsize
     (Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqUsize core.cmp.PartialEqUsize)
 
 /-- The two instances of `PairEqAssumption` for the pair types compared by keystore2
 (record `ks2-ext-pair-insts-corecmppartialeqpair-eq`).
-Domain: the key-blob and version pairs; call sites: database.rs:708, shared_secret_negotiation.rs:57. -/
+Domain: the key-blob and version pairs;
+call sites: database.rs:708, shared_secret_negotiation.rs:57. -/
 def PairEqSpec : Prop := BlobInfoPairEqSpec ∧ UsizePairEqSpec
 
 /-! ## Clones of optional values -/
@@ -1156,20 +1159,23 @@ open android_hardware_security_secureclock.aidl.android.hardware.security.secure
 open TimeStampToken.TimeStampToken.Insts renaming CoreCloneClone → timeStampCloneInst in
 /-- The extracted `Option::clone` for the cached timestamp. Rust's `Clone for Option` clones
 the token inside `Some`. The stand-in derives `Clone` for the timestamp token.
-Domain: every optional timestamp token; call sites: all translated uses (not restricted), enforcements.rs:352. -/
+Domain: every optional timestamp token;
+call sites: all translated uses (not restricted), enforcements.rs:352. -/
 def OptionTimeStampCloneSpec : Prop :=
   OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone timeStampCloneInst)
 
 /-- The extracted `Option::clone` for module information. Cloning `Some` copies the byte vector.
 Idealisation: allocation never fails.
-Domain: every optional byte vector; call sites: all translated uses (not restricted), service.rs:326. -/
+Domain: every optional byte vector;
+call sites: all translated uses (not restricted), service.rs:326. -/
 def OptionBytesCloneSpec : Prop :=
   OptionCloneAssumption (core.option.Option.Insts.CoreCloneClone.clone
     (core.clone.CloneallocvecVec core.clone.CloneU8))
 
 /-- The two instances of `OptionCloneAssumption` for the optional types cloned by keystore2
 (record `ks2-ext-core-option-option-insts-corecloneclone-clone`).
-Domain: optional timestamp tokens and byte vectors; call sites: enforcements.rs:352, service.rs:326. -/
+Domain: optional timestamp tokens and byte vectors;
+call sites: enforcements.rs:352, service.rs:326. -/
 def OptionCloneSpec : Prop := OptionTimeStampCloneSpec ∧ OptionBytesCloneSpec
 
 /-! ## Thread-local values
@@ -1410,7 +1416,8 @@ def LogCallReturnsAssumption (target : Str) (lvl : log.Level)
         logFn g a lvl (target, target, l) () = ok ())
 
 /-- Closed instance of `LogCallReturnsAssumption` at the extracted `log` symbols for one macro
-call site at `(target, lvl)` (records `ks2-ext-log-level-insts-corecmppartialordlevelfilter-partial-cmp`,
+call site at `(target, lvl)` (records
+`ks2-ext-log-level-insts-corecmppartialordlevelfilter-partial-cmp`,
 `ks2-ext-log-max-level`, `ks2-ext-log-private-api-loc`, `ks2-ext-log-private-api-log`). Covers
 both disabled logging (`LogLevelDisabled lvl`, placing no requirement on `loc` or `log`) and
 enabled returning logging at `(target, lvl)` without a total `LogPrivateApiLogSpec` premise.

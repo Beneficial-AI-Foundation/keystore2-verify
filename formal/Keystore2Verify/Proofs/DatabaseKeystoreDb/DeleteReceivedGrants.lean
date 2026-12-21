@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::database::KeystoreDB::delete_received_grants`
@@ -19,7 +26,10 @@ namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_spec
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::delete_received_grants`**
 
 boundary(rusqlite::Connection::execute): the statement pins the SQL text
 `DELETE FROM persistent.grant WHERE cast ( (grantee/100000) as int) = ?;`, its one parameter
@@ -59,6 +69,69 @@ theorem delete_received_grants_spec (rootSql : rusqlite.error.Error → ErrRoot)
           (b = true ↔ n.val ≠ 0)
       | .Err e => ∃ x, executeDeleteReceivedGrants (conn tx) sv user = ok (.Err x) ∧
           root e = rootSql x ⦄ := by
-  sorry
+  have hoff_spec : utils.AID_USER_OFFSET ⦃ (r : Std.U32) => r = 100000#u32 ⦄ := by
+    unfold utils.AID_USER_OFFSET
+    step*
+  have hmLen : (ExternalsMore.utf8Bytes "100000").length ≤ Std.Usize.max := by
+    have h : (ExternalsMore.utf8Bytes "100000").length = 6 := by decide
+    rw [h]
+    scalar_tac
+  have hsql : "DELETE FROM persistent.grant WHERE cast ( (grantee/" ++ "100000" ++
+      ") as int) = ?;" = deleteGrantsSql := by decide
+  have hlen : (ExternalsMore.utf8Bytes deleteGrantsSql).length ≤ Std.Usize.max := by
+    rw [← hsv]
+    exact sv.property
+  unfold delete_received_grants
+  step as ⟨c, hc⟩
+  subst hc
+  step as ⟨s0, hs0⟩
+  subst hs0
+  step with hoff_spec as ⟨off, hoff'⟩
+  subst hoff'
+  step as ⟨s1, hs1⟩
+  have hs1' : s1 = "100000" := hs1.trans (by decide)
+  subst hs1'
+  step as ⟨ns, hns⟩
+  step with Keystore2Verify.StepAdapters.string_push_str_spec hpush _ "100000" ns hns.symm
+    as ⟨s2, hs2⟩
+  subst hs2
+  step as ⟨s3, hs3⟩
+  subst hs3
+  rw [hsql]
+  step as ⟨s4, hs4⟩
+  have heq : s4 = sv := Slice.ext s4 sv (hs4.trans hsv.symm)
+  subst s4
+  unfold executeDeleteReceivedGrants at hexec
+  step with Keystore2Verify.StepAdapters.spec_with_eq hexec as ⟨r, hr, hw⟩
+  step*
+  cases r with
+  | Ok n =>
+    have hc_spec : core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay
+        (.Ok n) s5 ⦃ (res : core.result.Result Std.Usize anyhow.Error) => res = .Ok n ⦄ := by
+      rw [hctx.1 (Or.inl rfl) n s5, WP.spec_ok]
+    step with hc_spec as ⟨r1, hr1⟩
+    subst hr1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    step*
+    refine ⟨n, hr, ?_⟩
+    simp only [bne_iff_ne]
+    exact ⟨fun h hz => h (UScalar.val_eq_imp n _ (by simpa using hz)),
+      fun h hz => h (by simp [hz])⟩
+  | Err x =>
+    obtain ⟨e, he, hre⟩ := hctx.2 x s5 (hw x rfl)
+    have hc_spec : core.result.Result.Insts.AnyhowContext.context
+        (anyhow.context.ext.StdError.Blanket rusqlite.error.Error.Insts.CoreErrorError)
+        alloc.string.String.Insts.CoreFmtDisplay
+        (.Err x) s5 ⦃ (res : core.result.Result Std.Usize anyhow.Error) => res = .Err e ⦄ := by
+      rw [he, WP.spec_ok]
+    step with hc_spec as ⟨r1, hr1⟩
+    subst r1
+    step as ⟨cf, hcf⟩
+    subst cf
+    step*
+    subst_vars
+    exact ⟨x, hr, hre⟩
 
 end keystore2.database.KeystoreDB

@@ -778,10 +778,18 @@ an effect the translation does not show, are listed in
   through the recipient's serialized private key needs marshal/parse and public-point agreement,
   equal derived key bytes at the sender and recipient, and inverse AES operations on those bytes.
   The present length contracts supply none of these identities.
+* Five formatting functions have their formatted output erased by the translation (idealisations
+  I6 and I10): `metrics_store::show_purpose`, `metrics_store::show_padding`,
+  `metrics_store::show_digest`, `metrics_store::show_blockmode`, and
+  `shared_secret_negotiation::SharedSecretParticipant::fmt`. Their `@[step]` specifications assert
+  termination only and make no claim about the output string or `fmt::Result`.
 
-The theorem origins are proved. Building the recalls checks that each restatement is the proved
-statement, and the guard after each recall pins the axioms its proof rests on. Neither checks that
-the external hypotheses hold on Android.
+Every `recall` across all 34 `Specs/Statements/*.lean` files is followed by a
+`#guard_msgs (whitespace := lax) in #print axioms` guard pinning the axioms its proof rests on.
+Building the recalls checks that each restatement matches its theorem origin. The 11 open
+statements that carry `sorry` pin `sorryAx` in their guard, while all other theorem origins are
+proved without `sorry`. Neither the proofs nor the axiom guards check that the external hypotheses
+hold on Android.
 
 `Extraction/translation.json` maps each Rust item to its Lean name. `Extraction/.fvs-publication.json`
 records the hashes of the published files.

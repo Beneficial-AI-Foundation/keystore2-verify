@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Error.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::map_binder_status_code`
@@ -22,6 +29,14 @@ theorem map_binder_status_code_spec {T : Type} (r : core.result.Result T binder.
       match result with
       | .Ok v => r = .Ok v
       | .Err e => ∃ s, r = .Err s ∧ e = .BinderTransaction s ⦄ := by
-  sorry
+  unfold map_binder_status_code
+  cases r with
+  | Ok v =>
+    unfold core.result.Result.map_err
+    step*
+  | Err s =>
+    simp only [core.result.Result.map_err,
+      P.Insts.CoreOpsFunctionFnOnceTupleStatusCodeError.call_once]
+    step*
 
 end keystore2.error

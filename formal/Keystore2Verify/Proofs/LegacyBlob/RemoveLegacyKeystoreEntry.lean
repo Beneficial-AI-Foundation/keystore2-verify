@@ -1,4 +1,14 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.LegacyBlob.MakeLegacyKeystoreEntryFilename
+import Keystore2Verify.Proofs.LegacyBlob.RemoveUserDirIfEmpty
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
+import Keystore2Verify.Proofs.Utils.AppUid
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::remove_legacy_keystore_entry`
@@ -14,7 +24,8 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_legacy_keystore_entry`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_legacy_keystore_entry`**
 
 boundary(std::fs::remove_file): when the alias does not start with one of the four prefixes of
 Keystore 1.0, `owning_user` returns `user` for `uid` and `remove_legacy_keystore_entry` removes the
@@ -83,6 +94,88 @@ theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
         (rm = .Ok () → rdir = .Ok () → result = .Ok true) ∧
         (rm = .Ok () → ∀ e, rdir = .Err e → ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
-  sorry
+  unfold remove_legacy_keystore_entry
+  step with make_legacy_keystore_entry_filename_spec pview view hik self uid al user hlog
+    (fun h => (hpath h).1) (fun h => (hpath h).2.1) (fun h => (hpath h).2.2.1)
+    (fun h => (hpath h).2.2.2) as ⟨o, ho_t, ho_f⟩
+  cases hk : hasKnownPrefix al.val
+  · obtain ⟨p, rfl, hvp⟩ := ho_f hk
+    obtain ⟨hps, _, hu, _⟩ := hpath hk
+    obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.2.1 p
+    have hrm' := hrm hk pp (by rw [hvpp, hvp])
+    have hcall :
+        remove_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+          p () = ok rm := by
+      unfold remove_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+      simp only [hpp, bind_ok]
+      exact hrm'
+    obtain ⟨hc1, hc2⟩ := hcalls hk
+    step with with_retry_interrupted_spec
+      remove_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
+      ExternalsMore.DropSafe.pathBuf p rm hcall
+      (fun e he => by obtain ⟨k, hek, hne, -⟩ := hc1 e he; exact ⟨k, hek, hne⟩) as ⟨r', hr'⟩
+    subst r'
+    cases rm with
+    | Ok u =>
+      cases u
+      obtain ⟨hrd, hfmt, hwc, hwalk⟩ := hc2 rfl
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu as ⟨user', huser'⟩
+      subst user'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrd as ⟨r1', hr1'⟩
+      subst r1'
+      cases rdir with
+      | Ok v =>
+        have := fun s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hwc.1 (Or.inl rfl) v s)
+        step; step; step; step; step
+        subst r2_post
+        step*
+      | Err x =>
+        have := fun s => (hwc.2 x s (hwalk x rfl)).elim fun e h =>
+          Keystore2Verify.SpecStyle.spec_of_ok
+            (p := fun res => ∃ e, res = core.result.Result.Err e ∧ root e = root x)
+            h.1 ⟨e, rfl, h.2⟩
+        step; step; step; step; step
+        subst r2_post
+        step*
+        cases (by assumption : cf = _).symm.trans cf_post
+        cases residual_post
+        subst e_post
+        subst result
+        refine ⟨fun h => absurd h (by decide), fun _ h => (by cases h), fun _ _ h => (by cases h),
+          fun h => (by cases h), fun _ he => by cases he; exact ⟨_, rfl, r2_post1⟩⟩
+    | Err eio =>
+      obtain ⟨k, hek, hne, hrest⟩ := hc1 eio rfl
+      have hek0 : core.io.error.Error.kind eio = ok k := hek
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek0 as ⟨ek, hek'⟩
+      subst ek
+      by_cases hnf : k = ioNotFound
+      · have hnf' : k = core.io.error.ErrorKind.NotFound := hnf
+        subst hnf'
+        step*
+        refine ⟨fun h => absurd h (by decide), fun _ _ _ => trivial,
+          fun e1 k' he h1 hk' => ?_, fun h => (by cases h), fun h => (by cases h)⟩
+        cases he
+        simp only [hek, Std.Result.ok.injEq] at h1
+        subst h1
+        exact absurd rfl hk'
+      · obtain ⟨⟨hfmt, hfrom⟩, hio, hroot⟩ := hrest hnf
+        have hfs : ExternalsMore.IoFromFs eio :=
+          Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, hrm'⟩))))))
+        have := fun s => (hio.2 eio s hfs).elim fun e' h =>
+          Keystore2Verify.SpecStyle.spec_of_ok
+            (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo eio)
+            h.1 ⟨e', rfl, h.2⟩
+        cases k <;> first
+          | exact absurd rfl hne
+          | exact absurd rfl hnf
+          | (step*
+             subst result
+             refine ⟨fun h => absurd h (by decide),
+               fun e1 he1 h1 => by
+                 cases he1; rw [hek] at h1; exact absurd (Std.Result.ok.injEq.mp h1) hnf,
+               fun _ _ _ _ _ => ⟨_, rfl, Eq.trans ‹_› (hroot eio hfs).2⟩,
+               fun h => (by cases h), fun h => (by cases h)⟩)
+  · rw [ho_t hk]
+    step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

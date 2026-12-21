@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.LegacyBlob.ErrorEq
 import Keystore2Verify.Proofs.LegacyBlob.BlobValueEq
 import Keystore2Verify.Proofs.LegacyBlob.LegacyKeyCharacteristics
@@ -31,6 +36,11 @@ import Keystore2Verify.Proofs.LegacyBlob.HasSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.LoadSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.RemoveSuperKey
 
+/-!
+# Exported statements for `LegacyBlob`
+
+The statements of `Proofs/LegacyBlob/`, restated with `recall`.
+-/
 
 namespace keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError
 open Aeneas Aeneas.Std Result
@@ -39,6 +49,12 @@ open Keystore2Verify.LegacyBlob
 recall eq_spec (self other : legacy_blob.Error) :
     eq self other ⦃ (result : Bool) =>
       result = decide (errorIndex self = errorIndex other) ⦄
+
+/-- info: 'keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError.eq_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms eq_spec
 
 end keystore2.legacy_blob.Error.Insts.CoreCmpPartialEqError
 
@@ -73,17 +89,15 @@ recall eq_spec {α : Type} (self other : legacy_blob.BlobValue)
       (∀ a b, self = .Decrypted a → other = .Decrypted b →
         (result = true ↔ view a = view b)) ⦄
 
+/-- info: 'keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue.eq_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ keystore2_crypto.zvec.ZVec.Insts.CoreCmpPartialEqZVec.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms eq_spec
+
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
-
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobValueEq
-open keystore2_crypto.zvec.ZVec.Insts renaming CoreCmpPartialEqZVec.eq → zvecEq
-
-recall blob_value_eq_decrypted (a b : keystore2_crypto.zvec.ZVec) :
-    blobValueEq (.Decrypted a) (.Decrypted b) = zvecEq a b
-
-end Keystore2Verify.LegacyBlob
 
 namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
@@ -95,9 +109,26 @@ recall clone_spec (self : legacy_blob.LegacyKeyCharacteristics)
     clone self ⦃ (result : legacy_blob.LegacyKeyCharacteristics) =>
       result = self ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone.clone_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCloneClone.clone,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCloneClone.clone] -/
+#guard_msgs (whitespace := lax) in
+#print axioms clone_spec
+
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone
 
-namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics
+namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
+namespace CoreCmpPartialEqLegacyKeyCharacteristics
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
@@ -111,7 +142,24 @@ recall eq_spec (self other : legacy_blob.LegacyKeyCharacteristics)
       (characteristicsIndex self = characteristicsIndex other →
         (result = true ↔ lkcList self = lkcList other)) ⦄
 
-end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics
+/-- info: 'keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics.eq_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpPartialEqDigest.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpPartialEqHardwareAuthenticatorType.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms eq_spec
+
+end CoreCmpPartialEqLegacyKeyCharacteristics
+end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
 
 namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
@@ -131,9 +179,37 @@ recall cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     cmp self other ⦃ (result : Ordering) =>
       result = lkcOrder c self other ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ alloc.vec.Vec.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpPartialEqDigest.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpPartialEqHardwareAuthenticatorType.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms cmp_spec
+
 end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd
 
-namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics
+namespace keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
+namespace CoreCmpPartialOrdLegacyKeyCharacteristics
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
@@ -151,51 +227,72 @@ recall partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (lkcOrder c self other) ⦄
 
-end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics
+/-- info: 'keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics.partial_cmp_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ alloc.vec.Vec.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpPartialEqDigest.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpPartialEqHardwareAuthenticatorType.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms partial_cmp_spec
+
+end CoreCmpPartialOrdLegacyKeyCharacteristics
+end keystore2.legacy_blob.LegacyKeyCharacteristics.Insts
 
 namespace Keystore2Verify.LegacyBlob
 open Aeneas Aeneas.Std Result keystore2
 open legacy_blob.LegacyKeyCharacteristics.Insts
-open alloc.vec.CloneVec renaming clone → vecClone
-open alloc.vec.partial_eq.PartialEqVec renaming eq → vecEq
-open alloc.vec.Vec.Insts.CoreCmpOrd renaming cmp → vecCmp
-open CoreCloneClone renaming clone → lkcClone
-open CoreCmpPartialEqLegacyKeyCharacteristics renaming eq → lkcEq
 open CoreCmpOrd renaming cmp → lkcCmp
 open CoreCmpPartialOrdLegacyKeyCharacteristics renaming partial_cmp → lkcPartialCmp
-open key_parameter.KeyParameter.Insts renaming CoreCloneClone → kpCloneInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
-open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
-
-recall lkc_clone_cache (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.Cache v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .Cache v'
-
-recall lkc_clone_file (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (r : legacy_blob.LegacyKeyCharacteristics) :
-    lkcClone (.File v) = ok r ↔ ∃ v', vecClone kpCloneInst v = ok v' ∧
-      r = .File v'
-
-recall lkc_eq_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.Cache a) (.Cache b) =
-      vecEq kpEqInst a b
-
-recall lkc_eq_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcEq (.File a) (.File b) =
-      vecEq kpEqInst a b
-
-recall lkc_cmp_cache (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.Cache a) (.Cache b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b
-
-recall lkc_cmp_file (a b : alloc.vec.Vec key_parameter.KeyParameter) :
-    lkcCmp (.File a) (.File b) =
-      vecCmp alloc.alloc.Global kpOrdInst a b
 
 recall lkc_partial_cmp (a b : legacy_blob.LegacyKeyCharacteristics)
     (r : Option Ordering) :
     lkcPartialCmp a b = ok r ↔ ∃ o, lkcCmp a b = ok o ∧ r = some o
+
+/-- info: 'Keystore2Verify.LegacyBlob.lkc_partial_cmp' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ alloc.vec.Vec.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Algorithm.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.BlockMode.BlockMode.Insts.CoreCmpPartialEqBlockMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.Digest.Digest.Insts.CoreCmpPartialEqDigest.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.EcCurve.EcCurve.Insts.CoreCmpPartialEqEcCurve.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpPartialEqHardwareAuthenticatorType.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyOrigin.KeyOrigin.Insts.CoreCmpPartialEqKeyOrigin.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.KeyPurpose.KeyPurpose.Insts.CoreCmpPartialEqKeyPurpose.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.MlDsaVariant.MlDsaVariant.Insts.CoreCmpPartialEqMlDsaVariant.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.PaddingMode.PaddingMode.Insts.CoreCmpPartialEqPaddingMode.eq,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpOrd.cmp,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.Insts.CoreCmpPartialEqSecurityLevel.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms lkc_partial_cmp
 
 end Keystore2Verify.LegacyBlob
 
@@ -205,6 +302,14 @@ open Aeneas Aeneas.Std Result
 recall eq_spec (self other : legacy_blob.Blob) (h : self.flags ≠ other.flags) :
     eq self other ⦃ (result : Bool) =>
       result = false ⦄
+
+/-- info: 'keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob.eq_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ keystore2_crypto.zvec.ZVec.Insts.CoreCmpPartialEqZVec.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms eq_spec
 
 end keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 
@@ -216,6 +321,14 @@ open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobV
 recall blob_eq_flags_eq (a b : legacy_blob.Blob) (h : a.flags = b.flags) :
     blobEq a b = blobValueEq a.value b.value
 
+/-- info: 'Keystore2Verify.LegacyBlob.blob_eq_flags_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec,
+ keystore2_crypto.zvec.ZVec.Insts.CoreCmpPartialEqZVec.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms blob_eq_flags_eq
+
 end Keystore2Verify.LegacyBlob
 
 namespace keystore2.legacy_blob.Blob
@@ -225,6 +338,13 @@ recall new_spec (flags : Std.U8) (value : legacy_blob.BlobValue) :
     new flags value ⦃ (result : legacy_blob.Blob) =>
       result = { flags := flags, value := value } ⦄
 
+/-- info: 'keystore2.legacy_blob.Blob.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
+
 end keystore2.legacy_blob.Blob
 
 namespace keystore2.legacy_blob.Blob
@@ -233,6 +353,13 @@ open Aeneas Aeneas.Std Result
 recall get_flags_spec (self : legacy_blob.Blob) :
     get_flags self ⦃ (result : Std.U8) =>
       result = self.flags ⦄
+
+/-- info: 'keystore2.legacy_blob.Blob.get_flags_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_flags_spec
 
 end keystore2.legacy_blob.Blob
 
@@ -244,6 +371,13 @@ recall is_fallback_spec (self : legacy_blob.Blob) :
     is_fallback self ⦃ (result : Bool) =>
       result = flagSet self 1 ⦄
 
+/-- info: 'keystore2.legacy_blob.Blob.is_fallback_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_fallback_spec
+
 end keystore2.legacy_blob.Blob
 
 namespace keystore2.legacy_blob.Blob
@@ -253,6 +387,13 @@ open Keystore2Verify.LegacyBlob
 recall is_encrypted_spec (self : legacy_blob.Blob) :
     is_encrypted self ⦃ (result : Bool) =>
       result = (flagSet self 2 || flagSet self 0) ⦄
+
+/-- info: 'keystore2.legacy_blob.Blob.is_encrypted_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_encrypted_spec
 
 end keystore2.legacy_blob.Blob
 
@@ -264,6 +405,13 @@ recall is_critical_to_device_encryption_spec (self : legacy_blob.Blob) :
     is_critical_to_device_encryption self ⦃ (result : Bool) =>
       result = flagSet self 3 ⦄
 
+/-- info: 'keystore2.legacy_blob.Blob.is_critical_to_device_encryption_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_critical_to_device_encryption_spec
+
 end keystore2.legacy_blob.Blob
 
 namespace keystore2.legacy_blob.Blob
@@ -274,6 +422,13 @@ recall is_strongbox_spec (self : legacy_blob.Blob) :
     is_strongbox self ⦃ (result : Bool) =>
       result = flagSet self 4 ⦄
 
+/-- info: 'keystore2.legacy_blob.Blob.is_strongbox_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_strongbox_spec
+
 end keystore2.legacy_blob.Blob
 
 namespace keystore2.legacy_blob.Blob.impl
@@ -283,6 +438,13 @@ recall value_spec (self : legacy_blob.Blob) :
     value self ⦃ (result : legacy_blob.BlobValue) =>
       result = self.value ⦄
 
+/-- info: 'keystore2.legacy_blob.Blob.impl.value_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms value_spec
+
 end keystore2.legacy_blob.Blob.impl
 
 namespace keystore2.legacy_blob.Blob
@@ -291,6 +453,13 @@ open Aeneas Aeneas.Std Result
 recall take_value_spec (self : legacy_blob.Blob) :
     take_value self ⦃ (result : legacy_blob.BlobValue) =>
       result = self.value ⦄
+
+/-- info: 'keystore2.legacy_blob.Blob.take_value_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ keystore2_crypto.zvec.ZVec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms take_value_spec
 
 end keystore2.legacy_blob.Blob
 
@@ -303,6 +472,15 @@ recall new_spec (path : std.path.Path)
     (hown : PathToOwnedSpec pview view) :
     new path ⦃ (result : legacy_blob.LegacyBlobLoader) =>
       ∃ pb, result = { path := pb } ∧ view pb = pview path ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.Path,
+ std.path.PathBuf,
+ std.path.Path.Insts.AllocBorrowToOwnedPathBuf.to_owned] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -334,6 +512,29 @@ recall decode_alias_spec (nm : Str) (root : anyhow.Error → ErrRoot)
             ∃ acc, decodeNat none (nm.val.map (·.val)) [] = some acc ∧
               (¬ ∃ s, (utf8Bytes s).map (·.val) = acc) ∧ ∃ u, detail e = .utf8 u) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.decode_alias_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ alloc.string.String.from_utf8,
+ core.fmt.Arguments.from_str_nonconst,
+ core.str.Str.bytes,
+ core.str.iter.Bytes,
+ alloc.string.FromUtf8Error.Insts.CoreFmtDebug.fmt,
+ alloc.string.FromUtf8Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.str.iter.Bytes.Insts.CoreIterTraitsIteratorIteratorU8.next] -/
+#guard_msgs (whitespace := lax) in
+#print axioms decode_alias_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -343,6 +544,10 @@ open android_hardware_security_keymint.aidl.android.hardware.security.keymint
 recall tag_type_spec (tag : Tag.Tag) :
     tag_type tag ⦃ (result : TagType.TagType) =>
       result.bv = tag.bv &&& 4278190080#32 ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.tag_type_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tag_type_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -417,9 +622,68 @@ recall read_characteristics_file_spec (root : anyhow.Error → ErrRoot) (hmsg : 
       (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
         CharacteristicsBlobOutcome root detail hw_sec_level super_key v result) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ super_key.SuperKey,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ alloc.sync.Arc,
+ core.mem.size_of,
+ core.option.IntoIter,
+ keystore2_crypto.zvec.ZVec,
+ decrypt_if_required,
+ encode_alias,
+ read_generic_blob,
+ read_key_parameters,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.iter.adapters.chain.Chain,
+ core.iter.adapters.flatten.Flatten,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ super_key.SuperKey.Insts.Keystore2UtilsAesGcm.decrypt,
+ super_key.SuperKey.Insts.Keystore2UtilsAesGcm.encrypt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator.next,
+ core.option.Option.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.iter.traits.iterator.Iterator.chain.default,
+ core.iter.traits.iterator.Iterator.flatten.default,
+ core.iter.traits.iterator.Iterator.map.default,
+ VALUE_CORRUPTED,
+ core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next,
+ core.iter.adapters.flatten.Flatten.Insts.CoreIterTraitsIteratorIterator.next,
+ core.iter.adapters.map.Map.Insts.CoreIterTraitsIteratorIterator.next,
+ SecurityLevel.KEYSTORE] -/
+#guard_msgs (whitespace := lax) in
+#print axioms read_characteristics_file_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts
+namespace CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
@@ -429,9 +693,17 @@ recall call_mut_spec (sl : SecLevel) (value : key_parameter.KeyParameterValue) :
           legacy_blob.LegacyBlobLoader.read_characteristics_file.closure) =>
       result = (mkKeyParameter value sl, sl) ⦄
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_mut_spec
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure.Insts
+
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts
+namespace CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
@@ -442,9 +714,18 @@ recall call_mut_spec (hks : KeystoreSecurityLevelSpec)
           legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1) =>
       result = (mkKeyParameter value 100#i32, ()) ⦄
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts.CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter.call_mut_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.SecurityLevel.SecurityLevel.KEYSTORE] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_mut_spec
 
-namespace keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+end CoreOpsFunctionFnMutTupleKeyParameterValueKeyParameter
+end keystore2.legacy_blob.LegacyBlobLoader.read_characteristics_file.closure_1.Insts
+
+namespace keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleBlobOptionVecU8
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
@@ -456,7 +737,28 @@ recall call_once_spec {F : Type} (inst : DecryptFn F)
       (∀ d, blob.value = .Generic d → result = some d) ∧
       ((∀ d, blob.value ≠ .Generic d) → result = none) ⦄
 
-end keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnOnceTupleBlobOptionVecU8.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ keystore2_crypto.zvec.ZVec,
+ log.__private_api.loc,
+ log.__private_api.log,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ core.panic.location.Location,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
+
+end CoreOpsFunctionFnOnceTupleBlobOptionVecU8
+end keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
@@ -507,6 +809,56 @@ recall read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
         (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
           LegacyEntryBlobOutcome inst decrypt root detail v a result)) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ keystore2_crypto.zvec.ZVec,
+ encode_alias,
+ is_keystore_alias,
+ read_generic_blob_decrypt_with,
+ log.__private_api.loc,
+ log.__private_api.log,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.option.Option.and_then,
+ core.panic.location.Location,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms read_legacy_keystore_entry_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace Keystore2Verify.LegacyBlob
@@ -527,7 +879,8 @@ recall read_legacy_keystore_entry_decrypt_fails (inst : DecryptFn utils.AppUid)
     (hps : PathSpecs pview view) (hik : IsKeystoreAliasContract) (henc : EncodeAliasContract)
     (file : List Std.U8 → Option FileRead) (drops : utils.AppUid → Prop)
     (zconv : ZVecConv) (called : DecryptFn utils.AppUid → std.path.Path → utils.AppUid → Bool)
-    (h64 : System.Platform.numBits = 64) (hrd : ReadGenericBlobDecryptWithContract h64 pview file root detail walks drops zconv called)
+    (h64 : System.Platform.numBits = 64)
+    (hrd : ReadGenericBlobDecryptWithContract h64 pview file root detail walks drops zconv called)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : utils.AppUid)
     (hpre : hasKnownPrefix al.val = false)
     (user : utils.AndroidUserId) (hu : utils.AppUid.owning_user uid = ok user)
@@ -538,6 +891,57 @@ recall read_legacy_keystore_entry_decrypt_fails (inst : DecryptFn utils.AppUid)
     (v : legacy_blob.BlobValue) (hv : BlobValueOf bs v) (a : DecryptArgs) (ha : CallbackArgs v a)
     (er : Error) (hcall : inst.call_once decrypt a = fail er) :
     read_legacy_keystore_entry inst self uid al decrypt = fail er
+
+/-- info: 'Keystore2Verify.LegacyBlob.read_legacy_keystore_entry_decrypt_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ super_key.SuperKey,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ keystore2_crypto.zvec.ZVec,
+ encode_alias,
+ is_keystore_alias,
+ read_generic_blob_decrypt_with,
+ log.__private_api.loc,
+ log.__private_api.log,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.option.Option.and_then,
+ core.panic.location.Location,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ super_key.SuperKey.Insts.Keystore2UtilsAesGcm.decrypt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms read_legacy_keystore_entry_decrypt_fails
 
 end Keystore2Verify.LegacyBlob
 
@@ -568,6 +972,71 @@ recall remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
         (rm = .Ok () → rdir = .Ok () → result = .Ok true) ∧
         (rm = .Ok () → ∀ e, rdir = .Err e → ∃ e', result = .Err e' ∧ root e' = root e)) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.remove_legacy_keystore_entry_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ alloc.fmt.format,
+ encode_alias,
+ is_keystore_alias,
+ log.__private_api.loc,
+ log.__private_api.log,
+ std.fs.DirEntry,
+ std.fs.File,
+ std.fs.Metadata,
+ std.fs.ReadDir,
+ std.fs.metadata,
+ std.fs.read_dir,
+ std.fs.remove_dir,
+ std.fs.remove_file,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ core.panic.location.Location,
+ rustutils.android.users.multiuser_get_user_id,
+ std.fs.File.create,
+ std.fs.Metadata.modified,
+ std.path.Path.is_dir,
+ std.path.Path.read_dir,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.io.error.Error.kind,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.Path.Insts.CoreConvertAsRefPath.as_ref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.io.error.Error.Insts.CoreErrorError.source,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms remove_legacy_keystore_entry_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -581,6 +1050,26 @@ recall extract_legacy_alias_spec (hik : IsKeystoreAliasContract) (encoded_alias 
       (hasKnownPrefix encoded_alias.val = true → result = none) ∧
       (hasKnownPrefix encoded_alias.val = false →
         (∀ a, r = .Ok a → result = some a) ∧ (∀ e, r = .Err e → result = none)) ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.extract_legacy_alias_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ alloc.fmt.format,
+ alloc.string.FromUtf8Error,
+ is_keystore_alias,
+ alloc.string.String.from_utf8,
+ core.fmt.Arguments.from_str_nonconst,
+ core.str.Str.bytes,
+ core.str.iter.Bytes,
+ alloc.string.FromUtf8Error.Insts.CoreFmtDebug.fmt,
+ alloc.string.FromUtf8Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.str.iter.Bytes.Insts.CoreIterTraitsIteratorIteratorU8.next] -/
+#guard_msgs (whitespace := lax) in
+#print axioms extract_legacy_alias_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -604,6 +1093,41 @@ recall make_legacy_keystore_entry_filename_spec (pview : std.path.Path → List 
       (hasKnownPrefix al.val = false → ∃ p, result = some p ∧
         view p = entryFileBytes (view self.path) user uid al.val) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.make_legacy_keystore_entry_filename_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ log.Metadata,
+ log.Record,
+ log.max_level,
+ encode_alias,
+ is_keystore_alias,
+ log.__private_api.loc,
+ log.__private_api.log,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ Tuple.Insts.Log__private_apiSealedKVs.into_kvs,
+ alloc.string.String.push_str,
+ core.panic.location.Location,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ log.Level.Insts.CoreCmpPartialEqLevelFilter.eq,
+ log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ log.__private_api.GlobalLogger.Insts.LogLog.enabled,
+ log.__private_api.GlobalLogger.Insts.LogLog.flush,
+ log.__private_api.GlobalLogger.Insts.LogLog.log,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms make_legacy_keystore_entry_filename_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -620,6 +1144,28 @@ recall make_blob_filename_spec (pview : std.path.Path → List Std.U8)
       Std.Isize.max) :
     make_blob_filename self uid al pre ⦃ (result : std.path.PathBuf) =>
       view result = blobFileBytes (view self.path) user uid pre.val al.val ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.make_blob_filename_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ encode_alias,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms make_blob_filename_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -638,6 +1184,28 @@ recall make_chr_filename_spec (pview : std.path.Path → List Std.U8)
     make_chr_filename self uid al pre ⦃ (result : std.path.PathBuf) =>
       view result = chrFileBytes (view self.path) user uid pre.val al.val ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.make_chr_filename_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ encode_alias,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ rustutils.android.users.multiuser_get_user_id,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms make_chr_filename_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -651,6 +1219,26 @@ recall make_super_key_filename_spec (pview : std.path.Path → List Std.U8)
     make_super_key_filename self user ⦃ (result : std.path.PathBuf) =>
       view result = superKeyFileBytes (view self.path) user ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.make_super_key_filename_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms make_super_key_filename_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -663,6 +1251,26 @@ recall make_user_path_name_spec (pview : std.path.Path → List Std.U8)
     (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max) :
     make_user_path_name self user ⦃ (result : std.path.PathBuf) =>
       view result = userDirBytes (view self.path) user ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.make_user_path_name_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms make_user_path_name_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -697,6 +1305,53 @@ recall is_empty_user_spec (pview : std.path.Path → List Std.U8)
           (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
           ∃ e, rd = .Err e ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.is_empty_user_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ std.fs.DirEntry,
+ std.fs.File,
+ std.fs.Metadata,
+ std.fs.ReadDir,
+ std.fs.metadata,
+ std.fs.read_dir,
+ std.fs.remove_file,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ std.fs.File.create,
+ std.fs.Metadata.modified,
+ std.path.Path.is_dir,
+ std.path.Path.read_dir,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.io.error.Error.Insts.CoreErrorError.source,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms is_empty_user_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -720,6 +1375,61 @@ recall list_user_spec (pview : std.path.Path → List Std.U8)
       | .Err e' => root e' = ErrRoot.other ∧
           ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListingFailed rd ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.list_user_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ core.mem.size_of,
+ std.fs.DirEntry,
+ std.fs.File,
+ std.fs.Metadata,
+ std.fs.ReadDir,
+ std.fs.metadata,
+ std.fs.read_dir,
+ std.fs.remove_file,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ std.ffi.os_str.OsStr,
+ std.ffi.os_str.OsString,
+ std.fs.DirEntry.file_name,
+ std.fs.File.create,
+ std.fs.Metadata.modified,
+ std.path.Path.read_dir,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ core.io.error.Error.kind,
+ std.ffi.os_str.OsStr.to_str,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ alloc.vec.Vec.Insts.CoreDefaultDefault.default,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.Path.Insts.CoreConvertAsRefPath.as_ref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreFmtDebug.fmt,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.io.error.Error.Insts.CoreErrorError.source,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt,
+ std.ffi.os_str.OsString.Insts.CoreOpsDerefDerefOsStr.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_user_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -732,6 +1442,30 @@ recall with_retry_interrupted_spec {F T : Type}
     (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) :
     with_retry_interrupted inst f ⦃ (result : core.result.Result T core.io.error.Error) =>
       result = r ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.with_retry_interrupted_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ core.io.error.Error,
+ core.io.error.Error.kind] -/
+#guard_msgs (whitespace := lax) in
+#print axioms with_retry_interrupted_spec
+
+recall with_retry_interrupted_not_interrupted {F T : Type}
+    (inst : RetryFn F T) (f : F) (y : core.result.Result T IoError)
+    (h : with_retry_interrupted inst f = ok y) :
+    (∃ v, y = .Ok v) ∨
+      ∃ e k, y = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioInterrupted
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.with_retry_interrupted_not_interrupted' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ core.io.error.Error,
+ core.io.error.Error.kind] -/
+#guard_msgs (whitespace := lax) in
+#print axioms with_retry_interrupted_not_interrupted
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -759,6 +1493,52 @@ recall move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
       | .Ok _ => r = .Ok ()
       | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.move_keystore_file_if_exists_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ encode_alias,
+ std.fs.DirEntry,
+ std.fs.File,
+ std.fs.Metadata,
+ std.fs.ReadDir,
+ std.fs.metadata,
+ std.fs.read_dir,
+ std.fs.remove_file,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ rustutils.android.users.multiuser_get_user_id,
+ std.fs.File.create,
+ std.fs.Metadata.modified,
+ std.path.Path.read_dir,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreConvertAsRefPath.as_ref,
+ core.io.error.Error.Insts.CoreErrorError.source,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt,
+ core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms move_keystore_file_if_exists_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace Keystore2Verify.LegacyBlob
@@ -767,26 +1547,37 @@ open Keystore2Verify.Externals
 open legacy_blob.LegacyBlobLoader
 open core.ops.function renaming Fn → functionFn
 
-recall move_keystore_file_if_exists_not_found (root : anyhow.Error → ErrRoot)
-    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot) (hctx : IoErrCtxSpec rootIo root Unit)
-    (hroot : ExternalsMore.IoRootSpec rootIo) (hkeq : IoKindEqSpec)
+recall move_keystore_file_if_exists_not_found (hkeq : IoKindEqSpec)
     (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
-    (hmk : MakeFilenameClosure inst)
     (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
     (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
     (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (e : IoError) (hr : renameCall src dest = ok (.Err e))
-    (hk : ioErrorKind e = ok ioNotFound) (present : Bool)
-    (hsource : sourcePresentAtRename src dest e = present) :
-    let moved := move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
-    match present with
-    | false => moved = ok (.Ok ())
-    | true => ∃ (msg : String) (wrapped : anyhow.Error),
-        core.result.Result.Insts.AnyhowContext.context (T := Unit)
-          (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
-          alloc.string.String.Insts.CoreFmtDisplay (.Err e) msg = ok (.Err wrapped) ∧
-        moved = ok (.Err wrapped) ∧ root wrapped = ErrRoot.other
+    (hk : ioErrorKind e = ok ioNotFound) :
+    move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l = ok (.Ok ())
+
+/-- info: 'Keystore2Verify.LegacyBlob.move_keystore_file_if_exists_not_found' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ alloc.fmt.format,
+ std.fs.rename,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.path.PathBuf.Insts.CoreConvertAsRefPath.as_ref,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt,
+ core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq] -/
+#guard_msgs (whitespace := lax) in
+#print axioms move_keystore_file_if_exists_not_found
 
 end Keystore2Verify.LegacyBlob
 
@@ -809,6 +1600,47 @@ recall remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : M
       | .Ok _ => ∃ b, r = .Ok b
       | .Err e' => ∃ e, r = .Err e ∧ root e' = root e ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.remove_user_dir_if_empty_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ alloc.fmt.format,
+ std.fs.DirEntry,
+ std.fs.ReadDir,
+ std.fs.remove_dir,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ std.path.Path.is_dir,
+ std.path.Path.read_dir,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.Path.Insts.CoreConvertAsRefPath.as_ref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms remove_user_dir_if_empty_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -823,6 +1655,27 @@ recall has_super_key_spec (pview : std.path.Path → List Std.U8)
     (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.has_super_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ std.path.Path.is_file,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms has_super_key_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader
 
@@ -870,6 +1723,48 @@ recall load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.A
         (Nat.testBit (blobByte bs 2) 0 = false →
           PlainLegacySuperKeyOutcome root data bs result)) ⦄
 
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.load_super_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.aes_gcm_decrypt,
+ alloc.fmt.format,
+ keystore2_crypto.Password.derive_key_pbkdf2,
+ keystore2_crypto.zvec.ZVec,
+ read_generic_blob,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode.VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_super_key_spec
+
 end keystore2.legacy_blob.LegacyBlobLoader
 
 namespace Keystore2Verify.LegacyBlob
@@ -914,6 +1809,48 @@ recall load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messag
         gcmOpen ks.val (iv.val.take 12) data.val tag.val = some s.val ∧
         s.val.length = data.val.length ⦄
 
+/-- info: 'Keystore2Verify.LegacyBlob.load_super_key_decrypted' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.aes_gcm_decrypt,
+ alloc.fmt.format,
+ keystore2_crypto.Password.derive_key_pbkdf2,
+ keystore2_crypto.zvec.ZVec,
+ read_generic_blob,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_super_key_decrypted
+
 recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
@@ -946,6 +1883,124 @@ recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
         ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
           ∃ ze, e = .ZVec ze) ⦄
 
+/-- info: 'Keystore2Verify.LegacyBlob.load_super_key_decrypt_err' depends on axioms: [propext,
+ sorryAx,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.aes_gcm_decrypt,
+ alloc.fmt.format,
+ keystore2_crypto.Password.derive_key_pbkdf2,
+ keystore2_crypto.zvec.ZVec,
+ read_generic_blob,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_super_key_decrypt_err
+
+recall load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (h64 : System.Platform.numBits = 64)
+    (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password)
+    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hcc : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
+    (hdl : DeriveKeyPbkdf2Spec kdf) (hgcm : AesGcmOpenSpec gcmOpen) (pwb : List Std.U8)
+    (hpw : PasswordBytes pw pwb)
+    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
+    (hhdr : BlobHeaderOk bs)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
+    (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
+    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (hk : zvecSlice key = ok ks)
+    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Err e))
+    (hdata_lt : data.val.length < 2 ^ 31) :
+    load_super_key self user pw
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧
+        ks.val = kdf pwb salt.val n.val ∧
+        ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
+          ∃ ze, e = .ZVec ze) ⦄
+
+/-- info: 'Keystore2Verify.LegacyBlob.load_super_key_decrypt_err_lt_2g' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.aes_gcm_decrypt,
+ alloc.fmt.format,
+ keystore2_crypto.Password.derive_key_pbkdf2,
+ keystore2_crypto.zvec.ZVec,
+ read_generic_blob,
+ std.path.Path,
+ std.path.PathBuf,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.zvec.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ VALUE_CORRUPTED] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_super_key_decrypt_err_lt_2g
+
 end Keystore2Verify.LegacyBlob
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
@@ -963,5 +2018,44 @@ recall remove_super_key_spec (pview : std.path.Path → List Std.U8)
       ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_super_key self user ⦃ (result : Unit) =>
       result = () ⦄
+
+/-- info: 'keystore2.legacy_blob.LegacyBlobLoader.remove_super_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ alloc.fmt.format,
+ std.fs.DirEntry,
+ std.fs.ReadDir,
+ std.fs.remove_dir,
+ std.fs.remove_file,
+ std.path.Path,
+ std.path.PathBuf,
+ std.time.SystemTime,
+ Shared0T.Insts.CoreConvertAsRef.as_ref,
+ Str.Insts.AllocBorrowToOwnedString.to_owned,
+ Str.Insts.CoreConvertAsRefPath.as_ref,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.push_str,
+ core.fmt.Arguments.from_str_nonconst,
+ core.io.error.Error,
+ std.path.Path.is_dir,
+ std.path.Path.read_dir,
+ std.path.PathBuf.as_path,
+ std.path.PathBuf.push,
+ alloc.string.ToString.Blanket.to_string,
+ core.io.error.Error.kind,
+ alloc.string.String.Insts.CoreConvertAsRefPath.as_ref,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError.next,
+ std.path.Path.Insts.CoreConvertAsRefPath.as_ref,
+ std.path.PathBuf.Insts.CoreCloneClone.clone,
+ std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
+ core.io.error.Error.Insts.CoreFmtDebug.fmt,
+ core.io.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms remove_super_key_spec
 
 end keystore2.legacy_blob.LegacyBlobLoader

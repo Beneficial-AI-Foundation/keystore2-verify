@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Proofs.Error.ErrorToSerializedError
 
 /-!
 # Spec theorem for `Operation::update_outcome`
@@ -34,6 +40,15 @@ theorem update_outcome_spec {T : Type} (self : operation.Operation)
             (∀ a b, e = .Binder a b → se = ResponseCode.ResponseCode.SYSTEM_ERROR) ∧
             (∀ a, e = .BinderTransaction a →
               se = ResponseCode.ResponseCode.SYSTEM_ERROR) ⦄ := by
-  sorry
+  cases err with
+  | Ok _ =>
+    unfold update_outcome
+    step*
+  | Err e =>
+    unfold update_outcome
+    step*
+    refine ⟨se, rfl, se_post, se_post1, fun a b h => ?_, fun a h => ?_⟩
+    · exact (se_post2 a b h).trans (by simp [ResponseCode.ResponseCode.SYSTEM_ERROR])
+    · exact (se_post3 a h).trans (by simp [ResponseCode.ResponseCode.SYSTEM_ERROR])
 
 end keystore2.operation.Operation

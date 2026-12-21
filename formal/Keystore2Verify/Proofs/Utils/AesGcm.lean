@@ -1,6 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.Utils
 import Keystore2Verify.Specs.Defs.EcCrypto
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::utils::AesGcm`
@@ -16,6 +22,22 @@ Source: "keystore2/src/utils.rs"
 namespace keystore2.utils.AesGcm.Blanket
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Utils
+
+@[local step]
+private theorem crypto_ctx_spec {T : Type} {root : anyhow.Error → ErrRoot}
+    (hctx : CryptoCtxSpec root T)
+    (r : core.result.Result T keystore2_crypto.error.Error) (s : String) :
+    core.result.Result.Insts.AnyhowContext.context
+      (anyhow.context.ext.StdError.Blanket keystore2_crypto.error.Error.Insts.CoreErrorError)
+      alloc.string.String.Insts.CoreFmtDisplay r s
+      ⦃ result => match result with
+        | .Ok z => r = .Ok z
+        | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
+  cases r with
+  | Ok c => exact Keystore2Verify.SpecStyle.spec_of_ok (hctx.1 c s) rfl
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x s
+    exact Keystore2Verify.SpecStyle.spec_of_ok he ⟨x, rfl, hroot⟩
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::decrypt`**
 
@@ -46,11 +68,22 @@ theorem decrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
       match result with
       | .Ok z => r = .Ok z
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  sorry
+  unfold decrypt
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨s, hs⟩
+  subst hs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hdec as ⟨r', hr'⟩
+  subst hr'
+  step*
+  cases result <;> exact result_post
 
 /-- **Spec theorem for `keystore2::utils::{impl keystore2::utils::AesGcm for T}::encrypt`**
 
-boundary(keystore2_crypto::aes_gcm_encrypt): the statement pins the plaintext and the key, and
+boundary(keystore2_crypto::aes_gcm_encrypt): `keystore2_crypto::aes_gcm_encrypt` is left opaque
+by extraction, so on the `Ok` path the ciphertext/IV/tag lengths, key-size constraint, and
+authenticated opening postconditions come directly from its contracts (`EcCrypto.AesGcmEncryptSpec`,
+`AesGcmEncryptKeySpec`, and `SuperKey.AesGcmSealSpec`), while the extracted `AesGcm::encrypt`
+proves key retrieval (`AesGcmKey::key`), delegation to `aes_gcm_encrypt`, and `.context` error
+wrapping (`CryptoCtxSpec`). The statement pins the plaintext and the key, and
 the outcome `r` of the call on both outcomes (`henc`); the IV comes from the random number
 generator, whose state the model does not represent (one call per statement, idealisation I3).
 The observation `ivGen` of the IV generation is tied to the call only when `r` is `Ok` (`hkey`);
@@ -102,7 +135,28 @@ theorem encrypt_spec {T : Type} (inst : utils.AesGcmKey T) (self : T)
           c.2.1.val.length = 12 ∧ c.2.2.val.length = 16 ∧ (k.length = 16 ∨ k.length = 32) ∧
           gcmOpen k.val c.2.1.val c.1.val c.2.2.val = some plaintext.val
       | .Err e => ∃ x, r = .Err x ∧ root e = ErrRoot.crypto x ⦄ := by
-  sorry
+  unfold encrypt
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hk as ⟨s, hs⟩
+  subst hs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr henc as ⟨r', hr'⟩
+  subst hr'
+  step*
+  cases result with
+  | Ok c =>
+    rcases c with ⟨ct, iv, tag⟩
+    dsimp only at result_post
+    subst r'
+    obtain ⟨hct, hiv, htag⟩ := hlen _ rfl plaintext s ct iv tag henc
+    have hopen := hseal _ rfl plaintext s ct iv tag henc
+    have hkSpec := hkey _ rfl plaintext s _ henc
+    have hsize : s.length = 16 ∨ s.length = 32 := by
+      by_contra hn
+      push Not at hn
+      cases hgen : ivGen plaintext s
+      · cases hkSpec.1 hgen
+      · cases hkSpec.2 hgen hn.1 hn.2
+    exact ⟨rfl, hct, hiv, htag, hsize, hopen⟩
+  | Err e => exact result_post
 
 end keystore2.utils.AesGcm.Blanket
 

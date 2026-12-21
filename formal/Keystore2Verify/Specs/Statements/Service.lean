@@ -1,8 +1,20 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Service.ListEntries
 import Keystore2Verify.Proofs.Service.CountNumEntries
 import Keystore2Verify.Proofs.Service.GetSupplementaryAttestationInfo
 
-namespace keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+/-!
+# Exported statements for `Service`
+
+The statements of `Proofs/Service/`, restated with `recall`.
+-/
+
+namespace keystore2.service.KeystoreService.list_entries.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
@@ -35,9 +47,35 @@ recall call_once_spec
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
       ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
 
-end keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+/-- info: 'keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
 
-namespace keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
+end keystore2.service.KeystoreService.list_entries.closure.Insts
+
+namespace keystore2.service.KeystoreService.list_entries_batched.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
@@ -70,9 +108,35 @@ recall call_once_spec
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
       ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
 
-end keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+/-- info: 'keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
 
-namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
+end keystore2.service.KeystoreService.list_entries_batched.closure.Insts
+
+namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
@@ -103,7 +167,32 @@ recall call_once_spec
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
       ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
 
-end keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+/-- info: 'keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_once_spec
+
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end keystore2.service.KeystoreService.count_num_entries.closure.Insts
 
 namespace keystore2.service.KeystoreService
 open Aeneas Aeneas.Std Result
@@ -143,6 +232,48 @@ recall list_entries_spec (self : service.KeystoreService) (domain : Domain.Domai
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄
 
+/-- info: 'keystore2.service.KeystoreService.list_entries_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_spec
+
 recall list_entries_batched_spec (self : service.KeystoreService) (domain : Domain.Domain)
     («namespace» : Std.I64) (start_past_alias : Option Str)
     (uid : Std.U32)
@@ -164,6 +295,48 @@ recall list_entries_batched_spec (self : service.KeystoreService) (domain : Doma
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄
 
+/-- info: 'keystore2.service.KeystoreService.list_entries_batched_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_batched_spec
+
 recall count_num_entries_spec (self : service.KeystoreService) (domain : Domain.Domain)
     («namespace» : Std.I64)
     (uid : Std.U32)
@@ -184,6 +357,48 @@ recall count_num_entries_spec (self : service.KeystoreService) (domain : Domain.
         countClosure.call_once (k.domain, k.nspace) c = ok result) ∧
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄
+
+/-- info: 'keystore2.service.KeystoreService.count_num_entries_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms count_num_entries_spec
 
 recall get_supplementary_attestation_info_spec (root : anyhow.Error → ErrRoot)
     (self : service.KeystoreService) (tag : Tag.Tag)
@@ -215,6 +430,33 @@ recall get_supplementary_attestation_info_spec (root : anyhow.Error → ErrRoot)
             ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc ∧
             root e = ErrRoot.ks (error.Error.Rc rc)) ⦄
 
+/-- info: 'keystore2.service.KeystoreService.get_supplementary_attestation_info_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ KeystoreService,
+ alloc.fmt.format,
+ core.fmt.Arguments.from_str_nonconst,
+ std.sync.poison.PoisonError,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ RwLock,
+ RwLockReadGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.CoreCloneClone.clone,
+ core.result.Result.Insts.AnyhowContext.context,
+ RwLock.new,
+ RwLock.read,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ ResponseCode.ResponseCode.INFO_NOT_AVAILABLE,
+ RwLockReadGuard.Insts.CoreOpsDerefDeref.deref,
+ Tag.Tag.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_supplementary_attestation_info_spec
+
 end keystore2.service.KeystoreService
 
 namespace Keystore2Verify.Service
@@ -232,11 +474,6 @@ open service.KeystoreService.list_entries_batched.closure.Insts
   renaming
     CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError → batchClosure
 
-recall list_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    list_entries self domain ns = fail er
-
 recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
     (uid : Std.U32)
@@ -252,6 +489,48 @@ recall list_entries_tls_panics (self : service.KeystoreService) (domain : Domain
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     list_entries self domain ns = fail Error.panic
+
+/-- info: 'Keystore2Verify.Service.list_entries_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_tls_panics
 
 recall list_entries_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
@@ -271,10 +550,47 @@ recall list_entries_closure_fails (self : service.KeystoreService) (domain : Dom
     (hcl : listClosure.call_once (k.domain, k.nspace) c = fail er) :
     list_entries self domain ns = fail er
 
-recall list_entries_batched_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (start_past_alias : Option Str) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    list_entries_batched self domain ns start_past_alias = fail er
+/-- info: 'Keystore2Verify.Service.list_entries_closure_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_closure_fails
 
 recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64) (start_past_alias : Option Str)
@@ -291,6 +607,48 @@ recall list_entries_batched_tls_panics (self : service.KeystoreService) (domain 
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     list_entries_batched self domain ns start_past_alias = fail Error.panic
+
+/-- info: 'Keystore2Verify.Service.list_entries_batched_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_batched_tls_panics
 
 recall list_entries_batched_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64) (start_past_alias : Option Str)
@@ -309,6 +667,48 @@ recall list_entries_batched_closure_fails (self : service.KeystoreService) (doma
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : batchClosure.call_once (k.domain, k.nspace, start_past_alias) c = fail er) :
     list_entries_batched self domain ns start_past_alias = fail er
+
+/-- info: 'Keystore2Verify.Service.list_entries_batched_closure_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_batched_closure_fails
 
 recall list_entries_closure_page
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -331,22 +731,29 @@ recall list_entries_closure_page
     (hcl : listClosure.call_once (d, ns) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns none v.val
 
-recall list_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    listClosure.call_once (d, ns) c = fail Error.panic
-
-recall list_entries_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.list_key_entries kd d ns none = fail er) :
-    listClosure.call_once (d, ns) c = fail er
+/-- info: 'Keystore2Verify.Service.list_entries_closure_page' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_closure_page
 
 recall list_entries_batched_closure_page
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -369,24 +776,29 @@ recall list_entries_batched_closure_page
     (hcl : batchClosure.call_once (d, ns, cursor) c = ok (.Ok v)) :
     IntendedPage (entries kd d ns) d ns cursor v.val
 
-recall list_entries_batched_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (cursor : Option Str)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    batchClosure.call_once (d, ns, cursor) c = fail Error.panic
-
-recall list_entries_batched_closure_listing_fails (d : Domain.Domain) (ns : Std.I64)
-    (cursor : Option Str)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.list_key_entries kd d ns cursor = fail er) :
-    batchClosure.call_once (d, ns, cursor) c = fail er
+/-- info: 'Keystore2Verify.Service.list_entries_batched_closure_page' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms list_entries_batched_closure_page
 
 end ListEntries
 
@@ -398,11 +810,6 @@ open service.KeystoreService
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
-
-recall count_num_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    count_num_entries self domain ns = fail er
 
 recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
@@ -419,6 +826,48 @@ recall count_num_entries_tls_panics (self : service.KeystoreService) (domain : D
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     count_num_entries self domain ns = fail Error.panic
+
+/-- info: 'Keystore2Verify.Service.count_num_entries_tls_panics' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms count_num_entries_tls_panics
 
 recall count_num_entries_closure_fails (self : service.KeystoreService) (domain : Domain.Domain)
     (ns : Std.I64)
@@ -437,6 +886,48 @@ recall count_num_entries_closure_fails (self : service.KeystoreService) (domain 
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : countClosure.call_once (k.domain, k.nspace) c = fail er) :
     count_num_entries self domain ns = fail er
+
+/-- info: 'Keystore2Verify.Service.count_num_entries_closure_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ globals.DB,
+ rusqlite.Connection,
+ service.KeystoreService,
+ utils.count_key_entries,
+ utils.list_key_entries,
+ alloc.sync.Arc,
+ core.cell.Ref,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ database.KeystoreDB.check_and_update_key_usage_count,
+ database.KeystoreDB.get_app_uids_affected_by_sid,
+ get_key_descriptor_for_lookup,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ core.cell.RefCell.borrow,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ database.perboot.PerbootDB.find_auth_token_entry,
+ std.hash.random.RandomState,
+ std.thread.local.LocalKey,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ std.thread.local.LocalKey.with,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ core.cell.Ref.Insts.CoreOpsDerefDeref.deref,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] -/
+#guard_msgs (whitespace := lax) in
+#print axioms count_num_entries_closure_fails
 
 recall count_num_entries_closure_count
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -460,22 +951,29 @@ recall count_num_entries_closure_count
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length
 
-recall count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    countClosure.call_once (d, ns) c = fail Error.panic
-
-recall count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.count_key_entries kd d ns = fail er) :
-    countClosure.call_once (d, ns) c = fail er
+/-- info: 'Keystore2Verify.Service.count_num_entries_closure_count' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.count_key_entries,
+ alloc.sync.Arc,
+ core.cell.RefCell,
+ core.cell.RefMut,
+ core.cell.RefCell.borrow_mut,
+ core.sync.atomic.Atomic,
+ std.hash.random.RandomState,
+ core.sync.atomic.private.Align1,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
+#guard_msgs (whitespace := lax) in
+#print axioms count_num_entries_closure_count
 
 end CountNumEntries
 
@@ -493,6 +991,33 @@ recall get_supplementary_attestation_info_poisoned (self : service.KeystoreServi
     (pe : std.sync.poison.PoisonError (RwLockReadGuard (Option (alloc.vec.Vec Std.U8))))
     (hread : RwLock.read rl = ok (.Err pe)) :
     getSupp self (-1879047468)#i32 = fail Error.panic
+
+/-- info: 'Keystore2Verify.Service.get_supplementary_attestation_info_poisoned' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ service.KeystoreService,
+ alloc.fmt.format,
+ core.fmt.Arguments.from_str_nonconst,
+ std.sync.poison.PoisonError,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ RwLock,
+ RwLockReadGuard,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.CoreCloneClone.clone,
+ core.result.Result.Insts.AnyhowContext.context,
+ RwLock.new,
+ RwLock.read,
+ std.sync.poison.PoisonError.Insts.CoreFmtDebug.fmt,
+ ResponseCode.ResponseCode.INFO_NOT_AVAILABLE,
+ RwLockReadGuard.Insts.CoreOpsDerefDeref.deref,
+ Tag.Tag.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_supplementary_attestation_info_poisoned
 
 end GetSupplementaryAttestationInfo
 

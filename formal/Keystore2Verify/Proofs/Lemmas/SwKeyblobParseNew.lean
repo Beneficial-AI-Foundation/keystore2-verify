@@ -1,6 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Lemmas.SwKeyblobParseHmac
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeU8
 import Keystore2Verify.Proofs.SwKeyblob.ConsumeVec
+
+/-!
+# Helper lemmas for `sw_keyblob::new_from_serialized`
+
+Shared MAC and key-material helper lemmas for `new_from_serialized`.
+-/
 
 namespace Keystore2Verify.SwKeyblob
 open Aeneas Aeneas.Std Result keystore2
@@ -99,7 +110,12 @@ theorem consume_vec_big (hsize : SizeOfSpec Std.U32 4) (hfrom : CoreNumU32FromNe
   have hlt : data1.val.length < x.val := by
     rw [hxv, hd1]; simp; omega
   unfold sw_keyblob.consume_vec at hr
-  simp [hx, core.result.Result.Insts.CoreOpsTry.branch, lift, hlt, bind_eq_ok_iff] at hr
+  simp only [hx, core.result.Result.Insts.CoreOpsTry.branch, lift, gt_iff_lt, UScalar.lt_equiv,
+    Usize.ofNatCore_val_eq, arg_new_display_eq, args_new_eq, bind_ok,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, Slice.index_SliceIndexRangeFromUsizeSliceInst,
+    UScalarTy.U32_numBits_eq, UScalarTy.Usize_numBits_eq, System.Platform.le_numBits,
+    UScalar.cast_val_mod_pow_greater_numBits_eq, uncurry_apply_pair, hlt, ↓reduceIte,
+    bind_eq_ok_iff, ok.injEq, Prod.mk.injEq] at hr
   obtain ⟨_, -, _, -, _, -, a, -, hra, -⟩ := hr
   exact ⟨a, hra.symm⟩
 

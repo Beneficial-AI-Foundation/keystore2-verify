@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Entropy
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::entropy::get_entropy`
@@ -41,6 +48,23 @@ theorem get_entropy_spec (root : anyhow.Error → ErrRoot) (hgen : GenerateRando
           keystore2_crypto.generate_random_data size =
             ok (.Err keystore2_crypto.error.Error.RandomNumberGenerationFailed) ∧
           root e = .crypto keystore2_crypto.error.Error.RandomNumberGenerationFailed ⦄ := by
-  sorry
+  obtain ⟨r, hr, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp h
+  have hgen' := hgen size r hr
+  unfold get_entropy
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst hr'
+  cases r' with
+  | Ok v =>
+    have hc := hctx.1 v (toStr "Retrieving entropy for KeyMint device")
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hc as ⟨y, hy⟩
+    subst hy
+    exact ⟨hr, hgen'.1 v rfl⟩
+  | Err x =>
+    obtain ⟨e, he, hroot⟩ := hctx.2 x (toStr "Retrieving entropy for KeyMint device")
+    have hx := hgen'.2 x rfl
+    subst hx
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨y, hy⟩
+    subst hy
+    exact ⟨hr, hroot⟩
 
 end keystore2.entropy

@@ -1,8 +1,9 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.EcCrypto
-
-namespace Keystore2Verify.EcCrypto
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
 
 /-!
 # The crypto assumptions of `ec_crypto.rs` can hold together
@@ -14,6 +15,10 @@ functions for which the shared length assumptions and the four assumptions of
 `Specs/Defs/EcCrypto.lean` hold together, and in which five of the seven functions have a call that
 returns `Ok` and the other two (`marshal` and `to_oct`) return `Ok` on every input.
 -/
+
+namespace Keystore2Verify.EcCrypto
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals
 
 /-- exact: there are a carrier `Z` for the secret vector, a view `deref` of it as a slice and one
 function for each of the seven external calls, such that `TotalAssumption deref`,

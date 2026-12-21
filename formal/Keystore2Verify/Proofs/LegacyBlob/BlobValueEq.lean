@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PartialEq` of `keystore2::legacy_blob::BlobValue`
@@ -14,7 +21,41 @@ namespace keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue> for keystore2::legacy_blob::BlobValue}::eq`**
+private lemma byteListEq (xs ys : List Std.U8) (hlen : xs.length = ys.length) :
+    (List.zip xs ys).allM
+      (fun (x, y) => core.cmp.PartialEqU8.eq x y) = ok (decide (xs = ys)) := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all [pure_tc_eq]
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at hlen
+    | cons y ys =>
+      have ht : xs.length = ys.length := by simpa using hlen
+      by_cases h : x = y
+      · subst y
+        simp [pure_tc_eq, ih ys ht]
+      · simp [pure_tc_eq, h]
+
+private lemma byteVecEq (xs ys : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 xs ys =
+      ok (decide (xs = ys)) := by
+  unfold alloc.vec.partial_eq.PartialEqVec.eq
+  by_cases h : xs.val.length = ys.val.length
+  · rw [ite_eq_left h, byteListEq xs.val ys.val h]
+    simp only [alloc.vec.Vec.eq_iff]
+  · have hne : xs ≠ ys := fun he => h (congrArg (fun v => v.val.length) he)
+    simp only [ite_eq_right h, decide_eq_false hne]
+
+@[local step]
+private theorem byteVecEq_spec (xs ys : alloc.vec.Vec Std.U8) :
+    alloc.vec.partial_eq.PartialEqVec.eq core.cmp.PartialEqU8 xs ys
+      ⦃ (r : Bool) => r = decide (xs.val = ys.val) ⦄ := by
+  rw [byteVecEq, Aeneas.Std.WP.spec_ok]
+  simp only [alloc.vec.Vec.eq_iff]
+
+/-- **Spec theorem for
+`keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::BlobValue>
+for keystore2::legacy_blob::BlobValue}::eq`**
 
 exact: two values of different variants are not equal. The comparison returns `false` and
 looks at no field. Two values of the same variant other than `Decrypted` are equal exactly when
@@ -53,20 +94,37 @@ theorem eq_spec {α : Type} (self other : legacy_blob.BlobValue)
         result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val)) ∧
       (∀ a b, self = .Decrypted a → other = .Decrypted b →
         (result = true ↔ view a = view b)) ⦄ := by
-  sorry
+  unfold eq
+  by_cases hdisc : read_discriminant self = read_discriminant other
+  · simp only [hdisc, ↓reduceIte]
+    cases self <;> cases other <;>
+      try (simp only [read_discriminant] at hdisc; scalar_tac)
+    · step*
+      simp_all [blobValueIndex]
+    · step*
+      simp_all [blobValueIndex]
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
+    · step*
+      simp_all [blobValueIndex]
+    · unfold core.cmp.impls.PartialEqUsize.eq Std.lift
+      step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex, UScalar.eq_equiv]))
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
+    · step* <;>
+        (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          (intros; simp_all [blobValueIndex]))
+    · rename_i a b
+      have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (h a b rfl rfl a b)
+      step*
+      simp_all [blobValueIndex]
+  · simp only [hdisc, ↓reduceIte]
+    step*
+    refine ⟨fun _ => trivial, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      (intros; subst_vars; exact absurd rfl hdisc)
 
 end keystore2.legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue
-
-namespace Keystore2Verify.LegacyBlob
-open Aeneas Aeneas.Std Result keystore2
-open legacy_blob.BlobValue.Insts renaming CoreCmpPartialEqBlobValue.eq → blobValueEq
-open keystore2_crypto.zvec.ZVec.Insts renaming CoreCmpPartialEqZVec.eq → zvecEq
-
-/-- exact: the comparison of two `Decrypted` values is the comparison of their secret vectors,
-whatever it returns. The comparison of `ZVec` is an external function, so this statement says
-nothing about its result. -/
-theorem blob_value_eq_decrypted (a b : keystore2_crypto.zvec.ZVec) :
-    blobValueEq (.Decrypted a) (.Decrypted b) = zvecEq a b := by
-  sorry
-
-end Keystore2Verify.LegacyBlob

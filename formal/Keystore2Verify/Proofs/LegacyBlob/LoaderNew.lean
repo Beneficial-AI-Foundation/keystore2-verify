@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::new`
@@ -24,6 +30,8 @@ theorem new_spec (path : std.path.Path)
     (hown : PathToOwnedSpec pview view) :
     new path ⦃ (result : legacy_blob.LegacyBlobLoader) =>
       ∃ pb, result = { path := pb } ∧ view pb = pview path ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hown path)
+  unfold new
+  step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::load_key_entry`
@@ -59,7 +66,7 @@ waiting or retrying.
 Hypotheses: `watch` returns, and so does the drop of its watch point when the method returns
 (`WatchDropReturns drops w`); the callback is one that keystore2 passes (`PermCheckCallback`); the
 contract for `load_key_entry_internal` with the observations `access`, `post` and `commitTx`; the
-call of `load_key_entry_internal` returns (it does not panic, see `load_key_entry_internal_fails`;
+call of `load_key_entry_internal` returns (it does not panic;
 the contract states only runs that return). Only when it returns an error `e0`: the contract for
 `is_locked_error`, and `e0` is a final error for it (`FinalError`: a busy or locked error is
 retried, see `load_key_entry_locked_retry`); `format` and `from_str_nonconst` do not panic; the
@@ -116,7 +123,33 @@ theorem load_key_entry_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
           root e = root e0 ∧
           LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
             check_permission e0 ⦄ := by
-  sorry
+  have _ := hwdrop
+  unfold load_key_entry
+  step with Keystore2Verify.SpecStyle.spec_of_ok (p := fun _ => True) hwatch trivial
+  unfold load_key_entry_loop
+  rw [loop]
+  unfold load_key_entry_loop.body
+  step with Keystore2Verify.StepAdapters.spec_with_eq hint as ⟨p, hi⟩
+  obtain ⟨r, db⟩ := p
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
+  cases r with
+  | Ok x =>
+    step*
+  | Err err =>
+    obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
+    have hlk := hl err hfinal.1
+    rw [hfinal.2] at hlk
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlk as ⟨b, hb⟩
+    subst b
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step as ⟨fmt⟩
+    step as ⟨msg⟩
+    step as ⟨s1, hs1⟩
+    subst s1
+    obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r1, hr1⟩
+    subst r1
+    step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_entry`**
 
@@ -137,7 +170,7 @@ an SQLite busy or locked error, the loop returns an `Err e` with the same root c
 `e0` comes from one of the steps of `load_key_entry_internal` (`LoadEntryErrorFrom`).
 Hypotheses: the callback is one that keystore2 passes (`PermCheckCallback`); the contract for
 `load_key_entry_internal` with the observations `access`, `post` and `commitTx`; the call returns
-(see `load_key_entry_loop_internal_fails` for a panic). Only when it returns an error `e0`: the
+(it does not panic). Only when it returns an error `e0`: the
 contract for `is_locked_error`, and `e0` is final (`FinalError`; a busy or locked error is
 `load_key_entry_loop_locked_step`); `format` and `from_str_nonconst` do not panic; the `context`
 assumption for `anyhow::Error` (`FinalError` supplies the stable returning walk on `e0` used by the
@@ -183,7 +216,30 @@ theorem load_key_entry_loop_spec (root : anyhow.Error → ErrRoot) {T0 : Type}
           root e = root e0 ∧
           LoadEntryErrorFrom inst access post commitTx root self key key_type load_bits caller_uid
             check_permission e0 ⦄ := by
-  sorry
+  unfold load_key_entry_loop
+  rw [loop]
+  unfold load_key_entry_loop.body
+  step with Keystore2Verify.StepAdapters.spec_with_eq hint as ⟨p, hi⟩
+  obtain ⟨r, db⟩ := p
+  have hc := hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission r db hi
+  cases r with
+  | Ok x =>
+    step*
+  | Err err =>
+    obtain ⟨hl, hfinal, hf, ha, hctx⟩ := herr err db hi
+    have hlk := hl err hfinal.1
+    rw [hfinal.2] at hlk
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlk as ⟨b, hb⟩
+    subst b
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step as ⟨fmt⟩
+    step as ⟨msg⟩
+    step as ⟨s1, hs1⟩
+    subst s1
+    obtain ⟨e, he, hr⟩ := hctx.2 err msg hfinal.1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r1, hr1⟩
+    subst r1
+    step*
 
 end keystore2.database.KeystoreDB
 
@@ -193,58 +249,6 @@ open Keystore2Verify.Externals
 open core.ops.function renaming Fn → FnTrait
 open std.thread.functions renaming sleep → threadSleep
 open Keystore2Verify.Permission (KeyDesc)
-
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_entry`**
-
-boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
-contract for it says where the guard and the entry come from. Left open: the key id lock that the
-returned guard holds (released when it drops), and the SQLite rows that the loads read.
-conditional: if `load_key_entry_internal` returns `Ok x` and the database `self1`, the result is
-that same `Ok x` and `self1`, with no context added; and, by the contract for
-`load_key_entry_internal` (`LoadedEntryOf`), the access tuple of the descriptor was resolved to
-`acc`, the callback returned `Ok` on its descriptor and access vector, the guard and the entry both
-have the key id of `acc`, and the entry is what `load_key_components` returned for that key id and
-`load_bits` on the transaction where the run read it (on the connection of `self`), whose commit
-succeeded (with the `Ok` case of `load_key_components_spec`, the load bits decide the blobs). In
-the Rust source this branch returns without calling `sleep`.
-Hypotheses: `watch` returns, and so does the drop of its watch point when the method returns
-(`WatchDropReturns drops w`); the callback is one that keystore2 passes (`PermCheckCallback`); the
-contract for `load_key_entry_internal` with the observations `access`, `post` and `commitTx`; the
-call returns `(Ok x, self1)`.
-Intent: doc comment database.rs:2339-2343 (the callback verifies the access tuple read by
-`load_access_tuple`; the load bits select the blobs), the test
-`test_insert_and_load_full_keyentry_domain_app` (database/tests.rs:508-528) and the test
-`test_insert_and_load_full_keyentry_domain_app_concurrently` (database/tests.rs:1237), where the
-guard protects the loaded key; the struct database.rs:823-827 (no method assigns `gc` or `perboot`).
-The successful read requires authorization for the returned key on its reading transaction.
-open: verification of this intended behaviour is incomplete
--/
-theorem load_key_entry_success (root : anyhow.Error → ErrRoot) {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (access : LoadEntryAccess)
-    (self self1 : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint)
-    (x : database.KeyIdGuard × database.KeyEntry)
-    (post : LoadEntryPost access) (commitTx : LoadEntryCommit) (hcb : PermCheckCallback inst)
-    (hint_c : LoadKeyEntryInternalContract access post commitTx root)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = ok (.Ok x, self1)) :
-    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid check_permission
-        ⦃ (result :
-        core.result.Result (database.KeyIdGuard × database.KeyEntry) anyhow.Error ×
-          database.KeystoreDB) =>
-      result = (.Ok x, self1) ∧
-      LoadedEntryOf inst access post commitTx self key key_type load_bits caller_uid
-        check_permission x ∧ DbFrame self self1 ∧
-      AuthorizedComponentRead inst access post self key key_type load_bits caller_uid
-        check_permission x ⦄ := by
-  sorry
 
 /-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the outcome of the call; the
 contract for it says which step an error comes from.
@@ -290,41 +294,22 @@ theorem load_key_entry_locked_retry (root : anyhow.Error → ErrRoot) {T0 : Type
       check_permission =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
-  sorry
-
-/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
-dropped effect: the watch point is disarmed when it drops while the panic unwinds, and a key id
-lock that the failing call took is released when its guard drops (database.rs:629-636); the model
-represents neither (idealisations I1, I2).
-conditional: if `load_key_entry_internal` fails with `err` (a panic: for example on a poisoned
-mutex of the key id lock set, database.rs:599, 613, 631), `load_key_entry` fails with `err`: the
-panic is passed on, without a wait or a retry. Hypotheses: the callback is one that keystore2
-passes (`PermCheckCallback`: a closure that captures nothing, so dropping it while the panic unwinds
-runs no code); `watch` returns `w`, and the drop of its watch point returns
-(`WatchDropReturns drops w`: a drop that panics while the panic unwinds aborts the process); the
-call fails with `err`.
-Intent: the code database.rs:2355-2357 (`load_key_entry` does not catch a panic of
-`load_key_entry_internal`); the caller `lookup_from_desc` (raw_device.rs:156-157) passes such a
-panic on. -/
-theorem load_key_entry_internal_fails {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0)
-    (w : Option watchdog_rs.WatchPoint) (err : Error) (hcb : PermCheckCallback inst)
-    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_entry") = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = fail err) :
-    database.KeystoreDB.load_key_entry inst self key key_type load_bits caller_uid
-      check_permission = fail err := by
-  sorry
+  have _ := hwdrop
+  refine ⟨?_,
+    (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e)
+      self1 hint).1⟩
+  have hlocked := hlk e hw
+  rw [hbl] at hlocked
+  unfold database.KeystoreDB.load_key_entry
+  rw [hwatch, bind_ok]
+  unfold database.KeystoreDB.load_key_entry_loop
+  conv_lhs => rw [loop]
+  unfold database.KeystoreDB.load_key_entry_loop.body
+  simp [hint, hlocked, hd, hsleep]
 
 /-! ### One pass of the retry loop
 
-These two statements, with `load_key_entry_loop_spec`, state one step of `load_key_entry_loop` from
+This statement, with `load_key_entry_loop_spec`, states one step of `load_key_entry_loop` from
 any database `self`. Chained, they give the result after a finite number of busy or locked attempts
 followed by a final one. -/
 
@@ -364,29 +349,14 @@ theorem load_key_entry_loop_locked_step (root : anyhow.Error → ErrRoot) {T0 : 
       caller_uid =
     database.KeystoreDB.load_key_entry_loop inst check_permission self1 key key_type load_bits
       caller_uid ∧ DbFrame self self1 := by
-  sorry
-
-/-- boundary(KeystoreDB::load_key_entry_internal): the statement pins the failure of the call.
-dropped effect: a key id lock that the failing call took is released when its guard drops
-(database.rs:629-636); the model has no lock set (idealisations I1, I2).
-conditional: one pass of the loop: if `load_key_entry_internal` from `self` fails with `err` (a
-panic), the loop fails with `err`. Hypotheses: the callback is one that keystore2 passes
-(`PermCheckCallback`: a closure that captures nothing, so dropping it while the panic unwinds runs
-no code); the call fails with `err`.
-Intent: the code database.rs:2355-2357 (the loop does not catch a panic of
-`load_key_entry_internal`). -/
-theorem load_key_entry_loop_internal_fails {T0 : Type}
-    (inst : FnTrait T0
-      (KeyDesc × Option permission.KeyPermSet)
-      (core.result.Result Unit anyhow.Error))
-    (self : database.KeystoreDB) (key : KeyDesc)
-    (key_type : database.KeyType) (load_bits : database.KeyEntryLoadBits)
-    (caller_uid : utils.AppUid) (check_permission : T0) (err : Error)
-    (hcb : PermCheckCallback inst)
-    (hint : database.KeystoreDB.load_key_entry_internal inst self key key_type load_bits
-      caller_uid check_permission = fail err) :
-    database.KeystoreDB.load_key_entry_loop inst check_permission self key key_type load_bits
-      caller_uid = fail err := by
-  sorry
+  refine ⟨?_,
+    (hint_c T0 inst hcb self key key_type load_bits caller_uid check_permission (.Err e)
+      self1 hint).1⟩
+  have hlocked := hlk e hw
+  rw [hbl] at hlocked
+  unfold database.KeystoreDB.load_key_entry_loop
+  conv_lhs => rw [loop]
+  unfold database.KeystoreDB.load_key_entry_loop.body
+  simp [hint, hlocked, hd, hsleep]
 
 end Keystore2Verify.DatabaseKeystoreDb

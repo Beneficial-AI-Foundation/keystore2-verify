@@ -1,10 +1,15 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Externals.Satisfiable
+
+/-! The statements of `Proofs/Externals/Satisfiable.lean`, restated with `recall`. -/
 
 open Aeneas Aeneas.Std Result keystore2
 
 namespace Keystore2Verify.Externals
-
-/-! The statements of `Proofs/Externals/Satisfiable.lean`, restated with `recall`. -/
 
 recall vecdeque_assumptions_satisfiable (T : Type) :
     ∃ (Q : Type) (view : Q → List T) (new : Result Q) (len : Q → Result Std.Usize)

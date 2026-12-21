@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::error::Error` (`eq` and `BinderTransaction`)
@@ -14,7 +20,8 @@ namespace keystore2.error.Error.Insts.CoreCmpPartialEqError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Error
 
-/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::Error> for keystore2::error::Error}::eq`**
+/-- **Spec theorem for `keystore2::error::{impl core::cmp::PartialEq<keystore2::error::Error> for
+keystore2::error::Error}::eq`**
 
 conditional: `Error::eq` returns `true` exactly when the two errors are equal: the same variant
 with equal wrapped values. Two values of different variants are unequal; in the Rust source neither
@@ -35,7 +42,29 @@ theorem eq_spec (self other : error.Error)
       StatusCodeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
+  unfold eq
+  cases self <;> cases other <;> try (simp [read_discriminant]; done)
+  · rename_i a b
+    have := fun x y => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hrc a b rfl rfl x y)
+    simp only [read_discriminant]
+    step*
+    simpa using result_post
+  · rename_i a b
+    have := fun x y => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hec a b rfl rfl x y)
+    simp only [read_discriminant]
+    step*
+    simpa using result_post
+  · rename_i c n c' n'
+    by_cases hn : n = n'
+    · subst hn
+      have := fun x y => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hex c c' n rfl rfl x y)
+      simp only [read_discriminant, core.cmp.impls.PartialEqI32.eq, lift]
+      step*
+    · simp [read_discriminant, core.cmp.impls.PartialEqI32.eq, lift, hn]
+  · rename_i s s'
+    have := fun x y => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hsc s s' rfl rfl x y)
+    simp only [read_discriminant]
+    step*
 
 end keystore2.error.Error.Insts.CoreCmpPartialEqError
 
@@ -50,6 +79,7 @@ its argument. -/
 theorem constructor_spec (sc : binder.StatusCode) :
     error.Error.BinderTransaction.constructor sc ⦃ (result : error.Error) =>
       result = error.Error.BinderTransaction sc ⦄ := by
-  sorry
+  unfold error.Error.BinderTransaction.constructor
+  step*
 
 end keystore2.error.Error.BinderTransaction

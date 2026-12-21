@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `TokenReceiverMap::default`
@@ -16,7 +22,9 @@ open std.collections.hash.map
 open std.hash.random
 open std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::enforcements::{impl core::default::Default for keystore2::enforcements::TokenReceiverMap}::default`**
+/-- **Spec theorem for
+`keystore2::enforcements::{impl core::default::Default for
+keystore2::enforcements::TokenReceiverMap}::default`**
 
 conditional: `default` returns the map whose mutex holds an empty map of challenges and the
 cleanup counter `CLEANUP_PERIOD + 1`, which is 26 (the `u8` addition cannot overflow). `ents`
@@ -35,6 +43,10 @@ theorem default_spec
     «default» ⦃ (result : TokenReceiverMap) =>
       ∃ m, result = { map_and_cleanup_counter := m } ∧
         ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄ := by
-  sorry
+  obtain ⟨chm, hchm, hents⟩ := hnew.2 hseed
+  unfold «default» TokenReceiverMap.CLEANUP_PERIOD
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hchm as ⟨m0, hm0⟩
+  subst hm0
+  step*
 
 end keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault

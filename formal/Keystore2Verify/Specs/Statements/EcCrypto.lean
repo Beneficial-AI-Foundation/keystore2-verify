@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.EcCrypto.Generate
 import Keystore2Verify.Proofs.EcCrypto.FromPrivateKey
 import Keystore2Verify.Proofs.EcCrypto.PrivateKey
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 import Keystore2Verify.Proofs.EcCrypto.EncryptMessage
 import Keystore2Verify.Proofs.EcCrypto.DecryptMessage
 import Keystore2Verify.Proofs.EcCrypto.Satisfiable
+
+/-!
+# Exported statements for `EcCrypto`
+
+The statements of `Proofs/EcCrypto/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.EcCrypto
 open Aeneas Aeneas.Std Result keystore2
@@ -1228,3 +1239,361 @@ recall ec_crypto_assumptions_satisfiable :
 #print axioms ec_crypto_assumptions_satisfiable
 
 end Keystore2Verify.EcCrypto
+
+namespace keystore2.ec_crypto.ECDHPrivateKey
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.EcCrypto
+
+recall generate_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)
+    (r0 : core.result.Result keystore2_crypto.ECKey keystore2_crypto.error.Error)
+    (h_gen : keystore2_crypto.ec_key_generate_key = ok r0) :
+    generate ⦃ (result : core.result.Result ec_crypto.ECDHPrivateKey anyhow.Error) =>
+      match r0 with
+      | .Ok k => result = .Ok k
+      | .Err e => ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.generate_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.ec_key_generate_key,
+ alloc.fmt.format,
+ core.fmt.Arguments.from_str_nonconst,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms generate_spec
+
+recall from_private_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : CryptoCtxSpec root ec_crypto.ECDHPrivateKey)
+    (buf : Slice Std.U8)
+    (r0 : core.result.Result keystore2_crypto.ECKey keystore2_crypto.error.Error)
+    (h_parse : keystore2_crypto.ec_key_parse_private_key buf = ok r0) :
+    from_private_key buf
+      ⦃ (result : core.result.Result ec_crypto.ECDHPrivateKey anyhow.Error) =>
+      match r0 with
+      | .Ok k => result = .Ok k
+      | .Err e => ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.from_private_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.ec_key_parse_private_key,
+ alloc.fmt.format,
+ core.fmt.Arguments.from_str_nonconst,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms from_private_key_spec
+
+recall private_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_len : EcKeyMarshalPrivateKeySpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (r0 : core.result.Result keystore2_crypto.zvec.ZVec keystore2_crypto.error.Error)
+    (h_marshal : keystore2_crypto.ec_key_marshal_private_key self = ok r0) :
+    private_key self ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match r0 with
+      | .Ok z =>
+        result = .Ok z ∧
+        ∃ s, zvecDeref z = ok s ∧ s.length = 73
+      | .Err e =>
+        ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.private_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.ec_key_marshal_private_key,
+ alloc.fmt.format,
+ keystore2_crypto.zvec.ZVec,
+ core.fmt.Arguments.from_str_nonconst,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms private_key_spec
+
+recall public_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
+    (h_len : EcPointPointToOctSpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (point : keystore2_crypto.BorrowedECPoint)
+    (eps : keystore2_crypto_bindgen.ec_point_st)
+    (r0 : core.result.Result (alloc.vec.Vec Std.U8) keystore2_crypto.error.Error)
+    (h_key : keystore2_crypto.ec_key_get0_public_key self = ok point)
+    (h_pt : keystore2_crypto.BorrowedECPoint.get_point point = ok eps)
+    (h_oct : keystore2_crypto.ec_point_point_to_oct eps = ok r0) :
+    public_key self ⦃ (result : core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) =>
+      match r0 with
+      | .Ok v =>
+        result = .Ok v ∧
+        1 ≤ v.val.length ∧ v.val.length ≤ 133
+      | .Err e =>
+        ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.public_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.BorrowedECPoint,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.ec_key_get0_public_key,
+ keystore2_crypto.ec_point_point_to_oct,
+ keystore2_crypto_bindgen.ec_point_st,
+ alloc.fmt.format,
+ keystore2_crypto.BorrowedECPoint.get_point,
+ core.fmt.Arguments.from_str_nonconst,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms public_key_spec
+
+recall agree_key_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
+    (h_len : KeystoreCryptoHkdfExpandSpec)
+    (h_deref : TotalAssumption zvecDeref)
+    (h_ext : Total2Assumption keystore2_crypto.hkdf_extract)
+    (h_oct : TotalAssumption keystore2_crypto.ec_point_oct_to_point)
+    (h_gp : TotalAssumption keystore2_crypto.OwnedECPoint.get_point)
+    (self : ec_crypto.ECDHPrivateKey)
+    (salt other_public_key sender_public_key recipient_public_key : Slice Std.U8)
+    (version : keystore2_crypto.EcdhComputeKeyVersion)
+    (h_ecdh : ∀ eps, ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r)
+    (h_exp : ∀ prk, ∃ r,
+      keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo = ok r) :
+    agree_key self salt other_public_key sender_public_key recipient_public_key version
+      ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match result with
+      | .Ok key =>
+        ∃ s, zvecDeref key = ok s ∧ s.length = 32
+      | .Err e' =>
+        ∃ ce, root e' = ErrRoot.crypto ce ∧
+          ((∃ a b, keystore2_crypto.hkdf_extract a b = ok (.Err ce)) ∨
+           keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Err ce) ∨
+           (∃ eps, keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
+           (∃ prk, keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo =
+             ok (.Err ce))) ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.agree_key_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.OwnedECPoint,
+ keystore2_crypto.ec_point_oct_to_point,
+ keystore2_crypto.ecdh_compute_key,
+ keystore2_crypto.hkdf_expand,
+ keystore2_crypto.hkdf_extract,
+ keystore2_crypto_bindgen.ec_point_st,
+ alloc.fmt.format,
+ keystore2_crypto.OwnedECPoint.get_point,
+ keystore2_crypto.zvec.ZVec,
+ core.fmt.Arguments.from_str_nonconst,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms agree_key_spec
+
+recall encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_c82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
+    (h_c83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
+    (h_c84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
+    (h_c93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
+    (h_c95 : CryptoCtxSpec root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (h_oct : EcPointPointToOctSpec)
+    (h_salt_len : KeystoreCryptoGenerateSaltSpec)
+    (h_aes_len : AesGcmEncryptSpec)
+    (recipient_public_key message : Slice Std.U8)
+    (h_gen : ∃ r, generate = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_pk : ∀ k, generate = ok (.Ok k) →
+      ∃ r, public_key k = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_salt : ∃ r, keystore2_crypto.generate_salt = ok r)
+    (h_agree : ∀ k spk salt, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      keystore2_crypto.generate_salt = ok (.Ok salt) →
+      ∃ r, agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+        (alloc.vec.Vec.deref spk) recipient_public_key
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_aes : ∀ key, ∃ ks r,
+      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
+    encrypt_message recipient_public_key message
+      ⦃ (result : core.result.Result
+          (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+            alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8) anyhow.Error) =>
+      match result with
+      | .Ok (spk, salt, iv, ct, tag) =>
+        1 ≤ spk.val.length ∧ spk.val.length ≤ 133 ∧
+        salt.val.length = 16 ∧
+        iv.val.length = 12 ∧
+        tag.val.length = 16 ∧
+        ct.val.length = message.length
+      | .Err e' =>
+        (∃ e, generate = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ k e, generate = ok (.Ok k) ∧ public_key k = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ ce, keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
+        (∃ k spk salt e, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ ks ce, keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
+          root e' = ErrRoot.crypto ce) ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.encrypt_message_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.BorrowedECPoint,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.OwnedECPoint,
+ keystore2_crypto.aes_gcm_encrypt,
+ keystore2_crypto.ec_key_generate_key,
+ keystore2_crypto.ec_key_get0_public_key,
+ keystore2_crypto.ec_point_oct_to_point,
+ keystore2_crypto.ec_point_point_to_oct,
+ keystore2_crypto.ecdh_compute_key,
+ keystore2_crypto.generate_salt,
+ keystore2_crypto.hkdf_expand,
+ keystore2_crypto.hkdf_extract,
+ keystore2_crypto_bindgen.ec_point_st,
+ alloc.fmt.format,
+ keystore2_crypto.BorrowedECPoint.get_point,
+ keystore2_crypto.OwnedECPoint.get_point,
+ keystore2_crypto.zvec.ZVec,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms encrypt_message_spec
+
+recall decrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_c : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
+    (h_c131 : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_len : AesGcmDecryptSpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (sender_public_key salt iv ciphertext tag : Slice Std.U8)
+    (h_pk : ∃ r, public_key self = ok r)
+    (h_agree_cur : ∀ rpk, public_key self = ok (.Ok rpk) →
+      ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_agree_leg : ∀ rpk, public_key self = ok (.Ok rpk) →
+      ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_dec : ∀ key, ∃ ks r,
+      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok r) :
+    decrypt_message self sender_public_key salt iv ciphertext tag
+      ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match result with
+      | .Ok p =>
+        ∃ s, zvecDeref p = ok s ∧ s.length = ciphertext.length
+      | .Err e' =>
+        public_key self = ok (.Err e') ∨
+        (∃ rpk e, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ rpk e, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ ks ce, keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err ce) ∧
+          root e' = ErrRoot.crypto ce) ⦄
+
+/-- info: 'keystore2.ec_crypto.ECDHPrivateKey.decrypt_message_spec' depends on axioms:
+[propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.BorrowedECPoint,
+ keystore2_crypto.ECKey,
+ keystore2_crypto.OwnedECPoint,
+ keystore2_crypto.aes_gcm_decrypt,
+ keystore2_crypto.ec_key_get0_public_key,
+ keystore2_crypto.ec_point_oct_to_point,
+ keystore2_crypto.ec_point_point_to_oct,
+ keystore2_crypto.ecdh_compute_key,
+ keystore2_crypto.hkdf_expand,
+ keystore2_crypto.hkdf_extract,
+ keystore2_crypto_bindgen.ec_point_st,
+ alloc.fmt.format,
+ keystore2_crypto.BorrowedECPoint.get_point,
+ keystore2_crypto.OwnedECPoint.get_point,
+ keystore2_crypto.zvec.ZVec,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref] -/
+#guard_msgs (whitespace := lax) in
+#print axioms decrypt_message_spec
+
+end keystore2.ec_crypto.ECDHPrivateKey

@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::audit_log::key_owner`
@@ -38,6 +44,30 @@ theorem key_owner_spec (domain : Domain.Domain) (nspace : Std.I64) (uid : Std.I3
       (domain = 0#i32 → result = uid) ∧
       (domain = 2#i32 → result.bv = nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ result.val < 0) ∧
       (domain ≠ 0#i32 → domain ≠ 2#i32 → result = 0#i32) ⦄ := by
-  sorry
+  unfold key_owner
+  split
+  · step*
+    exact ⟨fun _ => trivial, fun h => absurd h (by decide), fun h => (h rfl).elim⟩
+  · step*
+    have hflag : audit_log.FLAG_NAMESPACE = 2147483648#i64 := by
+      unfold audit_log.FLAG_NAMESPACE; rfl
+    have hbv : (IScalar.cast .I32 i).bv = nspace.bv.setWidth 32 ||| 0x80000000#32 := by
+      rw [IScalar.cast_bv_eq]; simp only [i_post1, hflag]
+      change (nspace.bv ||| (2147483648#64 : BitVec 64)).signExtend 32 = _
+      bv_decide
+    have hmsb : (nspace.bv.setWidth 32 ||| 0x80000000#32).msb = true := by bv_decide
+    have hval : (IScalar.cast .I32 i).val = (IScalar.cast .I32 i).bv.toInt := rfl
+    refine ⟨fun h => absurd h (by decide), fun _ => ⟨hbv, ?_⟩, fun _ h => (h rfl).elim⟩
+    rw [hval, hbv]
+    exact BitVec.toInt_neg_of_msb_true hmsb
+  · rename_i h0 h2
+    have := hcmp h0 h2
+    have := hmax h0 h2
+    have := hloc h0 h2
+    have := hlog h0 h2
+    step*
+    · exact ⟨fun h => (h0 h).elim, fun h => (h2 h).elim, fun _ _ => trivial⟩
+    · exact ⟨fun h => (h0 h).elim, fun h => (h2 h).elim, fun _ _ => trivial⟩
+    · exact ⟨fun h => (h0 h).elim, fun h => (h2 h).elim, fun _ _ => trivial⟩
 
 end keystore2.audit_log

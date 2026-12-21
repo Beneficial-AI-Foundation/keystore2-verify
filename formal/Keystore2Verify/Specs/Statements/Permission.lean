@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.Permission.KeyPerm
 import Keystore2Verify.Proofs.Permission.KeystorePerm
 import Keystore2Verify.Proofs.Permission.KeyPermSet
@@ -6,6 +11,12 @@ import Keystore2Verify.Proofs.Permission.IntoIter
 import Keystore2Verify.Proofs.Permission.CheckKeystorePermission
 import Keystore2Verify.Proofs.Permission.CheckGrantPermission
 import Keystore2Verify.Proofs.Permission.CheckKeyPermission
+
+/-!
+# Exported statements for `Permission`
+
+The statements of `Proofs/Permission/`, restated with `recall`.
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -101,7 +112,7 @@ recall key_perm_class_name (p : permission.KeyPerm) :
 recall key_perm_clone (p : permission.KeyPerm) : keyPermClone p = ok p
 
 /-- info: 'Keystore2Verify.Permission.key_perm_clone' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_clone
 
 
@@ -274,7 +285,7 @@ recall key_perm_set_eq (a b : permission.KeyPermSet) :
     ∃ r, setEq a b = ok r ∧ (r = true ↔ a = b)
 
 /-- info: 'Keystore2Verify.Permission.key_perm_set_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_set_eq
 
 
@@ -282,7 +293,7 @@ recall key_perm_set_cmp (a b : permission.KeyPermSet) :
     setCmp a b = ok (compare a.val b.val)
 
 /-- info: 'Keystore2Verify.Permission.key_perm_set_cmp' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms key_perm_set_cmp
 
 
@@ -1431,3 +1442,364 @@ recall check_key_permission_of_ok (walks : anyhow.Error → Prop) (root : anyhow
 end CheckKeyPermission
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreConvertFromKeyPerm
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+recall from_spec (p : permission.KeyPerm) :
+    «from» p ⦃ (result : permission.KeyPermSet) =>
+      result.val = keyPermValue p ⦄
+
+/-- info: 'keystore2.permission.KeyPermSet.Insts.CoreConvertFromKeyPerm.from_spec' depends on
+ axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms from_spec
+
+end keystore2.permission.KeyPermSet.Insts.CoreConvertFromKeyPerm
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreConvertFromI32
+open Aeneas Aeneas.Std Result
+
+recall from_spec (p : Std.I32) :
+    «from» p ⦃ (result : permission.KeyPermSet) =>
+      result = p ⦄
+
+/-- info: 'keystore2.permission.KeyPermSet.Insts.CoreConvertFromI32.from_spec' depends on axioms:
+ [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms from_spec
+
+end keystore2.permission.KeyPermSet.Insts.CoreConvertFromI32
+
+namespace keystore2.I32.Insts.CoreConvertFromKeyPermSet
+open Aeneas Aeneas.Std Result
+
+recall from_spec (p : permission.KeyPermSet) :
+    «from» p ⦃ (result : Std.I32) =>
+      result = p ⦄
+
+/-- info: 'keystore2.I32.Insts.CoreConvertFromKeyPermSet.from_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms from_spec
+
+end keystore2.I32.Insts.CoreConvertFromKeyPermSet
+
+namespace keystore2.permission.KeyPermSet
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+recall includes_spec {T : Type}
+    (coreconvertIntoTKeyPermSetInst : core.convert.Into T permission.KeyPermSet)
+    (self : permission.KeyPermSet) (other : T) (o : permission.KeyPermSet)
+    (h_into : coreconvertIntoTKeyPermSetInst.into other = ok o) :
+    includes coreconvertIntoTKeyPermSetInst self other ⦃ (result : Bool) =>
+      (result = true ↔ Includes self o) ∧
+      (result = true ↔ ∀ i, i < 32 → HasBit o i → HasBit self i) ⦄
+
+/-- info: 'keystore2.permission.KeyPermSet.includes_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms includes_spec
+
+end keystore2.permission.KeyPermSet
+
+namespace keystore2.permission.perm.IntoIter
+open Aeneas Aeneas.Std Result
+
+recall new_spec (v : permission.KeyPermSet) :
+    new v ⦃ (result : permission.perm.IntoIter) =>
+      result = { vec := v, pos := 0#u8 } ⦄
+
+/-- info: 'keystore2.permission.perm.IntoIter.new_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms new_spec
+
+end keystore2.permission.perm.IntoIter
+
+namespace keystore2.permission.perm.IntoIter.Insts.CoreIterTraitsIteratorIteratorKeyPerm
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+recall next_spec (self : permission.perm.IntoIter) (hpos : self.pos.val ≤ 32) :
+    next self ⦃ (result : Option permission.KeyPerm × permission.perm.IntoIter) =>
+      result.2.vec = self.vec ∧
+      match result.1 with
+      | some kp =>
+        ∃ i, NextBit self.vec self.pos.val i ∧
+          permission.KeyPerm.Insts.CoreConvertFromI32.from (bitVal i) = ok kp ∧
+          result.2.pos.val = i + 1
+      | none =>
+        (∀ j, self.pos.val ≤ j → j < 32 → ¬ HasBit self.vec j) ∧
+        result.2.pos.val = 32 ⦄
+
+/-- info: 'keystore2.permission.perm.IntoIter.Insts.CoreIterTraitsIteratorIteratorKeyPerm.next_spec'
+ depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms next_spec
+
+end keystore2.permission.perm.IntoIter.Insts.CoreIterTraitsIteratorIteratorKeyPerm
+
+namespace keystore2.permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
+open Aeneas Aeneas.Std Result
+
+recall into_iter_spec (self : permission.KeyPermSet) :
+    into_iter self ⦃ (result : permission.perm.IntoIter) =>
+      result = { vec := self, pos := 0#u8 } ⦄
+
+/-- info:
+ 'keystore2.permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter.into_iter_spec'
+ depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms into_iter_spec
+
+end keystore2.permission.KeyPermSet.Insts.CoreIterTraitsCollectIntoIteratorKeyPermIntoIter
+
+namespace keystore2.permission
+open Aeneas Aeneas.Std Result Keystore2Verify.Externals Keystore2Verify.Permission
+open core.ffi.c_str
+
+section CheckKeystorePermissionSpec
+open permission.KeystorePerm.Insts
+
+recall check_keystore_permission_spec
+    (root : anyhow.Error → ErrRoot)
+    (h_ctx : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (caller_ctx : CStr) (perm : permission.KeystorePerm)
+    (h_getcon : keystore2_selinux.getcon ⦃ fun _ => True ⦄)
+    (h_deref : ∀ ctx, keystore2_selinux.getcon = ok (.Ok ctx) → ∃ c, contextCStr ctx = ok c)
+    (h_check : ∀ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) → contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+        ok r) :
+    check_keystore_permission caller_ctx perm ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok () =>
+        ∃ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) ∧ contextCStr ctx = ok c ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+            ok (.Ok ())
+      | .Err e =>
+        (∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+        (∃ ctx c, keystore2_selinux.getcon = ok (.Ok ctx) ∧ contextCStr ctx = ok c ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+            ok (.Err e)) ⦄
+
+/-- info: 'keystore2.permission.check_keystore_permission_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
+ keystore2_selinux.check_permission, keystore2_selinux.getcon, Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt, alloc.ffi.c_str.CString, CStr,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
+ core.result.Result.Insts.AnyhowContext.context] -/
+#guard_msgs (whitespace := lax) in
+#print axioms check_keystore_permission_spec
+
+end CheckKeystorePermissionSpec
+
+section CheckGrantPermissionSpec
+open permission.KeyPerm.Insts
+open CoreConvertFromI32 renaming «from» → keyPermFromI32
+
+recall check_grant_permission_spec
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctxC : AnyhowStrCtxSpec root keystore2_selinux.Context)
+    (h_ctxU : AnyhowStrCtxSpec root Unit)
+    (h_ctxS : AnyhowStringCtxSpec walks root Unit)
+    (h_sel : SelinuxStrCtxSpec root)
+    (h_ks : KsStringCtxSpec root)
+    (caller_uid : utils.AppUid) (caller_ctx : CStr)
+    (access_vec : permission.KeyPermSet) (key : KeyDesc)
+    (h_getcon : key.domain = domainApp → caller_uid = key.nspace →
+      keystore2_selinux.getcon ⦃ fun _ => True ⦄)
+    (h_lookup : key.domain = domainSelinux →
+      lookup_keystore2_key_context key.nspace ⦃ fun _ => True ⦄)
+    (h_deref : ∀ ctx,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      ∃ c, contextCStr ctx = ok c)
+    (h_grant_chk : ∀ ctx c,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.Grant = ok r)
+    (h_loop_chk : ∀ ctx c,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      contextCStr ctx = ok c →
+      keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.Grant = ok (.Ok ()) →
+      ¬ HasBit access_vec 3 →
+      ∀ i, i < 32 → HasBit access_vec i → ∀ kp, keyPermFromI32 (bitVal i) = ok kp →
+        ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c kp =
+          ok r ∧ ∀ e, r = .Err e → walks e) :
+    check_grant_permission caller_uid caller_ctx access_vec key
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+        match result with
+        | .Ok () =>
+          ¬ HasBit access_vec 3 ∧
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) ∧
+            keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+              KeyPerm.Grant = ok (.Ok ()) ∧
+            ∀ i, i < 32 → HasBit access_vec i →
+              ∃ kp, keyPermFromI32 (bitVal i) = ok kp ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                  caller_ctx c kp = ok (.Ok ())
+        | .Err e =>
+          (key.domain = domainApp ∧ caller_uid ≠ key.nspace ∧ root e = deniedRoot) ∨
+          (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+            ∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+          (key.domain = domainSelinux ∧
+            ∃ e_look, lookup_keystore2_key_context key.nspace = ok (.Err e_look) ∧
+              root e = root e_look) ∨
+          (key.domain ≠ domainApp ∧ key.domain ≠ domainSelinux ∧ root e = .ks sysError) ∨
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) ∧
+            ((∃ e_g, keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                caller_ctx c KeyPerm.Grant = ok (.Err e_g) ∧ root e = root e_g) ∨
+              (keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                caller_ctx c KeyPerm.Grant = ok (.Ok ()) ∧
+                ((HasBit access_vec 3 ∧ root e = deniedRoot) ∨
+                  (¬ HasBit access_vec 3 ∧
+                    ∃ i kp e_p, i < 32 ∧ HasBit access_vec i ∧
+                      keyPermFromI32 (bitVal i) = ok kp ∧
+                      (∀ j, j < i → HasBit access_vec j →
+                        ∃ kp_j, keyPermFromI32 (bitVal j) = ok kp_j ∧
+                          keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                            caller_ctx c kp_j = ok (.Ok ())) ∧
+                      keystore2_selinux.check_permission Keystore2_selinuxClassPermission
+                        caller_ctx c kp = ok (.Err e_p) ∧
+                      root e = root e_p)))) ⦄
+
+/-- info: 'keystore2.permission.check_grant_permission_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
+ keystore2_selinux.check_permission, keystore2_selinux.getcon, lookup_keystore2_key_context,
+ alloc.fmt.format, Shared0T.Insts.CoreFmtDisplay.fmt, Str.Insts.CoreFmtDisplay.fmt,
+ alloc.ffi.c_str.CString, CStr, anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt, error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
+ keystore2_selinux.Error.Insts.CoreFmtDebug.fmt, keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context, core.result.Result.Insts.AnyhowContext.context,
+ android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms check_grant_permission_spec
+
+end CheckGrantPermissionSpec
+
+section CheckKeyPermissionSpec
+open permission.KeyPerm.Insts
+
+recall check_key_permission_spec
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_ctx : AnyhowStringCtxSpec walks root keystore2_selinux.Context)
+    (h_selStr : SelinuxStrCtxSpec root)
+    (h_selString : SelinuxStringCtxSpec root)
+    (h_ks : KsStringCtxSpec root)
+    (caller_uid : utils.AppUid) (caller_ctx : CStr) (perm : permission.KeyPerm)
+    (key : KeyDesc) (access_vector : Option permission.KeyPermSet)
+    (h_getcon : ¬ Covers perm access_vector → key.domain = domainApp → caller_uid = key.nspace →
+      ∃ r, keystore2_selinux.getcon = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_lookup : ¬ Covers perm access_vector →
+      (key.domain = domainSelinux ∨ key.domain = domainBlob) →
+      ∃ r, lookup_keystore2_key_context key.nspace = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_deref : ¬ Covers perm access_vector → ∀ ctx,
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        ((key.domain = domainSelinux ∨ key.domain = domainBlob) ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx))) →
+      ∃ c, contextCStr ctx = ok c)
+    (h_manage : ¬ Covers perm access_vector → key.domain = domainBlob → ∀ ctx c,
+      lookup_keystore2_key_context key.nspace = ok (.Ok ctx) → contextCStr ctx = ok c →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+        KeyPerm.ManageBlob = ok r)
+    (h_check : ¬ Covers perm access_vector → ∀ ctx c, contextCStr ctx = ok c →
+      ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+          keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+        (key.domain = domainSelinux ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+        (key.domain = domainBlob ∧
+          lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+          keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+            KeyPerm.ManageBlob = ok (.Ok ()))) →
+      ∃ r, keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+        ok r) :
+    check_key_permission caller_uid caller_ctx perm key access_vector
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+        match result with
+        | .Ok () =>
+          Covers perm access_vector ∨
+          ∃ ctx c, contextCStr ctx = ok c ∧
+            keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c perm =
+              ok (.Ok ()) ∧
+            ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+              (key.domain = domainSelinux ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+              (key.domain = domainBlob ∧
+                lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                  KeyPerm.ManageBlob = ok (.Ok ())))
+        | .Err e =>
+          ¬ Covers perm access_vector ∧
+          ((key.domain = domainApp ∧ caller_uid ≠ key.nspace ∧ root e = deniedRoot) ∨
+            (key.domain = domainApp ∧ caller_uid = key.nspace ∧
+              ∃ e_get, keystore2_selinux.getcon = ok (.Err e_get) ∧ root e = root e_get) ∨
+            ((key.domain = domainSelinux ∨ key.domain = domainBlob) ∧
+              ∃ e_look, lookup_keystore2_key_context key.nspace = ok (.Err e_look) ∧
+                root e = root e_look) ∨
+            (key.domain = domainGrant ∧
+              ((access_vector.isSome ∧ root e = deniedRoot) ∨
+                (access_vector = none ∧ root e = .ks sysError))) ∨
+            (key.domain = domainKeyId ∧ root e = .ks sysError) ∨
+            (key.domain ≠ domainApp ∧ key.domain ≠ domainGrant ∧
+              key.domain ≠ domainSelinux ∧ key.domain ≠ domainBlob ∧
+              key.domain ≠ domainKeyId ∧ root e = .ks invalidArgumentError) ∨
+            (key.domain = domainBlob ∧
+              ∃ ctx c, lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                contextCStr ctx = ok c ∧
+                keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                  KeyPerm.ManageBlob = ok (.Err e)) ∨
+            ∃ ctx c, contextCStr ctx = ok c ∧
+              keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                perm = ok (.Err e) ∧
+              ((key.domain = domainApp ∧ caller_uid = key.nspace ∧
+                  keystore2_selinux.getcon = ok (.Ok ctx)) ∨
+                (key.domain = domainSelinux ∧
+                  lookup_keystore2_key_context key.nspace = ok (.Ok ctx)) ∨
+                (key.domain = domainBlob ∧
+                  lookup_keystore2_key_context key.nspace = ok (.Ok ctx) ∧
+                  keystore2_selinux.check_permission Keystore2_selinuxClassPermission caller_ctx c
+                    KeyPerm.ManageBlob = ok (.Ok ())))) ⦄
+
+/-- info: 'keystore2.permission.check_key_permission_spec' depends on axioms: [propext,
+ Classical.choice, Quot.sound, anyhow.Error, binder.ExceptionCode, binder.StatusCode,
+ keystore2_selinux.check_permission, keystore2_selinux.getcon, lookup_keystore2_key_context,
+ alloc.fmt.format, Shared0T.Insts.CoreFmtDisplay.fmt, Str.Insts.CoreFmtDisplay.fmt,
+ alloc.ffi.c_str.CString, CStr, core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context, error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt, keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
+ keystore2_selinux.Error.Insts.CoreFmtDebug.fmt, keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt, anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ android_system_keystore2.aidl.android.system.keystore2.Domain.Domain.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms check_key_permission_spec
+
+end CheckKeyPermissionSpec
+
+end keystore2.permission

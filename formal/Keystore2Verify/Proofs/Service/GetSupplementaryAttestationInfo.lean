@@ -1,9 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Service
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
-# Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
+# Spec theorems for
+`keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`
 
 `get_supplementary_attestation_info` returns the stored module information for the tag
 `MODULE_HASH`, and an `INVALID_ARGUMENT` error for any other tag. It reports
@@ -21,7 +29,8 @@ open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open keystore2.std.sync.poison.rwlock
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::get_supplementary_attestation_info`**
 
 boundary(RwLockReadGuard::deref): the statement pins the module information that the read of
 the lock gives (one read of the stored option, idealisation I3); the stored value is process-wide
@@ -74,7 +83,46 @@ theorem get_supplementary_attestation_info_spec (root : anyhow.Error → ErrRoot
             RwLockReadGuard.Insts.CoreOpsDerefDeref.deref g = ok none ∧
             ResponseCode.ResponseCode.INFO_NOT_AVAILABLE = ok rc ∧
             root e = ErrRoot.ks (error.Error.Rc rc)) ⦄ := by
-  sorry
+  unfold get_supplementary_attestation_info
+  by_cases htag : tag = (-1879047468)#i32
+  · subst htag
+    split
+    · step with Keystore2Verify.StepAdapters.spec_with_eq (h_info rfl) as ⟨rl, hrl⟩
+      step with Keystore2Verify.StepAdapters.spec_with_eq (h_read rl rfl hrl) as ⟨r, hr, g, hg⟩
+      subst hg
+      simp only [core.result.Result.unwrap]
+      step with Keystore2Verify.StepAdapters.spec_with_eq (h_deref rl g rfl hrl hr) as ⟨o, ho⟩
+      obtain ⟨hclone, hrc_spec, hstr⟩ := h_rest rl g o rfl hrl hr ho
+      have := Keystore2Verify.StepAdapters.option_bytes_clone_spec hclone
+      have := Keystore2Verify.StepAdapters.from_str_nonconst_spec hstr
+      have := Keystore2Verify.StepAdapters.format_spec hfmt
+      have := fun v s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hks.1 v s)
+      have := fun e s => (hks.2 e s).elim fun e' h => Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun r => ∃ e1, r = core.result.Result.Err e1 ∧ root e1 = ErrRoot.ks e)
+        h.1 ⟨e', rfl, h.2⟩
+      cases o with
+      | some v =>
+        step as ⟨o1, ho1⟩
+        subst ho1
+        step with Keystore2Verify.StepAdapters.spec_with_eq hrc_spec as ⟨rc, hrc⟩
+        simp only [core.option.Option.ok_or]
+        step*
+      | none =>
+        step as ⟨o1, ho1⟩
+        subst ho1
+        step with Keystore2Verify.StepAdapters.spec_with_eq hrc_spec as ⟨rc, hrc⟩
+        simp only [core.option.Option.ok_or]
+        step*
+    · exfalso; rename_i hne; exact hne rfl
+  · have := Keystore2Verify.StepAdapters.format_spec hfmt
+    have := fun e s => (hks.2 e s).elim fun e' h => Keystore2Verify.SpecStyle.spec_of_ok
+      (p := fun r => ∃ e1, r = core.result.Result.Err e1 ∧ root e1 = ErrRoot.ks e)
+      h.1 ⟨e', rfl, h.2⟩
+    split
+    · exact absurd rfl htag
+    · step*
+      subst_vars
+      exact Or.inl ⟨htag, ‹_›⟩
 
 end keystore2.service.KeystoreService
 
@@ -95,4 +143,9 @@ theorem get_supplementary_attestation_info_poisoned (self : service.KeystoreServ
     (pe : std.sync.poison.PoisonError (RwLockReadGuard (Option (alloc.vec.Vec Std.U8))))
     (hread : RwLock.read rl = ok (.Err pe)) :
     getSupp self (-1879047468)#i32 = fail Error.panic := by
-  sorry
+  unfold getSupp
+  split
+  · simp [hrl, hread, core.result.Result.unwrap]
+  · exfalso; rename_i hne; exact hne rfl
+
+end Keystore2Verify.Service

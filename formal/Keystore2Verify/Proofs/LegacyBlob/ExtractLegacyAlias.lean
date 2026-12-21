@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.DecodeAlias
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::extract_legacy_alias`
@@ -14,7 +21,8 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::extract_legacy_alias`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::extract_legacy_alias`**
 
 conditional: if the encoded alias starts with one of the four prefixes of Keystore 1.0
 (`hasKnownPrefix`), `extract_legacy_alias` returns `None`; in the Rust source this path returns
@@ -35,6 +43,19 @@ theorem extract_legacy_alias_spec (hik : IsKeystoreAliasContract) (encoded_alias
       (hasKnownPrefix encoded_alias.val = true → result = none) ∧
       (hasKnownPrefix encoded_alias.val = false →
         (∀ a, r = .Ok a → result = some a) ∧ (∀ e, r = .Err e → result = none)) ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hik encoded_alias)
+  unfold extract_legacy_alias
+  step as ⟨b, hb⟩
+  subst hb
+  split
+  · step*
+  · rename_i hbf
+    have hpf := Bool.eq_false_iff.mpr hbf
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hdec hpf)
+    step as ⟨r', hr'⟩
+    subst hr'
+    cases r' <;> step*
+    exact ⟨fun h => absurd h hbf,
+      fun _ => ⟨fun _ ha => (by cases ha; rfl), fun _ he => (by cases he)⟩⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader

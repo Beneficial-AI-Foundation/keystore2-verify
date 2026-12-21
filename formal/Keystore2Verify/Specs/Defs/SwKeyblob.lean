@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 
 /-!
@@ -87,8 +92,7 @@ def CryptoFromSpec (root : anyhow.Error → ErrRoot) : Prop :=
   ErrorFromAssumption root ErrRoot.crypto
     (anyhowFrom cryptoErrorError)
 
-/-- Assumption for the clone of a `KeyParameter` (register record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-corecloneclone-clone`).
+/-- Assumption for `Clone::clone` of the KeyMint AIDL struct `KeyParameter`.
 `clone p` never panics and returns a value equal to `p`. Idealisation: allocation never fails.
 Source: the AIDL stand-in derives `Clone` for `KeyParameter`, and a derived clone copies each
 field. -/

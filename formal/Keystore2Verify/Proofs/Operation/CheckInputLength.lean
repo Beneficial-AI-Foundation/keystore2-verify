@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Operation
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Operation::check_input_length`
@@ -12,8 +18,10 @@ Source: "keystore2/src/operation.rs"
 namespace keystore2.operation.Operation
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Operation
+open Keystore2Verify.SpecStyle
 
-/-- **Spec theorem for `keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
+/-- **Spec theorem for
+`keystore2::operation::{keystore2::operation::Operation}::check_input_length`**
 
 conditional: an input of at most `MAX_RECEIVE_DATA` = 32768 bytes (including the empty input) is
 accepted: `check_input_length` returns `Ok ()`. An input of more than 32768 bytes (32769 is the
@@ -34,6 +42,24 @@ theorem check_input_length_spec (root : anyhow.Error → ErrRoot) (data : Slice 
       match result with
       | .Ok _ => data.length ≤ 32768
       | .Err e => 32768 < data.length ∧ root e = ErrRoot.ks (error.Error.Rc 21#i32) ⦄ := by
-  sorry
+  unfold check_input_length operation.MAX_RECEIVE_DATA
+  by_cases hlen : 32768 < data.length
+  · have hgt : data.len > 32768#usize := by scalar_tac
+    have hrc' := (hrc hlen).2.2.1
+    unfold ExternalsMore.AidlConstAssumption at hrc'
+    obtain ⟨e, he, hroot⟩ := hnew hlen () (error.Error.Rc 21#i32)
+    have := hmust hlen
+    unfold anyhow.kind.TraitKind.anyhow_kind.default
+    simp only [hgt, ↓reduceIte]
+    step with spec_eq_iff_ok.mpr hrc' as ⟨rc, hrc⟩
+    subst hrc
+    step with spec_eq_iff_ok.mpr he as ⟨x, hx⟩
+    subst hx
+    step as ⟨y, hy⟩
+    subst hy
+    exact ⟨hlen, hroot⟩
+  · have hle : ¬ (data.len > 32768#usize) := by scalar_tac
+    simp only [hle, ↓reduceIte]
+    step*
 
 end keystore2.operation.Operation

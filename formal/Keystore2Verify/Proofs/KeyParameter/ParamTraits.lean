@@ -1,4 +1,14 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.KeyParameter.ValueClone
+import Keystore2Verify.Proofs.KeyParameter.ValueCmp
+import Keystore2Verify.Proofs.KeyParameter.ValueEq
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for the derived traits of `KeyParameter`
@@ -18,7 +28,8 @@ open keystore2.key_parameter.KeyParameterValue.Insts.CoreCmpPartialEqKeyParamete
 open Keystore2Verify.KeyParameter
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::eq`**
+`keystore2::key_parameter::{impl core::cmp::PartialEq<keystore2::key_parameter::KeyParameter> for
+keystore2::key_parameter::KeyParameter}::eq`**
 
 `eq` returns `true` exactly when the values of the two parameters are equal and their security
 levels are equal. If the values are not equal, the result is `false` and, in the Rust source, the
@@ -34,7 +45,12 @@ theorem eq_spec (self other : key_parameter.KeyParameter)
     eq self other ⦃ (result : Bool) =>
       ∃ b, valueEq self.value other.value = ok b ∧
         (result = true ↔ b = true ∧ self.security_level = other.security_level) ⦄ := by
-  sorry
+  unfold eq
+  step with Keystore2Verify.StepAdapters.spec_with_eq hValue as ⟨b, hb⟩
+  cases b
+  · step*
+  · have := fun x y => Keystore2Verify.SpecStyle.spec_iff_ok.mpr ((hLevel hb).1 x y)
+    step*
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialEqKeyParameter
 
@@ -44,7 +60,8 @@ open keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone renaming clo
 open Keystore2Verify.KeyParameter
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameter}::clone`**
+`keystore2::key_parameter::{impl core::clone::Clone for
+keystore2::key_parameter::KeyParameter}::clone`**
 
 If the clone of the value returns `v`, the clone of the key parameter is the parameter with the
 value `v` and the same security level. Hypotheses: the clone of the value returns; the assumption
@@ -57,7 +74,11 @@ theorem clone_spec (self : key_parameter.KeyParameter)
     clone self ⦃ (result : key_parameter.KeyParameter) =>
       ∃ v, valueClone self.value = ok v ∧
         result = { value := v, security_level := self.security_level } ⦄ := by
-  sorry
+  unfold clone
+  have := fun x => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hLevel.2.1 x)
+  step with Keystore2Verify.StepAdapters.spec_with_eq hValue as ⟨v, hv⟩
+  step*
+  exact ⟨v, hv, by simp [sl_post]⟩
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCloneClone
 
@@ -84,7 +105,15 @@ theorem cmp_spec (self other : key_parameter.KeyParameter)
       ∃ o, valueCmp self.value other.value = ok o ∧
         result = o.then (compare (self.security_level : Std.I32).val
           (other.security_level : Std.I32).val) ⦄ := by
-  sorry
+  unfold cmp
+  step with Keystore2Verify.StepAdapters.spec_with_eq hValue as ⟨o, ho⟩
+  cases o
+  · step*
+    exact ⟨_, ho, rfl⟩
+  · have := fun x y => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ((hLevel ho).2.2 x y)
+    step*
+  · step*
+    exact ⟨_, ho, rfl⟩
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpOrd
 
@@ -92,7 +121,8 @@ namespace keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParamet
 open Aeneas Aeneas.Std Result
 
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::cmp::PartialOrd<keystore2::key_parameter::KeyParameter> for keystore2::key_parameter::KeyParameter}::partial_cmp`**
+`keystore2::key_parameter::{impl core::cmp::PartialOrd<keystore2::key_parameter::KeyParameter> for
+keystore2::key_parameter::KeyParameter}::partial_cmp`**
 
 `partial_cmp` of two parameters is always `Some`, and it holds the result of `cmp`. Hypothesis:
 the call of `cmp` returns. If `cmp` fails, so does `partial_cmp`.
@@ -103,6 +133,8 @@ theorem partial_cmp_spec (self other : key_parameter.KeyParameter)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  unfold partial_cmp
+  step with Keystore2Verify.StepAdapters.spec_with_eq h as ⟨o, ho⟩
+  step*
 
 end keystore2.key_parameter.KeyParameter.Insts.CoreCmpPartialOrdKeyParameter

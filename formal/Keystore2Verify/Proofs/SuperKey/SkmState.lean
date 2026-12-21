@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SkmState::default`
@@ -14,7 +20,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 open std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::super_key::{impl core::default::Default for keystore2::super_key::SkmState}::default`**
+/-- **Spec theorem for
+`keystore2::super_key::{impl core::default::Default for keystore2::super_key::SkmState}::default`**
 
 conditional: the default `SkmState` has no user keys, an empty key index and no boot level
 cache. Hypotheses: the assumptions for `Default::default` of the two maps (read through `entsU` and
@@ -31,6 +38,10 @@ theorem default_spec (entsU : UserKeyEntries)
     «default» ⦃ (result : SkmState) =>
       entsU result.user_keys = [] ∧ entsK result.key_index = [] ∧
       result.boot_level_key_cache = none ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hu.2 hseed)
+  have := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hk.2 hseed)
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm
+  unfold «default»
+  step*
 
 end keystore2.super_key.SkmState.Insts.CoreDefaultDefault

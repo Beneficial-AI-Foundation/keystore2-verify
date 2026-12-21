@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Specs.Defs.ExternalsMore
@@ -536,18 +541,18 @@ inductive PragmaRead : {T : Type} → rusqlite.types.from_sql.FromSql T → List
 `with_transaction`, `is_locked_error` and `load_key_entry_internal` are keystore2 code that the
 translation keeps opaque. A retry loop of `KeystoreDB` (`with_transaction`, `load_key_entry`) asks
 `is_locked_error` whether an error is an SQLite busy or locked error and runs another attempt if it
-is. A statement observes an error through `walks` (the walk of its cause chain, from the error to its
-last `source`, returns normally in finitely many steps and gives the same causes on every walk) and
-`code` (what the root cause is for `is_locked_error`). An error whose `source` returns the error
-itself, or answers differently from one call to the next, has no root cause that one value of
+is. A statement observes an error through `walks` (the walk of its cause chain, from the error to
+its last `source`, returns normally in finitely many steps and gives the same causes on every walk)
+and `code` (what the root cause is for `is_locked_error`). An error whose `source` returns the
+error itself, or answers differently from one call to the next, has no root cause that one value of
 `code` names; in the model an external call is a function of its arguments (idealisation I3), so
 such an error is not represented, and the premise `walks` leaves it out. As SQLite is not modelled,
 an attempt that hits a busy or locked error would hit it again: the statements cover runs whose
 first attempt is final, and a step of the loop of `load_key_entry` on its own. -/
 
-/-- The root cause of an error as `is_locked_error` sees it: an SQLite error (`rusqlite::ffi::Error`)
-with the code `DatabaseBusy`, `DatabaseLocked` or another code, or an error that is not an SQLite
-error. -/
+/-- The root cause of an error as `is_locked_error` sees it: an SQLite error
+(`rusqlite::ffi::Error`) with the code `DatabaseBusy`, `DatabaseLocked` or another code, or an
+error that is not an SQLite error. -/
 inductive SqliteRootCode where
   /-- `rusqlite::ffi::Error` with `ErrorCode::DatabaseBusy`. -/
   | busy
@@ -640,9 +645,9 @@ abbrev TxCommit : Type 1 :=
     (core.result.Result (Bool × T) anyhow.Error) → F → rusqlite.transaction.Transaction →
     core.result.Result Unit anyhow.Error
 
-/-- The notification of the garbage collector at the end of `with_transaction` (database.rs:1609-1616)
-returns: it is sent only when the flag `g` that the closure returned is `true` and a collector is
-configured. -/
+/-- The notification of the garbage collector at the end of `with_transaction`
+(database.rs:1609-1616) returns: it is sent only when the flag `g` that the closure returned is
+`true` and a collector is configured. -/
 def GcNotifyReturns (self : database.KeystoreDB) (g : Bool) : Prop :=
   g = true → ∀ a, self.gc = some a →
     ∃ gv, alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref alloc.alloc.Global a = ok gv ∧
@@ -653,7 +658,8 @@ def GcNotifyReturns (self : database.KeystoreDB) (g : Bool) : Prop :=
 the transaction with `transaction_with_behavior`, with its context), `commit` (the outcome of
 `commit` after the closure, with its context) and `drops` (the drop of the watch point returns);
 `f` is the closure, with the instance `inst`. The cases:
-* starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not called;
+* starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not
+  called;
 * it starts the transaction `tx`, the watch point and its drop return, and the closure, called once
   on `tx`, returns a final error `e`: `r0 = Err e` (the transaction is dropped and rolled back);
 * the closure returns `Ok (g, v)` and the commit fails with a final error `e`: `r0 = Err e` (the
@@ -679,10 +685,10 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
        ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
         (commit inst f tx = .Ok () ∧ GcNotifyReturns self g ∧ r0 = .Ok v)))))
 
-/-- Unproved assumption about keystore2 code: `KeystoreDB::with_transaction` (database.rs:1576-1617),
-the invocation contract over the closure instance `inst`, the observations `walks`, `code`, `begin`,
-`commit`, `drops`, `dropsTx` and `stock`, the root classifier `root` and the function `wt`. For a
-database whose connection is one of keystore2 (`KeystoreConn stock`):
+/-- Unproved assumption about keystore2 code: `KeystoreDB::with_transaction`
+(database.rs:1576-1617), the invocation contract over the closure instance `inst`, the observations
+`walks`, `code`, `begin`, `commit`, `drops`, `dropsTx` and `stock`, the root classifier `root` and
+the function `wt`. For a database whose connection is one of keystore2 (`KeystoreConn stock`):
 * when the first attempt returns and is final with the result `r0` (`TxFirstAttempt`) and the call
   returns `r`, `r` is `r0` with a context added to an error (`ContextOutcome`): the closure ran at
   most once, only after the transaction started, an error of the closure or of the commit is
@@ -801,13 +807,15 @@ def WithTransactionContract (walks : anyhow.Error → Prop) (code : anyhow.Error
 /-- The successful helper returns a GC hint exactly when its keyentry change affected a row.
 `changed` counts the rebind's first UPDATE or the removal's first DELETE (database.rs:1827-1858,
 2461-2482). Later statements must succeed for the flag to be returned.
-Domain: successful updates of keyentry rows; call sites: database.rs:2001, 2051, 2329, 2517, 2699, 2759. -/
+Domain: successful updates of keyentry rows;
+call sites: database.rs:2001, 2051, 2329, 2517, 2699, 2759. -/
 def RowChangeFlagAssumption {Err : Type} (changed : Nat)
     (result : Result (core.result.Result Bool Err)) : Prop :=
   ∀ b, result = ok (.Ok b) → b = decide (0 < changed)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::rebind_alias` (record
-`ks2-ext-database-keystoredb-rebind-alias`). `updated` is the count returned by `execute` for the first UPDATE.
+`ks2-ext-database-keystoredb-rebind-alias`). `updated` is the count returned by `execute` for the
+first UPDATE.
 Intent: database.rs:1827-1858.
 Domain: successful rebinds; call sites: database.rs:2001, 2051. -/
 def RebindAliasFlagContract (updated : rusqlite.transaction.Transaction → database.KeyIdGuard →
@@ -816,7 +824,8 @@ def RebindAliasFlagContract (updated : rusqlite.transaction.Transaction → data
     (database.KeystoreDB.rebind_alias tx guard a dom ns kt)
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::remove_key_rows` (record
-`ks2-ext-database-keystoredb-remove-key-rows`). `deleted` is the count returned by `execute` for the keyentry DELETE.
+`ks2-ext-database-keystoredb-remove-key-rows`). `deleted` is the count returned by `execute` for
+the keyentry DELETE.
 Intent: database.rs:2461-2482.
 Domain: successful keyentry deletions; call sites: database.rs:2329, 2517, 2699, 2759. -/
 def RemoveKeyRowsFlagContract (deleted : rusqlite.transaction.Transaction → Std.I64 → Nat) : Prop :=
@@ -907,8 +916,10 @@ def keyIdDescriptor (id : Std.I64) : Keystore2Verify.Permission.KeyDesc :=
 /-- The first transaction and its access-tuple read, before the permission callback
 (database.rs:2391-2402). Errors here are observed before the caller adds context. -/
 structure LoadEntryAccess where
+  /-- Outcome of starting the initial transaction before loading the access tuple. -/
   beginTx : database.KeystoreDB → Keystore2Verify.Permission.KeyDesc → database.KeyType →
     utils.AppUid → core.result.Result rusqlite.transaction.Transaction anyhow.Error
+  /-- Outcome of beginning the transaction and reading the key access tuple. -/
   read : database.KeystoreDB → Keystore2Verify.Permission.KeyDesc → database.KeyType →
     utils.AppUid → core.result.Result database.KeyAccessInfo anyhow.Error
   resolved : ∀ db key kt uid acc, read db key kt uid = .Ok acc →
@@ -942,8 +953,10 @@ inductive LoadEntryTx where
 `none` records immediate acquisition. The deferred arm records rollback and blocking acquisition
 before starting another transaction. A KEY_ID descriptor already owns its guard. -/
 structure LoadEntryPost (_access : LoadEntryAccess) where
+  /-- Result of the nonblocking lock attempt (`none` if acquired immediately). -/
   tryLock : rusqlite.transaction.Transaction → Std.I64 → Option DeferredLockRun
 
+/-- Computes which transaction is selected for component reads (or the failure preventing it). -/
 def LoadEntryPost.route {access : LoadEntryAccess} (post : LoadEntryPost access)
     (db : database.KeystoreDB) (key : Keystore2Verify.Permission.KeyDesc)
     (kt : database.KeyType) (uid : utils.AppUid) : LoadEntryTx :=
@@ -1224,13 +1237,16 @@ def LoadedBlobsPresent (rows : List BlobEntryRow) (km pub : Bool) : Prop :=
     r.2.2.isSome
 
 /-- The selected groups of the blob query and the first reached failure of their type decoder.
-`reached` records a failure after earlier groups have been processed. An earlier query or blob data read
-can fail before the type decoder is reached. On a stable walk, `cause` returns the first `rusqlite::Error`
-in the result's cause chain, or `none` if the walk encounters none. -/
+`reached` records a failure after earlier groups have been processed. An earlier query or blob data
+read can fail before the type decoder is reached. On a stable walk, `cause` returns the first
+`rusqlite::Error` in the result's cause chain, or `none` if the walk encounters none. -/
 structure BlobTypeReads (decodes : rusqlite.transaction.Transaction → Std.I64 → Prop) where
+  /-- Rows returned by the grouped blob query for `(tx, key_id)`. -/
   groups : rusqlite.transaction.Transaction → Std.I64 → List rusqlite.row.Row
+  /-- First reached `SubComponentType` column decoding failure for `(tx, key_id, load_bits)`. -/
   reached : rusqlite.transaction.Transaction → Std.I64 → database.KeyEntryLoadBits →
     Option (rusqlite.row.Row × rusqlite.error.Error)
+  /-- First `rusqlite::Error` encountered when walking an `anyhow::Error`'s cause chain. -/
   cause : anyhow.Error → Option rusqlite.error.Error
   read : ∀ tx id lb row sql, reached tx id lb = some (row, sql) →
     row ∈ groups tx id ∧ ¬ decodes tx id ∧
@@ -1251,7 +1267,8 @@ abbrev BlobErrorContextSpec (walks : anyhow.Error → Prop) (root : anyhow.Error
   ExternalsMore.WalkedContextAssumption walks (fun e => (root e, cause e))
     (fun e => (root e, cause e))
     (core.result.Result.Insts.AnyhowContext.context (T := BlobComponents)
-      anyhow.Error.Insts.AnyhowContextExtStdError (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
+      anyhow.Error.Insts.AnyhowContextExtStdError
+      (Shared0T.Insts.CoreFmtDisplay Str.Insts.CoreFmtDisplay))
 
 /-- Unproved assumption about keystore2 code: `KeystoreDB::load_blob_components`
 (database.rs:2216-2271), over the observations `stock` (see `KeystoreConn`), `sqlOwn`, `rows`,
@@ -1456,6 +1473,7 @@ An error in column zero prevents the read of column one. Only the successful pai
 noncomputable abbrev sizeColumn := rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
   I32.Insts.RusqliteTypesFrom_sqlFromSql
 
+/-- Ordered execution of the two column reads and subsequent commit on a table-size row. -/
 inductive TableSizeRowRun (row : rusqlite.row.Row) where
   | firstFailed (e : rusqlite.error.Error) (read : sizeColumn row 0#usize = ok (.Err e))
   | secondFailed (a : Std.I32) (e : rusqlite.error.Error)
@@ -1477,7 +1495,9 @@ inductive TableSizeFailure where
   | column (sql : rusqlite.error.Error)
   | transaction (e : anyhow.Error)
 
-def TableSizeAttempt.outcome : TableSizeAttempt → core.result.Result (Std.I32 × Std.I32) TableSizeFailure
+/-- Summarizes a `TableSizeAttempt` as either decoded `(total, unused)` sizes or a failure. -/
+def TableSizeAttempt.outcome :
+    TableSizeAttempt → core.result.Result (Std.I32 × Std.I32) TableSizeFailure
   | .beforeRow e => .Err (.transaction e)
   | .selected _ (.firstFailed e _) | .selected _ (.secondFailed _ e _ _) => .Err (.column e)
   | .selected _ (.decoded a b _ _ (.Ok ())) => .Ok (a, b)
@@ -1487,13 +1507,19 @@ def TableSizeAttempt.outcome : TableSizeAttempt → core.result.Result (Std.I32 
 classify the source error on a stable cause walk. `cause` reads the first rusqlite error
 in the contextual error's cause chain. -/
 structure TableSizeFirst where
+  /-- First transaction attempt on `(db, query, params)`. -/
   attempt : database.KeystoreDB → Str → Slice Str → TableSizeAttempt
+  /-- Whether a `rusqlite::Error` has a stable returning cause-chain walk. -/
   walksSql : rusqlite.error.Error → Prop
+  /-- Root-cause classification of a `rusqlite::Error`. -/
   rootSql : rusqlite.error.Error → ErrRoot
+  /-- SQLite retry-code classification of a `rusqlite::Error`. -/
   codeSql : rusqlite.error.Error → SqliteRootCode
+  /-- First `rusqlite::Error` encountered when walking an `anyhow::Error`'s cause chain. -/
   cause : anyhow.Error → Option rusqlite.error.Error
 
-instance : CoeFun TableSizeFirst (fun _ => database.KeystoreDB → Str → Slice Str → TableSizeAttempt) :=
+instance : CoeFun TableSizeFirst
+    (fun _ => database.KeystoreDB → Str → Slice Str → TableSizeAttempt) :=
   ⟨TableSizeFirst.attempt⟩
 
 /-- A column error determines the retry decision from its own root code. The string
@@ -1539,7 +1565,8 @@ def DoTableSizeQueryAssumption (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode)
     (first : TableSizeFirst)
     (root : anyhow.Error → ErrRoot)
-    (dtsq : database.KeystoreDB → android_security_metrics.aidl.android.security.metrics.Storage.Storage →
+    (dtsq : database.KeystoreDB →
+      android_security_metrics.aidl.android.security.metrics.Storage.Storage →
       Str → Slice Str → Result ((core.result.Result
         android_security_metrics.aidl.android.security.metrics.StorageStats.StorageStats
         anyhow.Error) × database.KeystoreDB)) : Prop :=

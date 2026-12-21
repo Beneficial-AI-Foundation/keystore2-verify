@@ -1,5 +1,20 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Proofs.BootLevelKeys.BootLevel
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `BootLevelKeyCache::level_accessible`
+
+Specifications for checking whether a boot level is still accessible.
+
+Source: "keystore2/src/boot_level_keys.rs"
+-/
 
 namespace Keystore2Verify.BootLevelKeys
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys Keystore2Verify.Externals
@@ -20,8 +35,8 @@ theorem boot_level_ge (L c : BootLevel) :
   have h := boot_level_partial_cmp L c
   simp only [geTraitDefault, geDefault,
     geBody]
-  show (do let cmp ← bootLevelPartialCmp L c
-           ok (decide (cmp = some Ordering.gt ∨ cmp = some Ordering.eq))) = _
+  change (do let cmp ← bootLevelPartialCmp L c
+             ok (decide (cmp = some Ordering.gt ∨ cmp = some Ordering.eq))) = _
   rw [h]
   rcases hc : compare L.val c.val with _ | _ | _
   all_goals simp_all [compare_gt_iff_gt, compare_lt_iff_lt]
@@ -52,3 +67,34 @@ theorem BootLevelKeyCache_level_accessible_iff (view : View)
   · exact ⟨false, by simp [BootLevelKeyCache.level_accessible, boot_level_ge, hge], by simp; omega⟩
 
 end Keystore2Verify.BootLevelKeys
+
+namespace keystore2.boot_level_keys.BootLevelKeyCache
+open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
+open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::level_accessible`**
+
+Reports whether `boot_level` can be inferred from `self`: `true` if and only if
+`self.current.val ≤ boot_level.val` and the cache queue is non-empty under `view`.
+The emptiness check comes from the external `VecDeque::is_empty` contract (`h_empty`).
+Intent: boot_level_keys.rs:208-213. -/
+@[step]
+theorem level_accessible_spec (view : View)
+    (h_empty : ZVecQueueIsEmptySpec view)
+    (self : BootLevelKeyCache)
+    (boot_level : BootLevel) :
+    level_accessible self boot_level ⦃ (result : Bool) =>
+      result = true ↔ self.current.val ≤ boot_level.val ∧ view self.cache ≠ [] ⦄ := by
+  obtain ⟨empty, hempty, hiff⟩ := h_empty self.cache
+  unfold level_accessible
+  step with of_eq_ok (boot_level_ge boot_level self.current) as ⟨b, hb⟩
+  subst hb
+  split
+  · rename_i hge
+    step with of_eq_ok hempty as ⟨b1, hb1⟩
+    subst hb1
+    step*
+  · rename_i hlt
+    step*
+
+end keystore2.boot_level_keys.BootLevelKeyCache

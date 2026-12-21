@@ -1,4 +1,17 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
+
+/-!
+# Spec theorems for `KeystorePerm`
+
+Specifications for `KeystorePerm` integer conversions and trait implementations.
+
+Source: "keystore2/src/permission.rs"
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -45,7 +58,8 @@ theorem keystore_perm_from_i32 (x : Std.I32) :
   all_goals refine ⟨_, rfl, ?_, ?_⟩
   all_goals simp only [keystorePermNumbers_iff, keystorePermValue]
   all_goals try (first | decide | (intro h; exact (h (by decide)).elim))
-  · rintro (h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h) <;> simp_all <;> contradiction
+  · simp only [imp_false, IScalar.neq_to_neq_val] at *
+    rintro (h|h|h|h|h|h|h|h|h|h|h|h|h|h|h|h) <;> contradiction
   · intro _; trivial
 
 /-- exact: `i32::from(KeystorePerm)` never fails and returns the number of the permission

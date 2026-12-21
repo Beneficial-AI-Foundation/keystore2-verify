@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KmCompat
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for the constructors `KeyMintV1::new` and `Keymaster::new`
@@ -21,7 +27,8 @@ Intent: the body km_compat.rs:341-343 (`Self { sec_level }`). -/
 theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
     new sec_level ⦃ (result : KeyMintV1) =>
       result = { sec_level := sec_level } ⦄ := by
-  sorry
+  unfold new
+  step*
 
 end keystore2.km_compat.KeyMintV1
 
@@ -37,6 +44,7 @@ Intent: the body km_compat.rs:383-385 (`Self { v1: KeyMintV1::new(sec_level) }`)
 theorem new_spec (sec_level : SecurityLevel.SecurityLevel) :
     new sec_level ⦃ (result : Keymaster) =>
       result = { v1 := { sec_level := sec_level } } ⦄ := by
-  sorry
+  unfold new
+  step*
 
 end keystore2.km_compat.Keymaster

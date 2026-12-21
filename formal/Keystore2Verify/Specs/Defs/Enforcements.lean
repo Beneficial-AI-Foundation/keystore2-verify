@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
@@ -102,20 +107,17 @@ abbrev AuthzDetailCtxAssumption (detail : anyhow.Error → ExternalsMore.ErrDeta
     (context (T := T) (StdBlanket AuthzErrorError) StringDisplay)
 
 open android_security_authorization.aidl.android.security.authorization.ResponseCode.ResponseCode in
-/-- Assumption about an external constant: `ResponseCode::NO_AUTH_TOKEN_FOUND` of
-`android.security.authorization` (record
-`ks2-ext-android-security-authorization-aidl-android-security-authorization-responsecode-responsecode-no-auth-token-found`)
-is 1. Source: keystore2/aidl/android/security/authorization/ResponseCode.aidl:26.
+/-- Assumption about an external constant: `ResponseCode::NO_AUTH_TOKEN_FOUND` of the
+`android.security.authorization` AIDL enum is 1.
+Source: keystore2/aidl/android/security/authorization/ResponseCode.aidl:26.
 Domain: the constant; call sites: enforcements.rs:821, 825. -/
 def NoAuthTokenFoundSpec : Prop := ExternalsMore.AidlConstAssumption NO_AUTH_TOKEN_FOUND 1#i32
 
 open core.result.Result.Insts.AnyhowContext in
 open ErrorCode.ErrorCode in
-/-- Assumption about an external constant: `ErrorCode::KEY_USER_NOT_AUTHENTICATED` of KeyMint
-(record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-errorcode-errorcode-key-user-not-authenticated`)
-is -26. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol. Source: ErrorCode.aidl
-(fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:140).
+/-- Assumption about an external constant: `ErrorCode::KEY_USER_NOT_AUTHENTICATED` of the KeyMint
+AIDL enum `ErrorCode` is -26. It is `ExternalsMore.AidlConstAssumption` at the extracted symbol.
+Source: ErrorCode.aidl (fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:140).
 Domain: the constant; call sites: enforcements.rs:94, 354. -/
 def KeyUserNotAuthenticatedSpec : Prop :=
   ExternalsMore.AidlConstAssumption KEY_USER_NOT_AUTHENTICATED (-26)#i32
@@ -211,7 +213,9 @@ def DomainDependent : key_parameter.KeyParameterValue → Prop
 /-- State of a `TokenReceiverMap` inside its mutex: the lookup map from `Challenge` to its stored
 `TokenReceiver` (if any) and the cleanup counter (enforcements.rs:159, 189-200). -/
 structure ReceiverMapState where
+  /-- Receiver stored for a challenge, if any. -/
   lookup : utils.Challenge → Option enforcements.TokenReceiver
+  /-- Remaining insertions before the next obsolete-entry cleanup pass. -/
   counter : Std.U8
 
 /-- Post-state transition of `TokenReceiverMap::add_receiver` on a taken lock with nonzero counter
@@ -220,10 +224,11 @@ structure ReceiverMapState where
 * `counter` is decremented by one;
 * if the decremented counter is nonzero (`pre.counter ≠ 1`), `post.counter = pre.counter - 1` and
   every entry of the post-insert map is preserved;
-* if the decremented counter reaches zero (`pre.counter = 1`), cleanup runs `map.retain(|_, v| !v.is_obsolete())`
-  (where `obsolete k` observes `v.is_obsolete()`, i.e. `v.req.upgrade().is_none()`, at the single visit
-  of key `k` during `retain`), removes obsolete entries, keeps all live entries (including `recv` when
-  live), and resets `post.counter` to `26` (`CLEANUP_PERIOD + 1`). -/
+* if the decremented counter reaches zero (`pre.counter = 1`), cleanup runs
+  `map.retain(|_, v| !v.is_obsolete())` (where `obsolete k` observes `v.is_obsolete()`, i.e.
+  `v.req.upgrade().is_none()`, at the single visit of key `k` during `retain`), removes obsolete
+  entries, keeps all live entries (including `recv` when live), and resets `post.counter` to `26`
+  (`CLEANUP_PERIOD + 1`). -/
 def AddReceiverTransition (pre post : ReceiverMapState) (challenge : utils.Challenge)
     (recv : enforcements.TokenReceiver) (obsolete : utils.Challenge → Bool) : Prop :=
   let inserted : utils.Challenge → Option enforcements.TokenReceiver :=
@@ -248,13 +253,18 @@ def AddReceiverTransition (pre post : ReceiverMapState) (challenge : utils.Chall
 * `dropsReq m c r` holds when every `AuthRequest` whose last strong reference cleanup releases
   drops and returns without panicking. -/
 structure AddReceiverObs where
+  /-- Map entries and cleanup counter observed under the mutex when `add_receiver` locks it. -/
   before : std.sync.poison.mutex.Mutex (ChallengeMap × Std.U8) → ReceiverMapState
+  /-- Map entries and cleanup counter committed under the mutex before `add_receiver` unlocks. -/
   after : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
     ReceiverMapState
+  /-- Whether entry `k`'s `is_obsolete()` returns `true` during a cleanup pass. -/
   obsolete : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
     utils.Challenge → Bool
+  /-- Peak strong reference count of the `AuthRequest` behind weak pointer `w` during the call. -/
   strong : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver →
     alloc.sync.Weak enforcements.AuthRequest alloc.alloc.Global → Nat
+  /-- Whether every `AuthRequest` released during cleanup drops and returns without panicking. -/
   dropsReq : enforcements.TokenReceiverMap → utils.Challenge → enforcements.TokenReceiver → Prop
 
 /-- The requests of the receiver `r` and of the receivers stored in the map state `st` have at most
@@ -333,7 +343,9 @@ inductive TimestampDelivery where
 `receiverOpen sender r` records whether the channel's receiver is still present at the send, and
 `attempts sender r` lists the delivery attempts made on `sender` for `r`. -/
 structure TimestampSendObs where
+  /-- Whether the channel receiver is still open at this `Sender::send` call. -/
   receiverOpen : Sender TsResult → TsResult → Bool
+  /-- Delivery attempts performed on `sender` for payload `r`. -/
   attempts : Sender TsResult → TsResult → List TimestampDelivery
 
 /-- Assumption about `std::sync::mpsc::Sender::send` for the timestamp-worker channel
@@ -403,14 +415,18 @@ def SqlUsageUnsignedStep : SqlUsageCell → SqlUsageCell → Prop
   | _, _ => False
 
 /-- The nonzero KeyMint UINT count selected by the transaction. When all matching parameter
-rows decode as counts, `rows` lists them in stable row-ID order. `deleted` is the number of keyentry
-rows removed on last use (database.rs:2462-2464). `sqlRows` lists every matching row's SQLite
-storage cell in row-ID order, coherent with `selected` and `rows`, including in mixed-type groups. -/
+rows decode as counts, `rows` lists them in stable row-ID order. `deleted` is the number of
+keyentry rows removed on last use (database.rs:2462-2464). `sqlRows` lists every matching row's
+SQLite storage cell in row-ID order, coherent with `selected` and `rows`, including in mixed-type
+groups. -/
 structure UsageCountCommit where
+  /-- Nonzero KeyMint `UINT` usage count selected by the transaction. -/
   selected : Std.U32
   nonzero : selected.val ≠ 0
+  /-- Decoded counts of all matching parameter rows in row-ID order, if every row decodes. -/
   rows : Option (List Std.U32)
   member : ∀ values, rows = some values → selected ∈ values
+  /-- Number of `keyentry` rows removed when the key reaches its last use. -/
   deleted : Nat
   /-- All matching rows in row-ID order, one cell per row even when storage classes are mixed. -/
   sqlRows : List SqlUsageCell
@@ -418,12 +434,14 @@ structure UsageCountCommit where
   rowsCoherent : ∀ values, rows = some values →
     sqlRows = values.map fun v => .int (signedOfU32 v)
 
+/-- Outcome of the first transaction attempt of `check_and_update_key_usage_count`. -/
 inductive UsageCountAttempt where
   | noLimit | exhausted
   | committed (input : UsageCountCommit)
   | failed (root : ErrRoot)
   | retry | other
 
+/-- Maps a detailed `UsageCountAttempt` to its coarse `UsageCountBranch` classification. -/
 def UsageCountAttempt.branch : UsageCountAttempt → UsageCountBranch
   | .noLimit => .noLimit
   | .exhausted => .exhausted
@@ -437,17 +455,22 @@ observes all matching counts when they decode. The flags record keyentry removal
 of its blobs, and invocation of the collector's notification method in this commit. `sqlRows`
 lists every matching row's SQLite storage cell in row-ID order after commit. -/
 structure UsageCountEffects where
+  /-- Remaining usage count on the selected row after commit, or `none` if removed. -/
   remaining : Option Nat
+  /-- Decoded counts of all matching rows after commit, if all decode. -/
   rows : Option (List Nat)
+  /-- Whether the key's `keyentry` row was removed during this commit. -/
   keyRemoved : Bool
+  /-- Whether the key's blobs were marked orphaned during this commit. -/
   markedBlobsOrphaned : Bool
+  /-- Whether the garbage collector was notified during this commit. -/
   notifiedGc : Bool
   /-- All matching rows after commit, in row-ID order. -/
   sqlRows : List SqlUsageCell
 deriving Inhabited
 
-/-- Removal, blob-orphaning, and GC-notification facts shared by both the implementation
-contract and the intended unsigned-accounting specification, independently of the SQL update rule. -/
+/-- Removal, blob-orphaning, and GC-notification facts shared by both the implementation contract
+and the intended unsigned-accounting specification, independently of the SQL update rule. -/
 def UsageCommitRemoval (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
   if input.selected.val = 1 then
     out.remaining = none ∧ out.rows = some [] ∧ out.keyRemoved = decide (0 < input.deleted) ∧
@@ -456,9 +479,11 @@ def UsageCommitRemoval (input : UsageCountCommit) (hasGc : Bool) (out : UsageCou
   else out.keyRemoved = false ∧ out.markedBlobsOrphaned = false ∧ out.notifiedGc = false
 
 /-- Actual Rust implementation effect after a successful transaction on the keystore schema:
-shared removal/notification facts plus the signed SQLite `UPDATE ... SET data = data - 1 WHERE data > 0`
-step on every matching row, including INTEGER rows in mixed-type groups. -/
-def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
+shared removal/notification facts plus the signed SQLite
+`UPDATE ... SET data = data - 1 WHERE data > 0` step on every matching row, including INTEGER rows
+in mixed-type groups. -/
+def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) :
+    Prop :=
   UsageCommitRemoval input hasGc out ∧
     (input.selected.val ≠ 1 → List.Forall₂ SqlUsageSignedStep input.sqlRows out.sqlRows)
 
@@ -466,7 +491,8 @@ def UsageCommitLifecycle (input : UsageCountCommit) (hasGc : Bool) (out : UsageC
 imposing the signed SQL update, and requires a coherent unsigned decrement of the allowance
 (both in the logical `remaining`/`rows` observations and in the stored `sqlRows` bit patterns).
 Intent: Tag.aidl:61, database.rs:2299-2302, enforcements.rs:316-319. -/
-def UsageCommitAccounted (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) : Prop :=
+def UsageCommitAccounted (input : UsageCountCommit) (hasGc : Bool) (out : UsageCountEffects) :
+    Prop :=
   UsageCommitRemoval input hasGc out ∧
     (input.selected.val ≠ 1 →
       out.remaining = some (input.selected.val - 1) ∧
@@ -479,7 +505,9 @@ def UsageCommitAccounted (input : UsageCountCommit) (hasGc : Bool) (out : UsageC
 /-- The first attempt is read from the initial database. Effects are read independently from the
 returned database at commit. -/
 structure UsageCountObservation (DB : Type) where
+  /-- First transaction attempt observed on the pre-call database for a key ID. -/
   first : DB → Std.I64 → UsageCountAttempt
+  /-- Post-commit row and lifecycle effects observed on the returned database for a key ID. -/
   effects : DB → Std.I64 → UsageCountEffects
 
 /-- The faithful database observation of `KeystoreDB::check_and_update_key_usage_count` on

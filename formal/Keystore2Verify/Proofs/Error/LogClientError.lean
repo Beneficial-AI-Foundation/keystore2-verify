@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Utils.AppUid
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::log_client_error`
@@ -63,6 +71,29 @@ theorem log_client_error_spec (formats : anyhow.Error → Prop) (level : Option 
             LogLocSpec ∧ LogPrivateApiLogSpec ∧ formats e))) :
     log_client_error level e ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold log_client_error
+  cases level with
+  | none => step*
+  | some l =>
+    have := h_uid l rfl
+    obtain ⟨hcmp1, h1⟩ := h_log l rfl
+    unfold utils.AppUid.calling
+    step; step
+    step with Keystore2Verify.StepAdapters.spec_with_eq hcmp1 as ⟨b, hb⟩
+    cases b
+    · step*
+    · simp only [↓reduceIte]
+      obtain ⟨hmax, h2⟩ := h1 hb
+      step with Keystore2Verify.StepAdapters.spec_with_eq
+        (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
+      obtain ⟨hcmp2, h3⟩ := h2 lf hlf
+      step with Keystore2Verify.StepAdapters.spec_with_eq hcmp2 as ⟨b1, hb1⟩
+      cases b1
+      · step*
+      · simp only [↓reduceIte]
+        obtain ⟨hloc, hlog, -⟩ := h3 hb1
+        have := Keystore2Verify.StepAdapters.loc_spec hloc
+        have := Keystore2Verify.StepAdapters.private_log_spec hlog
+        step*
 
 end keystore2.error

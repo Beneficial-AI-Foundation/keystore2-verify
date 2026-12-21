@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Database
@@ -155,69 +160,8 @@ def tagNum : KeyParameterValue → Std.I32
   | .CertificateNotAfter _ => 1610613745#i32
   | .MaxBootLevel _ => 805307378#i32
 
-/-- Assumption about external constants: the 61 constants of the AIDL enum `Tag` that `tagOf`
-names have the values of Tag.aidl (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-invalid`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-purpose`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-key-size`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-block-mode`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-digest`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-rsa-oaep-mgf-digest`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-padding`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-caller-nonce`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-min-mac-length`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-ml-dsa-variant`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-rsa-public-exponent`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-include-unique-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-bootloader-only`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-rollback-resistance`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-early-boot-only`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-active-datetime`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-origination-expire-datetime`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-usage-expire-datetime`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-min-seconds-between-ops`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-max-uses-per-boot`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-usage-count-limit`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-user-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-user-secure-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-no-auth-required`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-user-auth-type`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-auth-timeout`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-allow-while-on-body`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-trusted-user-presence-required`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-trusted-confirmation-required`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-unlocked-device-required`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-application-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-application-data`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-creation-datetime`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-origin`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-root-of-trust`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-os-version`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-os-patchlevel`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-unique-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-challenge`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-application-id`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-brand`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-device`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-product`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-serial`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-imei`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-second-imei`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-meid`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-manufacturer`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-attestation-id-model`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-vendor-patchlevel`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-boot-patchlevel`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-associated-data`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-nonce`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-mac-length`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-reset-since-id-rotation`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-confirmation-token`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-certificate-serial`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-certificate-subject`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-certificate-not-before`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-certificate-not-after`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-tag-tag-max-boot-level`).
+/-- Assumption about external constants: the 61 constants of the KeyMint AIDL enum `Tag` that
+`tagOf` names (`Tag::INVALID` through `Tag::MAX_BOOT_LEVEL`) have the values of Tag.aidl.
 Source: the generated code
 (fvs-harness/aidl/android_hardware_security_keymint/src/lib.rs:493-562), which gives each constant
 its number from Tag.aidl.
@@ -391,8 +335,7 @@ def KmParamFromValueAssumption
   ∀ v, from_ v = ok { tag := tagNum v, value := kmArm v }
 
 /-- Unproved assumption about keystore2 code: `From<KeyParameterValue> for KeyParameter`
-(key_parameter.rs:639-645, generated by the macro; record below, no line break possible):
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-coreconvertfromkeyparametervalue-from`.
+(key_parameter.rs:639-645, generated by the macro for KeyMint AIDL `KeyParameter`).
 It is `KmParamFromValueAssumption` at the opaque function.
 Intent: key_parameter.rs:557-570; key_parameter/wire_tests.rs:26-78.
 The calls are the `into` of `into_key_parameter` and `into_authorization` (key_parameter.rs:1107,
@@ -489,11 +432,8 @@ noncomputable abbrev hardwareAuthenticatorTypeEq :=
 One assumption per enum, about its three derived traits; the shared form is in
 `ExternalsMore.lean`. -/
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `KeyPurpose` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keypurpose-keypurpose-insts-corecmppartialeqkeypurpose-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keypurpose-keypurpose-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keypurpose-keypurpose-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `KeyPurpose`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -504,11 +444,8 @@ def KeyPurposeTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption KeyPurpose.KeyPurpose.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption KeyPurpose.KeyPurpose.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `Algorithm` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-algorithm-algorithm-insts-corecmppartialeqalgorithm-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-algorithm-algorithm-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-algorithm-algorithm-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `Algorithm`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -519,11 +456,8 @@ def AlgorithmTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption Algorithm.Algorithm.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption Algorithm.Algorithm.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `BlockMode` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-blockmode-blockmode-insts-corecmppartialeqblockmode-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-blockmode-blockmode-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-blockmode-blockmode-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `BlockMode`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -534,11 +468,8 @@ def BlockModeTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption BlockMode.BlockMode.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption BlockMode.BlockMode.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `Digest` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-digest-digest-insts-corecmppartialeqdigest-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-digest-digest-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-digest-digest-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `Digest`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -549,11 +480,8 @@ def DigestTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption Digest.Digest.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption Digest.Digest.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `PaddingMode` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-paddingmode-paddingmode-insts-corecmppartialeqpaddingmode-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-paddingmode-paddingmode-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-paddingmode-paddingmode-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `PaddingMode`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -564,11 +492,8 @@ def PaddingModeTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption PaddingMode.PaddingMode.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption PaddingMode.PaddingMode.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `EcCurve` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-eccurve-eccurve-insts-corecmppartialeqeccurve-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-eccurve-eccurve-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-eccurve-eccurve-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `EcCurve`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -579,11 +504,8 @@ def EcCurveTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption EcCurve.EcCurve.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption EcCurve.EcCurve.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `MlDsaVariant` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-mldsavariant-mldsavariant-insts-corecmppartialeqmldsavariant-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-mldsavariant-mldsavariant-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-mldsavariant-mldsavariant-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `MlDsaVariant`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -594,11 +516,8 @@ def MlDsaVariantTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption MlDsaVariant.MlDsaVariant.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption MlDsaVariant.MlDsaVariant.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `KeyOrigin` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyorigin-keyorigin-insts-corecmppartialeqkeyorigin-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyorigin-keyorigin-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyorigin-keyorigin-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `KeyOrigin`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.
@@ -609,11 +528,8 @@ def KeyOriginTraitsSpec : Prop :=
     ExternalsMore.AidlCloneAssumption KeyOrigin.KeyOrigin.Insts.CoreCloneClone.clone ∧
     ExternalsMore.AidlCmpAssumption KeyOrigin.KeyOrigin.Insts.CoreCmpOrd.cmp
 
-/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the AIDL
-enum `SecurityLevel` (records
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-insts-corecmppartialeqsecuritylevel-eq`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-insts-corecloneclone-clone`,
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-securitylevel-securitylevel-insts-corecmpord-cmp`).
+/-- Assumption about external functions: the derived `PartialEq`, `Clone` and `Ord` of the KeyMint
+AIDL enum `SecurityLevel`.
 It is `AidlEqAssumption`, `AidlCloneAssumption` and `AidlCmpAssumption` at the extracted symbols.
 Source: `declare_binder_enum!` (fvs-harness/binder/src/lib.rs:471), the traits of the backing
 `i32`.

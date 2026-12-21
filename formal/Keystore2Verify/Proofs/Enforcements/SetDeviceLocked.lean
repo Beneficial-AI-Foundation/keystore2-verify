@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `Enforcements::set_device_locked`
@@ -17,7 +23,8 @@ open std.sync.poison.mutex
 open MutexGuard.Insts
 open CoreOpsDerefDerefMut renaming deref_mut → guardDerefMut
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::Enforcements}::set_device_locked`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::Enforcements}::set_device_locked`**
 
 dropped write: the user is removed from or inserted into the set of unlocked users through
 the mutex guard (enforcements.rs:719-725); the translation discards the new set (idealisation
@@ -40,6 +47,25 @@ theorem set_device_locked_spec (self : Enforcements) (user : utils.AndroidUserId
     (hins : device_locked_status = false → ∃ r, userSetInsert hs user = ok r) :
     set_device_locked self user device_locked_status ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold set_device_locked
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨g', hg'⟩
+  subst hg'
+  step as ⟨mg, hmg⟩
+  cases hmg
+  cases device_locked_status with
+  | true =>
+    simp only [↓reduceIte]
+    obtain ⟨r, hr⟩ := hrem rfl
+    dsimp only [userSetRemove] at hr
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut as ⟨hs', f', hhs', hf'⟩
+    subst hhs'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨r, hr⟩ := hins rfl
+    dsimp only [userSetInsert] at hr
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmut as ⟨hs', f', hhs', hf'⟩
+    subst hhs'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr
 
 end keystore2.enforcements.Enforcements

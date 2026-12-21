@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `AuthRequest::op_auth`
@@ -32,6 +38,7 @@ theorem op_auth_spec
     op_auth ⦃ (result : alloc.sync.Arc AuthRequest) =>
       (target result).state = AuthRequestState.OpAuth ∧
       slot (target result).hat = none ⦄ := by
-  sorry
+  unfold op_auth
+  step*
 
 end keystore2.enforcements.AuthRequest

@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Database.Uuid
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::DevicesMap::insert`
@@ -50,6 +57,22 @@ theorem insert_spec {T : Type _} (inst : binder.FromIBinder T)
         result = { devices_by_uuid := m, uuid_by_sec_level := m' } ∧
         MapUpdate entsD self.devices_by_uuid m uuid (dev, hw_info) ∧
         MapUpdate entsS self.uuid_by_sec_level m' sec_level uuid ⦄ := by
-  sorry
+  have _ := hdrop
+  have hD_spec := fun uuid =>
+    (hD.2 self.devices_by_uuid uuid (dev, hw_info)).elim fun _ h =>
+      h.elim fun hm ⟨hhm, hupd, _⟩ =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun (r : Option (Device T) × HMap database.Uuid (Device T)) =>
+            MapUpdate entsD self.devices_by_uuid r.2 uuid (dev, hw_info)) hhm hupd
+  have hS_spec := fun uuid =>
+    (hS.2 self.uuid_by_sec_level sec_level uuid).elim fun _ h =>
+      h.elim fun hm1 ⟨hhm1, hupd, _⟩ =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun (r : Option database.Uuid × HMap SecLevel database.Uuid) =>
+            MapUpdate entsS self.uuid_by_sec_level r.2 sec_level uuid) hhm1 hupd
+  unfold insert core.convert.IntoFrom.into
+  step with Keystore2Verify.StepAdapters.spec_with_eq
+    (CoreConvertFromSecurityLevel.from_spec sec_level) as ⟨uuid, huuid, _, _⟩
+  step*
 
 end keystore2.globals.DevicesMap

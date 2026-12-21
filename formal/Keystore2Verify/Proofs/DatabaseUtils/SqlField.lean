@@ -1,5 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SqlField`
@@ -18,13 +25,16 @@ open keystore2.rusqlite.row
 open keystore2.database.utils
 open rusqlite.types.from_sql
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
-boundary(Row::get): if the index is a column of the row, its value `v` makes `column_result` return
+boundary(rusqlite::Row::get): `rusqlite::Row::get` is left opaque by extraction, so the panic
+result comes directly from its contract (`ExternalsMore.RowGetAssumption`). If the index is a
+column of the row, its value `v` makes `column_result` return
 an error of the kind `invalidType`, and the name of the column, seen through `colName`, is not valid
 UTF-8, `get` fails with a panic (rusqlite panics while it builds the error). Hypothesis:
-`RowGetAssumption` at the instance `inst`, which the caller supplies; for the seven instances that
-`RowGetSpec` lists it is a conjunct of `RowGetSpec`.
+`ExternalsMore.RowGetAssumption` at the instance `inst`, which the caller supplies; for the seven
+instances that `RowGetSpec` lists it is a conjunct of `RowGetSpec`.
 Intent: doc comment database/utils.rs:64 (returns the column value from the row, when the type is
 known); rusqlite 0.32.1 `Row::get` (src/row.rs:285-301) and `column_name_unwrap`
 (src/column.rs:79-111, whose `expect` panics on a name that is not UTF-8). -/
@@ -41,9 +51,11 @@ theorem sql_field_get_invalid_type_panics {T : Type} (cell : ExternalsMore.RowCe
     (hkind : fsk fe = .invalidType)
     (hname : ¬ ExternalsMore.Utf8Ok (colName row index)) :
     SqlField.get inst (index, row) = fail .panic := by
-  sorry
+  unfold SqlField.get
+  exact ((hget row index).2 v hcell).2.2.1 fe hconv hkind hname
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
 boundary(Row::get): if the index is a column of the row and `column_result` fails on its value `v`,
 `get` fails with the same error. Hypothesis: `RowGetAssumption` at the instance `inst`, which the
@@ -61,7 +73,8 @@ theorem sql_field_get_conversion_fails {T : Type} (cell : ExternalsMore.RowCells
     (hcell : cell row index = some v)
     (hconv : inst.column_result v = fail f) :
     SqlField.get inst (index, row) = fail f := by
-  sorry
+  unfold SqlField.get
+  exact ((hget row index).2 v hcell).2.2.2.2.2 f hconv
 
 end Keystore2Verify.DatabaseUtils
 
@@ -71,7 +84,8 @@ open Keystore2Verify Keystore2Verify.Externals
 open keystore2.rusqlite.row
 open rusqlite.types.from_sql
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::new`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::new`**
 
 exact: `new` never fails and returns the pair of the column index and the row. It does not
 check that the index is a column of the row.
@@ -81,9 +95,11 @@ row). -/
 theorem new_spec (index : Std.Usize) (row : Row) :
     new index row ⦃ (result : SqlField) =>
       result = (index, row) ⦄ := by
-  sorry
+  unfold new
+  step*
 
-/-- **Spec theorem for `keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
+/-- **Spec theorem for
+`keystore2::database::utils::{keystore2::database::utils::SqlField<'a>}::get`**
 
 `self` is the pair `(index, row)`. `get` reads the column `index` of `row` with `Row::get` and
 converts its value with the `column_result` of `T`. If the index is not a column of the row, it
@@ -124,6 +140,37 @@ theorem get_spec {T : Type} (cell : ExternalsMore.RowCells)
           (cell row index = none ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∨
           ∃ v fe, cell row index = some v ∧ inst.column_result v = ok (.Err fe) ∧
             (fsk fe ≠ .other → walksSql e ∧ rootSql e = ErrRoot.other) ⦄ := by
-  sorry
+  unfold get
+  cases hc : cell row index with
+  | none =>
+    obtain ⟨e, he, hw, hr⟩ := (hget row index).1 hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨x, hx⟩
+    subst hx
+    exact Or.inl ⟨hw, hr⟩
+  | some v =>
+    obtain ⟨r, hr, hok⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hconv v hc)
+    cases r with
+    | Ok x =>
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (((hget row index).2 v hc).1 x hr)
+        as ⟨y, hy⟩
+      subst hy
+      exact ⟨v, rfl, hr⟩
+    | Err fe =>
+      cases hkind : fsk fe with
+      | invalidType =>
+        obtain ⟨e, he, hw, hr'⟩ := ((hget row index).2 v hc).2.1 fe hr hkind (hok hkind)
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨y, hy⟩
+        subst hy
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => ⟨hw, hr'⟩⟩
+      | outOfRange n =>
+        obtain ⟨e, he, hw, hr'⟩ := ((hget row index).2 v hc).2.2.2.1 fe n hr hkind
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨y, hy⟩
+        subst hy
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => ⟨hw, hr'⟩⟩
+      | other =>
+        obtain ⟨e, he⟩ := ((hget row index).2 v hc).2.2.2.2.1 fe hr hkind
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨y, hy⟩
+        subst hy
+        exact Or.inr ⟨v, fe, rfl, hr, fun hne => absurd hkind hne⟩
 
 end keystore2.database.utils.SqlField

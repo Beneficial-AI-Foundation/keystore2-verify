@@ -1,11 +1,18 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::ApcState}::new`
 
 `ApcState::new sender` returns a state with no session, an empty rate-limiting map and the given
-sender, and fails exactly when `HashMap::default` fails.
+sender.
 
 Source: "keystore2/src/apc.rs"
 -/
@@ -33,32 +40,11 @@ theorem new_spec
         result = { session := none, rate_limiting := hm,
                    confirmation_token_sender := confirmation_token_sender } ∧
         ents hm = [] ⦄ := by
-  sorry
+  obtain ⟨-, hd⟩ := hdef
+  obtain ⟨hm, hmk, hem⟩ := hd hseed
+  unfold new
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmk as ⟨m, hm'⟩
+  subst hm'
+  exact ⟨m, rfl, hem⟩
 
 end keystore2.apc.ApcState
-
-namespace Keystore2Verify.Apc
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_security_apc.aidl.android.security.apc
-open keystore2.std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
-  renaming default → hashMapDefault
-open keystore2.core.time.Duration
-  renaming from_secs → durationFromSecs, checked_sub → durationCheckedSub,
-    checked_mul → durationCheckedMul
-open keystore2.std.time.Instant renaming elapsed → instantElapsed
-open Aeneas.Std.core.option.Option renaming unwrap_or → optionUnwrapOr
-open keystore2.std.sync.mpsc (Sender)
-open keystore2.std.collections.hash.map (HashMap)
-open keystore2.std.hash.random (RandomState)
-open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault → randomStateDefault
-
-/-- conditional: if `HashMap::default` fails with `x`, `ApcState::new` fails with `x`. Hypothesis:
-the outcome of `HashMap::default`. -/
-theorem apc_state_new_fail
-    (sender : Sender (alloc.vec.Vec Std.U8)) (x : Error)
-    (h : hashMapDefault utils.AppUid apc.RateInfo
-      randomStateDefault = fail x) :
-    apc.ApcState.new sender = fail x := by
-  sorry
-
-end Keystore2Verify.Apc

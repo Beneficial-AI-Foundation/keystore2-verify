@@ -1,4 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `KeyPermSet::includes`
+
+Specifications for permission-set inclusion checks.
+
+Source: "keystore2/src/permission.rs"
+-/
 
 namespace Keystore2Verify.Permission
 open Aeneas Aeneas.Std Result keystore2
@@ -66,3 +81,54 @@ theorem includes_key_perm_set (self other : permission.KeyPermSet) :
   · simp [Includes]
 
 end Keystore2Verify.Permission
+
+namespace keystore2.permission.KeyPermSet
+open Aeneas Aeneas.Std Result Keystore2Verify.Permission
+
+private theorem includes_iff_forall_hasBit (a b : permission.KeyPermSet) :
+    Includes a b ↔ ∀ i, i < 32 → HasBit b i → HasBit a i := by
+  unfold Includes HasBit
+  have hand : I32.bv (a &&& b) = I32.bv a &&& I32.bv b := rfl
+  constructor
+  · intro h i hi hb
+    have hbit := congrArg (fun x : Std.I32 => x.bv.getLsbD i) h
+    rw [hand, BitVec.getLsbD_and, hb, Bool.and_true] at hbit
+    exact hbit
+  · intro h
+    apply I32.bv_eq_imp_eq
+    change I32.bv (a &&& b) = I32.bv b
+    rw [hand]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    rw [BitVec.getLsbD_and]
+    cases hb : b.bv.getLsbD i with
+    | false => simp only [Bool.and_false]
+    | true =>
+      have ha := h i hi hb
+      simp only [ha, Bool.and_true]
+
+/-- **Spec theorem for `keystore2::permission::KeyPermSet::includes`**
+
+conditional: for any type `T` with an `Into<KeyPermSet>` conversion, if converting `other` returns
+`o`, then `KeyPermSet::includes` never fails and returns `true` iff `self` contains every bit set
+in `o` (both as bitwise inclusion `Includes self o` and bit-by-bit via `HasBit`).
+Intent: permission.rs:236-239. -/
+@[step]
+theorem includes_spec {T : Type}
+    (coreconvertIntoTKeyPermSetInst : core.convert.Into T permission.KeyPermSet)
+    (self : permission.KeyPermSet) (other : T) (o : permission.KeyPermSet)
+    (h_into : coreconvertIntoTKeyPermSetInst.into other = ok o) :
+    includes coreconvertIntoTKeyPermSetInst self other ⦃ (result : Bool) =>
+      (result = true ↔ Includes self o) ∧
+      (result = true ↔ ∀ i, i < 32 → HasBit o i → HasBit self i) ⦄ := by
+  unfold includes
+  step with Keystore2Verify.SpecStyle.of_eq_ok h_into as ⟨o', ho'⟩
+  subst o'
+  step*
+  have hi : i = self &&& o := IScalar.val_eq_imp _ _ i_post
+  subst hi
+  have hinc : decide (self &&& o = o) = true ↔ Includes self o := by
+    simp only [Includes, decide_eq_true_eq]
+  exact ⟨hinc, hinc.trans (includes_iff_forall_hasBit self o)⟩
+
+end keystore2.permission.KeyPermSet

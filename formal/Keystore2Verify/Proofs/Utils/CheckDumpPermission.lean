@@ -1,3 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -46,7 +53,20 @@ theorem check_dump_permission_spec (root : anyhow.Error → ErrRoot)
       | .Err e => permOutcome reads (error.Error.Rc c)
           (answer (toStr "android.permission.DUMP")) =
           some (root e) ⦄ := by
-  sorry
+  unfold check_dump_permission
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hc as ⟨c', hc'⟩
+  subst hc'
+  step with Keystore2Verify.StepAdapters.spec_with_eq hcall as ⟨r, hr⟩
+  have hout := hperm.2 _ _ _ hr
+  cases h : answer (toStr "android.permission.DUMP") with
+  | granted =>
+    simp only [h, permOutcome] at hout
+    subst r
+    rfl
+  | denied | noController | failed =>
+    simp only [h, permOutcome] at hout
+    obtain ⟨e, rfl, he⟩ := hout
+    simp only [permOutcome, he]
 
 end keystore2.utils
 
@@ -71,6 +91,6 @@ theorem check_dump_permission_fail (c : ResponseCode.ResponseCode)
     (hcall : utils.check_android_permission
       (toStr "android.permission.DUMP") (error.Error.Rc c) = fail x) :
     utils.check_dump_permission = fail x := by
-  sorry
+  simp [keystore2.utils.check_dump_permission, hc, hcall]
 
 end Keystore2Verify.Utils

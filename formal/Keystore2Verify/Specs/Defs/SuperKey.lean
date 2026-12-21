@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Globals
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Specs.Defs.LegacyBlob
@@ -205,7 +210,8 @@ def DeriveKeyHkdfSpec (hkdf : KdfFn) : Prop :=
 `gcmOpen` of the key, the IV, the ciphertext and the tag is `some` of the bytes of `m`: the
 ciphertext and the tag are the AES-GCM encryption of `m` under the key and the IV, which decrypts
 to `m`. Nothing is said when the call returns an error or panics.
-Domain: the closed instance; call sites: super_key.rs:600 and utils.rs:709 (through `AesGcmSealSpec`). -/
+Domain: the closed instance;
+call sites: super_key.rs:600 and utils.rs:709 (through `AesGcmSealSpec`). -/
 def AesGcmSealAssumption (gcmOpen : GcmOpenFn)
     (enc : Slice Std.U8 → Slice Std.U8 → Result (core.result.Result
       (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8)
@@ -251,8 +257,11 @@ a statement observes the fields of the key behind an `Arc` through a parameter
 separately, where a contract states it, through a parameter `material : SuperKeyArc → List U8` (the
 bytes of the slice view of `key`). -/
 structure SuperKeyFields (K : Type) where
+  /-- Super encryption algorithm used with this key. -/
   algorithm : super_key.SuperEncryptionAlgorithm
+  /-- Identifier of this super key (database row ID or boot level). -/
   id : super_key.SuperKeyIdentifier
+  /-- Optional super key used to re-encrypt blobs encrypted under this key. -/
   reencryptWith : Option K
 
 /-- The metadata `md` says that its blob is encrypted with a key derived from a password and has a
@@ -330,10 +339,11 @@ reencrypt_with)` returns:
   error is stated for a ciphertext of fewer than 2^31 bytes).
 `ops algorithm entry pw rw` observes that the call meets no operational failure: the `mlock` call
 of every `ZVec::new` that it makes returns success (zvec.rs:46-54), and the BoringSSL calls
-`HKDFExtract`, `HKDFExpand` and `PKCS5_PBKDF2_HMAC` succeed (crypto/lib.rs:249-291; crypto/crypto.cpp:195-220,
-where the result of `PKCS5_PBKDF2_HMAC` is not checked). In a run with such a failure the call can
-return an error of that call, or, after a failed decryption with the HKDF key, the result of the
-fallback; that run is stated only by the first two clauses (operational failures are allowed).
+`HKDFExtract`, `HKDFExpand` and `PKCS5_PBKDF2_HMAC` succeed (crypto/lib.rs:249-291;
+crypto/crypto.cpp:195-220, where the result of `PKCS5_PBKDF2_HMAC` is not checked). In a run with
+such a failure the call can return an error of that call, or, after a failed decryption with the
+HKDF key, the result of the fallback; that run is stated only by the first two clauses (operational
+failures are allowed).
 The source of the third clause: the code super_key.rs:547-560 (HKDF with `AES_256_KEY_LENGTH`, the
 decryption, and in `or_else` the PBKDF2 key and a second decryption), crypto/lib.rs:105-141,
 209-234, 236-241 and the assumptions about the three external functions.
@@ -520,11 +530,12 @@ def InstallCredentialKeyContract (view : SuperKeyArc → SuperKeyFields SuperKey
     weakTo weak drops super_key.SuperKeyManager.install_credential_encrypted_key_for_user
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (super_key.rs:391-413),
-the parameterised shape for database identifiers. Lookup observes the strong holders at the instant of the weak upgrade.
-`weakTo w k` identifies the indexed allocation and `live s id k` says its strong count is
-positive during that upgrade. A key held in any of the manager’s credential-encrypted,
-unlocked-device-required symmetric or private fields, or by an external holder, is live. An indexed weak reference can outlast the last
-strong holder when a user is forgotten.
+the parameterised shape for database identifiers. Lookup observes the strong holders at the instant
+of the weak upgrade. `weakTo w k` identifies the indexed allocation and `live s id k` says its
+strong count is positive during that upgrade. A key held in any of the manager’s
+credential-encrypted, unlocked-device-required symmetric or private fields, or by an external
+holder, is live. An indexed weak reference can outlast the last strong holder when a user is
+forgotten.
 Intent: super_key.rs:375-395 and 439-444, alloc/src/sync.rs (`Weak::upgrade`).
 Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyAssumption {S UK KI V W K Err : Type} (userKeys : S → UK) (keyIndex : S → KI)
@@ -541,8 +552,9 @@ def LookupKeyAssumption {S UK KI V W K Err : Type} (userKeys : S → UK) (keyInd
     (r = .Ok none ↔ ¬ ∃ w k, (id, w) ∈ kiEnts (keyIndex s) ∧ weakTo w k ∧ live s id k)
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::lookup_key` (record
-`ks2-ext-super-key-superkeymanager-lookup-key`), at the translated manager. A missing binding or expired
-allocation yields `Ok(None)`. A live upgrade returns a strong reference to that same allocation.
+`ks2-ext-super-key-superkeymanager-lookup-key`), at the translated manager. A missing binding or
+expired allocation yields `Ok(None)`. A live upgrade returns a strong reference to that same
+allocation.
 Intent: super_key.rs:375-395, 439-444.
 Domain: returning database-id lookups; call sites: super_key.rs:441, 726. -/
 def LookupKeyContract (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (weakTo : WeakToArc)

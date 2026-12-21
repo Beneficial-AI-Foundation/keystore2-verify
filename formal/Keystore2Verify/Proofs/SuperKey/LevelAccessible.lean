@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.BootLevelKeys.LevelAccessible
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::level_accessible`
@@ -16,7 +23,8 @@ open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 open std.sync.poison.mutex
 open std.sync.poison.mutex.MutexGuard.Insts
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::level_accessible`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::level_accessible`**
 
 boundary(MutexGuard::deref): the statement pins the cache `c` that the guard of the lock gives
 (the content of the mutex, one read, idealisation I3).
@@ -48,6 +56,53 @@ theorem level_accessible_spec
       (∀ m g c, self.data.boot_level_key_cache = some m → Mutex.lock m = ok (.Ok g) →
         CoreOpsDerefDeref.deref g = ok c →
         (result = true ↔ c.current.val ≤ boot_level.val ∧ view c.cache ≠ [])) ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hasref self.data.boot_level_key_cache)
+  unfold level_accessible
+  cases hopt : self.data.boot_level_key_cache with
+  | none =>
+    simp only [hopt] at this
+    step as ⟨o, ho⟩
+    subst ho
+    unfold core.option.Option.is_some_and
+    step*
+  | some m =>
+    obtain ⟨g, c, hlock, hderef, hempty⟩ := hcache m hopt
+    simp only [hopt] at this
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef
+    step as ⟨o, ho⟩
+    subst ho
+    unfold core.option.Option.is_some_and
+    dsimp only
+    open level_accessible.closure.Insts in
+    unfold CoreOpsFunctionFnOnceTupleShared0MutexBootLevelKeyCacheBool.call_once
+      core.result.Result.unwrap
+    step as ⟨r, hr⟩
+    subst hr
+    step as ⟨c1, hc1⟩
+    subst c1
+    by_cases hle : c.current.val ≤ boot_level.val
+    · step with boot_level_keys.BootLevelKeyCache.level_accessible_spec view (hempty hle)
+        as ⟨res, hres⟩
+      refine ⟨fun h => (nomatch h), fun m' g' c' hm' hlock' hderef' => ?_⟩
+      obtain rfl := Option.some.inj hm'
+      rw [hlock] at hlock'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hlock')
+      rw [hderef] at hderef'
+      obtain rfl := Result.ok_injective hderef'
+      exact hres
+    · have hlt : boot_level.val < c.current.val := by omega
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+        (Keystore2Verify.BootLevelKeys.BootLevelKeyCache_level_accessible_lt c boot_level hlt)
+        as ⟨res, hres⟩
+      subst hres
+      refine ⟨fun h => (nomatch h), fun m' g' c' hm' hlock' hderef' => ?_⟩
+      obtain rfl := Option.some.inj hm'
+      rw [hlock] at hlock'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hlock')
+      rw [hderef] at hderef'
+      obtain rfl := Result.ok_injective hderef'
+      simp only [Bool.false_eq_true, false_iff, not_and]
+      exact fun hle' _ => hle hle'
 
 end keystore2.super_key.SuperKeyManager

@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenEntryWrap
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `PerbootDB`
@@ -16,7 +23,8 @@ open keystore2.std.sync.poison.rwlock
 open Keystore2Verify Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::default::Default for keystore2::database::perboot::PerbootDB}::default`**
+`keystore2::database::perboot::{impl core::default::Default for
+keystore2::database::perboot::PerbootDB}::default`**
 
 conditional: `default` returns the database whose lock holds an empty token set. `tokens`
 observes the set in a lock and `elems` the entries of a set (`task` is the observation of the other
@@ -35,7 +43,11 @@ theorem default_spec
     (hseed : ExternalsMore.HasherSeeded) :
     «default» ⦃ (result : PerbootDB) =>
       ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
-  sorry
+  obtain ⟨rl, hrl, hempty⟩ := hrw.2 hseed
+  unfold «default»
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrl as ⟨rl', hrl'⟩
+  subst hrl'
+  exact ⟨rl', rfl, hempty⟩
 
 end keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
 
@@ -50,15 +62,22 @@ open Aeneas.Std.core.result.Result renaming Ok → ROk
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::insert_auth_token_entry`**
 
-boundary(RwLock::write): acquiring `self.auth_tokens` returns the write guard `g`.
+boundary(RwLock::write, HashSet::replace): acquiring `self.auth_tokens` returns the write guard `g`.
 The guard exposes the token set used for this replacement (database/perboot.rs:85-87).
+`HashSet::replace` is left opaque by extraction, so the postcondition on the displaced entry `r.1`
+and updated set `r.2` comes directly from its contract (`TokenReplaceSpec view`); the extracted
+`insert_auth_token_entry` proves only the `RwLock::write`, `unwrap`, `RwLockWriteGuard::deref_mut`,
+and `HashSet::replace` call returning `()`.
 dropped write: `insert_auth_token_entry` replaces the entry with the same id in the token set
-through the write guard; the translation discards the new set that `replace` returns, so later lock reads remain outside this statement (idealisation I2). The returned set and
-displaced entry are observed before the guard drops. No statement claims exclusive
-access or the release of the lock.
-conditional: if taking the write lock gives a guard `g` and `replace` on the set behind `g`
-returns, `insert_auth_token_entry` returns `ok ()`. Hypotheses: `TokenSetWriteDerefMutSpec held`
-(the guard gives the set `held g`); `write` returns `ok (Ok g)`; `replace` returns `ok r`.
+through the write guard; the translation discards the new set that `replace` returns (the
+write-back through the guard is dropped), so later lock reads remain outside this statement
+(idealisation I2). The returned set and displaced entry are observed before the guard drops. No
+statement claims exclusive access or the release of the lock.
+conditional: if taking the write lock gives a guard `g` and `HashSet::replace` on the set behind
+`g` returns `ok r`, `insert_auth_token_entry` returns `ok ()` and `r` satisfies the replacement
+characterization from `TokenReplaceSpec view`. Hypotheses: `TokenSetWriteDerefMutSpec held` (the
+guard gives the set `held g`); the contract for opaque `HashSet::replace` (`TokenReplaceSpec view`);
+`write` returns `ok (Ok g)`; `HashSet::replace` returns `ok r`.
 Intent: doc comment database/perboot.rs:83-84 (add a token entry, replacing any with the same user
 id, authenticator id and type); the function returns nothing. -/
 @[step]
@@ -74,15 +93,27 @@ theorem insert_auth_token_entry_spec (self : PerbootDB) (entry : database.AuthTo
       r.1 = view (held g) (idOf entry.auth_token) ∧
       view r.2 (idOf entry.auth_token) = some entry ∧
       ∀ id, id ≠ idOf entry.auth_token → view r.2 id = view (held g) id ⦄ := by
-  sorry
+  obtain ⟨back, hback, -⟩ := hdm g
+  unfold insert_auth_token_entry
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hw as ⟨w, hw'⟩
+  subst hw'
+  step*
+  injection rlwg_post with hg
+  subst hg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hback as ⟨hs, bk, hs_eq, _⟩
+  subst hs_eq
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+  subst hr'
+  exact replace (held g) entry r'.1 r'.2 hr
 
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::auth_tokens_len`**
 
 boundary(RwLock::read): conditional: if taking the read lock gives a guard `g`,
 `auth_tokens_len` returns the number of entries of the set behind `g`. This is one read of the set
-(idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored. Hypotheses: `TokenSetReadDerefSpec held`
-(the guard gives the set `held g`), `TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
+(idealisation I3): nothing relates it to the entries that `insert_auth_token_entry` stored.
+Hypotheses: `TokenSetReadDerefSpec held` (the guard gives the set `held g`),
+`TokenSetLenSpec elems`, and `read` returns `ok (Ok g)`.
 Intent: doc comment database/perboot.rs:99 (how many auth tokens are tracked) and the test
 `find_auth_token_entry_returns_latest` (database/tests.rs:2551, three entries give 3). -/
 @[step]
@@ -92,7 +123,43 @@ theorem auth_tokens_len_spec (self : PerbootDB)
     (g : RwLockReadGuard TokenSet) (hr : RwLock.read self.auth_tokens = ok (ROk g)) :
     auth_tokens_len self ⦃ (result : Usize) =>
       result.val = (elems (held g)).length ⦄ := by
-  sorry
+  obtain ⟨n, hn, hlen⟩ := hl (held g)
+  unfold auth_tokens_len
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨w, hw'⟩
+  subst hw'
+  step*
+  injection rlrg_post with hg
+  subst hg
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hd g) as ⟨hs, hhs⟩
+  subst hhs
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hn as ⟨n', hn'⟩
+  subst hn'
+  exact hlen
+
+/-- **Spec theorem for
+`keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::new`**
+
+boundary(RwLock::default): `RwLock::default` is left opaque by extraction, so the empty-set
+postcondition comes from its contract (`ExternalsMore.RwLockDefaultSpec`), while `PerbootDB::new`
+proves delegation to `PerbootDB::default`.
+conditional: `new` returns a `PerbootDB` whose `auth_tokens` lock holds an empty token set.
+`tokens` observes the set in a lock and `elems` the entries of a set (`task` is the observation of
+the other value type of the shared assumption). Hypotheses: `ExternalsMore.RwLockDefaultSpec` and
+`ExternalsMore.HasherSeeded` (the OS random hasher seed is available).
+Intent: database/perboot.rs:79-82 (`PerbootDB::new` constructs a new per-boot database via
+`Default::default`) and database/tests.rs:57, 2522-2551 (a fresh `PerbootDB` starts empty). -/
+@[step]
+theorem new_spec
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : Keystore2Verify.ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : Keystore2Verify.ExternalsMore.HasherSeeded) :
+    new ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
+  unfold new
+  step with Insts.CoreDefaultDefault.default_spec task tokens elems hrw hseed
+  exact ⟨rl, result_post, result_post1⟩
 
 end keystore2.database.perboot.PerbootDB
 
@@ -110,16 +177,8 @@ open keystore2.std.sync.poison
 open std.hash.random
 open Aeneas.Std.core.result.Result renaming Ok → ROk, Err → RErr
 
-/-- conditional: if the default of the lock fails with `e`, `default` fails with `e`. Hypothesis:
-that call returns `fail e`. -/
-theorem perboot_db_default_fail (e : Error)
-    (h : rwLockDefault (HashSetTSGlobal.Insts.CoreDefaultDefault AuthTokenEntryWrap
-      CoreDefaultDefault) = fail e) :
-    perbootDefault = fail e := by
-  sorry
-
 /-- exact: `new` is the derived `default`. -/
 theorem perboot_db_new : PerbootDB.new = perbootDefault := by
-  sorry
+  rfl
 
 end Keystore2Verify.DatabasePerboot

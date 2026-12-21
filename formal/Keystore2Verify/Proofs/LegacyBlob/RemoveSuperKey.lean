@@ -1,4 +1,14 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
+import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
+import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::remove_super_key`
@@ -11,7 +21,7 @@ Source: "keystore2/src/legacy_blob.rs"
 
 namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
-open Keystore2Verify.LegacyBlob
+open Keystore2Verify Keystore2Verify.LegacyBlob
 
 /-! `remove_super_key` removes the file `<root>/user_<user>/.masterkey` (`superKeyFileBytes`)
 and may remove the directory `<root>/user_<user>` (`userDirBytes`). The paths are pinned: a
@@ -20,7 +30,15 @@ external functions of `PathSpecs`, and twice the bytes of the longer path are at
 bytes (idealisation I5). Whether the file and the directory are removed is file system state that
 the model does not represent. -/
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
+private lemma pathPush_len' (base s : List Std.U8) (h : s.head? ≠ some 47#u8) :
+    base.length ≤ (pathPush base s).length := by
+  unfold pathPush
+  simp only [h, ↓reduceIte]
+  split_ifs <;> simp
+
+
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
 
 boundary(std::fs::remove_file): the statement pins the paths of the super key file and of the
 directory of the user, and requires only that the removals return (`CallReturns`).
@@ -51,6 +69,41 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
       ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
     remove_super_key self user ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  have hne : (utf8Bytes ".masterkey").head? ≠ some 47#u8 := by decide +kernel
+  have hlenU : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max := by
+    have := pathPush_len' (userDirBytes (view self.path) user) _ hne
+    unfold superKeyFileBytes at hlen
+    omega
+  unfold remove_super_key
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨p, hvp⟩
+  obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.2.1 p
+  have hcr1 : CallReturns
+      (remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call p ()) := by
+    unfold remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+    simp only [hpp, bind_ok]
+    exact hr1 pp (by rw [hvpp, hvp])
+  step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+    remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
+    Keystore2Verify.ExternalsMore.DropSafe.pathBuf p hcr1
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr his as ⟨r', hr'⟩
+  subst r'
+  cases r with
+  | Err _ => step*
+  | Ok b =>
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      step*
+    · simp only [↓reduceIte, bind_ok]
+      step with make_user_path_name_spec pview view hps self user hlenU as ⟨path1, hvpath1⟩
+      obtain ⟨pp2, hpp2, hvpp2⟩ := hps.2.2.2.2.1 path1
+      have hcr2 : CallReturns
+          (remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+            path1 ()) := by
+        unfold remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+        simp only [hpp2, bind_ok]
+        exact hr2 rfl pp2 (by rw [hvpp2, hvpath1])
+      step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+        remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError
+        Keystore2Verify.ExternalsMore.DropSafe.pathBuf path1 hcr2
 
 end keystore2.legacy_blob.LegacyBlobLoader

@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::populate_cache_from_super_key_blob`
@@ -28,7 +35,9 @@ with the functions `hkdf`, `kdf` and `gcmOpen`), the entries of the two maps of 
 `ukEnts` and `kiEnts`, and the allocation that a weak reference of the key index points at through
 `weakTo`. -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::populate_cache_from_super_key_blob`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+populate_cache_from_super_key_blob`**
 
 dropped effect: the installation replaces the credential-encrypted key that the user's entry
 held before, if any (super_key.rs:387), and drops it; when that was its last strong reference, its
@@ -94,6 +103,40 @@ theorem populate_cache_from_super_key_blob_spec (root : anyhow.Error → ErrRoot
           self1 = self ∧ ∃ x,
             extract_super_key_from_key_entry algorithm entry pw none = ok (.Err x) ∧
             root e = root x ⦄ := by
-  sorry
+  unfold populate_cache_from_super_key_blob
+  step with Keystore2Verify.StepAdapters.spec_with_eq hext as ⟨rext, hext_eq⟩
+  obtain ⟨hext_ok, hext_err, -⟩ := hxc algorithm entry pw none rext hext_eq
+  cases rext with
+  | Err x =>
+    obtain ⟨hwalks, -, -⟩ := hext_err x rfl
+    have := fun c => (hc1.2 x c hwalks).elim fun e h =>
+      Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun r => ∃ e', r = core.result.Result.Err e' ∧ root e' = root x) h.1 ⟨e, rfl, h.2⟩
+    step; step; step; step
+    subst r1_post
+    step*
+    simp_all
+  | Ok k =>
+    obtain ⟨hpb, hview⟩ := hext_ok k rfl
+    obtain ⟨hc2, harc, hinst_c, hstrong, hweak, hdrops⟩ := hinstall k hext_eq
+    have := fun c => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc1.1 (Or.inl rfl) k c)
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (harc k hstrong)
+    have hid : (view k).id = .DatabaseId entry.id := by rw [hview]
+    obtain ⟨self1, hinst_eq, hcache, hki, huk⟩ := (hinst_c self user k).1 entry.id hid hweak hdrops
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hinst_eq
+    have := fun c => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc2.1 (Or.inl rfl) () c)
+    step; step; step; step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    dsimp only
+    step as ⟨a1, ha1⟩
+    subst ha1
+    step as ⟨r2, self1', hr2, hself1'⟩
+    subst hr2; subst hself1'
+    step; step; step; step as ⟨r3, hr3⟩
+    subst hr3
+    step*
+    exact ⟨hext_eq, hview, hpb, hcache, hki, huk⟩
 
 end keystore2.super_key.SuperKeyManager

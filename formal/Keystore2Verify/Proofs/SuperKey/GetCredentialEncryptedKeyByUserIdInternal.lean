@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::get_credential_encrypted_key_by_user_id_internal`
@@ -15,7 +21,9 @@ namespace keystore2.super_key.SuperKeyManager
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal`**
 
 conditional: if `user_keys` has an entry `e` for `user`, the function returns
 `e.credential_encrypted`: `Some(k)` as a clone of the same `Arc`, or `None`. If `user` is not a
@@ -41,15 +49,49 @@ theorem get_credential_encrypted_key_by_user_id_internal_spec
       ⦃ (result : Option SuperKeyArc) =>
       (∀ e, (user, e) ∈ ents self.data.user_keys → result = e.credential_encrypted) ∧
       ((∀ e, (user, e) ∉ ents self.data.user_keys) → result = none) ⦄ := by
-  sorry
+  have hget' := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hget self.data.user_keys user)
+  unfold get_credential_encrypted_key_by_user_id_internal
+  step with hget' as ⟨o, ho_iff⟩
+  have huniq : ∀ {v1 v2 : UserSuperKeys},
+      (user, v1) ∈ ents self.data.user_keys → (user, v2) ∈ ents self.data.user_keys → v1 = v2 := by
+    intro v1 v2 h1 h2
+    exact Option.some.inj (((ho_iff v1).mpr h1).symm.trans ((ho_iff v2).mpr h2))
+  cases o with
+  | none =>
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
+      (hand.1 Keystore2Verify.ExternalsMore.DropSafe.captureless ())
+    step*
+    exact ⟨fun e he => (nomatch ((ho_iff e).mpr he)), fun _ => result_post⟩
+  | some e =>
+    have hmem : (user, e) ∈ ents self.data.user_keys := (ho_iff e).mp rfl
+    obtain ⟨hasref, hcl, hstrong⟩ := hclone e hmem
+    rw [hand.2 e ()]
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hasref e.credential_encrypted)
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcl e.credential_encrypted hstrong)
+    open get_credential_encrypted_key_by_user_id_internal.closure.Insts in
+    unfold CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+      CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey.call_once
+    step as ⟨o1, ho1⟩
+    subst ho1
+    step*
+    subst result_post
+    exact ⟨fun e' he' => by rw [huniq hmem he'], fun hno => False.elim (hno e hmem)⟩
 
 end keystore2.super_key.SuperKeyManager
 
-namespace keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+namespace keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal
+namespace closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal::{impl core::ops::function::FnOnce<(&'_0 keystore2::super_key::UserSuperKeys,), core::option::Option<alloc::sync::Arc<keystore2::super_key::SuperKey>>> for keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_credential_encrypted_key_by_user_id_internal::{closure}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal::{impl
+core::ops::function::FnOnce<(&'_0 keystore2::super_key::UserSuperKeys,),
+core::option::Option<alloc::sync::Arc<keystore2::super_key::SuperKey>>> for
+keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+get_credential_encrypted_key_by_user_id_internal::{closure}<'_0>}::call_once`**
 
 conditional: the closure that `get_credential_encrypted_key_by_user_id_internal` passes to
 `Option::and_then` (super_key.rs:429), on the super keys `e` of a user, returns
@@ -65,6 +107,11 @@ theorem call_once_spec (hasref : OptionAsRefSpec SuperKeyArc) (strong : SuperKey
     (hstrong : ∀ k, e.credential_encrypted = some k → (strong k : Int) ≤ Std.Isize.max) :
     call_once () e ⦃ (result : Option SuperKeyArc) =>
       result = e.credential_encrypted ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hasref e.credential_encrypted)
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hcl e.credential_encrypted hstrong)
+  unfold call_once
+  step*
 
-end keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+end CoreOpsFunctionFnOnceTupleShared0UserSuperKeysOptionArcSuperKey
+end closure.Insts
+end keystore2.super_key.SuperKeyManager.get_credential_encrypted_key_by_user_id_internal

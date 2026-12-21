@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::get_key_km_uuid`
@@ -16,11 +23,70 @@ about `query_row` (`QueryRowSpec`), `Row::get` (`RowGetSpec`) and the keystore2 
 Source: "keystore2/src/database.rs"
 -/
 
-namespace keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
+namespace keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::get_key_km_uuid::{impl core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<keystore2::database::Uuid, rusqlite::error::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::get_key_km_uuid::{closure}}::call_once`**
+private theorem callOnceWithWalks (cell : ExternalsMore.RowCells) (colName : ExternalsMore.ColNames)
+    (fsk : rusqlite.types.from_sql.FromSqlError → ExternalsMore.FromSqlErrorKind)
+    (rootSql : rusqlite.error.Error → ErrRoot)
+    (vref : rusqlite.types.value_ref.ValueRef → ExternalsMore.SqlValue)
+    (row : rusqlite.row.Row)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hrg : ExternalsMore.RowGetSpec cell colName fsk walksSql rootSql)
+    (hu : Database.UuidFromSqlContract vref fsk)
+    (hname : ∀ v, cell row 0#usize = some v → (¬ ∃ bs, vref v = .blob bs) →
+      ExternalsMore.Utf8Ok (colName row 0#usize)) :
+    call_once () row ⦃ (result : core.result.Result database.Uuid rusqlite.error.Error) =>
+      match result with
+      | .Ok u => ∃ v bs, cell row 0#usize = some v ∧ vref v = .blob bs ∧ bs.length = 16 ∧
+          u.val = bs
+      | .Err x =>
+          (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
+          rootSql x = ErrRoot.other ∧ walksSql x ⦄ := by
+  unfold call_once
+  have hg := hrg.2.2.2.2.1 row 0#usize
+  cases hc : cell row 0#usize with
+  | none =>
+    obtain ⟨e, he, hw, hr⟩ := hg.1 hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+    subst hr'
+    exact ⟨(fun _ h => by cases h), hr, hw⟩
+  | some v =>
+    have hv := hg.2 v hc
+    by_cases hblob : ∃ bs, vref v = .blob bs
+    · obtain ⟨bs, hbs⟩ := hblob
+      by_cases hlen : bs.length = 16
+      · obtain ⟨u, hcu, huv⟩ := (hu.2.2 v).1 bs hbs hlen
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hv.1 u hcu) as ⟨r, hr'⟩
+        subst hr'
+        exact ⟨v, bs, rfl, hbs, hlen, huv⟩
+      · obtain ⟨fe, hfe, hk⟩ := (hu.2.2 v).2.1 bs hbs hlen
+        obtain ⟨e, he, hw, hr⟩ := hv.2.2.2.1 fe bs.length hfe hk
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+        subst hr'
+        refine ⟨?_, hr, hw⟩
+        intro w hw cs hcs
+        have h := Option.some.inj hw
+        subst w
+        have h := ExternalsMore.SqlValue.blob.inj (hbs.symm.trans hcs)
+        simpa [← h] using hlen
+    · obtain ⟨fe, hfe, hk⟩ := (hu.2.2 v).2.2 hblob
+      obtain ⟨e, he, hw, hr⟩ := hv.2.1 fe hfe hk (hname v hc hblob)
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r, hr'⟩
+      subst hr'
+      refine ⟨?_, hr, hw⟩
+      intro w hw cs hcs
+      have h := Option.some.inj hw
+      subst w
+      exact False.elim (hblob ⟨cs, hcs⟩)
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::get_key_km_uuid::{impl
+core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,),
+core::result::Result<keystore2::database::Uuid, rusqlite::error::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::get_key_km_uuid::{closure}}::call_once`**
 
 conditional: the row reader of `get_key_km_uuid`, on a row whose column 0 holds a blob of 16
 bytes, returns `Ok u` where `u` holds those bytes. On a row whose column 0 is missing or is not a
@@ -49,9 +115,13 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
       | .Err x =>
           (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
           rootSql x = ErrRoot.other ⦄ := by
-  sorry
+  step with callOnceWithWalks cell colName fsk rootSql vref row walksSql hrg hu hname as ⟨r, hr⟩
+  cases r with
+  | Ok u => exact hr
+  | Err x => exact ⟨hr.1, hr.2.1⟩
 
-end keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
+end CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
+end keystore2.database.KeystoreDB.get_key_km_uuid.closure.Insts
 
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
@@ -129,6 +199,66 @@ theorem get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
           (∃ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
             (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
             root e = ErrRoot.other) ⦄ := by
-  sorry
+  let read :=
+    get_key_km_uuid.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultUuidError
+  let query := rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
+    read (conn tx) kmUuidSql (i64Params key_id) ()
+  have hq' := hq.2.1 (conn tx) kmUuidSql key_id () ⟨hconn, rfl⟩
+  have hr :
+      ∃ r, query = ok r ∧ match r with
+        | .Ok u => ∃ row v bs, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
+            cell row 0#usize = some v ∧ vref v = .blob bs ∧ bs.length = 16 ∧ u.val = bs
+        | .Err x => walksSql x ∧
+            ((foundS (conn tx) kmUuidSql (i64Params key_id) = some .noRow ∧
+              rootSql x = ErrRoot.other) ∨
+            (∃ e, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.failed e) ∧ x = e) ∨
+            (∃ row, foundS (conn tx) kmUuidSql (i64Params key_id) = some (.row row) ∧
+              (∀ v, cell row 0#usize = some v → ∀ bs, vref v = .blob bs → bs.length ≠ 16) ∧
+              rootSql x = ErrRoot.other)) := by
+    cases hs : foundS (conn tx) kmUuidSql (i64Params key_id) with
+    | none => exact False.elim (hfound hs)
+    | some rowOutcome =>
+      cases rowOutcome with
+      | row row =>
+        obtain ⟨hg, hu, hn⟩ := hrow row hs
+        obtain ⟨r, hr, hp⟩ :=
+          open get_key_km_uuid.closure.Insts in
+          Keystore2Verify.SpecStyle.spec_iff_ok.mp
+            (CoreOpsFunctionFnOnceTupleShared0RowResultUuidError.callOnceWithWalks
+              cell colName fsk rootSql vref row walksSql hg hu hn)
+        have h := (hq'.1 row hs).trans hr
+        cases r with
+        | Ok u =>
+          obtain ⟨v, bs, hv, hb, hl, hu⟩ := hp
+          exact ⟨.Ok u, h, row, v, bs, rfl, hv, hb, hl, hu⟩
+        | Err x =>
+          exact ⟨.Err x, h, hp.2.2, Or.inr (Or.inr ⟨row, rfl, hp.1, hp.2.1⟩)⟩
+      | noRow => exact ⟨.Err noRows, hq'.2.2 .captureless hs, hnorow hs, Or.inl ⟨rfl, hq.1⟩⟩
+      | failed x =>
+        exact ⟨.Err x, hq'.2.1 .captureless x hs, hfail x hs, Or.inr (Or.inl ⟨x, rfl, rfl⟩)⟩
+  obtain ⟨r, hr, hp⟩ := hr
+  dsimp only [query, read, kmUuidSql, i64Params] at hr
+  unfold get_key_km_uuid
+  step as ⟨c, hc⟩
+  subst c
+  simp only [hr]
+  step as ⟨fmt⟩
+  step as ⟨msg⟩
+  step as ⟨s1, hs1⟩
+  subst s1
+  cases r with
+  | Ok u =>
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) u msg)
+      as ⟨res, hres⟩
+    subst res
+    exact hp
+  | Err x =>
+    obtain ⟨e, he, hre⟩ := hctx.2 x msg hp.1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨res, hres⟩
+    subst res
+    rcases hp.2 with ⟨hs, hroot⟩ | ⟨x', hs, rfl⟩ | ⟨row, hs, hb, hroot⟩
+    · exact Or.inl ⟨hs, hre.trans hroot⟩
+    · exact Or.inr (Or.inl ⟨x, hs, hre⟩)
+    · exact Or.inr (Or.inr ⟨row, hs, hb, hre.trans hroot⟩)
 
 end keystore2.database.KeystoreDB

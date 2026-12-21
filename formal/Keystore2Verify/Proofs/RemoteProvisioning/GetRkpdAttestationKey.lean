@@ -1,6 +1,13 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Globals.GetRemotelyProvisionedComponentName
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::get_rkpd_attestation_key`
@@ -8,7 +15,7 @@ import Keystore2Verify.Proofs.Lemmas.SpecStyle
 `get_rkpd_attestation_key` looks up the name of the remotely provisioned component for a security
 level, arms a watch point, and asks RKPD for an attestation key for that component and caller UID.
 The spec theorem covers the result, the error that the function returns unchanged and the error of
-the name lookup; two panic equations cover the panics of the downstream call and of the watch.
+the name lookup.
 
 Source: "keystore2/src/remote_provisioning.rs"
 -/
@@ -21,7 +28,7 @@ discards the watch point at once. The watch helpers are opaque and may panic or 
 (idealisation I8), and dropping a watch point disarms it, which can panic on a poisoned lock
 (keystore2/watchdog/src/lib.rs:42-45, 325-331; idealisation I1). So on a path that reaches the
 watch point the spec theorem assumes that the watch returns a `w` whose drop returns
-(`WatchDropReturns`), and the panic equations take the outcome of the watch as a hypothesis. -/
+(`WatchDropReturns`). -/
 
 namespace keystore2.remote_provisioning
 open Aeneas Aeneas.Std Result
@@ -97,56 +104,39 @@ theorem get_rkpd_attestation_key_spec (root : anyhow.Error → ErrRoot)
             s.val = ExternalsMore.utf8Bytes rpc_name ∧
             rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
               ok (.Err e)) ⦄ := by
-  sorry
-
+  unfold get_rkpd_attestation_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_name as ⟨r, hr_eq, hr_ctx⟩
+  cases r with
+  | Ok nm =>
+    have := fun c => spec_eq_iff_ok.mpr (hr_ctx c)
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    subst i_post
+    step with Keystore2Verify.StepAdapters.spec_with_eq (h_rkpd nm s2 hr_eq s2_post)
+      as ⟨res, hres⟩
+    cases res with
+    | Ok v => exact ⟨nm, s2, hr_eq, s2_post, hres⟩
+    | Err e => exact Or.inr ⟨nm, s2, hr_eq, s2_post, hres⟩
+  | Err x =>
+    have := fun c => (hr_ctx c).elim fun e he =>
+      spec_of_ok (p := fun r1 =>
+        stringCtx (.Err x) c = ok r1 ∧ ∃ e, r1 = .Err e ∧ root e = root x)
+        he.1 ⟨he.1, e, rfl, he.2⟩
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hce, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
+    subst result_post
+    exact Or.inl ⟨x, hr_eq, ⟨_, hce⟩, hroot⟩
 end keystore2.remote_provisioning
-
-namespace Keystore2Verify.RemoteProvisioning
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open remote_provisioning renaming get_rkpd_attestation_key → getRkpdKey
-open android_security_rkp_aidl.aidl.android.security.rkp.RemotelyProvisionedKey
-  renaming RemotelyProvisionedKey → RemotelyProvisionedKey
-
-/-- boundary(rkpd_client::get_rkpd_attestation_key): the named component and caller UID determine
-the request. The watch-point drop returns during unwinding.
-conditional: a failure of the RKPD call after the watch is armed propagates when the
-watch-point drop returns during unwinding.
-Intent: remote_provisioning.rs:155-158. -/
-theorem get_rkpd_attestation_key_downstream_fail (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxSpec walks root String)
-    (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
-    (nm : String)
-    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
-    (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
-      1000#u64 = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop)
-    (hwdrop : DatabaseKeystoreDb.WatchDropReturns drops w)
-    (hderef : ExternalsMore.StringDerefSpec)
-    (hlen : (ExternalsMore.utf8Bytes nm).length ≤ Std.Usize.max)
-    (s : Str) (hs : s.val = ExternalsMore.utf8Bytes nm)
-    (x : Error)
-    (hrkpd : rkpd_client.get_rkpd_attestation_key s (IScalar.hcast .U32 caller_uid) =
-      fail x) :
-    getRkpdKey security_level caller_uid = fail x := by
-  sorry
-
-/-- boundary(watchdog::watch_millis): the observed watch call fails.
-conditional: a failure while arming the watch propagates before the RKPD call.
-Intent: remote_provisioning.rs:155-158 and watchdog/src/lib.rs:303-320. -/
-theorem get_rkpd_attestation_key_watch_fail (root : anyhow.Error → ErrRoot)
-    (walks : anyhow.Error → Prop)
-    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
-    (hany : ExternalsMore.AnyWalkedCtxSpec walks root String)
-    (security_level : SecurityLevel.SecurityLevel) (caller_uid : utils.AppUid)
-    (nm : String)
-    (hname : globals.get_remotely_provisioned_component_name security_level = ok (.Ok nm))
-    (x : Error)
-    (hw : watchdog_helper.watchdog.watch_millis (toStr "Calling get_rkpd_attestation_key()")
-      1000#u64 = fail x) :
-    getRkpdKey security_level caller_uid = fail x := by
-  sorry

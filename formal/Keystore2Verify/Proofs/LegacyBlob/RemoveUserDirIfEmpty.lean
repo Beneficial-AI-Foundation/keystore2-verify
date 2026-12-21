@@ -1,4 +1,13 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
+import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
+import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::remove_user_dir_if_empty`
@@ -13,7 +22,9 @@ namespace keystore2.legacy_blob.LegacyBlobLoader
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_user_dir_if_empty`**
+
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_user_dir_if_empty`**
 
 boundary(std::fs::remove_dir): the statement pins the path `<root>/user_<user>`
 (`userDirBytes`) and requires only that the removal returns (`CallReturns`); whether the directory
@@ -54,6 +65,41 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
       match result with
       | .Ok _ => ∃ b, r = .Ok b
       | .Err e' => ∃ e, r = .Err e ∧ root e' = root e ⦄ := by
-  sorry
+  obtain ⟨hfmt, hfrom⟩ := hmsg
+  unfold remove_user_dir_if_empty
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr his as ⟨r', hr'⟩
+  subst r'
+  cases r with
+  | Err x =>
+    have := fun s => (hctx.2 x s (hwalk x rfl)).elim fun e h =>
+      Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun res => ∃ e, res = core.result.Result.Err e ∧ root e = root x)
+        h.1 ⟨e, rfl, h.2⟩
+    step; step; step; step
+    subst r1_post
+    step*
+  | Ok b =>
+    have := fun s => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) b s)
+    step; step; step; step
+    subst r1_post
+    cases b
+    · step*
+    · have hps' := hps rfl
+      have hlen' := hlen rfl
+      step
+      subst cf_post
+      simp only [↓reduceIte]
+      step with make_user_path_name_spec pview view hps' self user hlen' as ⟨path, hvp⟩
+      obtain ⟨pp, hpp, hvpp⟩ := hps'.2.2.2.2.1 path
+      have hcr : CallReturns
+          (remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+            path ()) := by
+        unfold remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
+        simp only [hpp, bind_ok]
+        exact hr rfl pp (by rw [hvpp, hvp])
+      step with Keystore2Verify.StepAdapters.retry_callReturns_spec
+        remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
+        Keystore2Verify.ExternalsMore.DropSafe.pathBuf path hcr
+      step*
 
 end keystore2.legacy_blob.LegacyBlobLoader

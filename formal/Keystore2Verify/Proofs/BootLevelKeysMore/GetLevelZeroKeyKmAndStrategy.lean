@@ -1,5 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.BootLevelKeysMore
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::boot_level_keys::get_level_zero_key_km_and_strategy`
@@ -25,6 +31,8 @@ open raw_device.KeyMintDevice renaming get → kmGet, get_or_none → kmGetOrNon
   version → kmVersion
 open rustutils.android.system_properties renaming read → readProperty,
   PropertyWatcherError → PropWatchErr
+
+open Keystore2Verify.StepAdapters (ctx_err_spec)
 
 /-! `get_level_zero_key_km_and_strategy` picks the KeyMint device that protects the level 0 key
 and the strategy that keeps later boot stages from using it. The property
@@ -146,8 +154,148 @@ theorem get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot
           (∃ tee sl2 x, LevelZeroStrongBoxAsked property tee sl2 ∧
             kmGetOrNone sl2 = ok (.Err x) ∧
             WithStringContext (Option raw_device.KeyMintDevice) x e ∧ root e = root x) ⦄ := by
-  sorry
-
+  obtain ⟨r, hlookup, hr⟩ := hlk property hp
+  unfold get_level_zero_key_km_and_strategy
+  step with spec_eq_iff_ok.mpr hlookup as ⟨r', hr'⟩
+  subst hr'
+  cases property with
+  | Err pe =>
+    obtain ⟨e, rfl, hroot⟩ := hr
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
+  | Ok p =>
+    subst hr
+    have := hfmt p rfl
+    have := hstr p rfl
+    cases hbind : p.bind levelStrategyOf with
+    | some ls =>
+      obtain ⟨level, strategy⟩ := ls
+      cases p with
+      | none => simp at hbind
+      | some p0 =>
+        simp only [Option.bind_some] at hbind
+        obtain ⟨r1, hr1, hkeep1⟩ := spec_iff_ok.mp (hget p0 level strategy rfl hbind)
+        step as ⟨cf, hcf⟩
+        subst hcf
+        dsimp only
+        step with spec_eq_iff_ok.mpr hr1 as ⟨r1, h1⟩
+        subst h1
+        step; step
+        step as ⟨s1, hs1⟩
+        subst hs1
+        cases r1 with
+        | Ok dev =>
+          have := fun c => spec_eq_iff_ok.mpr (hkeep1 c)
+          step as ⟨r2, hr2⟩
+          subst hr2
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          step*
+          exact Or.inl ⟨p0, level, rfl, hbind, hr1⟩
+        | Err x =>
+          have := ctx_err_spec hkeep1
+          step as ⟨r2, hce, e, hr2, hroot⟩
+          subst hr2
+          step as ⟨cf1, hcf1⟩
+          subst hcf1
+          have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+          step*
+          subst result_post
+          exact Or.inr (Or.inl ⟨p0, level, strategy, x, rfl, hbind, hr1, ⟨_, hce⟩, hroot⟩)
+    | none =>
+      obtain ⟨sl, hsl, htee_get⟩ := spec_iff_ok.mp (htee p rfl hbind)
+      obtain ⟨r1, hr1, hkeep1, hver1⟩ := spec_iff_ok.mp htee_get
+      step as ⟨cf, hcf⟩
+      subst hcf
+      dsimp only
+      step with spec_eq_iff_ok.mpr hsl as ⟨sl, hsl'⟩
+      subst hsl'
+      step with spec_eq_iff_ok.mpr hr1 as ⟨r1, h1⟩
+      subst h1
+      step; step
+      step as ⟨s1, hs1⟩
+      subst hs1
+      cases r1 with
+      | Err x =>
+        have := ctx_err_spec hkeep1
+        step as ⟨r2, hce, e, hr2, hroot⟩
+        subst hr2
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
+        have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+        step*
+        subst result_post
+        exact Or.inr (Or.inr (Or.inl ⟨p, sl, x, rfl, hbind, hsl, hr1, ⟨_, hce⟩, hroot⟩))
+      | Ok tee =>
+        have := fun c => spec_eq_iff_ok.mpr (hkeep1 c)
+        step as ⟨r2, hr2⟩
+        subst hr2
+        step as ⟨cf1, hcf1⟩
+        subst hcf1
+        obtain ⟨i, hi, _⟩ := spec_iff_ok.mp (hver1 tee rfl)
+        have hprobed : LevelZeroTeeProbed (.Ok p) tee i := ⟨p, sl, rfl, hbind, hsl, hr1, hi⟩
+        have hkm41 : raw_device.KeyMintDevice.KEY_MASTER_V4_1 = 41#i32 := by
+          unfold raw_device.KeyMintDevice.KEY_MASTER_V4_1; rfl
+        step with spec_eq_iff_ok.mpr hi as ⟨i, hi'⟩
+        subst hi'
+        by_cases h41 : 41 ≤ i.val
+        · have h41' : i ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+            rw [hkm41]; scalar_tac
+          simp only [h41', ite_true]
+          exact spec_of_ok rfl (Or.inr (Or.inl ⟨i, hprobed, h41, rfl⟩))
+        · have hlt : i.val < 41 := by omega
+          have h41' : ¬ i ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+            rw [hkm41]; scalar_tac
+          simp only [h41', ite_false]
+          obtain ⟨sl2, hsl2, hsb_get⟩ := spec_iff_ok.mp (hstrongbox tee i hprobed hlt)
+          obtain ⟨r3, hr3, hkeep3, hver3⟩ := spec_iff_ok.mp hsb_get
+          have hsb_asked : LevelZeroStrongBoxAsked (.Ok p) tee sl2 := ⟨i, hprobed, hlt, hsl2⟩
+          step with spec_eq_iff_ok.mpr hsl2 as ⟨sl2, h2⟩
+          subst h2
+          step with spec_eq_iff_ok.mpr hr3 as ⟨r3, h3⟩
+          subst h3
+          step; step
+          step as ⟨s3, hs3⟩
+          subst hs3
+          cases r3 with
+          | Err x =>
+            have := ctx_err_spec hkeep3
+            step as ⟨r4, hce, e, hr4, hroot⟩
+            subst hr4
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+            step*
+            subst result_post
+            exact Or.inr (Or.inr (Or.inr ⟨tee, sl2, x, hsb_asked, hr3, ⟨_, hce⟩, hroot⟩))
+          | Ok opt_sb =>
+            have := fun c => spec_eq_iff_ok.mpr (hkeep3 c)
+            step as ⟨r4, hr4⟩
+            subst hr4
+            step as ⟨cf2, hcf2⟩
+            subst hcf2
+            dsimp only
+            cases opt_sb with
+            | none =>
+              exact spec_of_ok rfl
+                (Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked, Or.inl hr3, rfl⟩)))
+            | some sb =>
+              obtain ⟨j, hj, _⟩ := spec_iff_ok.mp (hver3 sb rfl)
+              step with spec_eq_iff_ok.mpr hj as ⟨j, hj'⟩
+              subst hj'
+              by_cases hj41 : 41 ≤ j.val
+              · have hj' : j ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+                  rw [hkm41]; scalar_tac
+                simp only [hj', ite_true]
+                exact spec_of_ok rfl
+                  (Or.inr (Or.inr (Or.inl ⟨tee, sl2, j, hsb_asked, hr3, hj, hj41, rfl⟩)))
+              · have hj' : ¬ j ≥ raw_device.KeyMintDevice.KEY_MASTER_V4_1 := by
+                  rw [hkm41]; scalar_tac
+                simp only [hj', ite_false]
+                exact spec_of_ok rfl (Or.inr (Or.inr (Or.inr ⟨sl2, hsb_asked,
+                  Or.inr ⟨sb, j, hr3, hj, by omega⟩, rfl⟩)))
 end keystore2.boot_level_keys
 
 namespace Keystore2Verify.BootLevelKeysMore
@@ -177,7 +325,9 @@ theorem get_level_zero_key_km_and_strategy_from_property_get_fails
     (level : SecurityLevel.SecurityLevel) (strategy : boot_level_keys.DenyLaterStrategy)
     (hs : levelStrategyOf p = some (level, strategy)) (x : Error) (hg : kmGet level = fail x) :
     levelZero = fail x := by
-  sorry
+  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  unfold boot_level_keys.get_level_zero_key_km_and_strategy
+  simp [hlookup, hs, hg, core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- boundary(system_properties::read, KeyMintDevice::get): the statement pins the property and the
 outcome of its read, and the outcome of `KeyMintDevice::get` for the level; which device and which
@@ -194,7 +344,9 @@ theorem get_level_zero_key_km_and_strategy_tee_get_fails
     (sl : SecurityLevel.SecurityLevel) (x : Error) (hT : teeLevel = ok sl)
     (hg : kmGet sl = fail x) :
     levelZero = fail x := by
-  sorry
+  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  unfold boot_level_keys.get_level_zero_key_km_and_strategy
+  simp [hlookup, hn, hT, hg, core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- boundary(system_properties::read, KeyMintDevice::get, KeyMintDevice::get_or_none): the
 statement pins the property and the outcome of its read, and the outcomes of `KeyMintDevice::get`
@@ -226,6 +378,15 @@ theorem get_level_zero_key_km_and_strategy_strongbox_get_fails
     (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2) (x : Error)
     (hs : kmGetOrNone sl2 = fail x) :
     levelZero = fail x := by
-  sorry
+  let _ := hgon
+  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  choose fstr hfstr using hArg
+  choose ffmt hffmt using hFmt
+  have hctx := fun s => hCtx.1 (Or.inl rfl) tee s
+  have hkm41 : raw_device.KeyMintDevice.KEY_MASTER_V4_1 = 41#i32 := by
+    unfold raw_device.KeyMintDevice.KEY_MASTER_V4_1; rfl
+  unfold boot_level_keys.get_level_zero_key_km_and_strategy
+  simp [hlookup, hn, hT, hg, hfstr, hffmt, hctx, hv, hkm41, hS, hs, hi,
+    core.hint.must_use, core.result.Result.Insts.CoreOpsTry.branch]
 
 end Keystore2Verify.BootLevelKeysMore

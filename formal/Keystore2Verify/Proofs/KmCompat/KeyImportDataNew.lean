@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KmCompat
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `KeyImportData::new`
@@ -38,6 +44,25 @@ theorem new_spec (code : binder.Status → Std.I32) (key_format : Std.I32)
       | .Err s =>
         key_format ≠ 1#i32 ∧ key_format ≠ 3#i32 ∧
         binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧ code s = (-17)#i32 ⦄ := by
-  sorry
+  unfold new
+  split
+  · step*
+    exact Or.inl rfl
+  · step*
+    exact Or.inr rfl
+  · rename_i h1 h3
+    obtain ⟨_, huf⟩ := hec h1 h3
+    have huf_spec : _ ⦃ (ec : Std.I32) => ec = (-17)#i32 ⦄ :=
+      SpecStyle.spec_eq_iff_ok.mpr huf
+    have hnew_spec :
+        binder.Status.new_service_specific_error (-17)#i32 none ⦃ (s : binder.Status) =>
+          binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧
+            code s = (-17)#i32 ⦄ := by
+      obtain ⟨s, hs, hcode⟩ := hnew h1 h3 (-17)#i32 none (by decide)
+      exact SpecStyle.spec_of_ok hs ⟨hs, hcode⟩
+    step as ⟨ec, hec_eq⟩
+    subst hec_eq
+    step*
+    exact ⟨h1, h3, ‹_›, ‹_›⟩
 
 end keystore2.km_compat.KeyImportData

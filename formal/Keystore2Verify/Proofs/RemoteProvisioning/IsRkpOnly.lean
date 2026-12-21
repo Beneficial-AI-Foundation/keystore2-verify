@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.RemoteProvisioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::remote_provisioning::RemProvState::is_rkp_only`
@@ -15,7 +22,8 @@ open Aeneas Aeneas.Std Result
 open keystore2.rustutils.android.system_properties
 open Keystore2Verify.RemoteProvisioning (propBool)
 
-/-- **Spec theorem for `keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_rkp_only`**
+/-- **Spec theorem for
+`keystore2::remote_provisioning::{keystore2::remote_provisioning::RemProvState}::is_rkp_only`**
 
 boundary(rustutils::android::system_properties::read_bool): the statement pins the property name
 and the default `false` passed to `read_bool`, and the outcome `r` of the read (one read,
@@ -42,6 +50,23 @@ theorem is_rkp_only_spec (self : RemProvState)
         read_bool (toStr "remote_provisioning.tee.rkp_only") false = ok r ∧
         result = propBool r) ∧
       (self.security_level ≠ 1#i32 → self.security_level ≠ 2#i32 → result = false) ⦄ := by
-  sorry
-
+  unfold is_rkp_only
+  dsimp only
+  split
+  · rename_i heq
+    have h2 : self.security_level = 2#i32 := heq
+    have h1 : self.security_level ≠ 1#i32 := by rw [h2]; decide
+    step with Keystore2Verify.StepAdapters.spec_with_eq (h_strongbox h2) as ⟨r, hr⟩
+    exact ⟨fun _ => ⟨r, hr, by cases r <;> rfl⟩, fun h => absurd h h1,
+      fun _ h => absurd h2 h⟩
+  · rename_i heq
+    have h1 : self.security_level = 1#i32 := heq
+    have h2 : self.security_level ≠ 2#i32 := by rw [h1]; decide
+    step with Keystore2Verify.StepAdapters.spec_with_eq (h_tee h1) as ⟨r, hr⟩
+    exact ⟨fun h => absurd h h2, fun _ => ⟨r, hr, by cases r <;> rfl⟩,
+      fun h _ => absurd h1 h⟩
+  · rename_i n2 n1
+    have h2 : self.security_level ≠ 2#i32 := fun h => n2 (by rw [h]; rfl)
+    have h1 : self.security_level ≠ 1#i32 := fun h => n1 (by rw [h]; rfl)
+    step*
 end keystore2.remote_provisioning.RemProvState

@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `KeyParameterValue::get_tag`
@@ -32,6 +38,16 @@ theorem get_tag_spec (self : KeyParameterValue)
     (h : (∀ a, self ≠ .Algorithm a) → (∀ c, self ≠ .EcCurve c) → TagConstantsSpec) :
     get_tag self ⦃ (result : Tag.Tag) =>
       result = tagNum self ⦄ := by
-  sorry
+  unfold get_tag
+  cases self
+  case Algorithm => step*; simp only [tagNum, Tag.Tag.ALGORITHM]
+  case EcCurve => step*; simp only [tagNum, Tag.Tag.EC_CURVE]
+  all_goals
+    have tags := h (by intro a ha; cases ha) (by intro c hc; cases hc)
+    simp only [TagConstantsSpec, Keystore2Verify.ExternalsMore.AidlConstAssumption,
+      ← Keystore2Verify.SpecStyle.spec_eq_iff_ok] at tags
+    casesm* _ ∧ _
+    step as ⟨r, hr⟩
+    simp only [hr, tagNum]
 
 end keystore2.key_parameter.KeyParameterValue

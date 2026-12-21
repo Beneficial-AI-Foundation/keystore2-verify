@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -26,12 +31,10 @@ def HardwareAuthenticatorTypeEqAssumption
       HardwareAuthenticatorType.HardwareAuthenticatorType → Result Bool) : Prop :=
   ∀ a b, ∃ r, eq a b = ok r ∧ (r = true ↔ a = b)
 
-/-- Assumption about an external function: the equality of two `HardwareAuthenticatorType`
-values (register record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-hardwareauthenticatortype-hardwareauthenticatortype-insts-corecmppartialeqhardwareauthenticatortype-eq`).
-It is `HardwareAuthenticatorTypeEqAssumption` at the extracted symbol. Source: the AIDL stand-in
-derives `PartialEq` for this enum (`declare_binder_enum!`, fvs-harness/binder/src/lib.rs:471: the
-equality of the backing `i32`).
+/-- Assumption about an external function: `PartialEq::eq` on two KeyMint AIDL
+`HardwareAuthenticatorType` values. It is `HardwareAuthenticatorTypeEqAssumption` at the extracted
+symbol. Source: the AIDL stand-in derives `PartialEq` for this enum (`declare_binder_enum!`,
+fvs-harness/binder/src/lib.rs:471: the equality of the backing `i32`).
 Domain: every pair of authenticator types; call sites: all translated uses (not restricted). -/
 def HardwareAuthenticatorTypeEqSpec : Prop :=
   HardwareAuthenticatorTypeEqAssumption hatyEq
@@ -76,8 +79,8 @@ abbrev TokenSet : Type :=
 `ks2-ext-std-sync-poison-rwlock-rwlockwriteguard-insts-coreopsderefderefmut-deref-mut`) at the
 token set, with the observation `held` of the set behind a guard now (after a write, the guard
 that `back` gives holds the written set). It is `ExternalsMore.DerefMutAssumption` at the
-extracted symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a reference to
-the protected value, with no check).
+extracted symbol. Source: `std/src/sync/poison/rwlock.rs`, `DerefMut for RwLockWriteGuard` (a
+reference to the protected value, with no check).
 Domain: every write guard of the token set; call sites: all translated uses (not restricted). -/
 def TokenSetWriteDerefMutSpec
     (held : std.sync.poison.rwlock.RwLockWriteGuard TokenSet → TokenSet) : Prop :=
@@ -115,7 +118,8 @@ def TokenReplaceAssumption {S : Type} (view : S → AuthTokenId → Option AuthT
 
 /-- Source: std/src/collections/hash/set.rs, HashSet::replace. The wrapped token compares and
 hashes by user ID, authenticator ID and authenticator type (database/perboot.rs:45-63).
-Domain: the per-boot token set and its identity-indexed membership; call sites: database/perboot.rs:86. -/
+Domain: the per-boot token set and its identity-indexed membership;
+call sites: database/perboot.rs:86. -/
 def TokenReplaceSpec (view : TokenSet → AuthTokenId → Option AuthTokenEntryWrap) : Prop :=
   TokenReplaceAssumption view
     (std.collections.hash.set.HashSet.replace AuthTokenEntryWrap.Insts.CoreCmpEq

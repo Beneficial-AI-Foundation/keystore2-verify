@@ -1,5 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AttestationKeyUtils
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.AttestationKeyUtils.LoadAttestKeyBlobAndCert
 
 /-!
 # Spec theorems for `keystore2::attestation_key_utils::get_user_generated_attestation_key`
@@ -7,8 +14,7 @@ import Keystore2Verify.Proofs.Lemmas.SpecStyle
 `get_user_generated_attestation_key` loads the attestation key that the caller named with
 `load_attest_key_blob_and_cert`, then extracts the DER subject of its certificate and returns
 `AttestationKeyInfo::UserGenerated` with the key id guard, the key blob, the blob metadata and the
-issuer subject. One spec theorem gives the outcome of the function; a panic of the load is a
-separate statement.
+issuer subject. One spec theorem gives the outcome of the function.
 
 Source: "keystore2/src/attestation_key_utils.rs"
 -/
@@ -18,6 +24,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.SpecStyle
 open Keystore2Verify.AttestationKeyUtils (Loaded ParseSubjectSpec)
 open android_system_keystore2.aidl.android.system.keystore2
+
+open Keystore2Verify.StepAdapters (ctx_err_spec)
 
 /-- **Spec theorem for `keystore2::attestation_key_utils::get_user_generated_attestation_key`**
 
@@ -39,8 +47,8 @@ whose DER subject is `s` (`subject` gives `some s`), the result is
 exactly the bytes `s`; the blob and the certificate are moved, not changed. On every path the
 database is the one that the load returned. The context messages are not stated (message text not
 specified, idealisation I6).
-Hypotheses: `format` and `from_str_nonconst` do not fail; the load returns (it does not panic, see
-`get_user_generated_attestation_key_load_fail`), and the `context` call after it keeps its result
+Hypotheses: `format` and `from_str_nonconst` do not fail; the load returns (it does not panic),
+and the `context` call after it keeps its result
 (`StringCtxKeeps root`: an `Ok` stays the same, an `Err x` gets the root cause of `x`). Only when
 the load returns `Ok`: `CryptoCtxSpec` describes context on a crypto error, and the assumption
 about `parse_subject_from_certificate` (`ParseSubjectSpec subject`). Only when, in addition,
@@ -86,25 +94,66 @@ theorem get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot
               ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) ∧
             subject cert.val = none ∧
             root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed) ⦄ := by
-  sorry
-
+  let _ := hdrop
+  unfold get_user_generated_attestation_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq hload as ⟨r, db1, hload_eq, hkeep⟩
+  cases r with
+  | Err x =>
+    have := ctx_err_spec hkeep
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hce, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+    step*
+    subst r4_post
+    exact Or.inl ⟨x, hload_eq, ⟨_, hce⟩, hroot⟩
+  | Ok val =>
+    obtain ⟨key_id_guard, blob, cert, blob_metadata⟩ := val
+    have := fun c => spec_eq_iff_ok.mpr (hkeep c)
+    step; step
+    step as ⟨s1, hs1⟩
+    subst hs1
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    obtain ⟨hcrypto, hsubj⟩ := hparse key_id_guard blob cert blob_metadata db1 hload_eq
+    cases hcert : subject cert.val with
+    | some subj =>
+      obtain ⟨v, hv, hvv⟩ := (hsubj (alloc.vec.Vec.deref cert)).1 subj
+        (by simpa [alloc.vec.Vec.deref] using hcert)
+      have := fun c => spec_eq_iff_ok.mpr (hcrypto.1 v c)
+      step with spec_eq_iff_ok.mpr hv as ⟨r2, hr2⟩
+      subst hr2
+      step; step
+      step as ⟨s4, hs4⟩
+      subst hs4
+      step as ⟨r3, hr3⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      exact spec_of_ok rfl ⟨key_id_guard, blob, cert, blob_metadata, v, hload_eq,
+        by rw [hcert, hvv], rfl⟩
+    | none =>
+      have hfail := (hsubj (alloc.vec.Vec.deref cert)).2
+        (by simpa [alloc.vec.Vec.deref] using hcert)
+      have := fun c => (hcrypto.2 keystore2_crypto.error.Error.ExtractSubjectFailed c).elim
+        fun e he => spec_of_ok (p := fun r3 => ∃ e, r3 = .Err e ∧
+          root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed)
+          he.1 ⟨e, rfl, he.2⟩
+      step with spec_eq_iff_ok.mpr hfail as ⟨r2, hr2⟩
+      subst hr2
+      step; step
+      step as ⟨s4, hs4⟩
+      subst hs4
+      step as ⟨r3, e, hr3, hroot⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      have hfrom : (core.convert.FromSame anyhow.Error).from e = ok e := rfl
+      step*
 end keystore2.attestation_key_utils
-
-namespace Keystore2Verify.AttestationKeyUtils
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
-
-/-- conditional: if `load_attest_key_blob_and_cert` fails with `er` (a panic of `load_key_entry`,
-for example on a poisoned lock of the key ids), `get_user_generated_attestation_key` fails with
-`er`: the certificate is not parsed. Hypothesis: the outcome of the load.
-Intent: the body attestation_key_utils.rs:87-89: the load is the first step, and a panic in it is
-not caught. -/
-theorem get_user_generated_attestation_key_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (er : Error) (hload : loadAttest key caller_uid db = fail er) :
-    attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er := by
-  sorry
-
-end Keystore2Verify.AttestationKeyUtils

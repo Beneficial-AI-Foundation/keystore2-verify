@@ -1,11 +1,28 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.BootLevelKeysMore.DenyLaterStrategy
 import Keystore2Verify.Proofs.BootLevelKeysMore.GetLevelZeroKeyKmAndStrategy
+
+/-!
+# Exported statements for `BootLevelKeysMore`
+
+The statements of `Proofs/BootLevelKeysMore/`, restated with `recall`.
+-/
 
 namespace keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCmpPartialEqDenyLaterStrategy
 open Aeneas Aeneas.Std Result
 
 recall eq_spec (self other : DenyLaterStrategy) :
     eq self other ⦃ (result : Bool) => result = true ↔ self = other ⦄
+
+/-- info: 'keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCmpPartialEqDenyLaterStrategy.eq_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms eq_spec
 
 end keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCmpPartialEqDenyLaterStrategy
 
@@ -14,6 +31,12 @@ open Aeneas Aeneas.Std Result
 
 recall clone_spec (self : DenyLaterStrategy) :
     clone self ⦃ (result : DenyLaterStrategy) => result = self ⦄
+
+/-- info: 'keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCloneClone.clone_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms clone_spec
 
 end keystore2.boot_level_keys.DenyLaterStrategy.Insts.CoreCloneClone
 
@@ -78,6 +101,28 @@ recall get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot)
             kmGetOrNone sl2 = ok (.Err x) ∧
             WithStringContext (Option raw_device.KeyMintDevice) x e ∧ root e = root x) ⦄
 
+/-- info: 'keystore2.boot_level_keys.get_level_zero_key_km_and_strategy_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ lookup_level_zero_km_and_strategy,
+ raw_device.KeyMintDevice,
+ alloc.fmt.format,
+ raw_device.KeyMintDevice.get,
+ raw_device.KeyMintDevice.get_or_none,
+ raw_device.KeyMintDevice.version,
+ core.fmt.Arguments.from_str_nonconst,
+ rustutils.android.system_properties.read,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.result.Result.Insts.AnyhowContext.context,
+ SecurityLevel.SecurityLevel.STRONGBOX,
+ SecurityLevel.SecurityLevel.TRUSTED_ENVIRONMENT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_level_zero_key_km_and_strategy_spec
+
 end keystore2.boot_level_keys
 
 namespace Keystore2Verify.BootLevelKeysMore
@@ -102,6 +147,28 @@ recall get_level_zero_key_km_and_strategy_from_property_get_fails
     (hs : levelStrategyOf p = some (level, strategy)) (x : Error) (hg : kmGet level = fail x) :
     levelZero = fail x
 
+/-- info: 'Keystore2Verify.BootLevelKeysMore.get_level_zero_key_km_and_strategy_from_property_get_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ boot_level_keys.lookup_level_zero_km_and_strategy,
+ raw_device.KeyMintDevice,
+ alloc.fmt.format,
+ raw_device.KeyMintDevice.get,
+ raw_device.KeyMintDevice.get_or_none,
+ raw_device.KeyMintDevice.version,
+ core.fmt.Arguments.from_str_nonconst,
+ rustutils.android.system_properties.read,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.result.Result.Insts.AnyhowContext.context,
+ SecurityLevel.SecurityLevel.STRONGBOX,
+ SecurityLevel.SecurityLevel.TRUSTED_ENVIRONMENT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_level_zero_key_km_and_strategy_from_property_get_fails
+
 recall get_level_zero_key_km_and_strategy_tee_get_fails
     (root : anyhow.Error → ErrRoot) (hlk : LookupLevelZeroContract root)
     (p : Option String) (hp : readProperty boot_level_keys.PROPERTY_NAME = ok (ROk p))
@@ -109,6 +176,28 @@ recall get_level_zero_key_km_and_strategy_tee_get_fails
     (sl : SecurityLevel.SecurityLevel) (x : Error) (hT : teeLevel = ok sl)
     (hg : kmGet sl = fail x) :
     levelZero = fail x
+
+/-- info: 'Keystore2Verify.BootLevelKeysMore.get_level_zero_key_km_and_strategy_tee_get_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ boot_level_keys.lookup_level_zero_km_and_strategy,
+ raw_device.KeyMintDevice,
+ alloc.fmt.format,
+ raw_device.KeyMintDevice.get,
+ raw_device.KeyMintDevice.get_or_none,
+ raw_device.KeyMintDevice.version,
+ core.fmt.Arguments.from_str_nonconst,
+ rustutils.android.system_properties.read,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.result.Result.Insts.AnyhowContext.context,
+ SecurityLevel.SecurityLevel.STRONGBOX,
+ SecurityLevel.SecurityLevel.TRUSTED_ENVIRONMENT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_level_zero_key_km_and_strategy_tee_get_fails
 
 recall get_level_zero_key_km_and_strategy_strongbox_get_fails
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (hFmt : AllocFmtFormatSpec)
@@ -122,6 +211,28 @@ recall get_level_zero_key_km_and_strategy_strongbox_get_fails
     (sl2 : SecurityLevel.SecurityLevel) (hS : strongboxLevel = ok sl2) (x : Error)
     (hs : kmGetOrNone sl2 = fail x) :
     levelZero = fail x
+
+/-- info: 'Keystore2Verify.BootLevelKeysMore.get_level_zero_key_km_and_strategy_strongbox_get_fails' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ boot_level_keys.lookup_level_zero_km_and_strategy,
+ raw_device.KeyMintDevice,
+ alloc.fmt.format,
+ raw_device.KeyMintDevice.get,
+ raw_device.KeyMintDevice.get_or_none,
+ raw_device.KeyMintDevice.version,
+ core.fmt.Arguments.from_str_nonconst,
+ rustutils.android.system_properties.read,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ core.result.Result.Insts.AnyhowContext.context,
+ SecurityLevel.SecurityLevel.STRONGBOX,
+ SecurityLevel.SecurityLevel.TRUSTED_ENVIRONMENT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_level_zero_key_km_and_strategy_strongbox_get_fails
 
 end GetLevelZeroKeyKmAndStrategy
 

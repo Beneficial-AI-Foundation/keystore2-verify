@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::get_or_create_super_key`
@@ -29,7 +36,8 @@ method drops the key `reencrypt_with` that it owns unused; the statements of the
 the premise `ReencryptDropReturns dropsRw reencrypt_with` that this drop returns (it holds for
 `None`, and when another strong reference to the key lives, as at the call super_key.rs:864-870). -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_or_create_super_key`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::get_or_create_super_key`**
 
 boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
@@ -48,10 +56,11 @@ the identifier `DatabaseId(ke.id)` and `reencrypt_with`. If the load returns a k
 extraction returns an error `x`, the function returns an error with the same root cause (no
 context) and `db1`; by the contract of the extraction, the root cause is
 `Error::Rc(VALUE_CORRUPTED)` when the entry has no password-protected blob (`PasswordBlob`), and a
-`keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and `create_super_key(self, db0, user,
-key_type, password, reencrypt_with)` returns `Ok(k)` with the database `db1`, the function returns
-`Ok(k)` and `db1`; the key has the algorithm of `key_type`, an identifier `DatabaseId(id)` and
-`reencrypt_with`. If the creation returns an error `x` with the database `db1`, the function
+`keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and
+`create_super_key(self, db0, user, key_type, password, reencrypt_with)` returns `Ok(k)` with the
+database `db1`, the function returns `Ok(k)` and `db1`; the key has the algorithm of `key_type`,
+an identifier `DatabaseId(id)` and `reencrypt_with`. If the creation returns an error `x` with the
+database `db1`, the function
 returns an error with the root cause of `x` and `db1`. If the load returns an error `x` (new
 database `db1`), the function returns an error with the same root cause (the `?` adds no context)
 and `db1`; in the Rust source this path returns before the extraction.
@@ -103,7 +112,50 @@ theorem get_or_create_super_key_spec (root : anyhow.Error → ErrRoot)
           SuperKeyLoadFailed root db user key_type e db1 ∨
           ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
           NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄ := by
-  sorry
+  let _ := hrw
+  unfold get_or_create_super_key
+  step with Keystore2Verify.StepAdapters.spec_with_eq hload as ⟨rload, db1, hload_eq⟩
+  cases rload with
+  | Err x =>
+    step*
+    subst r2_post
+    left
+    exact ⟨x, hload_eq, by simp_all⟩
+  | Ok opt =>
+    step as ⟨cf, hcf⟩
+    subst hcf
+    cases opt with
+    | none =>
+      obtain ⟨hcr_c, hcr_spec⟩ := hcreate db1 hload_eq
+      step with Keystore2Verify.StepAdapters.spec_with_eq hcr_spec as ⟨rcr, self2, db2, hcr_eq⟩
+      obtain ⟨hself2, hcr_ok⟩ :=
+        hcr_c self db1 user key_type password reencrypt_with rcr self2 db2 hcr_eq
+      cases rcr with
+      | Ok k =>
+        obtain ⟨halg, hid, hrw'⟩ := hcr_ok k rfl
+        exact ⟨hself2, Or.inr ⟨db1, self2, hload_eq, hcr_eq, halg, hid, hrw'⟩⟩
+      | Err x =>
+        exact ⟨hself2, Or.inr (Or.inr ⟨db1, self2, x, hload_eq, hcr_eq, rfl⟩)⟩
+    | some p =>
+      obtain ⟨g, ke⟩ := p
+      obtain ⟨hext_c, _, hext_spec⟩ := hext g ke db1 hload_eq
+      step with Keystore2Verify.StepAdapters.spec_with_eq hext_spec as ⟨rext, hext_eq⟩
+      obtain ⟨hext_ok, hext_err, -⟩ :=
+        hext_c key_type.algorithm ke password reencrypt_with rext hext_eq
+      cases rext with
+      | Ok k =>
+        obtain ⟨_, hview⟩ := hext_ok k rfl
+        step*
+        left
+        refine ⟨g, ke, hload_eq, ?_, ?_⟩ <;> simp_all
+      | Err x =>
+        obtain ⟨_, hnpb, hpb⟩ := hext_err x rfl
+        step*
+        subst r2_post
+        have hx : v = x := by simp_all
+        subst hx
+        right; left
+        exact ⟨g, ke, v, hload_eq, hext_eq, rfl, hnpb, hpb⟩
 
 end keystore2.super_key.SuperKeyManager
 
@@ -132,7 +184,9 @@ theorem SuperKeyManager_get_or_create_super_key_load_fails
     (hload : database.KeystoreDB.load_super_key db key_type user = fail er) :
     super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
       reencrypt_with = fail er := by
-  sorry
+  let _ := hrw
+  unfold super_key.SuperKeyManager.get_or_create_super_key
+  simp [hload]
 
 /-- boundary(KeystoreDB::load_super_key): the statement pins the arguments `key_type` and `user`
 and the outcome of the load.
@@ -154,6 +208,7 @@ theorem SuperKeyManager_get_or_create_super_key_create_fails
       reencrypt_with = fail er) :
     super_key.SuperKeyManager.get_or_create_super_key self db user key_type password
       reencrypt_with = fail er := by
-  sorry
+  unfold super_key.SuperKeyManager.get_or_create_super_key
+  simp [hload, core.result.Result.Insts.CoreOpsTry.branch, hcreate]
 
 end Keystore2Verify.SuperKey

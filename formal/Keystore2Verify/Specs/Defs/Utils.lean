@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 import Keystore2Verify.Specs.Defs.Globals
@@ -86,9 +91,13 @@ def MultiuserGetUserIdSpec : Prop :=
 exception code. These accessors and enum constructors are opaque in the extraction
 (fvs-harness/binder/src/lib.rs:55-72, error.rs:204-216). -/
 structure BinderStatusReads where
+  /-- Exception code reported by `Status::exception_code`. -/
   exceptionCode : binder.Status → binder.ExceptionCode
+  /-- Signed integer discriminant of a `binder::ExceptionCode`. -/
   discriminant : binder.ExceptionCode → Int
+  /-- Service-specific error code reported by `Status::service_specific_error`. -/
   serviceSpecificError : binder.Status → Std.I32
+  /-- Transaction status code reported by `Status::transaction_error`. -/
   transactionError : binder.Status → binder.StatusCode
 
 /-- Keystore2's projection of one failed Binder status. SERVICE_SPECIFIC is -8 and
@@ -102,13 +111,15 @@ def BinderStatusReads.failure (reads : BinderStatusReads) (s : binder.Status) : 
 /-- The shape of the keystore2 contract for the failed Boolean Binder result at utils.rs:236.
 Domain: every failed status of this result type; call sites: utils.rs:236. -/
 def MapBinderStatusAssumption (reads : BinderStatusReads)
-    (mapStatus : core.result.Result Bool binder.Status → Result (core.result.Result Bool error.Error)) :
+    (mapStatus : core.result.Result Bool binder.Status →
+      Result (core.result.Result Bool error.Error)) :
     Prop := ∀ s, mapStatus (.Err s) = ok (.Err (reads.failure s))
 
 /-- Unproved assumption about keystore2 code: `error::map_binder_status` (error.rs:204-216,
 record `ks2-ext-error-map-binder-status`). It observes the exception code of the failed status
 before choosing which status accessor supplies its detail.
-Intent: the doc comment at error.rs:201-203 requires preservation of the exception and service detail.
+Intent: the doc comment at error.rs:201-203 requires preservation of the exception and service
+detail.
 Domain: every failed Boolean permission check; call sites: utils.rs:236. -/
 def MapBinderStatusContract (reads : BinderStatusReads) : Prop :=
   MapBinderStatusAssumption reads (error.map_binder_status (T := Bool))
@@ -164,7 +175,8 @@ Intent: utils.rs:185-187, 195-197, 205-209, 217-218; utils/tests.rs:20-29.
 Domain: runs that return; call sites: utils.rs:189, 199, 211, 220. -/
 def CheckAndroidPermissionContract (root : anyhow.Error → ErrRoot) (reads : BinderStatusReads)
     (answer : Str → PermAnswer) : Prop :=
-  MapBinderStatusContract reads ∧ CheckAndroidPermissionAssumption root reads answer utils.check_android_permission
+  MapBinderStatusContract reads ∧
+    CheckAndroidPermissionAssumption root reads answer utils.check_android_permission
 
 /-! ## Iterator adapters
 
@@ -206,8 +218,9 @@ def MapNextAssumption {A B F : Type}
       ∃ m', next m = ok (none, m') ∧ src m' = i' ∧ fn m' = fn m)
 
 /-- Closed instance of `MapDefaultAssumption` at the extracted `Iterator::map`. Record id
-`ks2-ext-core-iter-traits-iterator-iterator-map-default`. Source: `core/src/iter/traits/iterator.rs`,
-`Iterator::map` (`Map::new(self, f)`, which stores the iterator and the closure).
+`ks2-ext-core-iter-traits-iterator-iterator-map-default`. Source:
+`core/src/iter/traits/iterator.rs`, `Iterator::map` (`Map::new(self, f)`, which stores the iterator
+and the closure).
 Domain: the `Vec` iterator as source, every closure; call sites: all translated uses (not
 restricted). -/
 def MapDefaultSpec {A B F : Type} (fnInst : FnMut F A B)
@@ -240,15 +253,15 @@ def FlatMapDefaultAssumption {A U F M : Type}
 /-- The shape of the assumption about an external function, over `FlatMap::next` (`next`) with the
 outer closure `call` and the `next` of the inner iterator (`innerNext`). While the adapter has an
 inner iterator `j` (`front m = some j`), a step returns the next item of `j`; when `j` is
-exhausted and the drop of its resulting state returns, the adapter goes on as if it had no inner iterator. While it has none, it
-takes the next element of the source and calls the closure, which gives the new inner iterator; at
-the end of the source it returns `None`, with no inner iterator and the exhausted source, in a
-`valid` state, so a later step returns `None` again (the adapter over a `Vec` iterator is fused). A
-failure of the inner `next` or of the closure is the failure of the step. Everything is said only
-for `valid` states: a step from a `valid` state that does not end the iteration leads to `valid`
-states. Source: `core/src/iter/adapters/flatten.rs`, `FlattenCompat::next` (the general
-implementation; the specialisation for inner iterators of at most one item does not apply to the
-closed instance).
+exhausted and the drop of its resulting state returns, the adapter goes on as if it had no inner
+iterator. While it has none, it takes the next element of the source and calls the closure, which
+gives the new inner iterator; at the end of the source it returns `None`, with no inner iterator
+and the exhausted source, in a `valid` state, so a later step returns `None` again (the adapter
+over a `Vec` iterator is fused). A failure of the inner `next` or of the closure is the failure of
+the step. Everything is said only for `valid` states: a step from a `valid` state that does not end
+the iteration leads to `valid` states. Source: `core/src/iter/adapters/flatten.rs`,
+`FlattenCompat::next` (the general implementation; the specialisation for inner iterators of at
+most one item does not apply to the closed instance).
 Domain: the closed instance `FlatMapNextSpec`; call sites: utils.rs:257. -/
 def FlatMapNextAssumption {A U F B M : Type}
     (src : M → into_iter.IntoIter A)
@@ -385,9 +398,7 @@ def ApcCompatCodesSpec : Prop :=
     ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.CANCELLED 1#i32 ∧
     ExternalsMore.AidlConstAssumption ResponseCode.ResponseCode.ABORTED 2#i32
 
-/-- Assumption about two external constants of the APC interface `IProtectedConfirmation` (records
-`ks2-ext-android-security-apc-aidl-android-security-apc-iprotectedconfirmation-flag-ui-option-inverted`,
-`ks2-ext-android-security-apc-aidl-android-security-apc-iprotectedconfirmation-flag-ui-option-magnified`):
+/-- Assumption about two external constants of the APC AIDL interface `IProtectedConfirmation`:
 `FLAG_UI_OPTION_INVERTED` is 1 and `FLAG_UI_OPTION_MAGNIFIED` is 2. Each is
 `ExternalsMore.AidlConstAssumption` at the extracted constant. Source:
 keystore2/aidl/android/security/apc/IProtectedConfirmation.aidl:28, 33 and the stand-in
@@ -401,7 +412,9 @@ def UiOptionFlagsSpec : Prop :=
 (utils.rs:824-866): the calling thread's nice value (in Linux's `[-20, 19]` range) and
 thread-local `errno`. -/
 structure ThreadPrioState where
+  /-- Calling thread's scheduling nice value (in Linux's `[-20, 19]` range). -/
   nice : Int
+  /-- Calling thread's thread-local `errno` value. -/
   errno : Std.I32
 deriving DecidableEq
 
@@ -423,9 +436,9 @@ def EnvNiceUnchanged (a b : ThreadPrioState) : Prop :=
    may change this thread's nice value between entry and the libc call (utils.rs:871-872), so
    `s1.nice` is the value at the libc call, also in `[-20, 19]`, and can differ from `s0.nice`;
    `EnvNiceUnchanged s0 s1` states that no such change happened;
-3. `libc::getpriority(PRIO_PROCESS, 0)` runs on `s1`, leaving `nice` unchanged (`s2.nice = s1.nice`),
-   and either succeeds (`s2.errno = 0`, `r.val = s1.nice`, admitting `r = -1`) or fails
-   (`s2.errno ≠ 0`, `r = -1`);
+3. `libc::getpriority(PRIO_PROCESS, 0)` runs on `s1`, leaving `nice` unchanged
+   (`s2.nice = s1.nice`), and either succeeds (`s2.errno = 0`, `r.val = s1.nice`, admitting
+   `r = -1`) or fails (`s2.errno ≠ 0`, `r = -1`);
 4. `errno_read` reads `e = s2.errno` after step 3 (`errno` is thread-local, so no other actor
    changes it). -/
 structure GetpriorityTrace (s0 s1 s2 : ThreadPrioState) (r e : Std.I32) : Prop where
@@ -482,10 +495,10 @@ theorem SetpriorityTrace.fail_nice_eq_entry_of_no_env {s0 s1 s2 : ThreadPrioStat
   · exact absurd h0 (by decide)
   · exact hnice.trans hq
 
-/-- Sequential composition of a successful `setpriority` trace followed by a successful `getpriority`
-trace starting from the `setpriority` post-state `s2` on the same `ThreadPrioState` carrier, when
-no other actor changes the nice value between `s2` and the `getpriority` libc call `g1`
-(`EnvNiceUnchanged s2 g1`): the subsequent `getpriority` returns `clampNice prio.val` within
+/-- Sequential composition of a successful `setpriority` trace followed by a successful
+`getpriority` trace starting from the `setpriority` post-state `s2` on the same `ThreadPrioState`
+carrier, when no other actor changes the nice value between `s2` and the `getpriority` libc call
+`g1` (`EnvNiceUnchanged s2 g1`): the subsequent `getpriority` returns `clampNice prio.val` within
 `[-20, 19]`.
 This composes traces, not two closed `utils.getpriority` calls in one interpretation:
 `utils.getpriority` is a nullary constant of the translation, so two returning closed calls with
@@ -513,11 +526,10 @@ theorem SetpriorityTrace.then_getpriority {s0 s1 s2 g1 g2 : ThreadPrioState}
 /-- Open single-call assumption for `utils::getpriority` (utils.rs:837-850, Linux
 `getpriority(2)`): for one call, it ties the operations `clearFn` (`utils::errno_clear`),
 `prioConst` (`libc::PRIO_PROCESS`), `getFn` (`libc::getpriority`) and `readFn`
-(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`, which separates a change of the nice value by another actor
-before the libc call (`s1.nice ≠ s0.nice`) from the value that the libc call reads. The operations
-are parameters, so
-separate calls can be described with separate functions. The closed `GetprioritySpec` fixes these
-parameters to the extracted symbols.
+(`utils::errno_read`) to `GetpriorityTrace s0 s1 s2 r e`, which separates a change of the nice
+value by another actor before the libc call (`s1.nice ≠ s0.nice`) from the value that the libc
+call reads. The operations are parameters, so separate calls can be described with separate
+functions. The closed `GetprioritySpec` fixes these parameters to the extracted symbols.
 Domain: Linux/Android calling-thread calls in `utils::getpriority` (utils.rs:837-850) with nice
 values in `[-20, 19]`, where another thread or process may change this thread's nice value
 between wrapper entry and the libc call (`s0` to `s1`, utils.rs:871-872) and thread-local `errno`

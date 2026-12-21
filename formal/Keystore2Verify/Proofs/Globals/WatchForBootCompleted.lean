@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::watch_for_boot_completed`
@@ -24,6 +31,7 @@ and `keystore2/src/globals.rs:487: Failed to wait for sys.boot_completed`; they 
 namespace keystore2.globals
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Globals
+open Keystore2Verify.SpecStyle Keystore2Verify.StepAdapters
 open keystore2.rustutils.android.system_properties
 
 /-- **Spec theorem for `keystore2::globals::watch_for_boot_completed`**
@@ -65,6 +73,54 @@ theorem watch_for_boot_completed_spec (root : anyhow.Error → ErrRoot)
           ((∃ x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Err x)) ∨
             ∃ w w' x, PropertyWatcher.new (toStr "sys.boot_completed") = ok (.Ok w) ∧
               PropertyWatcher.wait_for_value w (toStr "1") none = ok (.Err x, w')) ⦄ := by
-  sorry
+  unfold watch_for_boot_completed
+  step with spec_with_eq h_new as ⟨r, hr⟩
+  step*
+  cases r with
+  | Err x =>
+    have herr1 := (hctx1.2 x s1).elim fun e ⟨he, hroot⟩ =>
+      spec_of_ok (p := fun r => ∃ e, r = core.result.Result.Err e ∧ root e = ErrRoot.other)
+        he ⟨e, rfl, hroot⟩
+    step as ⟨r1, e, hr1, hroot⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    step*
+    · exact e
+    · rfl
+    · subst result_post
+      exact ⟨hroot, Or.inl ⟨x, hr⟩⟩
+  | Ok w =>
+    have hok1 : _ ⦃ (r1 : core.result.Result PropertyWatcher anyhow.Error) => r1 = .Ok w ⦄ :=
+      spec_eq_iff_ok.mpr (hctx1.1 w s1)
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    obtain ⟨hwait_spec, hctx2⟩ := h_wait w hr
+    step with spec_with_eq hwait_spec as ⟨r2, w', hr2⟩
+    step*
+    cases r2 with
+    | Ok u =>
+      have hok2 : _ ⦃ (r3 : core.result.Result Unit anyhow.Error) => r3 = .Ok u ⦄ :=
+        spec_eq_iff_ok.mpr (hctx2.1 u s3)
+      step as ⟨r3, hr3⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      step*
+    | Err x =>
+      have herr2 := (hctx2.2 x s3).elim fun e ⟨he, hroot⟩ =>
+        spec_of_ok (p := fun r => ∃ e, r = core.result.Result.Err e ∧ root e = ErrRoot.other)
+          he ⟨e, rfl, hroot⟩
+      step as ⟨r3, e, hr3, hroot⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      step*
+      · exact e
+      · rfl
+      · subst result_post
+        exact ⟨hroot, Or.inr ⟨w, w', x, hr, hr2⟩⟩
 
 end keystore2.globals

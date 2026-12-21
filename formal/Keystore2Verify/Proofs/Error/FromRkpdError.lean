@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::error::Error::from` (`rkpd_client::Error`)
@@ -14,8 +20,10 @@ Source: "keystore2/src/error.rs"
 namespace keystore2.error.Error.Insts.CoreConvertFromError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals
+open android_system_keystore2.aidl.android.system.keystore2
 
-/-- **Spec theorem for `keystore2::error::{impl core::convert::From<rkpd_client::Error> for keystore2::error::Error}::from`**
+/-- **Spec theorem for `keystore2::error::{impl core::convert::From<rkpd_client::Error> for
+keystore2::error::Error}::from`**
 
 conditional: `Error::from` maps `RequestCancelled`, `GetRegistrationFailed` and
 `RetryableTimeout` to `Rc OUT_OF_KEYS_TRANSIENT_ERROR`, the code 25. It maps `GetKeyFailed e` by
@@ -66,6 +74,63 @@ theorem from_spec (e : rkpd_client.Error)
       (e = .StoreUpgradedKeyFailed ∨ e = .Timeout → result = .Rc 4#i32) ∧
       (∀ s, e = .BinderTransaction s → result = .BinderTransaction s) ∧
       (e = .TooManyConcurrentOperations → result = .Rc 18#i32) ⦄ := by
-  sorry
+  unfold «from»
+  cases e with
+  | RequestCancelled =>
+    have hc := h_codes (Or.inl rfl)
+    rw [hc.2.2.2.2.2.1]; simp
+  | GetRegistrationFailed =>
+    have hc := h_codes (Or.inr (Or.inl rfl))
+    rw [hc.2.2.2.2.2.1]; simp
+  | RetryableTimeout =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inl rfl)))
+    rw [hc.2.2.2.2.2.1]; simp
+  | StoreUpgradedKeyFailed =>
+    simp [ResponseCode.ResponseCode.SYSTEM_ERROR]
+  | Timeout =>
+    simp [ResponseCode.ResponseCode.SYSTEM_ERROR]
+  | BinderTransaction s =>
+    simp
+  | TooManyConcurrentOperations =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+    rw [hc.2.1]; simp
+  | GetKeyFailed e1 =>
+    have hc := h_codes (Or.inr (Or.inr (Or.inr (Or.inr ⟨e1, rfl⟩))))
+    dsimp only
+    split
+    · rw [hc.2.2.2.2.2.1]; step*; simp +decide
+    · rw [hc.2.2.2.2.2.2]; step*; simp +decide
+    · rw [hc.2.2.2.2.1]; step*; simp +decide
+    · rw [hc.2.2.2.1]; step*; simp +decide
+    · rename_i h1 h5 h3 h2
+      have h1' : e1 ≠ 1#i8 := h1
+      have h5' : e1 ≠ 5#i8 := h5
+      have h3' : e1 ≠ 3#i8 := h3
+      have h2' : e1 ≠ 2#i8 := h2
+      obtain ⟨hcmp, hlog1⟩ := h_log e1 rfl h1' h2' h3' h5'
+      step with Keystore2Verify.StepAdapters.spec_with_eq
+        (Keystore2Verify.StepAdapters.le_level_spec hcmp _ _) as ⟨b, hb⟩
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [hc.2.2.2.2.2.1]
+        simp [h1', h2', h3', h5']
+      · simp only [↓reduceIte]
+        obtain ⟨hmax, hlog2⟩ := hlog1 hb
+        step with Keystore2Verify.StepAdapters.spec_with_eq
+          (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
+        have hloc := hlog2 lf hlf
+        step with Keystore2Verify.StepAdapters.spec_with_eq
+          (Keystore2Verify.StepAdapters.le_level_spec hcmp _ _) as ⟨b1, hb1⟩
+        cases b1
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [hc.2.2.2.2.2.1]
+          simp [h1', h2', h3', h5']
+        · simp only [↓reduceIte]
+          obtain ⟨hl, hp⟩ := hloc hb1
+          have := Keystore2Verify.StepAdapters.loc_spec hl
+          have := Keystore2Verify.StepAdapters.private_log_spec hp
+          step*
+          rw [hc.2.2.2.2.2.1]
+          simp [h1', h2', h3', h5']
 
 end keystore2.error.Error.Insts.CoreConvertFromError

@@ -1,3 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -49,7 +56,20 @@ theorem check_device_attestation_permissions_spec (root : anyhow.Error → ErrRo
       | .Err e => permOutcome reads (error.Error.Km c)
           (answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE")) =
           some (root e) ⦄ := by
-  sorry
+  unfold check_device_attestation_permissions
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hc as ⟨c', hc'⟩
+  subst hc'
+  step with Keystore2Verify.StepAdapters.spec_with_eq hcall as ⟨r, hr⟩
+  have hout := hperm.2 _ _ _ hr
+  cases h : answer (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") with
+  | granted =>
+    simp only [h, permOutcome] at hout
+    subst r
+    rfl
+  | denied | noController | failed =>
+    simp only [h, permOutcome] at hout
+    obtain ⟨e, rfl, he⟩ := hout
+    simp only [permOutcome, he]
 
 end keystore2.utils
 
@@ -75,6 +95,6 @@ theorem check_device_attestation_permissions_fail (c : ErrorCode.ErrorCode)
     (hcall : utils.check_android_permission
       (toStr "android.permission.READ_PRIVILEGED_PHONE_STATE") (error.Error.Km c) = fail x) :
     utils.check_device_attestation_permissions = fail x := by
-  sorry
+  simp [keystore2.utils.check_device_attestation_permissions, hc, hcall]
 
 end Keystore2Verify.Utils

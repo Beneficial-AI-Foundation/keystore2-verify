@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.LegacyBlob
+import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::legacy_blob::LegacyBlobLoader::has_super_key`
@@ -13,7 +20,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open std.path.Path renaming is_file → pathIsFile
 
-/-- **Spec theorem for `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::has_super_key`**
+/-- **Spec theorem for
+`keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::has_super_key`**
 
 boundary(std::path::Path::is_file): the statement pins the path
 `<root>/user_<user>/.masterkey` (`superKeyFileBytes`) and the outcome `b` of `is_file`; whether
@@ -33,6 +41,11 @@ theorem has_super_key_spec (pview : std.path.Path → List Std.U8)
     (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄ := by
-  sorry
+  have hderef := hps.2.2.2.1
+  unfold has_super_key
+  step with make_super_key_filename_spec pview view hps self user hlen as ⟨pb, hpb⟩
+  step with Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hderef pb) as ⟨p, hp⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hf p (by rw [hp, hpb]))
+  exact result_post
 
 end keystore2.legacy_blob.LegacyBlobLoader

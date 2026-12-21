@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 
 /-!
@@ -48,21 +53,32 @@ invocation of `structured_log!` at audit_log.rs:75 only. It does not state that 
 or deliver the event unchanged; for example, security logging may be disabled, or `liblog` may
 reject or alter a field. -/
 structure AuditJob where
+  /-- Unique identifier of this enqueue occurrence. -/
   id : Nat
+  /-- Log buffer targeted by the `structured_log!` invocation. -/
   target : AuditLogTarget
+  /-- Audit event fields passed to `structured_log!`. -/
   event : AuditEvent
+  /-- Number of `structured_log!` invocations executed by the worker for this job. -/
   structuredLogCalls : Nat
+  /-- Whether the worker discards the value returned by `structured_log!`. -/
   discardsMacroResult : Bool
 
 /-- One dynamic call of `log_key_event` (audit_log.rs:70-77): its arguments `tag`, `key`,
 `calling_app` and `success`, its outcome (it returns or fails), and the list of jobs that it pushed
 onto `LOGS_HANDLER`'s low-priority queue (audit_log.rs:73-76). -/
 structure AuditInvocation where
+  /-- Event tag passed to `log_key_event`. -/
   tag : Std.U32
+  /-- Key descriptor passed to `log_key_event`. -/
   key : KeyDescriptor.KeyDescriptor
+  /-- Calling application UID passed to `log_key_event`. -/
   calling_app : Std.U32
+  /-- Outcome flag passed to `log_key_event`. -/
   success : Bool
+  /-- Result of executing this `log_key_event` call. -/
   outcome : Result Unit
+  /-- Jobs pushed onto `LOGS_HANDLER`'s low-priority queue by this call. -/
   enqueued : List AuditJob
 
 /-- Occurrence observation of the dynamic calls of `log_key_event` on `LOGS_HANDLER`'s
@@ -73,7 +89,9 @@ records the job identifiers already created before the call `occ` starts. Becaus
 concurrently enqueue or drain jobs, this observes only each call's own enqueue and imposes no
 concrete queue post-state or delivery guarantee. -/
 structure AuditEnqueueObs where
+  /-- Recorded arguments, outcome, and enqueued jobs for call index `occ`, if any. -/
   invocation : Nat → Option AuditInvocation
+  /-- Job identifiers already created before call index `occ` starts. -/
   seenBefore : Nat → Nat → Prop
 
 /-- The call `occ` of `obs` is a call of `log_key_event` with the arguments `tag`, `key`,

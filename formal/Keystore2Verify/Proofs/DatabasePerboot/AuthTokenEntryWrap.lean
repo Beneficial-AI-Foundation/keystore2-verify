@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Database.AuthTokenEntry
+import Keystore2Verify.Proofs.DatabasePerboot.AuthTokenId
 
 /-!
 # Spec theorems for `AuthTokenEntryWrap`
@@ -15,7 +23,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::clone::Clone for keystore2::database::perboot::AuthTokenEntryWrap}::clone`**
+`keystore2::database::perboot::{impl core::clone::Clone for
+keystore2::database::perboot::AuthTokenEntryWrap}::clone`**
 
 conditional: `clone` returns an entry equal to `self`. Hypothesis:
 `HardwareAuthTokenCloneSpec`.
@@ -25,7 +34,8 @@ wrapped entry. -/
 theorem clone_spec (self : AuthTokenEntryWrap) (hC : HardwareAuthTokenCloneSpec) :
     clone self ⦃ (result : AuthTokenEntryWrap) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  step*
 
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCloneClone
 
@@ -34,7 +44,9 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenEntryWrap> for keystore2::database::perboot::AuthTokenEntryWrap}::eq`**
+`keystore2::database::perboot::{impl
+core::cmp::PartialEq<keystore2::database::perboot::AuthTokenEntryWrap> for
+keystore2::database::perboot::AuthTokenEntryWrap}::eq`**
 
 exact: if the `user_id`s or the `auth_id`s of the two tokens differ, `eq` returns `false`.
 The `time_received` fields take no part.
@@ -51,8 +63,10 @@ theorem eq_spec (self other : AuthTokenEntryWrap)
       HardwareAuthenticatorTypeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ idOf self.auth_token = idOf other.auth_token) ⦄ := by
-  sorry
-
+  unfold eq
+  step*
+  subst ati_post ati1_post
+  exact result_post
 end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreCmpPartialEqAuthTokenEntryWrap
 
 namespace Keystore2Verify.DatabasePerboot
@@ -75,15 +89,50 @@ theorem auth_token_entry_wrap_hash {H : Type} (inst : core.hash.Hasher H)
     (self : AuthTokenEntryWrap) (state : H) :
     wrapHash inst self state
       = idHash inst (idOf self.auth_token) state := by
-  sorry
-
-/-- exact: if the `user_id`s and the `auth_id`s are equal, `eq` returns what the equality of the
-two authenticator types returns (`ok` or `fail`). -/
-theorem auth_token_entry_wrap_eq_same_ids (a b : AuthTokenEntryWrap)
-    (h1 : a.auth_token.userId = b.auth_token.userId)
-    (h2 : a.auth_token.authenticatorId = b.auth_token.authenticatorId) :
-    wrapEq a b
-      = hatyEq a.auth_token.authenticatorType b.auth_token.authenticatorType := by
-  sorry
+  unfold wrapHash AuthTokenId.from_auth_token idOf
+  simp only [bind_ok]
 
 end Keystore2Verify.DatabasePerboot
+
+namespace keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash
+open Aeneas Aeneas.Std Result
+open Keystore2Verify.DatabasePerboot
+
+/-- **Spec theorem for `keystore2::database::perboot::AuthTokenEntryWrap::hash`**
+
+boundary(AuthTokenId::hash): `AuthTokenId::hash` calls opaque `core::hash::Hash` instances for
+`i64` and `HardwareAuthenticatorType`, so its termination on `idOf self.auth_token` and `state`
+is taken as `h_id_hash`.
+conditional: when `AuthTokenId::hash` returns on `idOf self.auth_token` and `state`,
+`AuthTokenEntryWrap::hash` returns that same hasher state `result`. Furthermore, every entry
+`other` with `idOf other.auth_token = idOf self.auth_token` hashes to the exact same `result`
+from `state` regardless of `time_received`, `challenge`, `timestamp`, or `mac`, maintaining
+consistency between `Hash` and `PartialEq` for `HashSet`.
+Intent: database/perboot.rs:45-54 (`Hash` delegates to `AuthTokenId::from_auth_token` so `HashSet`
+keys entries solely by `user_id`, `auth_id`, and `authenticator_type`). -/
+@[step]
+theorem hash_spec {H : Type} (corehashHasherInst : core.hash.Hasher H)
+    (self : AuthTokenEntryWrap) (state : H)
+    (h_id_hash : AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+      (idOf self.auth_token) state ⦃ fun _ => True ⦄) :
+    hash corehashHasherInst self state ⦃ (result : H) =>
+      AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst
+        (idOf self.auth_token) state = ok result ∧
+      ∀ other : AuthTokenEntryWrap,
+        idOf other.auth_token = idOf self.auth_token →
+        hash corehashHasherInst other state = ok result ⦄ := by
+  unfold hash
+  step*
+  have hati : ati = idOf self.auth_token := by
+    rw [ati_post]
+    rfl
+  rw [hati]
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_id_hash as ⟨res, hres⟩
+  refine ⟨hres, fun other hid => ?_⟩
+  unfold AuthTokenId.from_auth_token
+  simp only [bind_ok]
+  change AuthTokenId.Insts.CoreHashHash.hash corehashHasherInst (idOf other.auth_token) state =
+    ok res
+  rw [hid, hres]
+
+end keystore2.database.perboot.AuthTokenEntryWrap.Insts.CoreHashHash

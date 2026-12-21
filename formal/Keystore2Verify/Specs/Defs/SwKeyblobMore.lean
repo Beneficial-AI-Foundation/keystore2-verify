@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SwKeyblob
 
 /-!
@@ -19,10 +24,8 @@ Domain: every two KeyMint parameters; call sites: all translated uses (not restr
 def KeyParameterEqAssumption (eq : KeyParam → KeyParam → Result Bool) : Prop :=
   ∀ x y, ∃ r, eq x y = ok r ∧ (r = true ↔ x = y)
 
-/-- Assumption about an external function: the equality of two `KeyParameter` values (register
-record
-`ks2-ext-android-hardware-security-keymint-aidl-android-hardware-security-keymint-keyparameter-keyparameter-insts-corecmppartialeqkeyparameter-eq`).
-It is `KeyParameterEqAssumption` at the extracted symbol. Source: the AIDL stand-in derives
+/-- Assumption about an external function: `PartialEq::eq` on two KeyMint AIDL `KeyParameter`
+values. It is `KeyParameterEqAssumption` at the extracted symbol. Source: the AIDL stand-in derives
 `PartialEq` for `KeyParameter`, and a derived equality compares each field (the tag, an `i32`,
 and the value, a union of integers, booleans, AIDL enums and byte vectors, compared variant and
 payload).

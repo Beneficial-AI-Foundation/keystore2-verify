@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Globals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::globals::get_remotely_provisioned_component_name`
@@ -27,6 +34,7 @@ level; it is not specified (idealisation I6). -/
 namespace keystore2.globals
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals
+open Keystore2Verify.SpecStyle Keystore2Verify.StepAdapters
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 
 /-- **Spec theorem for `keystore2::globals::get_remotely_provisioned_component_name`**
@@ -93,6 +101,129 @@ theorem get_remotely_provisioned_component_name_spec (root : anyhow.Error → Er
           (∃ (n : String) (s1 : Str) (st : binder.StatusCode),
             rpcInstanceName security_level = some n ∧ s1.val = ExternalsMore.utf8Bytes n ∧
             binder.is_declared s1 = ok (.Err st) ∧ root e = ErrRoot.other) ⦄ := by
-  sorry
+  unfold get_remotely_provisioned_component_name
+  open android_hardware_security_rkp.aidl.android.hardware.security.keymint in
+  unfold IRemotelyProvisionedComponent.IRemotelyProvisionedComponent.get_descriptor.default
+  simp only [bind_ok]
+  split
+  · have hrpc : rpcInstanceName 1#i32 = some (rpcDescriptor ++ "/default") := by
+      simp [rpcInstanceName]
+    obtain ⟨hto, hpush, hderef⟩ := h_name (rpcDescriptor ++ "/default") hrpc
+    have hlen :
+        (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/default")).length ≤ Std.Usize.max := by
+      have : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/default")).length = 71 := by decide
+      scalar_tac
+    step as ⟨name0, hname0⟩
+    subst hname0
+    step as ⟨name1, hname1⟩
+    subst hname1
+    step as ⟨s, hs_val⟩
+    · exact hlen
+    step with spec_with_eq (h_decl (rpcDescriptor ++ "/default") hrpc s hs_val) as ⟨r, hr⟩
+    cases r with
+    | Ok val =>
+      step as ⟨cf, hcf⟩
+      subst hcf
+      obtain ⟨hec_spec, hfmt, hctx⟩ :=
+        h_found (rpcDescriptor ++ "/default") hrpc s val hs_val hr
+      cases val with
+      | true =>
+        simp only [↓reduceIte, bind_ok]
+        step with spec_with_eq hec_spec as ⟨ec, hec⟩
+        unfold core.option.Option.ok_or
+        step*
+        have hok_spec := spec_eq_iff_ok.mpr (hctx.1
+          ("android.hardware.security.keymint.IRemotelyProvisionedComponent" ++ "/default") s2)
+        step as ⟨res, hres⟩
+        subst hres
+        exact ⟨s, hrpc, hs_val, hr⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        step with spec_with_eq hec_spec as ⟨ec, hec⟩
+        unfold core.option.Option.ok_or
+        step*
+        have herr_spec := (hctx.2 (error.Error.Km ec) s2).elim fun e ⟨he, hroot⟩ =>
+          spec_of_ok (p := fun res => ∃ e, res = core.result.Result.Err e ∧ KmRoot root ec e)
+            he ⟨e, rfl, hroot⟩
+        step as ⟨res, e, hres, hroot⟩
+        subst hres
+        exact Or.inl ⟨Or.inr ⟨rpcDescriptor ++ "/default", s, hrpc, hs_val, hr⟩,
+          ec, hec, hroot⟩
+    | Err st =>
+      step as ⟨cf, hcf⟩
+      subst hcf
+      have hst := h_status (rpcDescriptor ++ "/default") hrpc s st hs_val hr
+      obtain ⟨e, he, hroot⟩ := hst st
+      dsimp [anyhow.Error.Insts.CoreConvertFrom] at he
+      step*
+      subst result_post
+      exact Or.inr ⟨rpcDescriptor ++ "/default", s, st, hrpc, hs_val, hr, hroot⟩
+  · have hrpc : rpcInstanceName 2#i32 = some (rpcDescriptor ++ "/strongbox") := by
+      simp [rpcInstanceName]
+    obtain ⟨hto, hpush, hderef⟩ := h_name (rpcDescriptor ++ "/strongbox") hrpc
+    have hlen :
+        (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/strongbox")).length ≤ Std.Usize.max := by
+      have : (ExternalsMore.utf8Bytes (rpcDescriptor ++ "/strongbox")).length = 73 := by decide
+      scalar_tac
+    step as ⟨name0, hname0⟩
+    subst hname0
+    step as ⟨name1, hname1⟩
+    subst hname1
+    step as ⟨s, hs_val⟩
+    · exact hlen
+    step with spec_with_eq (h_decl (rpcDescriptor ++ "/strongbox") hrpc s hs_val) as ⟨r, hr⟩
+    cases r with
+    | Ok val =>
+      step as ⟨cf, hcf⟩
+      subst hcf
+      obtain ⟨hec_spec, hfmt, hctx⟩ :=
+        h_found (rpcDescriptor ++ "/strongbox") hrpc s val hs_val hr
+      cases val with
+      | true =>
+        simp only [↓reduceIte, bind_ok]
+        step with spec_with_eq hec_spec as ⟨ec, hec⟩
+        unfold core.option.Option.ok_or
+        step*
+        have hok_spec := spec_eq_iff_ok.mpr (hctx.1
+          ("android.hardware.security.keymint.IRemotelyProvisionedComponent" ++ "/strongbox") s2)
+        step as ⟨res, hres⟩
+        subst hres
+        exact ⟨s, hrpc, hs_val, hr⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        step with spec_with_eq hec_spec as ⟨ec, hec⟩
+        unfold core.option.Option.ok_or
+        step*
+        have herr_spec := (hctx.2 (error.Error.Km ec) s2).elim fun e ⟨he, hroot⟩ =>
+          spec_of_ok (p := fun res => ∃ e, res = core.result.Result.Err e ∧ KmRoot root ec e)
+            he ⟨e, rfl, hroot⟩
+        step as ⟨res, e, hres, hroot⟩
+        subst hres
+        exact Or.inl ⟨Or.inr ⟨rpcDescriptor ++ "/strongbox", s, hrpc, hs_val, hr⟩,
+          ec, hec, hroot⟩
+    | Err st =>
+      step as ⟨cf, hcf⟩
+      subst hcf
+      have hst := h_status (rpcDescriptor ++ "/strongbox") hrpc s st hs_val hr
+      obtain ⟨e, he, hroot⟩ := hst st
+      dsimp [anyhow.Error.Insts.CoreConvertFrom] at he
+      step*
+      subst result_post
+      exact Or.inr ⟨rpcDescriptor ++ "/strongbox", s, st, hrpc, hs_val, hr, hroot⟩
+  · next h1 h2 =>
+    have h1' : security_level ≠ 1#i32 := h1
+    have h2' : security_level ≠ 2#i32 := h2
+    have hrpc : rpcInstanceName security_level = none := by
+      simp [rpcInstanceName, h1', h2']
+    obtain ⟨hec_spec, hfmt, hctx⟩ := h_other hrpc
+    step with spec_with_eq hec_spec as ⟨ec, hec⟩
+    simp only [core.option.Option.ok_or, bind_ok]
+    step*
+    have herr_spec := (hctx.2 (error.Error.Km ec) s2).elim fun e ⟨he, hroot⟩ =>
+      spec_of_ok (p := fun res => ∃ e, res = core.result.Result.Err e ∧ KmRoot root ec e)
+        he ⟨e, rfl, hroot⟩
+    step as ⟨res, e, hres, hroot⟩
+    subst hres
+    exact Or.inl ⟨Or.inl hrpc, ec, hec, hroot⟩
 
 end keystore2.globals

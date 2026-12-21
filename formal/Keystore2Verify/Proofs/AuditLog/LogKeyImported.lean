@@ -1,4 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.AuditLog
+import Keystore2Verify.Proofs.AuditLog.KeyOwner
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+
+/-!
+# Spec theorems for `keystore2::audit_log::log_key_imported`
+
+Specifications for logging key import audit events.
+
+Source: "keystore2/src/audit_log.rs"
+-/
 
 namespace Keystore2Verify.AuditLog
 open Aeneas Aeneas.Std Result keystore2
@@ -17,7 +32,7 @@ theorem log_key_imported_eq_log_key_event (key : KeyDescriptor.KeyDescriptor)
     audit_log.log_key_imported key calling_app success =
       audit_log.log_key_event audit_log.TAG_KEY_IMPORTED key calling_app success ∧
     audit_log.TAG_KEY_IMPORTED = 210025#u32 := by
-  sorry
+  exact ⟨rfl, by unfold audit_log.TAG_KEY_IMPORTED; rfl⟩
 
 /-- boundary(audit_log::log_key_event): the statement pins the tag (210025), the key descriptor, the
 calling uid and the success flag passed to `log_key_event`; the rest of the audit queue and worker
@@ -44,4 +59,72 @@ theorem log_key_imported_event (obs : AuditEnqueueObs) (occ : Nat)
     (audit_log.log_key_imported key calling_app success = ok () →
       FreshAuditEnqueue obs occ 210025#u32 key calling_app success o) ∧
     (∀ e, audit_log.log_key_imported key calling_app success = fail e → e = Error.panic) := by
-  sorry
+  obtain ⟨heq, htag_val⟩ := log_key_imported_eq_log_key_event key calling_app success
+  rw [heq, htag_val]
+  obtain ⟨h1, ⟨inv0, hinv0, hout0⟩, h3⟩ := hc
+  obtain ⟨inv, hinv, htag, hkey, happ, hsucc⟩ := hocc
+  rw [hinv] at hinv0
+  obtain rfl := Option.some.inj hinv0
+  constructor
+  · intro hok
+    have hout : inv.outcome = ok () := by
+      rw [hout0, htag, hkey, happ, hsucc, hok]
+    have hfresh := (h1 occ inv hinv (by rwa [hkey])).1 c o (by rwa [happ]) (by rwa [hkey]) hout
+    rwa [htag, hkey, happ, hsucc] at hfresh
+  · intro e hfail
+    exact h3 210025#u32 key calling_app success hdom e hfail
+
+end Keystore2Verify.AuditLog
+
+namespace keystore2.audit_log
+open Aeneas Aeneas.Std Result
+open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.AuditLog
+
+/-- **Spec theorem for `keystore2::audit_log::log_key_imported`**
+
+boundary(audit_log::log_key_event): `log_key_event` is left opaque by extraction, so the enqueue
+postcondition (`FreshAuditEnqueue`) comes from its contract (`LogKeyEventContract obs occ`), while
+`log_key_imported` proves the forwarding of `TAG_KEY_IMPORTED` (`210025`), `key`, `calling_app`,
+and `success`, and `key_owner_spec` determines the encoded owner `o`. The audit queue and backend
+delivery are ambient state not represented in the model (idealisation I9).
+conditional: for a key of domain `APP` (0) or `SELINUX` (2), when `log_key_event` returns on tag
+`210025`, `key`, `calling_app`, and `success` at call occurrence `occ` of `obs`,
+`log_key_imported` returns `()` and enqueues a fresh low-priority security audit job with tag
+`210025` and the owner `o` encoded by `key_owner` (`o.bv = calling_app.bv` for `APP`;
+`o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32` and `o.val < 0` for `SELINUX`).
+Intent: audit_log.rs:27, 50-53 (`log_key_imported` forwards `TAG_KEY_IMPORTED` = 210025 to
+`log_key_event` to log key import events to the NIAP audit log). -/
+@[step]
+theorem log_key_imported_spec (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool)
+    (obs : AuditEnqueueObs) (occ : Nat)
+    (hc : LogKeyEventContract obs occ)
+    (hocc : HasCallArgs obs occ 210025#u32 key calling_app success)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hret : log_key_event 210025#u32 key calling_app success ⦃ fun _ => True ⦄) :
+    log_key_imported key calling_app success ⦃ (result : Unit) =>
+      result = () ∧
+      ∃ o : Std.I32,
+        (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
+        (key.domain = 2#i32 →
+          o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        FreshAuditEnqueue obs occ 210025#u32 key calling_app success o ⦄ := by
+  unfold log_key_imported TAG_KEY_IMPORTED
+  step with Keystore2Verify.StepAdapters.spec_with_eq hret as ⟨hr⟩
+  let c : Std.I32 := ⟨calling_app.bv⟩
+  have hown : key_owner key.domain key.nspace c ⦃ (o : Std.I32) =>
+      (key.domain = 0#i32 → o = c) ∧
+      (key.domain = 2#i32 → o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+      (key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → o = 0#i32) ⦄ :=
+    key_owner_spec key.domain key.nspace c
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+  obtain ⟨o, ho, happ, hsel, -⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hown
+  refine ⟨o, fun h0 => by rw [happ h0], hsel, ?_⟩
+  have hev := (log_key_imported_event obs occ hc key calling_app success hocc hdom c o rfl ho).1
+  exact hev (by unfold log_key_imported TAG_KEY_IMPORTED; exact hr)
+
+end keystore2.audit_log

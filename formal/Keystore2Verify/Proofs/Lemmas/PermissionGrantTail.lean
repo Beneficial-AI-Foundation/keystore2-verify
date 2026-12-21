@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.PermissionGrantLoop
 import Keystore2Verify.Proofs.Permission.Includes
@@ -48,7 +53,8 @@ theorem includes_grant_iff (s : permission.KeyPermSet) : Includes s 8#i32 ↔ Ha
     intro j hj
     by_cases hj3 : j = 3
     · subst hj3; simp [h]
-    · simp
+    · simp only [IScalarTy.I32_numBits_eq, Bvify.I32.IScalar_bv, IScalar.bv_and, I32.ofInt_bv,
+        BitVec.ofInt_ofNat, BitVec.getLsbD_and, Bool.and_eq_right_iff_imp]
       intro h8
       have h3 : Nat.testBit (2 ^ 3) j = true := by
         have := (by simpa [BitVec.getLsbD_ofNat] using h8 : j < 32 ∧ Nat.testBit 8 j = true)
@@ -158,8 +164,10 @@ theorem grant_tail_check_err (root : anyhow.Error → ErrRoot)
   have hc' : contextCStr ctx = ok c := hc
   choose f hf1 hf2 using hctxU.2
   unfold grantTail
-  simp [hc', hcheck, hf1, tryBranch,
-    fromResidual]
+  simp only [hc', core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok, bind_ok, hcheck, hf1, ok.injEq,
+    core.result.Result.Err.injEq, exists_eq_left']
   exact hf2 _ _
 
 /-- If `Grant` passes and bit 3 of the access vector is set, `grantTail` returns the error
@@ -177,8 +185,9 @@ theorem grant_tail_in_set (root : anyhow.Error → ErrRoot)
   have hbt : b = true := hiff.2 hbit
   choose f hf1 hf2 using hsel.2
   unfold grantTail
-  simp [hc', hcheck, hctxU.1, hb, hbt, hf1, tryBranch,
-    keystore2_selinux.Error.perm]
+  simp only [hc', core.result.Result.Insts.CoreOpsTry.branch, hb, hbt,
+    keystore2_selinux.Error.perm, hf1, bind_ok, ↓reduceIte, hcheck, hctxU.1, ok.injEq,
+    core.result.Result.Err.injEq, exists_eq_left']
   exact (hf2 _ _).trans rfl
 
 /-- If `Grant` passes and bit 3 of the access vector is clear, `grantTail` runs the loop over the
@@ -214,8 +223,8 @@ theorem grant_tail_loop (root : anyhow.Error → ErrRoot)
       permission.check_grant_permission_loop0 { vec := av, pos := 0#u8 } caller_ctx ctx :=
   grant_tail_loop_ok hctxU.1 caller_ctx av ctx c hc hcheck hbit
 
-/-- A `String` context that keeps every `Ok` is the walked `String` context assumption on the empty walk
-predicate: no error is in its error clause. -/
+/-- A `String` context that keeps every `Ok` is the walked `String` context assumption on the
+empty walk predicate: no error is in its error clause. -/
 theorem string_ok_walked (root : anyhow.Error → ErrRoot)
     (hokS : ExternalsMore.AnyStringCtxPreservesOkSpec Unit) :
     AnyhowStringCtxSpec (fun _ => False) root Unit :=
@@ -247,13 +256,13 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
     cases r3 with
     | Ok v => exact absurd hr3 (herrU e _ v)
     | Err e' =>
-      simp [tryBranch] at hcf1; subst hcf1
+      simp only [tryBranch, Result.ok.injEq] at hcf1; subst hcf1
       simp [fromResidual] at h
   | Ok u =>
     cases u
     rw [hokU] at hr3
     simp only [Result.ok.injEq] at hr3; subst hr3
-    simp [tryBranch] at hcf1; subst hcf1
+    simp only [tryBranch, Result.ok.injEq] at hcf1; subst hcf1
     obtain ⟨b, hb, hiff⟩ := grant_includes av
     rw [hb] at h
     by_cases hbt : b = true
@@ -261,7 +270,7 @@ theorem grant_tail_inv (root : anyhow.Error → ErrRoot)
       simp [hbt, keystore2_selinux.Error.perm, hfS1] at h
     · have hbit : ¬ HasBit av 3 := fun hh => hbt (hiff.2 hh)
       have hbf : b = false := by simpa using hbt
-      simp [hbf, key_perm_set_into_iter] at h
+      simp only [hbf, key_perm_set_into_iter, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       refine ⟨hbit, c, hc', hr2, ?_⟩
       intro i hi hb
       exact grant_loop_inv (fun _ => False) root (string_ok_walked root hokS) herr caller_ctx ctx c
@@ -296,7 +305,7 @@ theorem grant_front_inv (root : anyhow.Error → ErrRoot)
         cases r1 with
         | Ok v => exact absurd hr1 (herrC e _ v)
         | Err e' =>
-          simp [tryBranch] at hcf; subst hcf
+          simp only [tryBranch, Result.ok.injEq] at hcf; subst hcf
           simp [fromResidual] at h
     · exfalso
       have hu' : (caller_uid != key.nspace) = true := by simpa using hu
@@ -312,11 +321,11 @@ theorem grant_front_inv (root : anyhow.Error → ErrRoot)
       cases r1 with
       | Ok v => exact absurd hr1 (herrC e _ v)
       | Err e' =>
-        simp [tryBranch] at hcf; subst hcf
+        simp only [tryBranch, Result.ok.injEq] at hcf; subst hcf
         simp [fromResidual] at h
   · exfalso
-    simp [error.Error.sys, argNewDebug, argumentsNew,
-      core.hint.must_use] at h
+    simp only [error.Error.sys, core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new,
+      core.hint.must_use, bind_ok] at h
     simp only [bind_eq_ok_iff] at h
     obtain ⟨_, -, _, -, s, -, h⟩ := h
     rw [hfK1] at h

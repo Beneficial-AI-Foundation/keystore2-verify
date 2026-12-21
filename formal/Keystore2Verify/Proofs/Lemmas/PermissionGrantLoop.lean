@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Permission
 import Keystore2Verify.Proofs.Lemmas.BootLevelKeysBind
 import Keystore2Verify.Proofs.Permission.IntoIter
@@ -60,8 +65,9 @@ theorem grant_body_some_ok (hfmt : ∃ s, alloc.fmt.format (Unit.unit : core.fmt
   unfold permission.check_grant_permission_loop0.body
   rw [hn]
   obtain ⟨s, hs⟩ := hfmt
-  simp [hc', hchk, argNewDebug, argumentsNew, core.hint.must_use,
-    hctxS.1, tryBranch]
+  simp only [hc', core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new, core.hint.must_use,
+    core.result.Result.Insts.CoreOpsTry.branch, bind_ok, uncurry_apply_pair, hchk, true_or,
+    hctxS.1]
   erw [Std.bind_ok, Std.bind_ok, hs]
   simp
 
@@ -87,9 +93,10 @@ theorem grant_body_some_err {walks : anyhow.Error → Prop}
   refine ⟨e', ?_, hre'⟩
   unfold permission.check_grant_permission_loop0.body
   rw [hn]
-  simp [hc', hchk, argNewDebug, argumentsNew, core.hint.must_use,
-    tryBranch,
-    fromResidual]
+  simp only [hc', core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new, core.hint.must_use,
+    core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, bind_tc_ok, bind_ok, uncurry_apply_pair, hchk]
   erw [Std.bind_ok, Std.bind_ok, hs]
   simp [he']
 
@@ -216,7 +223,8 @@ theorem grant_body_fmt (caller_ctx : CStr) (target : keystore2_selinux.Context) 
   have hc' : contextCStr target = ok c := hc
   unfold permission.check_grant_permission_loop0.body at hb
   rw [hn] at hb
-  simp [hc', hchk, argNewDebug, argumentsNew] at hb
+  simp only [hc', core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new, bind_ok,
+    uncurry_apply_pair, hchk] at hb
   erw [Std.bind_ok, Std.bind_ok] at hb
   simp only [bind_eq_ok_iff] at hb
   obtain ⟨s, hs, -⟩ := hb
@@ -239,14 +247,15 @@ private theorem grant_body_some_err_not_ok
   have hc' : contextCStr target = ok c := hc
   unfold permission.check_grant_permission_loop0.body at hb
   rw [hn] at hb
-  simp [hc', hchk, argNewDebug, argumentsNew, core.hint.must_use] at hb
+  simp only [hc', core.fmt.rt.Argument.new_debug, core.fmt.Arguments.new, core.hint.must_use,
+    bind_ok, uncurry_apply_pair, hchk] at hb
   erw [Std.bind_ok, Std.bind_ok] at hb
   simp only [bind_eq_ok_iff] at hb
   obtain ⟨s, -, r1, hr1, cf, hcf, hb⟩ := hb
   cases r1 with
   | Ok u => cases u; exact absurd hr1 (herr e s ())
   | Err e' =>
-    simp [tryBranch] at hcf; subst hcf
+    simp only [tryBranch, Result.ok.injEq] at hcf; subst hcf
     simp [fromResidual] at hb
     exact ⟨e', hb.symm⟩
 

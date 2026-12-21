@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::log_status_of_unlocked_device_required_keys`
@@ -15,7 +21,14 @@ namespace keystore2.super_key.SuperKeyManager
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::log_status_of_unlocked_device_required_keys`**
+private theorem ite_ite_ok_spec {α : Type _} {p q : Prop} [Decidable p] [Decidable q]
+    (s1 s2 s3 s4 : α) :
+    (if p then if q then ok s1 else ok s2 else if q then ok s3 else ok s4) ⦃ _ => True ⦄ := by
+  split <;> split <;> step*
+
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::
+log_status_of_unlocked_device_required_keys`**
 
 termination only: the function only logs, and log events are not specified (idealisation I6).
 conditional: the function returns `()` for every user and every `UserSuperKeys`; the entry is
@@ -43,6 +56,24 @@ theorem log_status_of_unlocked_device_required_keys_spec
         LogLocSpec ∧ LogPrivateApiLogSpec) :
     log_status_of_unlocked_device_required_keys user entry ⦃ (result : Unit) =>
       result = () ⦄ := by
-  sorry
+  unfold log_status_of_unlocked_device_required_keys
+  apply WP.spec_bind (ite_ite_ok_spec _ _ _ _)
+  intro status _
+  step with Keystore2Verify.StepAdapters.spec_with_eq
+    (Keystore2Verify.StepAdapters.le_level_spec hcmp log.Level.Info log.STATIC_MAX_LEVEL)
+    as ⟨b2, hb2⟩
+  cases b2
+  · step*
+  · simp only [↓reduceIte]
+    obtain ⟨hmax, hlog_spec⟩ := h_log hb2
+    step with Keystore2Verify.StepAdapters.spec_with_eq
+      (Keystore2Verify.StepAdapters.max_level_spec hmax) as ⟨lf, hlf⟩
+    step with Keystore2Verify.StepAdapters.spec_with_eq
+      (Keystore2Verify.StepAdapters.le_level_spec hcmp log.Level.Info lf) as ⟨b3, hb3⟩
+    cases b3
+    · step*
+    · simp only [↓reduceIte]
+      obtain ⟨hloc, hpriv⟩ := hlog_spec lf hlf hb3
+      step*
 
 end keystore2.super_key.SuperKeyManager

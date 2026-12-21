@@ -1,8 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 module
 public import Keystore2Verify.Extraction.Keystore2
 public import Mathlib.Data.Nat.Digits.Defs
-
-@[expose] public section
 
 /-!
 # Assumptions about external functions
@@ -42,6 +45,8 @@ outer Aeneas failure. Its source interpretation depends on the operation and con
 unconstrained opaque failure need not represent a Rust panic. Neither case is divergence.
 -/
 
+@[expose] public section
+
 open Aeneas Aeneas.Std Result keystore2
 
 namespace Keystore2Verify.Externals
@@ -75,7 +80,8 @@ def Total2Assumption {A B C : Type} (f : A → B → Result C) : Prop :=
 
 The model observes an opaque `anyhow::Error` only through `root`, which classifies its root
 cause (`keystore2/src/error.rs`: `e.root_cause().downcast_ref::<Error>()`). Binder can also return
-formatted error text. The assumptions say nothing about that text, backtraces or equality of errors. Source: `anyhow` 1.0.102, `src/error.rs` and `src/context.rs`.
+formatted error text. The assumptions say nothing about that text, backtraces or equality of
+errors. Source: `anyhow` 1.0.102, `src/error.rs` and `src/context.rs`.
 -/
 
 /-- The root-cause class of an `anyhow::Error`. One constructor for each error type that keystore2
@@ -261,9 +267,9 @@ def queueBound : Nat := Std.Usize.max / 128
 
 /-- Assumption for `VecDeque::push_back` (the register record is on `ZVecQueuePushBackSpec`).
 If the queue has fewer than `queueBound` elements, `push_back q x` never panics, and the queue
-it returns holds the old elements and then `x`. Nothing is said for longer queues: capacity overflow is possible
-outside this sufficient bound. The bound keeps the assumptions consistent with `len`, which returns
-a `usize`. Idealisation: allocation never fails.
+it returns holds the old elements and then `x`. Nothing is said for longer queues: capacity
+overflow is possible outside this sufficient bound. The bound keeps the assumptions consistent with
+`len`, which returns a `usize`. Idealisation: allocation never fails.
 The assumption is asserted of the real `push_back` only at the element type of the verified code,
 `ZVec` with the global allocator (see `ZVecQueuePushBackSpec`). For a larger element type the
 bound would have to be smaller (see `queueBound`); the abstract shape is kept for other types

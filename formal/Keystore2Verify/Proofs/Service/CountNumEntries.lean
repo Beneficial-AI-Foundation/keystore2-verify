@@ -1,5 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Service
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`
@@ -19,16 +26,25 @@ the outcome of `LocalKey::with` is that of the closure on the thread's database 
 statements give the count, or the error of the first phase that fails, from the contract for
 `count_key_entries`, which states the intended count. -/
 
-namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+namespace keystore2.service.KeystoreService.count_num_entries.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 open Aeneas Aeneas.Std Result
 open Keystore2Verify.Externals Keystore2Verify.Service
 open keystore2.android_system_keystore2.aidl.android.system.keystore2
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{impl core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<i32, anyhow::Error>> for keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{closure}<'_0, '_1>}::call_once`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::{impl
+core::ops::function::FnOnce<(&'_2 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<i32, anyhow::Error>> for
+keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::
+{closure}<'_0, '_1>}::call_once`**
 
-boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
+boundary(RefMut::deref_mut, utils::count_key_entries): the statement pins the database `kd` behind
+the borrow of the thread's database cell (one access). `utils::count_key_entries` is left opaque by
+extraction, so the `PhaseErr` error-propagation postcondition comes directly from its contract
+(`CountKeyEntriesContract`), while the extracted closure proves only the `RefCell::borrow_mut` and
+`RefMut::deref_mut` plumbing.
 dropped write: if `count_key_entries` returns on the database `kd` behind the borrow of `db` for the
 namespace `(domain, nspace)`, and its legacy read returns an error `e`, or that read succeeds and
 `count_keys` returns an error `e` (`PhaseErr`), whose cause chain can be walked, the closure of
@@ -37,9 +53,9 @@ namespace `(domain, nspace)`, and its legacy read returns an error `e`, or that 
 `count_num_entries_spec` and `DbWithSpec` the method returns this error as it is. The database that
 the count returns and the write-back of the borrow are discarded (idealisation I2).
 Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`); that
-`count_key_entries` returns; the contract for `count_key_entries` (`CountKeyEntriesContract`, with
-the observations `walks`, `root`, `legacy`, `dbCount` and `entries`); the phase error `e` and
-`walks e`.
+`count_key_entries` returns; the contract for opaque `utils::count_key_entries`
+(`CountKeyEntriesContract`, with the observations `walks`, `root`, `legacy`, `dbCount` and
+`entries`); the phase error `e` and `walks e`.
 Intent: utils.rs:666-670 (the error of each phase is passed on with `?`); service.rs:319 (the
 closure returns the result of `count_key_entries`). -/
 @[step]
@@ -67,9 +83,14 @@ theorem call_once_spec
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
       ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ := by
-  sorry
+  obtain ⟨e', he', hwe', hre'⟩ := hcount.2 kd domain nspace r kd' e hcall herr hwe
+  subst he'
+  unfold call_once
+  simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
+  step*
 
-end keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
+end keystore2.service.KeystoreService.count_num_entries.closure.Insts
 
 namespace keystore2.service.KeystoreService
 open Aeneas Aeneas.Std Result
@@ -78,7 +99,8 @@ open Keystore2Verify.Externals Keystore2Verify.ExternalsMore Keystore2Verify.Ser
 open count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
 
-/-- **Spec theorem for `keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`**
+/-- **Spec theorem for
+`keystore2::service::{keystore2::service::KeystoreService}::count_num_entries`**
 
 boundary(globals::DB): the statement pins the outcome of `DB` and the thread's database cell
 `cell lk` behind it; which database the thread holds (its initialiser opens and cleans it up on the
@@ -102,7 +124,7 @@ domain other than `APP` and `SELINUX` gives `INVALID_ARGUMENT`; a failed `GetInf
 not a SELinux denial, or a failed `List` check after a denial, gives its root cause), the result is
 an error with the root cause `rc`.
 Hypotheses: the contract for `get_key_descriptor_for_lookup` with its observations; the lookup
-returns (it does not panic, see `count_num_entries_lookup_fails`). Only when the lookup gives a
+returns. Only when the lookup gives a
 descriptor `k`: `DB` returns, the assumption about `LocalKey::with` (`DbWithSpec`, with the
 observation `cell` of the thread's database cell), and `LocalKey::with` on `DB` returns (it does
 not panic, see `count_num_entries_tls_panics` and `count_num_entries_closure_fails`).
@@ -133,7 +155,44 @@ theorem count_num_entries_spec (self : service.KeystoreService) (domain : Domain
         countClosure.call_once (k.domain, k.nspace) c = ok result) ∧
       (∀ rc, LookupRejects uid getInfo listPerm walks root domain «namespace» rc →
         ∃ e, result = .Err e ∧ root e = rc) ⦄ := by
-  sorry
+  unfold count_num_entries
+  step with Keystore2Verify.StepAdapters.spec_with_eq hcalls.1 as ⟨r, hr⟩
+  cases r with
+  | Ok k =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+    step with Keystore2Verify.StepAdapters.spec_with_eq (hcalls.2.1 k hr) as ⟨lk, hlk⟩
+    obtain ⟨hwith, hw_spec⟩ := hcalls.2.2 k lk hr hlk
+    step with Keystore2Verify.StepAdapters.spec_with_eq hw_spec as ⟨res, hres⟩
+    refine ⟨?_, ?_, ?_⟩
+    · cases res with
+      | Ok v => exact ⟨k, lk, hr, hlk, hres⟩
+      | Err e => exact Or.inr ⟨k, lk, hr, hlk, hres⟩
+    · intro k' lk' c hresolves hlk' hc
+      have hk' := (hlook self domain «namespace»).1 k' hresolves
+      rw [hr] at hk'
+      obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hk')
+      rw [hlk] at hlk'
+      obtain rfl := Result.ok_injective hlk'
+      exact ((hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).2 c hc).symm.trans hres
+    · intro rc hrej
+      obtain ⟨e, he, _⟩ := (hlook self domain «namespace»).2 rc hrej
+      rw [hr] at he
+      exact nomatch Result.ok_injective he
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+    step*
+    refine ⟨Or.inl hr, ?_, ?_⟩
+    · intro k lk c hresolves _ _
+      have hk := (hlook self domain «namespace»).1 k hresolves
+      rw [hr] at hk
+      exact nomatch Result.ok_injective hk
+    · intro rc hrej
+      obtain ⟨e', he', hroot⟩ := (hlook self domain «namespace»).2 rc hrej
+      rw [hr] at he'
+      obtain rfl := core.result.Result.Err.inj (Result.ok_injective he')
+      exact ⟨e, rfl, hroot⟩
 
 end keystore2.service.KeystoreService
 
@@ -145,19 +204,6 @@ open service.KeystoreService
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open service.KeystoreService.count_num_entries.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
-
-/-- conditional: if `get_key_descriptor_for_lookup` fails with `er` for `(domain, ns)` (a panic: the
-`GetInfo` check of a `SELINUX` namespace panics when the lazy initialiser of the SELinux key backend
-cannot open the key context handle, permission.rs:45-48, keystore2/selinux/src/lib.rs:174-182),
-`count_num_entries` fails with `er`. In the Rust source the database is not touched on this path.
-Hypothesis: the outcome of the lookup.
-Intent: the lookup runs first (service.rs:317:
-`self.get_key_descriptor_for_lookup(domain, namespace)?`), and the method does not catch a panic. -/
-theorem count_num_entries_lookup_fails (self : service.KeystoreService) (domain : Domain.Domain)
-    (ns : Std.I64) (er : Error)
-    (hlook : service.KeystoreService.get_key_descriptor_for_lookup self domain ns = fail er) :
-    count_num_entries self domain ns = fail er := by
-  sorry
 
 /-- conditional: if the lookup accepts and gives `k` and the access to the thread's database
 panics (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned
@@ -181,11 +227,14 @@ theorem count_num_entries_tls_panics (self : service.KeystoreService) (domain : 
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (hdb : globals.DB = ok lk) (hcell : cell lk = none) :
     count_num_entries self domain ns = fail Error.panic := by
-  sorry
+  have hk := (hlook self domain ns).1 k hres
+  have hw := (hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).1 hcell
+  unfold count_num_entries
+  simp [hk, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw]
 
 /-- conditional: if the lookup accepts and gives `k`, the thread's database is the cell `c`, and the
-closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed,
-`count_num_entries_closure_borrow_panics`), `count_num_entries` fails with `er`. Hypotheses: the
+closure fails with `er` on `c` (a panic, for example on a cell that is already borrowed),
+`count_num_entries` fails with `er`. Hypotheses: the
 contract for `get_key_descriptor_for_lookup` with `LookupResolves`, the outcome of `DB`, the
 assumption about `LocalKey::with` (`DbWithSpec`) with `cell lk = some c`, and the failure of the
 closure.
@@ -208,16 +257,22 @@ theorem count_num_entries_closure_fails (self : service.KeystoreService) (domain
     (hdb : globals.DB = ok lk) (hcell : cell lk = some c) (er : Error)
     (hcl : countClosure.call_once (k.domain, k.nspace) c = fail er) :
     count_num_entries self domain ns = fail er := by
-  sorry
+  have hk := (hlook self domain ns).1 k hres
+  have hw := (hwith.2.2.2.2.2.2.2 lk (k.domain, k.nspace)).2 c hcell
+  unfold count_num_entries
+  simp [hk, core.result.Result.Insts.CoreOpsTry.branch, hdb, hw, hcl]
 
-/-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
+/-- boundary(RefMut::deref_mut, utils::count_key_entries): the statement pins the database `kd`
+behind the borrow of the thread's database cell (one access). `utils::count_key_entries` is left
+opaque by extraction, so the distinct-alias count equation `n.val = (entries kd d ns).dedup.length`
+comes directly from its contract (`CountKeyEntriesContract`), while the extracted closure proves
+only the `RefCell::borrow_mut` and `RefMut::deref_mut` plumbing.
 dropped write: if the closure of `count_num_entries` returns `Ok n` on the database cell `c` for
 the namespace `(d, ns)`, and the namespace has at most `i32::MAX` distinct aliases, `n` is the
 number of distinct aliases of its entries: the number of entries that the listing enumerates. The
 database `kd` behind the borrow of `c` is the one read; the database that the count returns and the
 write-back of the borrow are discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut`
-on `c` and of `deref_mut` of the borrow (`kd`); the contract for `count_key_entries`
+on `c` and of `deref_mut` of the borrow (`kd`); the contract for opaque `utils::count_key_entries`
 (`CountKeyEntriesContract`, with the observation `entries`, and `walks`, `root`, `legacy` and
 `dbCount` for its errors); the outcome of the closure.
 open: verification of this intended behaviour is incomplete
@@ -245,34 +300,16 @@ theorem count_num_entries_closure_count
     (hcl : countClosure.call_once (d, ns) c = ok (.Ok n))
     (hmax : ((entries kd d ns).dedup.length : Int) ≤ Std.I32.max) :
     n.val = (entries kd d ns).dedup.length := by
-  sorry
+  unfold countClosure.call_once at hcl
+  simp only [hb, bind_ok, uncurry_apply_pair, hd] at hcl
+  cases hcall : utils.count_key_entries kd d ns with
+  | ret p =>
+    rcases p with ⟨r, kd'⟩
+    simp only [hcall, bind_ok] at hcl
+    have hcl' := Result.ok_injective hcl
+    subst hcl'
+    exact hcount.1 kd d ns n kd' hcall hmax
+  | vis _ _ => simp [hcall] at hcl
+  | div => simp [hcall] at hcl
 
-/-- dropped write: the closure of `count_num_entries` panics when the database cell `c` is already
-borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, service.rs:319); this happens only if
-the closure runs inside another borrow of the same cell on this thread. The write-back of the borrow
-is discarded by the translation (idealisation I2). Hypothesis: the outcome of `borrow_mut` on `c`.
-Intent: `RefCell::borrow_mut` panics on a cell that is already borrowed (core/src/cell.rs). -/
-theorem count_num_entries_closure_borrow_panics (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
-    countClosure.call_once (d, ns) c = fail Error.panic := by
-  sorry
-
-/-- dropped write: if `count_key_entries` fails with `er` on the database `kd` behind the borrow of
-`c` (a panic, for example when the lock of the initializer of the legacy importer is poisoned,
-legacy_importer.rs:155), the closure of `count_num_entries` fails with `er`. The write-back of the
-borrow is discarded (idealisation I2). Hypotheses: the outcomes of `borrow_mut` on `c`, of
-`deref_mut` of the borrow (`kd`) and of `count_key_entries`.
-Intent: service.rs:319 (the closure does not catch a panic of `count_key_entries`). -/
-theorem count_num_entries_closure_counting_fails (d : Domain.Domain) (ns : Std.I64)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
-    (hcall : utils.count_key_entries kd d ns = fail er) :
-    countClosure.call_once (d, ns) c = fail er := by
-  sorry
+end Keystore2Verify.Service

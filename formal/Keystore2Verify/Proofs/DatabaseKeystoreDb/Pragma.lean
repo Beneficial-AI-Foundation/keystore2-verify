@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::pragma`
@@ -17,12 +24,16 @@ PRAGMA is SQLite state that the model does not represent.
 Source: "keystore2/src/database.rs"
 -/
 
-namespace keystore2.database.KeystoreDB.pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError
+namespace keystore2.database.KeystoreDB.pragma.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0RowResultTError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::pragma::{impl core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<T, rusqlite::error::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::pragma::{closure}<T>}::call_once`**
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::pragma::{impl
+core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<T,
+rusqlite::error::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::pragma::{closure}<T>}::call_once`**
 
 conditional: the row reader of `pragma` reads column 0 of the row with `Row::get` at the `FromSql`
 instance `inst` of `T` (`pragma_row_reads_column_zero`). If column 0 holds `v` and `column_result`
@@ -69,9 +80,42 @@ theorem call_once_spec {T : Type} (inst : FromSqlTrait T)
           (cell row 0#usize = none ∧ rootSql x = ErrRoot.other) ∨
           (∃ v fe, cell row 0#usize = some v ∧ inst.column_result v = ok (.Err fe) ∧
             (fsk fe ≠ .other → rootSql x = ErrRoot.other)) ⦄ := by
-  sorry
+  unfold call_once
+  have hg := hrg row 0#usize
+  cases hc : cell row 0#usize with
+  | none =>
+    obtain ⟨e, he, -, hr⟩ := hg.1 hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+    subst_vars
+    exact Or.inl hr
+  | some v =>
+    obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hcr v hc)
+    have hv := hg.2 v hc
+    cases r with
+    | Ok x =>
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hv.1 x hr)
+      subst_vars
+      exact ⟨v, rfl, hr⟩
+    | Err fe =>
+      cases hk : fsk fe with
+      | invalidType =>
+        obtain ⟨e, he, -, hroot⟩ := hv.2.1 fe hr hk (hp fe rfl hk)
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩
+      | outOfRange n =>
+        obtain ⟨e, he, -, hroot⟩ := hv.2.2.2.1 fe n hr hk
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun _ => hroot⟩
+      | other =>
+        obtain ⟨e, he⟩ := hv.2.2.2.2.1 fe hr hk
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+        subst_vars
+        exact Or.inr ⟨v, fe, rfl, hr, fun h => (h hk).elim⟩
 
-end keystore2.database.KeystoreDB.pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError
+end CoreOpsFunctionFnOnceTupleShared0RowResultTError
+end keystore2.database.KeystoreDB.pragma.closure.Insts
 
 namespace keystore2.database.KeystoreDB
 open Aeneas Aeneas.Std Result
@@ -147,7 +191,69 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
             root e = rootSql x) ∨
           (foundU self.conn sv = some .noRow ∧ root e = ErrRoot.other) ∨
           (∃ x, foundU self.conn sv = some (.failed x) ∧ root e = rootSql x) ⦄ := by
-  sorry
+  have hlen : (ExternalsMore.utf8Bytes (pragmaSql pname)).length ≤ Std.Usize.max := by
+    rw [← hsv]
+    exact sv.property
+  let read := pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError inst
+  let query :=
+    rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams read self.conn sv () ()
+  have hq' :
+      (∀ row, foundU self.conn sv = some (.row row) → query = read.call_once () row) ∧
+      (∀ x, foundU self.conn sv = some (.failed x) → query = ok (.Err x)) ∧
+      (foundU self.conn sv = some .noRow → query = ok (.Err noRows)) := by
+    cases hread with
+    | i32 =>
+      have hh := hq.2.2.2.1 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
+      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
+    | string =>
+      have hh := hq.2.2.2.2 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
+      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
+  have hr :
+      ∃ r, query = ok r ∧ match r with
+        | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧ read.call_once () row = ok (.Ok v)
+        | .Err x => walksSql x ∧
+            ((∃ row, foundU self.conn sv = some (.row row) ∧ read.call_once () row = ok (.Err x)) ∨
+              (foundU self.conn sv = some .noRow ∧ x = noRows) ∨
+              foundU self.conn sv = some (.failed x)) := by
+    cases hs : foundU self.conn sv with
+    | none => exact False.elim (hfound hs)
+    | some rowOutcome =>
+      cases rowOutcome with
+      | row row =>
+        obtain ⟨r, hr, hw⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hrow row hs)
+        have h := (hq'.1 row hs).trans hr
+        cases r with
+        | Ok v => exact ⟨.Ok v, h, row, rfl, hr⟩
+        | Err x => exact ⟨.Err x, h, hw x rfl, Or.inl ⟨row, rfl, hr⟩⟩
+      | noRow => exact ⟨.Err noRows, hq'.2.2 hs, hnorow hs, Or.inr (Or.inl ⟨rfl, rfl⟩)⟩
+      | failed x => exact ⟨.Err x, hq'.2.1 x hs, hfail x hs, Or.inr (Or.inr rfl)⟩
+  obtain ⟨r, hr, hp⟩ := hr
+  dsimp only [query, read] at hr
+  unfold pragma
+  step as ⟨s0, hs0⟩
+  subst hs0
+  step with Keystore2Verify.StepAdapters.string_push_str_spec hpush "PRAGMA persistent." pname
+    «name» hnm as ⟨s1, hs1⟩
+  subst hs1
+  step as ⟨sql, hsql⟩
+  · exact hlen
+  have heq : sql = sv := Slice.ext sql sv (hsql.trans hsv.symm)
+  subst sql
+  simp only [hr]
+  step*
+  cases r with
+  | Ok v =>
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inl rfl) v s2)
+    subst_vars
+    exact hp
+  | Err x =>
+    obtain ⟨e, he, hre⟩ := hctx.2 x s2 hp.1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he
+    subst_vars
+    rcases hp.2 with ⟨row, hs, hread⟩ | ⟨hs, rfl⟩ | hs
+    · exact Or.inl ⟨row, x, hs, hread, hre⟩
+    · exact Or.inr (Or.inl ⟨hs, hre.trans hq.1⟩)
+    · exact Or.inr (Or.inr ⟨x, hs, hre⟩)
 
 end keystore2.database.KeystoreDB
 
@@ -166,6 +272,6 @@ theorem pragma_row_reads_column_zero {T : Type _} (inst : FromSqlTrait T)
     (row : rusqlite.row.Row) :
     (pragmaRow inst).call_once () row =
       rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex inst row 0#usize := by
-  sorry
+  rfl
 
 end Keystore2Verify.DatabaseKeystoreDb

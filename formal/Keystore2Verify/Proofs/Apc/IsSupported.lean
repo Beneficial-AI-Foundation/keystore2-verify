@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::apc::{keystore2::apc::ApcManager}::is_supported`
@@ -26,6 +33,10 @@ theorem is_supported_spec (o : Option keystore2_apc_compat.ApcHal)
     (h : keystore2_apc_compat.ApcHal.try_get_service = ok o) :
     is_supported ⦃ (result : core.result.Result Bool anyhow.Error) =>
       ∃ b, result = .Ok b ∧ (b = true ↔ o ≠ none) ⦄ := by
-  sorry
+  unfold is_supported
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h as ⟨o', ho⟩
+  subst ho
+  refine ⟨_, rfl, ?_⟩
+  cases o' <;> simp
 
 end keystore2.apc.ApcManager

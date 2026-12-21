@@ -1,7 +1,19 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Proofs.AttestationKeyUtils.GetUserGeneratedAttestationKey
 import Keystore2Verify.Proofs.AttestationKeyUtils.LoadAttestKeyBlobAndCert
 
-namespace keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+/-!
+# Exported statements for `AttestationKeyUtils`
+
+The statements of `Proofs/AttestationKeyUtils/`, restated with `recall`.
+-/
+
+namespace keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
+namespace CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals
 open Keystore2Verify.AttestationKeyUtils (PermissionInputsReady CheckKeyPermissionContract)
@@ -14,7 +26,37 @@ recall call_spec (root : anyhow.Error → ErrRoot)
     call () (k, av) ⦃ (result : core.result.Result Unit anyhow.Error) =>
       ∃ e, result = .Err e ∧ root e = ErrRoot.ks Permission.sysError ⦄
 
-end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+/-- info: 'keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts.CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError.call_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_selinux.check_permission,
+ keystore2_selinux.getcon,
+ permission.lookup_keystore2_key_context,
+ utils.check_key_permission,
+ alloc.fmt.format,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.ffi.c_str.CString,
+ core.ffi.c_str.CStr,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
+ keystore2_selinux.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ Domain.Domain.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms call_spec
+
+end CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError
+end keystore2.attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
 
 namespace keystore2.attestation_key_utils
 
@@ -54,6 +96,46 @@ recall get_user_generated_attestation_key_spec (root : anyhow.Error → ErrRoot)
               ok (.Ok (key_id_guard, blob, cert, blob_metadata), db1) ∧
             subject cert.val = none ∧
             root e = ErrRoot.crypto keystore2_crypto.error.Error.ExtractSubjectFailed) ⦄
+
+/-- info: 'keystore2.attestation_key_utils.get_user_generated_attestation_key_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_crypto.parse_subject_from_certificate,
+ rusqlite.Connection,
+ utils.check_key_permission,
+ watchdog_rs.WatchPoint,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.time.Duration,
+ database.KeystoreDB.is_locked_error,
+ database.KeystoreDB.load_key_entry_internal,
+ watchdog_helper.watchdog.watch,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ core.time.Duration.from_micros,
+ std.hash.random.RandomState,
+ std.thread.functions.sleep,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.error.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_crypto.error.Error.Insts.CoreFmtDisplay.fmt,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.INVALID_ARGUMENT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms get_user_generated_attestation_key_spec
 
 end GetUserGeneratedAttestationKey
 
@@ -98,24 +180,49 @@ recall load_attest_key_blob_and_cert_spec (root : anyhow.Error → ErrRoot)
             key_entry.key_blob_info = some kb ∧ key_entry.cert = none ∧
             root e = ErrRoot.ks invalidArgumentError) ⦄
 
+/-- info: 'keystore2.attestation_key_utils.load_attest_key_blob_and_cert_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ utils.check_key_permission,
+ watchdog_rs.WatchPoint,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.time.Duration,
+ database.KeystoreDB.is_locked_error,
+ database.KeystoreDB.load_key_entry_internal,
+ watchdog_helper.watchdog.watch,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ core.time.Duration.from_micros,
+ std.hash.random.RandomState,
+ std.thread.functions.sleep,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.INVALID_ARGUMENT,
+ android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.UNSUPPORTED_KEY_FORMAT] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_attest_key_blob_and_cert_spec
+
 end LoadAttestKeyBlobAndCert
 
 end keystore2.attestation_key_utils
 
 namespace Keystore2Verify.AttestationKeyUtils
-
-section GetUserGeneratedAttestationKey
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open android_system_keystore2.aidl.android.system.keystore2
-open attestation_key_utils renaming load_attest_key_blob_and_cert → loadAttest
-
-recall get_user_generated_attestation_key_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (er : Error) (hload : loadAttest key caller_uid db = fail er) :
-    attestation_key_utils.get_user_generated_attestation_key key caller_uid db = fail er
-
-end GetUserGeneratedAttestationKey
 
 section LoadAttestKeyBlobAndCert
 open Aeneas Aeneas.Std Result keystore2
@@ -126,25 +233,40 @@ open attestation_key_utils.load_attest_key_blob_and_cert.closure.Insts
   renaming CoreOpsFunctionFnPairShared0KeyDescriptorOptionKeyPermSetResultTupleError → loadCheck
 open database.KeystoreDB renaming load_key_entry → loadKeyEntry
 
-recall load_attest_key_blob_and_cert_load_fail
-    (key : KeyDescriptor.KeyDescriptor) (caller_uid : utils.AppUid) (db : database.KeystoreDB)
-    (hd : key.domain ≠ 3#i32) (er : Error)
-    (hload : loadKeyEntry loadCheck db key database.KeyType.Client
-      database.KeyEntryLoadBits.BOTH caller_uid () = fail er) :
-    attestation_key_utils.load_attest_key_blob_and_cert key caller_uid db = fail er
-
 recall load_attest_key_blob_and_cert_closure_decision (root : anyhow.Error → ErrRoot)
     (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
     (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
     (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) :
     loadCheck.call () (k, av) = permission.check_key_permission uid ctx permission.KeyPerm.Use k av
 
-recall load_attest_key_blob_and_cert_closure_fail (root : anyhow.Error → ErrRoot)
-    (uid : utils.AppUid) (ctx : core.ffi.c_str.CStr)
-    (ready : PermissionInputsReady) (hperm : CheckKeyPermissionContract root uid (some ctx) ready)
-    (k : KeyDescriptor.KeyDescriptor) (av : Option permission.KeyPermSet) (hr : ready .Use k av) (x : Error)
-    (hx : permission.check_key_permission uid ctx permission.KeyPerm.Use k av = fail x) :
-    loadCheck.call () (k, av) = fail x
+/-- info: 'Keystore2Verify.AttestationKeyUtils.load_attest_key_blob_and_cert_closure_decision' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ keystore2_selinux.check_permission,
+ keystore2_selinux.getcon,
+ permission.lookup_keystore2_key_context,
+ utils.check_key_permission,
+ alloc.fmt.format,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ alloc.ffi.c_str.CString,
+ core.ffi.c_str.CStr,
+ core.fmt.Arguments.from_str_nonconst,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ keystore2_selinux.Context.Insts.CoreOpsDerefDerefCStr.deref,
+ keystore2_selinux.Error.Insts.CoreFmtDebug.fmt,
+ keystore2_selinux.Error.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.result.Result.Insts.AnyhowContext.context,
+ Domain.Domain.Insts.CoreFmtDebug.fmt] -/
+#guard_msgs (whitespace := lax) in
+#print axioms load_attest_key_blob_and_cert_closure_decision
 
 end LoadAttestKeyBlobAndCert
 

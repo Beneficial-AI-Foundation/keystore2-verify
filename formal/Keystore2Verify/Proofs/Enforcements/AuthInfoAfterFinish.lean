@@ -1,5 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
 import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `AuthInfo::after_finish`
@@ -50,7 +56,7 @@ theorem auth_info_after_finish_closure_fails
     (hcell : cell lk = some c)
     (hcl : afterFinishOnce.call_once key_id c = fail er) :
     enforcements.AuthInfo.after_finish self = fail er := by
-  sorry
+  simp [enforcements.AuthInfo.after_finish, h, hdb, (hwith.1 lk key_id).2 c hcell, hcl]
 
 /-- conditional: if the key has the usage limit `some key_id` and the access to the thread's
 database panics (`cell lk = none`: its initialiser panics because the database cannot be opened or
@@ -67,7 +73,7 @@ theorem auth_info_after_finish_tls_panics
     (h : self.key_usage_limited = some key_id) (hdb : globals.DB = ok lk)
     (hcell : cell lk = none) :
     enforcements.AuthInfo.after_finish self = fail Error.panic := by
-  sorry
+  simp [enforcements.AuthInfo.after_finish, h, hdb, (hwith.1 lk key_id).1 hcell]
 
 /-- dropped write: the closure of `after_finish` panics when the database cell `c` is already
 borrowed (`RefCell::borrow_mut` panics with `BorrowMutError`, enforcements.rs:325); this happens
@@ -79,7 +85,8 @@ theorem after_finish_closure_borrow_panics (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
     (hb : core.cell.RefCell.borrow_mut c = fail Error.panic) :
     afterFinishOnce.call_once key_id c = fail Error.panic := by
-  sorry
+  open enforcements.AuthInfo.after_finish.closure.Insts in
+  simp [CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once, hb]
 
 /-- boundary(KeystoreDB::check_and_update_key_usage_count): the result of a committed use
 reflects unsigned consumption of one unit of the KeyMint allowance on the database returned by the
@@ -92,17 +99,23 @@ open: verification of this intended behaviour is incomplete
 theorem usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
     (hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
-    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit) (domain : UsageStore stock tables db)
+    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit)
+    (domain : UsageStore stock tables db)
     (observed : run.first db key = .committed input)
     (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
     r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key) := by
   sorry
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<(), anyhow::Error>> for keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl
+core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<(), anyhow::Error>> for
+keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::
+call_once`**
 
 boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
-dropped write: the transaction returns the updated database. The translation discards the
-guard's write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
+dropped write: the transaction returns the updated database. The translation discards the guard's
+write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
 The returned database records coherent unsigned consumption of one unit of the key's usage allowance
 without imposing the signed SQL update rule; `hobs : run = usageCountObservation` binds `run` to
 the actual input and returned database independently of the signed SQL update rule.
@@ -151,7 +164,9 @@ theorem after_finish_closure_update_fails (key_id : Std.I64)
     (hd : refMutDerefMut rm = ok (kd, f1, f2)) (er : Error)
     (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = fail er) :
     afterFinishOnce.call_once key_id c = fail er := by
-  sorry
+  open enforcements.AuthInfo.after_finish.closure.Insts in
+  simp [CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once,
+    hb, hd, hcall]
 
 end Keystore2Verify.Enforcements
 
@@ -163,7 +178,8 @@ open std.thread.local
 open after_finish.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError → afterFinishOnce
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish`**
 
 boundary(globals::DB): when the key has a usage limit, the statement pins the outcome `lk` of `DB`
 and the thread's database cell `c` behind it; which database the thread holds (its initialiser opens
@@ -179,7 +195,8 @@ on `c`: if the closure returns `Ok`, `after_finish` returns `Ok ()`; if it retur
 `after_finish` returns an error with the same root cause as `e`: for an exhausted key,
 `Km(INVALID_KEY_BLOB)`; for a transaction attempt that failed with an error of root cause `c'`,
 such as an SQLite error, that root cause (the spec theorem of the closure,
-`AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once_spec`,
+`AuthInfo.after_finish.closure.Insts.
+CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once_spec`,
 and `after_finish_closure_used`).
 Hypotheses, only when the key has a usage limit `some key_id`: the assumption about
 `LocalKey::with` (`DbWithSpec`, with the observation `cell` of the thread's database cell); the
@@ -210,18 +227,75 @@ theorem after_finish_spec (root : anyhow.Error → ErrRoot)
         (afterFinishOnce.call_once key_id c = ok (.Ok ()) → result = .Ok ()) ∧
         (∀ e, afterFinishOnce.call_once key_id c = ok (.Err e) →
           ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
-  sorry
+  unfold after_finish
+  cases hlim : self.key_usage_limited with
+  | none =>
+    step*
+  | some key_id =>
+    obtain ⟨hwith, hfrom, hfmt, lk, c, r, hdb, hcell, hcl, hctx⟩ := hlimited key_id hlim
+    have hw : LocalKey.with afterFinishOnce lk key_id = ok r := by
+      rw [(hwith.1 lk key_id).2 c hcell]; exact hcl
+    step with spec_eq_iff_ok.mpr hdb as ⟨lk', hlk'⟩
+    subst hlk'
+    step with spec_eq_iff_ok.mpr hw as ⟨r', hr'⟩
+    subst hr'
+    step*
+    subst s1_post
+    cases r' with
+    | Ok u =>
+      cases u
+      step with spec_eq_iff_ok.mpr (hctx s1) as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      refine ⟨fun h => (by cases h), fun key_id' lk' c' hk' hdb' hcell' => ?_⟩
+      cases hk'
+      obtain rfl := Result.ok_injective (hdb.symm.trans hdb')
+      have hc' : c = c' := Option.some.inj (hcell.symm.trans hcell')
+      subst hc'
+      refine ⟨fun _ => trivial, fun e he => ?_⟩
+      have := Result.ok_injective (hcl.symm.trans he)
+      cases this
+    | Err e =>
+      obtain ⟨e', hctx_err, hroot⟩ := hctx s1
+      step with spec_eq_iff_ok.mpr hctx_err as ⟨res, hres⟩
+      subst hres
+      step as ⟨cf, hcf⟩
+      subst hcf
+      step*
+      · exact e'
+      · rfl
+      · refine ⟨fun h => (by cases h), fun key_id' lk' c' hk' hdb' hcell' => ?_⟩
+        cases hk'
+        obtain rfl := Result.ok_injective (hdb.symm.trans hdb')
+        have hc' : c = c' := Option.some.inj (hcell.symm.trans hcell')
+        subst hc'
+        refine ⟨fun hok => ?_, fun e_arg he_arg => ?_⟩
+        · have := Result.ok_injective (hcl.symm.trans hok)
+          cases this
+        · have heq : core.result.Result.Err e = core.result.Result.Err e_arg :=
+            Result.ok_injective (hcl.symm.trans he_arg)
+          injection heq with heq
+          subst heq
+          exact ⟨e', result_post, hroot⟩
 
 end keystore2.enforcements.AuthInfo
 
-namespace keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+namespace keystore2.enforcements.AuthInfo.after_finish.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 open Keystore2Verify.Enforcements
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,), core::result::Result<(), anyhow::Error>> for keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::call_once`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl
+core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,),
+core::result::Result<(), anyhow::Error>> for
+keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::
+call_once`**
 
 boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
@@ -273,6 +347,35 @@ theorem call_once_spec (walks : anyhow.Error → Prop)
         ∃ e, result = .Err e ∧ walks e ∧ root e = ErrRoot.ks (error.Error.Km INVALID_KEY_BLOB)) ∧
       (∀ c', (run.first kd key_id).branch = .failed c' →
         ∃ e, result = .Err e ∧ walks e ∧ root e = c') ⦄ := by
-  sorry
+  obtain ⟨hno_exh, _, hfailed, _⟩ := hcu kd key_id r kd' hcall
+  unfold call_once
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb as ⟨rm', back', hrm', _⟩
+  subst hrm'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hd as ⟨kd1, f1', f2', hkd1, _, _⟩
+  subst hkd1
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hcall as ⟨r1, kd1', hr1, _⟩
+  subst hr1
+  rcases hrun with hbr | hbr | ⟨c', hbr⟩
+  · obtain ⟨e, rfl, hw, hr⟩ := hno_exh (Or.inl hbr)
+    obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
+    have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
+    refine ⟨fun _ => ⟨e', result_post, hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
+    rw [hbr] at hc'; cases hc'
+  · obtain ⟨e, rfl, hw, hr⟩ := hno_exh (Or.inr hbr)
+    obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
+    have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
+    refine ⟨fun _ => ⟨e', result_post, hw', by rw [hroot_e, hr]⟩, fun c' hc' => ?_⟩
+    rw [hbr] at hc'; cases hc'
+  · obtain ⟨e, rfl, hw, hr⟩ := hfailed c' hbr
+    obtain ⟨e', hctx_e, hroot_e⟩ := hctx.2 e (toStr "Trying to update key usage count.") hw
+    have hw' := hkeep e (toStr "Trying to update key usage count.") e' hw hctx_e
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx_e
+    refine ⟨fun h => ?_, fun c'' hc'' => ?_⟩
+    · rcases h with h | h <;> (rw [hbr] at h; cases h)
+    · rw [hbr] at hc''; cases hc''
+      exact ⟨e', result_post, hw', by rw [hroot_e, hr]⟩
 
-end keystore2.enforcements.AuthInfo.after_finish.closure.Insts.CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+end CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError
+end keystore2.enforcements.AuthInfo.after_finish.closure.Insts

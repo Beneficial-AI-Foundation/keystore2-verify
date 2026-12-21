@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `BootTime`
@@ -15,35 +21,42 @@ Source: "keystore2/src/database.rs"
 namespace keystore2.database.BootTime.Insts.CoreCloneClone
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::clone::Clone for keystore2::database::BootTime}::clone`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::clone::Clone for keystore2::database::BootTime}::clone`**
 
 exact: `clone` never fails and returns its argument. -/
 @[step]
 theorem clone_spec (self : database.BootTime) :
     clone self ⦃ (result : database.BootTime) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCloneClone
 
 namespace keystore2.database.BootTime.Insts.CoreDefaultDefault
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::default::Default for keystore2::database::BootTime}::default`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::default::Default for keystore2::database::BootTime}::default`**
 
 exact: `default` never fails and returns 0. -/
 @[step]
 theorem default_spec :
     default ⦃ (result : database.BootTime) =>
       result = 0#i64 ⦄ := by
-  sorry
+  unfold default
+  step*
+  rfl
 
 end keystore2.database.BootTime.Insts.CoreDefaultDefault
 
 namespace keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BootTime> for keystore2::database::BootTime}::eq`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialEq<keystore2::database::BootTime> for
+keystore2::database::BootTime}::eq`**
 
 exact: `eq` never fails. It returns `true` exactly when the two millisecond counts are
 equal. -/
@@ -51,35 +64,41 @@ equal. -/
 theorem eq_spec (self other : database.BootTime) :
     eq self other ⦃ (result : Bool) =>
       result = true ↔ self = other ⦄ := by
-  sorry
+  unfold eq
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpPartialEqBootTime
 
 namespace keystore2.database.BootTime.Insts.CoreCmpOrd
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::Ord for keystore2::database::BootTime}::cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::Ord for keystore2::database::BootTime}::cmp`**
 
 exact: `cmp` never fails. It compares the two millisecond counts as signed numbers. -/
 @[step]
 theorem cmp_spec (self other : database.BootTime) :
     cmp self other ⦃ (result : Ordering) =>
       result = compare self.val other.val ⦄ := by
-  sorry
+  unfold cmp
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpOrd
 
 namespace keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
 open Aeneas Aeneas.Std Result
 
-/-- **Spec theorem for `keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BootTime> for keystore2::database::BootTime}::partial_cmp`**
+/-- **Spec theorem for
+`keystore2::database::{impl core::cmp::PartialOrd<keystore2::database::BootTime> for
+keystore2::database::BootTime}::partial_cmp`**
 
 exact: `partial_cmp` never fails and returns `Some` of the result of `cmp`. -/
 @[step]
 theorem partial_cmp_spec (self other : database.BootTime) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (compare self.val other.val) ⦄ := by
-  sorry
+  unfold partial_cmp
+  step*
 
 end keystore2.database.BootTime.Insts.CoreCmpPartialOrdBootTime
 
@@ -102,7 +121,9 @@ monotonic clock in milliseconds). -/
 theorem now_spec (t : Std.I64) (h : utils.get_current_time_in_milliseconds = ok t) :
     now ⦃ (result : database.BootTime) =>
       result = t ⦄ := by
-  sorry
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h
+  unfold now
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BootTime}::milliseconds`**
 
@@ -111,7 +132,8 @@ exact: `milliseconds` never fails and returns the stored number. -/
 theorem milliseconds_spec (self : database.BootTime) :
     milliseconds self ⦃ (result : Std.I64) =>
       result = self ⦄ := by
-  sorry
+  unfold milliseconds
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BootTime}::seconds`**
 
@@ -121,7 +143,8 @@ towards zero. -/
 theorem seconds_spec (self : database.BootTime) :
     seconds self ⦃ (result : Std.I64) =>
       result.val = Int.tdiv self.val 1000 ⦄ := by
-  sorry
+  unfold seconds
+  step*
 
 /-- **Spec theorem for `keystore2::database::{keystore2::database::BootTime}::checked_sub`**
 
@@ -135,7 +158,20 @@ theorem checked_sub_spec (self other : database.BootTime) :
         ∃ r, result = some r ∧ r.val = self.val - other.val) ∧
       (self.val - other.val < Std.I64.min ∨ Std.I64.max < self.val - other.val →
         result = none) ⦄ := by
-  sorry
+  unfold checked_sub
+  have hsub : lift (I64.checked_sub self other)
+      ⦃ (o : Option Std.I64) => o = core.num.checked_sub_IScalar self other ⦄ := by
+    simp only [lift, I64.checked_sub, WP.spec_ok]
+  step with hsub as ⟨o, ho⟩
+  have hspec := I64.checked_sub_bv_spec self other
+  rw [← ho] at hspec
+  unfold core.option.Option.map
+  cases o with
+  | none => step*
+  | some z =>
+    dsimp only
+    unfold P.Insts.CoreOpsFunctionFnOnceTupleI64BootTime.call_once database.BootTime.constructor
+    step*
 
 end keystore2.database.BootTime
 

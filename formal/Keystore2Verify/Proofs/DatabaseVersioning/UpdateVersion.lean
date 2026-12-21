@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseVersioning
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `keystore2::database::versioning::update_version`
@@ -59,6 +66,55 @@ theorem update_version_spec (rootSql : rusqlite.error.Error → ErrRoot)
           (∃ x, updateExecute (conn tx) new_version = ok (.Err x) ∧ root e = rootSql x) ∨
           (∃ n, updateExecute (conn tx) new_version = ok (.Ok n) ∧ n ≠ 1#usize ∧
             anyhow.__private.format_err () = ok e ∧ root e = ErrRoot.other) ⦄ := by
-  sorry
+  obtain ⟨r, hr, hwalks⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp he
+  cases r with
+  | Ok n =>
+    have hctx := hCtx.1 (Or.inr rfl) n (toStr "In update_version: Failed to update row.")
+    unfold update_version
+    have hr0 := hr
+    unfold updateExecute updateParams at hr
+    step with Keystore2Verify.StepAdapters.tx_deref_spec hd tx as ⟨c, hc⟩
+    subst hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hctx as ⟨r1, h1⟩
+    subst h1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
+    by_cases hn : n = 1#usize
+    · subst hn
+      step*
+    · simp only [hn, ↓reduceIte]
+      obtain ⟨e, he_fmt, hroot, hmust⟩ :=
+        Keystore2Verify.SpecStyle.spec_iff_ok.mp (hfmt n hr0 hn)
+      have hfrom : core.fmt.Arguments.from_str
+          (toStr "In update_version: No rows were updated.") = ok () := rfl
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hfrom as ⟨a, ha⟩
+      subst ha
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he_fmt as ⟨e', he'⟩
+      subst he'
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hmust as ⟨e'', he''⟩
+      subst he''
+      exact Or.inr ⟨n, hr0, hn, he_fmt, hroot⟩
+  | Err x =>
+    obtain ⟨e, he_ctx, hroot⟩ :=
+      hCtx.2 x (toStr "In update_version: Failed to update row.") (hwalks x rfl)
+    unfold update_version
+    have hr0 := hr
+    unfold updateExecute updateParams at hr
+    step with Keystore2Verify.StepAdapters.tx_deref_spec hd tx as ⟨c, hc⟩
+    subst hc
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hr as ⟨r', hr'⟩
+    subst hr'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he_ctx as ⟨r1, h1⟩
+    subst h1
+    unfold core.result.Result.Insts.CoreOpsTry.branch
+    dsimp only
+    erw [Std.bind_ok]
+    dsimp only
+    unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+    step*
 
 end keystore2.database.versioning

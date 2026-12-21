@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabaseKeystoreDb
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Database.DoGc
 
 /-!
 # Spec theorems for `keystore2::database::KeystoreDB::load_key_descriptor`
@@ -16,14 +24,37 @@ outside the row reader returns) and the columns of the row through `cell` and `v
 Source: "keystore2/src/database.rs"
 -/
 
-namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError
+namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.closure.Insts
+namespace CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
 
+private theorem descriptorUtf8Bytes_inj {s t : String}
+    (h : ExternalsMore.utf8Bytes s = ExternalsMore.utf8Bytes t) : s = t := by
+  unfold ExternalsMore.utf8Bytes at h
+  have hf : Function.Injective (fun b : UInt8 => (⟨b.toBitVec⟩ : Std.U8)) := by
+    intro a b hab
+    exact UInt8.toBitVec_inj.mp (congrArg (fun x : Std.U8 => x.bv) hab)
+  have he := (List.map_injective_iff.mpr hf) h
+  apply String.toByteArray_inj.mp
+  cases hs : s.toByteArray
+  cases ht : t.toByteArray
+  rw [hs, ht] at he
+  simp only at he
+  rw [Array.toList_inj.mp he]
+
+attribute [local step] Keystore2Verify.StepAdapters.from_residual_same_spec
+
 -- The extracted name repeats `closure`: the row reader is a closure inside the transaction closure.
 set_option linter.dupNamespace false in
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::{impl core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,), core::result::Result<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor, rusqlite::error::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::{closure}}::call_once`**
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::{impl
+core::ops::function::FnOnce<(&'_0 rusqlite::row::Row<'_1>,),
+core::result::Result<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::
+KeyDescriptor, rusqlite::error::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}::
+{closure}}::call_once`**
 
 conditional: the row reader of `load_key_descriptor` reads column 0 (`domain`) at `i32`, then
 column 1 (`namespace`) at `i64`, then column 2 (`alias`) at `Option<String>`. On a row whose column
@@ -85,18 +116,215 @@ theorem call_once_spec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.
               ∀ s, vref v2 ≠ .text (ExternalsMore.utf8Bytes s)) ∧
             ((¬ ∃ v bs, cell row 2#usize = some v ∧ vref v = .text bs) →
               rootSql x = ErrRoot.other))) ⦄ := by
-  sorry
+  let get0 :=
+    rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+      I32.Insts.RusqliteTypesFrom_sqlFromSql row 0#usize
+  let get1 :=
+    rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+      I64.Insts.RusqliteTypesFrom_sqlFromSql row 1#usize
+  let get2 := rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+    (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql
+      alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
+    row 2#usize
+  have h0 :
+      (∃ (i : Std.I64) (d : Std.I32),
+        DescriptorDomainRead cell vref row i ∧ d.val = i.val ∧ get0 = ok (.Ok d)) ∨
+      (∃ x, get0 = ok (.Err x) ∧ rootSql x = ErrRoot.other ∧
+        ∀ v, cell row 0#usize = some v → ∀ i : Std.I64, vref v = .integer i →
+          ¬ (Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max)) := by
+    have hg := hrg.1 row 0#usize
+    cases hc : cell row 0#usize with
+    | none =>
+      obtain ⟨x, hx, -, hr⟩ := hg.1 hc
+      exact Or.inr ⟨x, hx, hr, fun _ h => by cases h⟩
+    | some v =>
+      have hv := hg.2 v hc
+      by_cases hi : ∃ i, vref v = .integer i
+      · obtain ⟨i, hi⟩ := hi
+        by_cases hb : Std.I32.min ≤ i.val ∧ i.val ≤ Std.I32.max
+        · obtain ⟨d, hd, hval⟩ := (h32 v).1 i hi hb.1 hb.2
+          exact Or.inl ⟨i, d, ⟨v, hc, hi, hb⟩, hval, hv.1 d hd⟩
+        · obtain ⟨fe, hf, hk⟩ := (h32 v).2.1 i hi (by omega)
+          obtain ⟨x, hx, -, hr⟩ := hv.2.2.2.1 fe i.val hf hk
+          refine Or.inr ⟨x, hx, hr, ?_⟩
+          intro w hw j hj
+          obtain rfl := Option.some.inj hw
+          obtain rfl := ExternalsMore.SqlValue.integer.inj (hi.symm.trans hj)
+          exact hb
+      · obtain ⟨fe, hf, hk⟩ := (h32 v).2.2 hi
+        obtain ⟨x, hx, -, hr⟩ := hv.2.1 fe hf hk (hcols.2.2.1 v hc hi)
+        refine Or.inr ⟨x, hx, hr, ?_⟩
+        intro w hw j hj _
+        obtain rfl := Option.some.inj hw
+        exact hi ⟨j, hj⟩
+  rcases h0 with ⟨i, d, hdom, hd, h0⟩ | ⟨x, h0, hr, hx⟩
+  · have h1 :
+        (∃ n, DescriptorNamespaceRead cell vref row n ∧ get1 = ok (.Ok n)) ∨
+        (∃ x, get1 = ok (.Err x) ∧ rootSql x = ErrRoot.other ∧
+          ∀ v, cell row 1#usize = some v → ∀ n : Std.I64, vref v ≠ .integer n) := by
+      have hg := hrg.2.2.2.2.2.1 row 1#usize
+      cases hc : cell row 1#usize with
+      | none =>
+        obtain ⟨x, hx, -, hr⟩ := hg.1 hc
+        exact Or.inr ⟨x, hx, hr, fun _ h => by cases h⟩
+      | some v =>
+        have hv := hg.2 v hc
+        have h64 := hcols.1 i v hdom hc v
+        by_cases hn : ∃ n, vref v = .integer n
+        · obtain ⟨n, hn⟩ := hn
+          exact Or.inl ⟨n, ⟨v, hc, hn⟩, hv.1 n (h64.1 n hn)⟩
+        · obtain ⟨fe, hf, hk⟩ := h64.2 hn
+          obtain ⟨x, hx, -, hr⟩ := hv.2.1 fe hf hk (hcols.2.2.2.1 i v hdom hc hn)
+          refine Or.inr ⟨x, hx, hr, ?_⟩
+          intro w hw j hj
+          obtain rfl := Option.some.inj hw
+          exact hn ⟨j, hj⟩
+    rcases h1 with ⟨n, hns, h1⟩ | ⟨x, h1, hr, hx⟩
+    · have h2 :
+          (∃ v a, cell row 2#usize = some v ∧ get2 = ok (.Ok a) ∧
+            (vref v = .null ∨ ∃ s, vref v = .text (ExternalsMore.utf8Bytes s)) ∧
+            (vref v = .null → a = none) ∧
+            (∀ s, vref v = .text (ExternalsMore.utf8Bytes s) → a = some s)) ∨
+          (∃ x, get2 = ok (.Err x) ∧
+            (∀ v, cell row 2#usize = some v → vref v ≠ .null ∧
+              ∀ s, vref v ≠ .text (ExternalsMore.utf8Bytes s)) ∧
+            ((¬ ∃ v bs, cell row 2#usize = some v ∧ vref v = .text bs) →
+              rootSql x = ErrRoot.other)) := by
+        have hg := hrg.2.2.2.2.2.2 row 2#usize
+        cases hc : cell row 2#usize with
+        | none =>
+          obtain ⟨x, hx, -, hr⟩ := hg.1 hc
+          exact Or.inr ⟨x, hx, (fun _ h => by cases h), fun _ => hr⟩
+        | some v =>
+          have hv := hg.2 v hc
+          have ha := hcols.2.1 i n v hdom hns hc v
+          by_cases hnull : vref v = .null
+          · refine Or.inl ⟨v, none, rfl, hv.1 none (ha.1 hnull), Or.inl hnull, fun _ => rfl, ?_⟩
+            intro s hs
+            rw [hnull] at hs
+            cases hs
+          · by_cases htext : ∃ bs, vref v = .text bs
+            · obtain ⟨bs, ht⟩ := htext
+              by_cases hu : ExternalsMore.Utf8Ok bs
+              · obtain ⟨s, hs⟩ := hu
+                have hts : vref v = .text (ExternalsMore.utf8Bytes s) := by rw [ht, hs]
+                refine Or.inl ⟨v, some s, rfl, hv.1 (some s) (ha.2.1 s hts),
+                  Or.inr ⟨s, hts⟩, (fun h => False.elim (hnull h)), ?_⟩
+                intro t h
+                exact congrArg some (descriptorUtf8Bytes_inj
+                  (ExternalsMore.SqlValue.text.inj (hts.symm.trans h)))
+              · obtain ⟨fe, hf, hk⟩ := ha.2.2.1 bs ht hu
+                obtain ⟨x, hx⟩ := hv.2.2.2.2.1 fe hf hk
+                refine Or.inr ⟨x, hx, ?_, fun h => False.elim (h ⟨v, bs, rfl, ht⟩)⟩
+                intro w hw
+                obtain rfl := Option.some.inj hw
+                exact ⟨hnull, fun s hs =>
+                  hu ⟨s, (ExternalsMore.SqlValue.text.inj (ht.symm.trans hs)).symm⟩⟩
+            · obtain ⟨fe, hf, hk⟩ := ha.2.2.2 ⟨hnull, htext⟩
+              obtain ⟨x, hx, -, hr⟩ := hv.2.1 fe hf hk (hcols.2.2.2.2 i n v hdom hns hc hnull htext)
+              refine Or.inr ⟨x, hx, ?_, fun _ => hr⟩
+              intro w hw
+              obtain rfl := Option.some.inj hw
+              exact ⟨hnull, fun _ hs => htext ⟨_, hs⟩⟩
+      rcases h2 with ⟨v, a, hv, h2, ha, hn, ht⟩ | ⟨x, h2, hx, hr⟩
+      · dsimp only [get0] at h0
+        dsimp only [get1] at h1
+        dsimp only [get2] at h2
+        unfold call_once
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+        subst r0
+        step as ⟨cf0, hcf0⟩
+        subst cf0
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+        subst r1
+        step as ⟨cf1, hcf1⟩
+        subst cf1
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨r2, hr2⟩
+        subst r2
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step*
+      · dsimp only [get0] at h0
+        dsimp only [get1] at h1
+        dsimp only [get2] at h2
+        unfold call_once
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+        subst r0
+        step as ⟨cf0, hcf0⟩
+        subst cf0
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+        subst r1
+        step as ⟨cf1, hcf1⟩
+        subst cf1
+        step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h2 as ⟨r2, hr2⟩
+        subst r2
+        step as ⟨cf2, hcf2⟩
+        subst cf2
+        step*
+        subst_vars
+        exact ⟨(fun _ h => h.2.2 row 2#usize x h2), Or.inr (Or.inr ⟨i, n, hdom, hns, hx, hr⟩)⟩
+    · dsimp only [get0] at h0
+      dsimp only [get1] at h1
+      unfold call_once
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+      subst r0
+      step as ⟨cf0, hcf0⟩
+      subst cf0
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h1 as ⟨r1, hr1⟩
+      subst r1
+      step as ⟨cf1, hcf1⟩
+      subst cf1
+      step*
+      subst_vars
+      exact ⟨(fun _ h => h.2.1 row 1#usize x h1), Or.inr (Or.inl ⟨i, hdom, hx, hr⟩)⟩
+  · dsimp only [get0] at h0
+    unfold call_once
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr h0 as ⟨r0, hr0⟩
+    subst r0
+    step as ⟨cf0, hcf0⟩
+    subst cf0
+    step*
+    subst_vars
+    exact ⟨(fun _ h => h.1 row 0#usize x h0), Or.inl ⟨hx, hr⟩⟩
 
-end keystore2.database.KeystoreDB.load_key_descriptor.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError
+end CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError
+end keystore2.database.KeystoreDB.load_key_descriptor.closure.closure.Insts
 
-namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError
+namespace keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts
+namespace CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError
 open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
 open database.KeystoreDB.load_key_descriptor.closure.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultKeyDescriptorError → descriptorRow
 
-/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{impl core::ops::function::Fn<(&'_1 rusqlite::transaction::Transaction<'_2>,), core::result::Result<(bool, core::option::Option<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::KeyDescriptor>), anyhow::Error>> for keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}<'_0>}::call`**
+@[local step]
+private theorem no_gc_ok_spec {T : Type} (v : T) :
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc (.Ok v)
+      ⦃ (res : core.result.Result (Bool × T) anyhow.Error) => res = .Ok (false, v) ⦄ := by
+  unfold core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc core.result.Result.map
+  dsimp only
+  unfold
+    database.DoGcResultTErrorT.do_gc.closure.Insts.CoreOpsFunctionFnOnceTupleTPairBoolT.call_once
+  step*
+
+@[local step]
+private theorem no_gc_err_spec {T : Type} (e : anyhow.Error) :
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc (T := T) (.Err e)
+      ⦃ (res : core.result.Result (Bool × T) anyhow.Error) => res = .Err e ⦄ := by
+  unfold core.result.ResultTError.Insts.Keystore2DatabaseDoGc.no_gc
+    core.result.ResultTError.Insts.Keystore2DatabaseDoGc.do_gc core.result.Result.map
+  step*
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{impl
+core::ops::function::Fn<(&'_1 rusqlite::transaction::Transaction<'_2>,),
+core::result::Result<(bool,
+core::option::Option<android_system_keystore2::aidl::android::system::keystore2::KeyDescriptor::
+KeyDescriptor>), anyhow::Error>> for
+keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor::{closure}<'_0>}::
+call`**
 
 boundary(rusqlite::Connection::query_row): `foundS` observes one SQLite lookup on `conn tx`.
 The query selects `domain`, `namespace` and `alias` from `persistent.keyentry` by `key_id`. The
@@ -165,9 +393,119 @@ theorem call_spec (rootSql : rusqlite.error.Error → ErrRoot)
             descriptorRow.call_once () row = ok (.Err x) ∧ root e = rootSql x) ∨
           (∃ x, foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x) ∧
             root e = rootSql x) ⦄ := by
-  sorry
+  have hd := hderef tx
+  have hq' := hq.2.2.1 (conn tx) descriptorSql key_id () ⟨hconn, rfl⟩
+  let c := toStr "Trying to load key descriptor"
+  let query := rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
+    descriptorRow (conn tx) descriptorSql (i64Params key_id) ()
+  have hqret :
+      ∃ r, query = ok r ∧ match r with
+        | .Ok k => ∃ row, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
+            descriptorRow.call_once () row = ok (.Ok k)
+        | .Err x => (foundS (conn tx) descriptorSql (i64Params key_id) = some .noRow ∧ x = noRows) ∨
+            (x ≠ noRows ∧ walksSql x ∧
+              ((∃ row, foundS (conn tx) descriptorSql (i64Params key_id) = some (.row row) ∧
+                descriptorRow.call_once () row = ok (.Err x)) ∨
+               foundS (conn tx) descriptorSql (i64Params key_id) = some (.failed x))) := by
+    cases hs : foundS (conn tx) descriptorSql (i64Params key_id) with
+    | none => exact False.elim (hfound hs)
+    | some rowOutcome =>
+      cases rowOutcome with
+      | row row =>
+        obtain ⟨r, hr, hw⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp (hrow row hs)
+        have h := (hq'.1 row hs).trans hr
+        cases r with
+        | Ok k => exact ⟨.Ok k, h, row, rfl, hr⟩
+        | Err x =>
+          have hc := hnr row x hs hr
+          have hne : x ≠ noRows := by
+            change descriptorRow.call_once () row = ok (.Err x) at hr
+            unfold descriptorRow.call_once at hr
+            cases h0 : rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+                I32.Insts.RusqliteTypesFrom_sqlFromSql row 0#usize with
+            | vis e k => simp [h0] at hr
+            | div => simp [h0] at hr
+            | ret r =>
+              change _ = ok r at h0
+              cases r with
+              | Err e =>
+                simp only [h0, bind_ok, bind_tc_ok, core.result.Result.Insts.CoreOpsTry.branch,
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+                  core.convert.FromSame.from, Result.ok.injEq, core.result.Result.Err.injEq] at hr
+                subst e
+                exact hc.1 row _ _ h0
+              | Ok v =>
+                simp only [h0, bind_ok, core.result.Result.Insts.CoreOpsTry.branch] at hr
+                cases h1 : rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+                    I64.Insts.RusqliteTypesFrom_sqlFromSql row 1#usize with
+                | vis e k => simp [h1] at hr
+                | div => simp [h1] at hr
+                | ret r =>
+                  change _ = ok r at h1
+                  cases r with
+                  | Err e =>
+                    simp only [h1, bind_ok, bind_tc_ok,
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+                      core.convert.FromSame.from, Result.ok.injEq,
+                      core.result.Result.Err.injEq] at hr
+                    subst e
+                    exact hc.2.1 row _ _ h1
+                  | Ok v =>
+                    simp only [h1, bind_ok] at hr
+                    cases h2 : (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
+                      (core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql
+                        alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql) row 2#usize) with
+                    | vis e k => simp [h2] at hr
+                    | div => simp [h2] at hr
+                    | ret r =>
+                      change _ = ok r at h2
+                      cases r with
+                      | Err e =>
+                        simp only [h2, bind_ok, bind_tc_ok,
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+                          core.convert.FromSame.from, Result.ok.injEq,
+                          core.result.Result.Err.injEq] at hr
+                        subst e
+                        exact hc.2.2 row _ _ h2
+                      | Ok v =>
+                        simp [h2] at hr
+          exact ⟨.Err x, h, Or.inr ⟨hne, hw x rfl, Or.inl ⟨row, rfl, hr⟩⟩⟩
+      | noRow => exact ⟨.Err noRows, hq'.2.2 .captureless hs, Or.inl ⟨rfl, rfl⟩⟩
+      | failed x =>
+        obtain ⟨hn, hw⟩ := hfail x hs
+        exact ⟨.Err x, hq'.2.1 .captureless x hs, Or.inr ⟨hn, hw, Or.inr rfl⟩⟩
+  obtain ⟨r, hr, hp⟩ := hqret
+  dsimp only [query, descriptorSql, i64Params] at hr
+  unfold call
+  step as ⟨connTx, hconnTx⟩
+  subst connTx
+  simp only [hr]
+  cases r with
+  | Ok k =>
+    obtain ⟨row, hs, hk⟩ := hp
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hopt.1 k) as ⟨r1, hr1⟩
+    subst r1
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inr rfl) (some k) c)
+      as ⟨r2, hr2⟩
+    subst r2
+    step*
+  | Err x =>
+    rcases hp with ⟨hs, rfl⟩ | ⟨hn, hw, hp⟩
+    · step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hopt.2.1 as ⟨r1, hr1⟩
+      subst r1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hctx.1 (Or.inr rfl) none c)
+        as ⟨r2, hr2⟩
+      subst r2
+      step*
+    · obtain ⟨e, he, hre⟩ := hctx.2 x c hw
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hopt.2.2 x hn) as ⟨r1, hr1⟩
+      subst r1
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr he as ⟨r2, hr2⟩
+      subst r2
+      step*
 
-end keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts.CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError
+end CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError
+end keystore2.database.KeystoreDB.load_key_descriptor.closure.Insts
 
 namespace Keystore2Verify.DatabaseKeystoreDb
 open Aeneas Aeneas.Std Result keystore2
@@ -219,6 +557,131 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
     (r1 : core.result.Result (Option KeyDesc) anyhow.Error) (self1 : database.KeystoreDB)
     (hret : database.KeystoreDB.load_key_descriptor self key_id = ok (r1, self1)) :
     ContextOutcome root r0 r1 ∧ DbFrame self self1 := by
-  sorry
+  have _ := hwdrop
+  have hc := hwt.2.2.2.1 self .Deferred key_id hconn
+  obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:3053")
+  obtain ⟨message, hm⟩ := hfmt fmt
+  unfold database.KeystoreDB.load_key_descriptor at hret
+  simp only [hwatch, bind_ok] at hret
+  cases ht : database.KeystoreDB.with_transaction descriptorFn self .Deferred key_id with
+  | vis i k => simp [ht] at hret
+  | div => simp [ht] at hret
+  | ret pair =>
+    obtain ⟨r, db⟩ := pair
+    change _ = ok (r, db) at ht
+    have hh := hc.1 r0 hfirst r db ht
+    have hd := hc.2.1 r db ht
+    cases r with
+    | Ok value =>
+      have hx := hctx.1 (Or.inl rfl) value message
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+    | Err e =>
+      obtain ⟨e', hx, he⟩ := hctx.2 e message (hwalk e db ht)
+      simp only [ht, hf, hm, bind_ok, core.hint.must_use, uncurry_apply_pair] at hret
+      rw [hx, bind_ok] at hret
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hret
+      obtain ⟨hre, hdb⟩ := hret
+      subst r1
+      subst self1
+      refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+      obtain ⟨y, hy, hr⟩ := hh.2 x h
+      cases hy
+      exact ⟨e', rfl, he.trans hr⟩
 
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
+
+/-- **Spec theorem for
+`keystore2::database::{keystore2::database::KeystoreDB}::load_key_descriptor`**
+
+boundary(KeystoreDB::with_transaction): `with_transaction` is left opaque by extraction, so the
+`ContextOutcome` against the first-attempt result `r0` and `DbFrame` come from its contract
+(`WithTransactionContract`), while `load_key_descriptor` proves the watchdog call, deferred
+transaction wiring with `key_id`, `ks_err!()` formatting, and outer `anyhow::Context::context`
+root-cause preservation.
+dropped effect: the rollback of the transaction when dropped after a closure error or failed
+commit is not represented (idealisation I1).
+message text not specified (idealisation I6).
+conditional: when `watch` returns `w` (whose drop returns), `self.conn` is a keystore2 connection,
+the first attempt of `with_transaction` is final with result `r0` (`TxFirstAttempt`), and
+`with_transaction` returns a pair whose error (if any) has a walkable cause chain,
+`load_key_descriptor` returns `(r1, self1)` where `r1` is `r0` with context messages added on
+errors (`ContextOutcome root r0 r1`) and `self1` preserves `self.gc` and `self.perboot`
+(`DbFrame`).
+Intent: database.rs:3032-3054 (`load_key_descriptor` loads a key's descriptor by `key_id` in a
+deferred transaction and wraps errors with `ks_err!()`), database.rs:823-827 (`DbFrame`), and
+database/tests.rs:2830-2843. -/
+@[step]
+theorem load_key_descriptor_spec (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (key_id : Std.I64)
+    (w : Option watchdog_rs.WatchPoint)
+    (r0 : core.result.Result (Option KeyDesc) anyhow.Error)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hfirst : TxFirstAttempt walks code begin commit drops descriptorFn key_id
+      self database.TransactionBehavior.Deferred r0)
+    (htx : with_transaction descriptorFn self .Deferred key_id
+      ⦃ ((r : core.result.Result (Option KeyDesc) anyhow.Error),
+          (_db1 : database.KeystoreDB)) =>
+        ∀ e, r = .Err e → walks e ⦄)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root (Option KeyDesc)) :
+    load_key_descriptor self key_id ⦃
+        ((r1 : core.result.Result (Option KeyDesc) anyhow.Error),
+          (self1 : database.KeystoreDB)) =>
+      ContextOutcome root r0 r1 ∧ DbFrame self self1 ⦄ := by
+  have _ := hwdrop
+  unfold load_key_descriptor
+  have hw_spec : watchdog_helper.watchdog.watch (toStr "KeystoreDB::load_key_descriptor")
+      ⦃ fun _ => True ⦄ := Keystore2Verify.SpecStyle.spec_of_ok hwatch trivial
+  step with hw_spec
+  step with Keystore2Verify.StepAdapters.spec_with_eq htx as ⟨r, self1, hteq, hwalk⟩
+  step*
+  have hc := hwt.2.2.2.1 self .Deferred key_id hconn
+  have hh := hc.1 r0 hfirst r self1 hteq
+  have hd := hc.2.1 r self1 hteq
+  cases r with
+  | Ok value =>
+    have hx : core.result.Result.Insts.AnyhowContext.context
+        anyhow.Error.Insts.AnyhowContextExtStdError alloc.string.String.Insts.CoreFmtDisplay
+        (core.result.Result.Ok value) s1
+        ⦃ (res : core.result.Result (Option KeyDesc) anyhow.Error) =>
+          res = .Ok value ⦄ := by
+      rw [hctx.1 (Or.inl rfl) value s1, WP.spec_ok]
+    step with hx as ⟨r1, hr1⟩
+    subst hr1
+    exact ⟨⟨fun x h => hh.1 x h, fun e h => (hh.2 e h).elim fun _ h' => by cases h'.1⟩, hd⟩
+  | Err e =>
+    obtain ⟨e', hx, he⟩ := hctx.2 e s1 (hwalk e rfl)
+    have hctx_spec : core.result.Result.Insts.AnyhowContext.context
+        anyhow.Error.Insts.AnyhowContextExtStdError alloc.string.String.Insts.CoreFmtDisplay
+        (core.result.Result.Err e) s1
+        ⦃ (res : core.result.Result (Option KeyDesc) anyhow.Error) =>
+          res = .Err e' ⦄ := by
+      rw [hx, WP.spec_ok]
+    step with hctx_spec as ⟨r1, hr1⟩
+    subst hr1
+    refine ⟨⟨(fun x h => by cases hh.1 x h), fun x h => ?_⟩, hd⟩
+    obtain ⟨y, hy, hr⟩ := hh.2 x h
+    cases hy
+    exact ⟨e', rfl, he.trans hr⟩
+
+end keystore2.database.KeystoreDB

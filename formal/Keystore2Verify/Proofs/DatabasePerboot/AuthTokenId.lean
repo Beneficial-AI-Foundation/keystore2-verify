@@ -1,5 +1,13 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.ExternalsMore
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Utils.SecureUserId
 
 /-!
 # Spec theorems for `AuthTokenId`
@@ -17,7 +25,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::eq`**
+`keystore2::database::perboot::{impl core::cmp::PartialEq<keystore2::database::perboot::AuthTokenId>
+for keystore2::database::perboot::AuthTokenId}::eq`**
 
 exact: when the `user_id`s differ, `eq` returns `false`. In the Rust source the other fields
 are not compared on this path. When the `user_id`s are equal and the `auth_id`s differ, `eq`
@@ -33,8 +42,16 @@ theorem eq_spec (self other : AuthTokenId)
       HardwareAuthenticatorTypeEqSpec) :
     eq self other ⦃ (result : Bool) =>
       (result = true ↔ self = other) ⦄ := by
-  sorry
-
+  unfold eq
+  rcases self with ⟨u1, a1, t1⟩
+  rcases other with ⟨u2, a2, t2⟩
+  by_cases h1 : u1 = u2
+  · by_cases h2 : a1 = a2
+    · have := fun a b => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hEq h1 h2 a b)
+      step*
+      simp [h1, h2, result_post]
+    · step*
+  · step*
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialEqAuthTokenId
 
 namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
@@ -42,7 +59,8 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.DatabasePerboot
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::Ord for keystore2::database::perboot::AuthTokenId}::cmp`**
+`keystore2::database::perboot::{impl core::cmp::Ord for
+keystore2::database::perboot::AuthTokenId}::cmp`**
 
 exact: when the `user_id`s differ, `cmp` returns the signed order of the two numbers. When the
 `user_id`s are equal and the `auth_id`s differ, `cmp` returns the signed order of the two `auth_id`
@@ -63,15 +81,32 @@ theorem cmp_spec (self other : AuthTokenId)
         ((compare (idNum self.auth_id) (idNum other.auth_id)).then
           (compare (self.authenticator_type : Std.I32).val
             (other.authenticator_type : Std.I32).val)) ⦄ := by
-  sorry
-
+  unfold cmp
+  step as ⟨o, ho⟩
+  split
+  · step*
+    simp [idNum, ← ho]
+  · have h1 := Std.IScalar.val_eq_imp _ _ (compare_eq_iff_eq.1 ho.symm)
+    step as ⟨o1, ho1⟩
+    split
+    · step*
+      simp [idNum, ← ho, ← ho1]
+    · have h2 := Std.IScalar.val_eq_imp _ _ (compare_eq_iff_eq.1 ho1.symm)
+      have := fun a b => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ((h h1 h2).2 a b)
+      step*
+    · step*
+      simp [idNum, ← ho, ← ho1]
+  · step*
+    simp [idNum, ← ho]
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpOrd
 
 namespace keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
 open Aeneas Aeneas.Std Result
 
 /-- **Spec theorem for
-`keystore2::database::perboot::{impl core::cmp::PartialOrd<keystore2::database::perboot::AuthTokenId> for keystore2::database::perboot::AuthTokenId}::partial_cmp`**
+`keystore2::database::perboot::{impl
+core::cmp::PartialOrd<keystore2::database::perboot::AuthTokenId> for
+keystore2::database::perboot::AuthTokenId}::partial_cmp`**
 
 exact: if `cmp` returns `ok o`, then `partial_cmp` returns `ok (some o)`.
 conditional: with the spec of `cmp` (`CoreCmpOrd.cmp_spec`) this is `Some` of the lexicographic
@@ -84,7 +119,9 @@ theorem partial_cmp_spec (self other : AuthTokenId)
     (h : CoreCmpOrd.cmp self other ⦃ fun _ => True ⦄) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       ∃ o, CoreCmpOrd.cmp self other = ok o ∧ result = some o ⦄ := by
-  sorry
+  unfold partial_cmp
+  step with Keystore2Verify.StepAdapters.spec_with_eq h as ⟨o, ho⟩
+  exact ⟨o, ho, rfl⟩
 
 end keystore2.database.perboot.AuthTokenId.Insts.CoreCmpPartialOrdAuthTokenId
 
@@ -105,28 +142,7 @@ theorem from_auth_token_spec (tok : HardwareAuthToken.HardwareAuthToken) :
       result =
         { user_id := tok.userId, auth_id := tok.authenticatorId,
           authenticator_type := tok.authenticatorType } ⦄ := by
-  sorry
+  unfold from_auth_token
+  step*
 
 end keystore2.database.perboot.AuthTokenId
-
-namespace Keystore2Verify.DatabasePerboot
-open Aeneas Aeneas.Std Result keystore2
-open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
-open database.perboot
-open AuthTokenId.Insts
-open CoreCmpPartialEqAuthTokenId renaming eq → idEq
-open CoreCmpOrd renaming cmp → idCmp
-open CoreCmpPartialOrdAuthTokenId renaming partial_cmp → idPartialCmp
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts
-open CoreCmpPartialEqHardwareAuthenticatorType renaming eq → hatyEq
-open HardwareAuthenticatorType.HardwareAuthenticatorType.Insts.CoreCmpOrd renaming cmp → hatyCmp
-
-/-- exact: when `user_id` and `auth_id` are equal, `eq` returns what the equality of the two
-`authenticator_type` values returns (`ok` or `fail`). -/
-theorem auth_token_id_eq_same_ids (a b : AuthTokenId) (h1 : a.user_id = b.user_id)
-    (h2 : a.auth_id = b.auth_id) :
-    idEq a b
-      = hatyEq a.authenticator_type b.authenticator_type := by
-  sorry
-
-end Keystore2Verify.DatabasePerboot

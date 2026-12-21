@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Utils
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
 
 /-!
 # Spec theorem for `keystore2::utils::ui_opts_2_compat`
@@ -27,6 +33,13 @@ theorem ui_opts_2_compat_spec (opt : Std.I32) (hf : UiOptionFlagsSpec) :
     ui_opts_2_compat opt ⦃ (result : keystore2_apc_compat.ApcCompatUiOptions) =>
       (result.inverted = true ↔ (opt &&& 1#i32) ≠ 0#i32) ∧
       (result.magnified = true ↔ (opt &&& 2#i32) ≠ 0#i32) ⦄ := by
-  sorry
+  rcases hf with ⟨hi, hm⟩
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hi
+  have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm
+  unfold ui_opts_2_compat
+  step*
+  have hi1 : i1 = opt &&& 1#i32 := IScalar.val_eq_imp _ _ (by rw [i1_post, i_post])
+  have hi3 : i3 = opt &&& 2#i32 := IScalar.val_eq_imp _ _ (by rw [i3_post, i2_post])
+  simp only [hi1, hi3, bne_iff_ne, ne_eq, and_self]
 
 end keystore2.utils

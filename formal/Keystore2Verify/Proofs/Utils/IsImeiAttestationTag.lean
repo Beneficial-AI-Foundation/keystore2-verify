@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Utils
 
 /-!
@@ -22,6 +27,12 @@ constants into these numbers. -/
 theorem is_imei_attestation_tag_spec (tag : Tag.Tag) :
     is_imei_attestation_tag tag ⦃ (result : Bool) =>
       result = decide (tag.val = -1879047478 ∨ tag.val = -1879047469) ⦄ := by
-  sorry
+  have h₁ : (2415919818#32#iscalar : Std.I32).val = -1879047478 := by decide
+  have h₂ : (2415919827#32#iscalar : Std.I32).val = -1879047469 := by decide
+  unfold is_imei_attestation_tag
+  split
+  · step*
+  · step*
+  · step*
 
 end keystore2.utils

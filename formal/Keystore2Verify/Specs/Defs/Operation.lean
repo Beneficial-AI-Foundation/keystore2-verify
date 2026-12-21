@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -58,8 +63,11 @@ def OptionAndThenSpec : Prop :=
 /-- The linearization point of one `Weak::upgrade`. A weak pointer without an allocation has
 count zero. For an allocated pointer the two identity observations name the allocation itself. -/
 structure UpgradeObservation (W A I : Type) where
+  /-- Strong reference count at the linearization point (`0` if unallocated or expired). -/
   strongCount : W → Nat
+  /-- Allocation identifier observed for a weak pointer. -/
   weakId : W → I
+  /-- Allocation identifier observed for a strong pointer. -/
   strongId : A → I
 
 /-- A zero count yields no reference. A positive count yields a strong reference to exactly
@@ -77,12 +85,15 @@ def WeakUpgradeAssumption {W A I : Type} (obs : UpgradeObservation W A I)
   (obs.strongCount w : Int) ≤ Std.Isize.max → obs.outcome w (upgrade w)
 
 /-- Assumption about an external function: the atomic `Weak::upgrade` in the occupied-slot
-callback (record `ks2-ext-alloc-sync-weak-upgrade`). It returns the strong pointer created from the same inner allocation if the count
-can be incremented, or None for an empty or expired weak reference.
+callback (record `ks2-ext-alloc-sync-weak-upgrade`). It returns the strong pointer created from the
+same inner allocation if the count can be incremented, or None for an empty or expired weak
+reference.
 Domain: the observed upgrade with a count at most isize::MAX; call sites: operation.rs:595-596. -/
 def WeakUpgradeSpec {I : Type}
     (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
-      (alloc.sync.Arc operation.Operation) I) (w : alloc.sync.Weak operation.Operation alloc.alloc.Global) : Prop :=
-  WeakUpgradeAssumption obs (alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone) w
+      (alloc.sync.Arc operation.Operation) I)
+    (w : alloc.sync.Weak operation.Operation alloc.alloc.Global) : Prop :=
+  WeakUpgradeAssumption obs
+    (alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone) w
 
 end Keystore2Verify.Operation

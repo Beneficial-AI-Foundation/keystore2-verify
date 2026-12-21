@@ -1,4 +1,10 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `AuthRequest::timestamp`
@@ -15,7 +21,8 @@ open Keystore2Verify Keystore2Verify.Enforcements
 open alloc.sync
 open std.sync.poison.mutex
 
-/-- **Spec theorem for `keystore2::enforcements::{keystore2::enforcements::AuthRequest}::timestamp`**
+/-- **Spec theorem for
+`keystore2::enforcements::{keystore2::enforcements::AuthRequest}::timestamp`**
 
 conditional: `timestamp` returns a new request in the state `TimeStamp m`, where the mutex `m`
 holds `receiver`, and whose token slot holds `hat`. `target` observes the request behind an
@@ -35,6 +42,7 @@ theorem timestamp_spec (hat : AuthToken) (receiver : TsReceiver)
     timestamp hat receiver ⦃ (result : alloc.sync.Arc AuthRequest) =>
       ∃ m, (target result).state = AuthRequestState.TimeStamp m ∧
         held m = receiver ∧ slot (target result).hat = some hat ⦄ := by
-  sorry
+  unfold timestamp
+  step*
 
 end keystore2.enforcements.AuthRequest

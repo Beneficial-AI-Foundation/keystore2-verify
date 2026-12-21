@@ -1,5 +1,12 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.Database
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::apc::{keystore2::apc::RateInfo}`
@@ -15,6 +22,14 @@ Source: "keystore2/src/apc.rs"
 namespace keystore2.apc.RateInfo
 open Aeneas Aeneas.Std Result
 open Keystore2Verify
+
+/-- `ONE_DAY` is `Duration::from_secs 86400`, given a triple for `from_secs`. -/
+private theorem one_day_spec {dnanos : core.time.Duration → Nat}
+    (hfs : ∀ s : Std.U64,
+      core.time.Duration.from_secs s ⦃ v => dnanos v = s.val * 1000000000 ⦄) :
+    apc.RateInfo.ONE_DAY ⦃ d => dnanos d = 86400 * 1000000000 ⦄ := by
+  unfold apc.RateInfo.ONE_DAY
+  step*
 
 /-- **Spec theorem for
 `keystore2::apc::{keystore2::apc::RateInfo}::get_remaining_back_off`**
@@ -56,8 +71,87 @@ theorem get_remaining_back_off_spec (dnanos : core.time.Duration → Nat) (self 
         (dnanos elapsed ≤ back_off * 1000000000 →
           ∃ d, result = some d ∧ dnanos d + dnanos elapsed = back_off * 1000000000) ∧
         (back_off * 1000000000 < dnanos elapsed → result = none)) ⦄ := by
-  sorry
-
+  unfold get_remaining_back_off
+  have h0 : (0#u32 ≤ self.counter) := by scalar_tac
+  simp only [h0, ite_true]
+  split
+  · step*
+  · rename_i c2
+    have h3 : 3 ≤ self.counter.val := by scalar_tac
+    have h3' : (3#u32 ≤ self.counter) := by scalar_tac
+    have hfs3 := fun s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hfs h3 s)
+    have hsub := hcs h3
+    have hsub' : ∀ a b, core.time.Duration.checked_sub a b ⦃ r =>
+        (dnanos b ≤ dnanos a → ∃ d, r = some d ∧ dnanos d + dnanos b = dnanos a) ∧
+        (dnanos a < dnanos b → r = none) ⦄ := by
+      intro a b
+      obtain ⟨h1, h2⟩ := hsub a b
+      by_cases hle : dnanos b ≤ dnanos a
+      · obtain ⟨d, hd, hdn⟩ := h1 hle
+        exact Keystore2Verify.SpecStyle.spec_of_ok hd
+          ⟨fun _ => ⟨d, rfl, hdn⟩, fun h => by omega⟩
+      · exact Keystore2Verify.SpecStyle.spec_of_ok (h2 (by omega))
+          ⟨fun h => by omega, fun _ => rfl⟩
+    have hel := Keystore2Verify.StepAdapters.spec_with_eq (he h3)
+    have hod := one_day_spec hfs3
+    have hcm' : ∀ (d : core.time.Duration) (m : Std.U32),
+        dnanos d * m.val ≤ ExternalsMore.durationNanosMax → 6 ≤ self.counter.val →
+        self.counter.val ≤ 16 → core.time.Duration.checked_mul d m
+          ⦃ r => ∃ d', r = some d' ∧ dnanos d' = dnanos d * m.val ⦄ := by
+      intro d m hlim h6 h16
+      obtain ⟨hm, -⟩ := hcm h6 h16 d m
+      obtain ⟨d', hd', hdn⟩ := hm hlim
+      exact Keystore2Verify.SpecStyle.spec_of_ok hd' ⟨d', rfl, hdn⟩
+    simp only [h3', ite_true]
+    split
+    · rename_i c5
+      step*
+      have h5 : self.counter.val ≤ 5 := by scalar_tac
+      simp only [h5, ite_true]
+      exact ⟨fun h => by scalar_tac, fun _ => ⟨elapsed, elapsed_post,
+        fun h => (result_post (by omega)).imp fun d hd => ⟨hd.1, by omega⟩,
+        fun h => result_post1 (by omega)⟩⟩
+    · rename_i c5
+      split
+      · rename_i c6
+        split
+        · rename_i c16
+          have c5' : ¬ self.counter.val ≤ 5 := by scalar_tac
+          have c16' : self.counter.val ≤ 16 := by scalar_tac
+          step as ⟨d60, h60⟩
+          step as ⟨i, hi, hi6⟩
+          step as ⟨i1, hi1, hi1b⟩
+          have hi1n : i1.val = 2 ^ (self.counter.val - 6) := by
+            rw [hi1, hi, Nat.shiftLeft_eq]
+            have : 2 ^ (self.counter.val - 6) < 2 ^ 32 :=
+              Nat.pow_lt_pow_right (by omega) (by omega)
+            simp only [U32.size, U32.numBits, Nat.one_mul]
+            exact Nat.mod_eq_of_lt this
+          step as ⟨o, d', ho, hdn⟩
+          · refine le_trans ?_ (show 60 * 1000000000 * 2 ^ 10 ≤ ExternalsMore.durationNanosMax by
+              norm_num [ExternalsMore.durationNanosMax])
+            rw [h60, hi1n]
+            exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega))
+          subst ho
+          step as ⟨d1, hd1⟩
+          step as ⟨elapsed, helapsed⟩
+          step as ⟨result, hr1, hr2⟩
+          simp only [core.option.Option.unwrap_or] at hr1 hr2
+          simp only [c5', c16', ite_true, ite_false, ← hi1n]
+          rw [h60] at hdn
+          exact ⟨fun h => by scalar_tac, fun _ => ⟨elapsed, helapsed,
+            fun h => (hr1 (by omega)).imp fun d hd => ⟨hd.1, by omega⟩,
+            fun h => hr2 (by omega)⟩⟩
+        · rename_i c16
+          have c5' : ¬ self.counter.val ≤ 5 := by scalar_tac
+          have c16' : ¬ self.counter.val ≤ 16 := by scalar_tac
+          step*
+          simp only [c5', c16', ite_false]
+          exact ⟨fun h => by scalar_tac, fun _ => ⟨elapsed, elapsed_post,
+            fun h => (result_post (by omega)).imp fun d hd => ⟨hd.1, by omega⟩,
+            fun h => result_post1 (by omega)⟩⟩
+      · exfalso
+        scalar_tac
 end keystore2.apc.RateInfo
 
 namespace Keystore2Verify.Apc
@@ -79,6 +173,9 @@ open keystore2.std.hash.random.RandomState.Insts renaming CoreDefaultDefault →
 overflow, and the value is `Duration::from_secs 86400`. -/
 theorem rate_info_one_day_eq :
     apc.RateInfo.ONE_DAY = durationFromSecs 86400#u64 := by
-  sorry
+  unfold apc.RateInfo.ONE_DAY
+  have e1 : (60#u64 * 60#u64 : Result Std.U64) = ok 3600#u64 := by rfl
+  have e2 : (3600#u64 * 24#u64 : Result Std.U64) = ok 86400#u64 := by rfl
+  simp only [e1, e2, bind_ok]
 
 end Keystore2Verify.Apc

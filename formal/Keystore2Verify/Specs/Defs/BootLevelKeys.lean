@@ -1,3 +1,8 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Externals
 import Keystore2Verify.Specs.Defs.ExternalsMore
 
@@ -18,10 +23,10 @@ abbrev View := ZVecQueue → List keystore2_crypto.zvec.ZVec
 def BytesAre (b : List Std.U8) (text : String) : Prop :=
   b.map (fun x => x.val) = text.toList.map Char.toNat
 
-/-- The walked-context assumption `AnyWalkedCtxSpec` for the call `Result::context` that the cache uses on
-the result of `get_hkdf_key` and of `expand_key`: an `Ok (Option ZVec)` of `anyhow::Error` stays
-`Ok` for any `String` context, and an `Err e` with a stable returning cause walk (`walks e`) keeps
-its root cause. The message type is `String`. -/
+/-- The walked-context assumption `AnyWalkedCtxSpec` for the call `Result::context` that the cache
+uses on the result of `get_hkdf_key` and of `expand_key`: an `Ok (Option ZVec)` of `anyhow::Error`
+stays `Ok` for any `String` context, and an `Err e` with a stable returning cause walk (`walks e`)
+keeps its root cause. The message type is `String`. -/
 def ContextKeySpec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot) : Prop :=
   ExternalsMore.AnyWalkedCtxSpec walks root (Option keystore2_crypto.zvec.ZVec)
 

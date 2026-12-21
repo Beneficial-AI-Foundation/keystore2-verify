@@ -1,5 +1,13 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.EcCrypto
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Database.BlobMetaData
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `SuperKeyManager::encrypt_with_password`
@@ -18,6 +26,22 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2
 open alloc.vec
 open keystore2_crypto.zvec.ZVec.Insts
 
+private theorem blob_meta_add_step (ents : MetaEntries) (hins : MetaInsertSpec ents)
+    (m : database.BlobMetaData) (entry : database.BlobMetaEntry) :
+    database.BlobMetaData.add m entry ⦃ (res : database.BlobMetaData) =>
+      ∃ t : Std.I64, t.val = Keystore2Verify.Database.blobMetaEntryRank entry ∧
+        MapUpdate ents m.data res.data t entry ⦄ := by
+  have hins' : ∀ hm k v,
+      std.collections.hash.map.HashMap.insert core.cmp.EqI64 I64.Insts.CoreHashHash
+        std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher hm k v
+        ⦃ p => MapUpdate ents hm p.2 k v ⦄ := fun hm k v => by
+    obtain ⟨old, hm', heq, hupd, -⟩ := hins.2 hm k v
+    exact Keystore2Verify.SpecStyle.spec_of_ok heq hupd
+  unfold database.BlobMetaData.add
+  step as ⟨i, hi⟩
+  step as ⟨_, hm, hupd⟩
+  exact ⟨i, hi, hupd⟩
+
 /-! The metadata of the result is `BlobMetaData::new()` (an empty map, `BlobMetaDataNewSpec`) with
 four entries added: `EncryptedBy` (tag 0), `Salt` (tag 1), `Iv` (tag 2) and `AeadTag` (tag 3). The
 salt and the IV are random in the Rust, so the statement quantifies over them; their lengths are
@@ -30,7 +54,8 @@ source are `In encrypt_with_password: Failed to generate salt.`,
 `keystore2/src/super_key.rs:601: Failed to encrypt new super key.`. The root cause of each error is
 a `keystore2_crypto` error. The empty `super_key` slice is not checked here. -/
 
-/-- **Spec theorem for `keystore2::super_key::{keystore2::super_key::SuperKeyManager}::encrypt_with_password`**
+/-- **Spec theorem for
+`keystore2::super_key::{keystore2::super_key::SuperKeyManager}::encrypt_with_password`**
 
 boundary(generate_salt, Password::derive_key_hkdf, aes_gcm_encrypt): the statement pins the
 outcomes of the three calls (one call each, idealisation I3); the random number generator that
@@ -102,6 +127,149 @@ theorem encrypt_with_password_spec (root : anyhow.Error → ErrRoot)
       | .Err e =>
           PasswordSaltFailed root e ∨ PasswordDerivationFailed root pw e ∨
           PasswordGcmEncryptionFailed root super_key pw e ⦄ := by
-  sorry
+  obtain ⟨hsalt_spec, hdrv_spec, hgcm_spec⟩ := hcalls
+  unfold encrypt_with_password
+  step with Keystore2Verify.StepAdapters.spec_with_eq hsalt_spec as ⟨rsalt, hsalt_eq⟩
+  cases rsalt with
+  | Err x =>
+    have := fun c => (hc1.2 x c).elim fun e h =>
+      Keystore2Verify.SpecStyle.spec_of_ok
+        (p := fun r => ∃ e', r = core.result.Result.Err e' ∧ root e' = ErrRoot.crypto x)
+        h.1 ⟨e, rfl, h.2⟩
+    step as ⟨r1, e', hr1, hroot1⟩
+    subst hr1
+    step*
+    subst result_post
+    left
+    exact ⟨x, hsalt_eq, by simp_all⟩
+  | Ok salt =>
+    have := fun c => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc1.1 salt c)
+    step as ⟨r1, hr1⟩
+    subst hr1
+    step as ⟨cf, hcf⟩
+    subst hcf
+    dsimp only
+    obtain ⟨hc2, hfmt, hstr, hdrv_t⟩ := hdrv_spec salt hsalt_eq
+    unfold derivePasswordKey at hdrv_t
+    step with Keystore2Verify.StepAdapters.spec_with_eq hdrv_t as ⟨rdrv, hdrv_eq⟩
+    cases rdrv with
+    | Err x =>
+      have := fun c => (hc2.2 x c).elim fun e h =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun r => ∃ e', r = core.result.Result.Err e' ∧ root e' = ErrRoot.crypto x)
+          h.1 ⟨e, rfl, h.2⟩
+      step; step; step; step as ⟨r3, e', hr3, hroot3⟩
+      subst hr3
+      step*
+      subst result_post
+      right; left
+      exact ⟨salt, x, hsalt_eq, hdrv_eq, by simp_all⟩
+    | Ok dk =>
+      have := fun c => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc2.1 dk c)
+      step; step; step; step as ⟨r3, hr3⟩
+      subst hr3
+      step as ⟨cf1, hcf1⟩
+      subst hcf1
+      dsimp only
+      obtain ⟨hc3, hins, hseed, hnew, hhkdf, s, hs_eq, hgcm_t⟩ :=
+        hgcm_spec salt dk hsalt_eq hdrv_eq
+      have hnew' : database.BlobMetaData.new ⦃ (m0 : database.BlobMetaData) =>
+          ents m0.data = [] ⦄ := Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hnew hseed)
+      step with hnew' as ⟨m0, hm0_emp⟩
+      step with blob_meta_add_step ents hins m0 _ as ⟨m1, t0, ht0, hupd1⟩
+      step with blob_meta_add_step ents hins m1 _ as ⟨m2, t1, ht1, hupd2⟩
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hs_eq as ⟨s3, hs3⟩
+      subst s3
+      step with Keystore2Verify.StepAdapters.spec_with_eq hgcm_t as ⟨rgcm, hgcm_eq⟩
+      cases rgcm with
+      | Err x =>
+        have := fun c => (hc3.2 x c).elim fun e h =>
+          Keystore2Verify.SpecStyle.spec_of_ok
+            (p := fun r => ∃ e', r = core.result.Result.Err e' ∧ root e' = ErrRoot.crypto x)
+            h.1 ⟨e, rfl, h.2⟩
+        step; step; step; step as ⟨r5, e', hr5, hroot5⟩
+        subst hr5
+        step*
+        subst result_post
+        right; right
+        exact ⟨salt, dk, s, x, hsalt_eq, hdrv_eq, hs_eq, hgcm_eq, by simp_all⟩
+      | Ok triple =>
+        obtain ⟨ct, iv, tag⟩ := triple
+        have := fun c => Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hc3.1 (ct, iv, tag) c)
+        step; step; step; step as ⟨r5, hr5⟩
+        subst hr5
+        step as ⟨cf2, hcf2⟩
+        subst hcf2
+        dsimp only
+        step with blob_meta_add_step ents hins m2 _ as ⟨m3, t2, ht2, hupd3⟩
+        step with blob_meta_add_step ents hins m3 _ as ⟨m4, t3, ht3, hupd4⟩
+        have h0 : t0 = 0#i64 := IScalar.val_eq_imp t0 0#i64
+          (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using ht0)
+        have h1 : t1 = 1#i64 := IScalar.val_eq_imp t1 1#i64
+          (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using ht1)
+        have h2 : t2 = 2#i64 := IScalar.val_eq_imp t2 2#i64
+          (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using ht2)
+        have h3 : t3 = 3#i64 := IScalar.val_eq_imp t3 3#i64
+          (by simpa [Keystore2Verify.Database.blobMetaEntryRank] using ht3)
+        subst h0; subst h1; subst h2; subst h3
+        obtain ⟨hsalt_len_spec, hgcm_len_spec, hseal⟩ :=
+          hsealed salt dk s ct iv tag hsalt_eq hdrv_eq hs_eq hgcm_eq
+        obtain ⟨s0, hs0_eq, hs0_len, hs0_hkdf⟩ :=
+          hhkdf pw (alloc.vec.Vec.deref salt) keystore2_crypto.AES_256_KEY_LENGTH dk hdrv_eq
+        dsimp only [LegacyBlob.zvecSlice] at hs0_eq
+        rw [hs_eq] at hs0_eq
+        obtain rfl := Result.ok_injective hs0_eq
+        have h32 : keystore2_crypto.AES_256_KEY_LENGTH.val = 32 := by
+          unfold keystore2_crypto.AES_256_KEY_LENGTH; decide
+        have hs_len : s.length = 32 := by simpa [h32] using hs0_len
+        have hs_hkdf : ∀ b, LegacyBlob.PasswordBytes pw b → s.val = hkdf b salt.val 32 := by
+          intro b hb
+          simpa [h32, alloc.vec.Vec.deref] using hs0_hkdf b hb
+        have hsalt_len : salt.val.length = 16 := hsalt_len_spec salt hsalt_eq
+        obtain ⟨hct_len, hiv_len, htag_len⟩ := hgcm_len_spec super_key s ct iv tag hgcm_eq
+        have hopen : gcmOpen s.val iv.val ct.val tag.val = some super_key.val :=
+          hseal super_key s ct iv tag hgcm_eq
+        have hperm : (ents m4.data).Perm
+            [(0#i64, database.BlobMetaEntry.EncryptedBy database.EncryptedBy.Password),
+             (1#i64, database.BlobMetaEntry.Salt salt),
+             (2#i64, database.BlobMetaEntry.Iv iv),
+             (3#i64, database.BlobMetaEntry.AeadTag tag)] := by
+          have hnd4 : (ents m4.data).Nodup := List.Nodup.of_map Prod.fst (hins.1 m4.data)
+          have hnd_tgt :
+              ([(0#i64, database.BlobMetaEntry.EncryptedBy database.EncryptedBy.Password),
+                (1#i64, database.BlobMetaEntry.Salt salt),
+                (2#i64, database.BlobMetaEntry.Iv iv),
+                (3#i64, database.BlobMetaEntry.AeadTag tag)]).Nodup := by
+            apply List.Nodup.of_map Prod.fst
+            simp only [List.map_cons, List.map_nil]
+            decide
+          refine (List.perm_ext_iff_of_nodup hnd4 hnd_tgt).mpr fun e => ?_
+          have h4 := hupd4.1 e
+          have h3' := hupd3.1 e
+          have h2' := hupd2.1 e
+          have h1' := hupd1.1 e
+          simp only [hm0_emp, List.not_mem_nil, false_and, or_false] at h1'
+          constructor
+          · intro he
+            rcases h4.mp he with rfl | ⟨he3, _⟩
+            · simp
+            · rcases h3'.mp he3 with rfl | ⟨he2, _⟩
+              · simp
+              · rcases h2'.mp he2 with rfl | ⟨he1, _⟩
+                · simp
+                · rcases h1'.mp he1 with rfl
+                  simp
+          · intro he
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl | rfl
+            · exact h4.mpr (Or.inr ⟨h3'.mpr (Or.inr
+                ⟨h2'.mpr (Or.inr ⟨h1'.mpr rfl, by dsimp; decide⟩), by dsimp; decide⟩),
+                by dsimp; decide⟩)
+            · exact h4.mpr (Or.inr ⟨h3'.mpr (Or.inr ⟨h2'.mpr (Or.inl rfl), by dsimp; decide⟩),
+                by dsimp; decide⟩)
+            · exact h4.mpr (Or.inr ⟨h3'.mpr (Or.inl rfl), by dsimp; decide⟩)
+            · exact h4.mpr (Or.inl rfl)
+        exact ⟨salt, dk, s, iv, tag, hsalt_eq, hdrv_eq, hs_eq, hgcm_eq, hperm,
+          hsalt_len, hiv_len, htag_len, hct_len, hs_len, hs_hkdf, hopen⟩
 
 end keystore2.super_key.SuperKeyManager

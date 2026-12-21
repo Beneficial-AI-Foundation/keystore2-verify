@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.KeyParameter
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorem for `KeyParameterValue::clone`
@@ -15,8 +22,19 @@ open Aeneas Aeneas.Std Result
 open keystore2.android_hardware_security_keymint.aidl.android.hardware.security.keymint
 open Keystore2Verify Keystore2Verify.KeyParameter
 
+private lemma cloneByteVec (v : alloc.vec.Vec Std.U8) :
+    alloc.vec.CloneVec.clone core.clone.CloneU8 v = ok v := by
+  have hs := Slice.clone_spec
+    (s := v.slice) (clone := core.clone.CloneU8.clone) (by intros; rfl)
+  obtain ⟨s, hs, he⟩ := SpecStyle.spec_iff_ok.mp hs
+  subst s
+  cases v
+  rw [alloc.vec.CloneVec.clone, hs]
+  rw [bind_tc_ok]
+
 /-- **Spec theorem for
-`keystore2::key_parameter::{impl core::clone::Clone for keystore2::key_parameter::KeyParameterValue}::clone`**
+`keystore2::key_parameter::{impl core::clone::Clone for
+keystore2::key_parameter::KeyParameterValue}::clone`**
 
 `clone` never fails and returns the same value. This covers the variants without payload, the
 variants with an `i32` or an `i64` payload (`IsI32Ctor`, `IsI64Ctor`), the variants with a
@@ -42,6 +60,40 @@ theorem clone_spec (self : KeyParameterValue)
     (hKeyOrigin : ∀ a, self = .KeyOrigin a → KeyOriginTraitsSpec) :
     clone self ⦃ (result : KeyParameterValue) =>
       result = self ⦄ := by
-  sorry
+  unfold clone
+  have hv := fun v => SpecStyle.spec_eq_iff_ok.mpr (cloneByteVec v)
+  cases self <;> first
+    | (step*; done)
+    | (simp only [lift]; step*; done)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hKeyPurpose a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hAlgorithm a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hBlockMode a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hDigest a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hRsaOaepMgfDigest a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hPaddingMode a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hEcCurve a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hMlDsaVariant a rfl).2.1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hHardwareAuthenticatorType a rfl).1 x)
+       step*; subst_vars; rfl)
+    | (rename_i a
+       have := fun x => SpecStyle.spec_eq_iff_ok.mpr ((hKeyOrigin a rfl).2.1 x)
+       step*; subst_vars; rfl)
 
 end keystore2.key_parameter.KeyParameterValue.Insts.CoreCloneClone

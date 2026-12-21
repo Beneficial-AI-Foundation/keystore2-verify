@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Error
+import Keystore2Verify.Proofs.Lemmas.SpecStyle
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
 
 /-!
 # Spec theorems for `keystore2::error::into_binder`
@@ -27,12 +34,15 @@ and no message. When `anyhow_error_to_cstring` gives the message `msg`, the stat
 `Status::new_service_specific_error` makes from the wire code and the borrowed message: a `CStr`
 view `m` of the same bytes (observations `sBytes` and `cBytes`). The text of `msg` is not stated
 (message text not specified, idealisation I6); the status carries its bytes.
-Hypotheses: the contract of `anyhow_error_to_serialized_error` and `walks e`; the assumptions about
-`Option::as_deref` and `Status::new_service_specific_error`; a wire code other than 0; the call
+Hypotheses: `anyhow_error_to_serialized_error` and `binder::Status::new_service_specific_error`
+are left opaque by extraction, so the wire-code mapping comes from
+`AnyhowErrorToSerializedErrorContract` (with `walks e`) and the Binder status code comes from
+`ExternalsMore.StatusServiceSpecificSpec`; the assumption about `Option::as_deref`
+(`CStringAsDerefSpec`); a wire code other than 0; the call
 `anyhow_error_to_cstring e` returns (under its contract `AnyhowErrorToCstringContract formats` this
 holds when the logging calls return and the formatting of `e` returns, `formats e`; a formatting
 that panics is the panic equation `into_binder_message_fails`). Only when that call gives a message:
-the assumption about the dereference of a `CString`.
+the assumption about the dereference of a `CString` (`CStringDerefSpec`).
 Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
 (`hnz`). Code zero is excluded. A `Km` error
 comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
@@ -59,7 +69,28 @@ theorem into_binder_spec (walks : anyhow.Error → Prop) (root : anyhow.Error �
       (∀ msg, anyhow_error_to_cstring e = ok (some msg) →
         ∃ m, binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok result ∧
           cBytes m = sBytes msg) ⦄ := by
-  sorry
+  have _ := hdrop
+  unfold into_binder
+  have h1 := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hser e hw)
+  have hn := fun m => Keystore2Verify.StepAdapters.spec_with_eq
+    (Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hnew (wireCode (root e)) m hnz))
+  step as ⟨c, hc⟩
+  subst hc
+  step with Keystore2Verify.StepAdapters.spec_with_eq h_cstring as ⟨o, ho⟩
+  cases o with
+  | none =>
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hder.1
+    step*
+    subst_vars
+    exact ⟨result_post1, fun _ => result_post, fun msg h => by simp [ho] at h⟩
+  | some msg =>
+    obtain ⟨m, hm, hbytes⟩ := hcd msg ho msg
+    have := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hder.2 msg m hm)
+    step*
+    subst_vars
+    refine ⟨result_post1, fun h => by simp [ho] at h, fun msg' h => ?_⟩
+    obtain rfl := Option.some.inj (Result.ok_injective (ho.symm.trans h))
+    exact ⟨m, result_post, hbytes⟩
 
 end keystore2.error
 
@@ -85,6 +116,9 @@ theorem into_binder_message_fails (walks : anyhow.Error → Prop) (root : anyhow
     (hw : walks e) (er : Error)
     (hmsg : error.anyhow_error_to_cstring e = fail er) :
     error.into_binder e = fail er := by
-  sorry
+  have _ := hcs
+  have _ := hdrop
+  unfold error.into_binder
+  simp [hser e hw, hmsg]
 
 end Keystore2Verify.Error

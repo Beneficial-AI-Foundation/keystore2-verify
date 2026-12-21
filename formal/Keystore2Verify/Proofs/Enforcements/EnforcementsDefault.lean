@@ -1,4 +1,11 @@
+/-
+Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+Released under Apache 2.0 license as described in the file NOTICE.
+Authors: Keystore2 Verify Contributors
+-/
 import Keystore2Verify.Specs.Defs.Enforcements
+import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
 
 /-!
 # Spec theorem for `Enforcements::default`
@@ -17,7 +24,9 @@ open std.collections.hash.map
 open std.sync.poison
 open std.collections.hash.set
 
-/-- **Spec theorem for `keystore2::enforcements::{impl core::default::Default for keystore2::enforcements::Enforcements}::default`**
+/-- **Spec theorem for
+`keystore2::enforcements::{impl core::default::Default for
+keystore2::enforcements::Enforcements}::default`**
 
 conditional: the derived `default` returns the struct whose set of unlocked users is empty,
 whose lock-state task is absent, whose map of challenges is empty with the cleanup counter 26
@@ -63,6 +72,18 @@ theorem default_spec
                    confirmation_token_receiver := a } ∧
         users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
         (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄ := by
-  sorry
+  obtain ⟨m, hm, husers⟩ := hmutex.1 hseed
+  obtain ⟨rl, hrl, htask⟩ := hrw.1
+  obtain ⟨a, ha, hslot_a⟩ := harc
+  unfold «default»
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hm as ⟨m', hm'⟩
+  subst hm'
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrl as ⟨rl', hrl'⟩
+  subst hrl'
+  step with TokenReceiverMap.Insts.CoreDefaultDefault.default_spec ents hnew hseed held hheld
+    as ⟨trm, m2, htrm, hents, h26⟩
+  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ha as ⟨a', ha'⟩
+  subst ha'
+  exact ⟨m', rl', m2, a', by rw [htrm], husers, htask, hents, h26, hslot_a⟩
 
 end keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault
