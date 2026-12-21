@@ -15,12 +15,15 @@
 #          every entry must be hit exactly once and total sorry count must equal 11),
 #        -  4 frozen-signature `(result : Unit)` `linter.unusedVariables` warnings,
 #        -  7 unbreakable >100-char Aeneas-identifier `linter.style.longLine` warnings.
-#   3. Walks the compiled Lean environment of all hand-written `Keystore2Verify`
-#      modules (Layer 1, deciding sorry gate), computes `Lean.collectAxioms` for
-#      every declaration (public, private, and generated auxiliary declarations),
-#      reduces compiler-generated internal auxiliaries to their user-written
-#      declarations, and fails unless the set depending on `sorryAx` equals the
-#      11 kept names exactly (printing both extra and missing differences).
+#   3. Scans every hand-written `Keystore2Verify` Lean file (comments and string
+#      literals stripped) and fails if any file sets `warn.sorry` (printing file
+#      and line), then walks the compiled Lean environment of all hand-written
+#      `Keystore2Verify` modules (Layer 1, deciding sorry gate), computes
+#      `Lean.collectAxioms` for every declaration (public, private, and generated
+#      auxiliary declarations), and fails unless the raw set of declaration names
+#      depending on `sorryAx` equals the 11 kept names plus the exact checked-in
+#      list of generated auxiliary names they need at this head (printing every
+#      extra or missing raw name in full).
 #   4. Runs Batteries' `runLinter --no-build` from `formal/` (so its CWD-relative
 #      `scripts/nolints.json` resolves to `formal/scripts/nolints.json`) over all
 #      `Keystore2Verify.Specs.Statements.*` root modules.
@@ -167,6 +170,19 @@ KEPT_SORRY_ALLOWLIST = frozenset({
 
 KEPT_SORRY_NAMES = sorted(decl for _, decl in KEPT_SORRY_ALLOWLIST)
 
+# Exact checked-in list of compiler-generated auxiliary declaration names that
+# the 11 kept-sorry declarations depend on at this head (e.g. `...mvcgen_spec`).
+# Empty at this head: all 11 kept declarations emit zero sorryAx auxiliaries.
+KEPT_SORRY_AUX_NAMES = []
+
+KEPT_SORRY_RAW_NAMES = sorted(KEPT_SORRY_NAMES + KEPT_SORRY_AUX_NAMES)
+
+# Matches any non-comment, non-string reference to the `warn.sorry` option
+# (including whitespace/newline around `.` or guillemet-escaped components).
+WARN_SORRY_RE = re.compile(
+    r"(?:(?<![\w«])«?warn»?\s*\.\s*«?sorry»?(?![\w»])|«warn\.sorry»)"
+)
+
 # 4 frozen-signature `(result : Unit)` `linter.unusedVariables` warnings.
 FROZEN_UNUSED_RESULT_ALLOWLIST = frozenset({
     (
@@ -239,9 +255,15 @@ def strip_lean_comments_keep_lines(text: str) -> str:
             i = n if j < 0 else j
             continue
         if text[i] == '"':
+            if i > 0 and text[i - 1] == '!':
+                out.append(text[i])
+                i += 1
+                continue
             j = i + 1
             while j < n and text[j] != '"':
                 if text[j] == "\\":
+                    if j + 1 < n and text[j + 1] == "\n":
+                        out.append("\n")
                     j += 2
                 else:
                     if text[j] == "\n":
@@ -372,61 +394,70 @@ def check_log_text(root: Path, log_text: str):
 
 
 # ---------------------------------------------------------------------------
-# Layer 1 (Deciding Authority): Axiom-based sorryAx environment walk in Lean
+# Layer 1 (Deciding Authority): `warn.sorry` source ban + raw-name `sorryAx` walk
 # ---------------------------------------------------------------------------
 
-def discover_handwritten_modules(root: Path):
+def discover_handwritten_files(root: Path):
     formal_dir = root / "formal"
-    mods = []
+    files = []
     for p in sorted((formal_dir / "Keystore2Verify").rglob("*.lean")):
         rel = p.relative_to(formal_dir)
         if rel.parts[:2] == ("Keystore2Verify", "Extraction"):
             continue
+        files.append(p)
+    return files
+
+
+def discover_handwritten_modules(root: Path):
+    formal_dir = root / "formal"
+    mods = []
+    for p in discover_handwritten_files(root):
+        rel = p.relative_to(formal_dir)
         mods.append(".".join(rel.with_suffix("").parts))
     return mods
 
 
-def build_sorry_axiom_checker_lean(modules, kept_names):
+def check_warn_sorry_text(rel_path: str, text: str):
+    """Return a list of violation messages if stripped Lean source sets `warn.sorry`."""
+    clean = strip_lean_comments_keep_lines(text)
+    hits = []
+    for m in WARN_SORRY_RE.finditer(clean):
+        line_no = clean.count("\n", 0, m.start()) + 1
+        hits.append(f"{rel_path}:{line_no}: forbidden `warn.sorry` option in hand-written Lean file")
+    return hits
+
+
+def check_warn_sorry_in_files(root: Path, files=None):
+    """Scan all hand-written `Keystore2Verify` Lean files (or `files`) for `warn.sorry`."""
+    if files is None:
+        files = discover_handwritten_files(root)
+    violations = []
+    for p in files:
+        try:
+            rel = str(p.relative_to(root))
+        except ValueError:
+            rel = str(p)
+        violations.extend(check_warn_sorry_text(rel, p.read_text(encoding="utf-8")))
+    return violations, len(files)
+
+
+def build_sorry_axiom_checker_lean(modules, kept_raw_names):
     """Generate the Lean source that walks every declaration in the hand-written
     `Keystore2Verify` modules (public, private, and generated auxiliaries),
-    computes `Lean.collectAxioms`, reduces compiler-generated internal auxiliaries
-    to their user-written declarations, and fails unless the resulting set equals
-    `kept_names` exactly."""
+    computes `Lean.collectAxioms`, and compares raw declaration names directly
+    against `kept_raw_names` (no reduction by name spelling)."""
     lines = ["import Lean"]
     for mod in modules:
         lines.append(f"import {mod}")
-    kept_lit = ", ".join(f'"{name}"' for name in sorted(kept_names))
+    kept_lit = ", ".join(f'"{name}"' for name in sorted(kept_raw_names))
     lines.append(f"""
 open Lean Elab Command
-
-private def reduceSorryDecl (env : Environment) (rawSorry : NameSet) (modIdx : ModuleIdx) (n : Name) : Name :=
-  if isPrivateName n then
-    let rec goPriv (cur : Name) : Name :=
-      match cur with
-      | .str p _ =>
-        if isPrivateName p && cur.isInternalDetail && rawSorry.contains p && env.getModuleIdxFor? p == some modIdx then
-          goPriv p
-        else
-          cur
-      | _ => cur
-    goPriv n
-  else
-    let rec goPub (cur : Name) : Name :=
-      match cur with
-      | .str p _ =>
-        if cur.isInternalDetail && rawSorry.contains p && env.getModuleIdxFor? p == some modIdx then
-          goPub p
-        else
-          cur
-      | _ => cur
-    goPub n
 
 run_cmd do
   let env ← getEnv
   let keptList : List String := [{kept_lit}]
   let mut checkedCount : Nat := 0
-  let mut rawHits : Array (Name × ModuleIdx) := #[]
-  let mut rawSet : NameSet := {{}}
+  let mut foundList : List String := []
   for (n, _) in env.constants.map₁.toList do
     let some idx := env.getModuleIdxFor? n | continue
     let mod := env.header.moduleNames[idx.toNat]!
@@ -435,21 +466,15 @@ run_cmd do
     checkedCount := checkedCount + 1
     let axs ← collectAxioms n
     if axs.contains ``sorryAx then
-      rawHits := rawHits.push (n, idx)
-      rawSet := rawSet.insert n
-  let mut foundList : List String := []
-  for (n, idx) in rawHits do
-    let s := (reduceSorryDecl env rawSet idx n).toString
-    unless foundList.contains s do
-      foundList := s :: foundList
+      foundList := n.toString :: foundList
   let foundSorted := foundList.mergeSort (· < ·)
   let extra := foundSorted.filter (fun s => !keptList.contains s)
   let missing := keptList.filter (fun s => !foundSorted.contains s)
   if !extra.isEmpty || !missing.isEmpty then
     let extraStr := if extra.isEmpty then "(none)" else String.intercalate ", " extra
     let missingStr := if missing.isEmpty then "(none)" else String.intercalate ", " missing
-    throwError m!"[FAIL] sorryAx axiom gate mismatch (checked {{checkedCount}} declarations, found {{foundSorted.length}} sorry-dependent, expected {{keptList.length}})\n  extra (in env, not in kept list): {{extraStr}}\n  missing (in kept list, not in env): {{missingStr}}"
-  logInfo m!"[OK] sorryAx axiom gate passed (checked {{checkedCount}} declarations across hand-written Keystore2Verify modules; exact match on {{foundSorted.length}} kept declarations)"
+    throwError m!"[FAIL] sorryAx axiom gate mismatch (checked {{checkedCount}} declarations, found {{foundSorted.length}} raw sorry-dependent, expected {{keptList.length}})\n  extra (in env, not in kept list): {{extraStr}}\n  missing (in kept list, not in env): {{missingStr}}"
+  logInfo m!"[OK] sorryAx axiom gate passed (checked {{checkedCount}} declarations across hand-written Keystore2Verify modules; exact raw-name match on {{foundSorted.length}} allowed declarations)"
 """)
     return "\n".join(lines)
 
@@ -761,6 +786,115 @@ def run_axiom_self_tests(root: Path) -> tuple:
                 f"ax/kept_list_minus_one: expected FAIL naming kept_two as extra, got rc={rc}: {out}"
             )
 
+        # Case 5b: Suppressed child theorem named like a generated auxiliary of a kept
+        #          declaration (`boot_time_now_clock.proof_37`) -> must FAIL in BOTH the
+        #          raw-name axiom gate (printing its full name) AND the `warn.sorry` scan.
+        m5b = "Keystore2Verify.SelfTest.SuppressedChildAuxName"
+        m5b_src = (
+            "module\nnamespace Keystore2Verify.Database\n"
+            "public theorem boot_time_now_clock : True := by sorry\n"
+            "set_option warn.sorry false in\n"
+            "public theorem boot_time_now_clock.proof_37 : False := by sorry\n"
+            "end Keystore2Verify.Database\n"
+        )
+        warn_m5b = compile_scratch_module(root, td, m5b, m5b_src)
+        m5b_file = td.joinpath("Keystore2Verify", "SelfTest", "SuppressedChildAuxName.lean")
+        ws_m5b, _ = check_warn_sorry_in_files(td, [m5b_file])
+        rc, out, dt = run_axiom_sorry_check(
+            root, [m5b], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
+        )
+        details.append(
+            f"  [scratch/suppressed_child_proof_37] rc={rc} ({dt:.2f}s) "
+            f"(compile_warns={warn_m5b.count('sorry')}, warn_sorry_hits={ws_m5b}): {out}"
+        )
+        if (
+            rc == 0
+            or "Keystore2Verify.Database.boot_time_now_clock.proof_37" not in out
+            or not ws_m5b
+            or "SuppressedChildAuxName.lean:4:" not in ws_m5b[0]
+        ):
+            failures.append(
+                f"ax/suppressed_child_proof_37: expected FAIL naming boot_time_now_clock.proof_37 "
+                f"and warn.sorry at line 4, got rc={rc}, ws={ws_m5b}, out={out}"
+            )
+
+        # Case 5c: Ordinary consumer of `boot_time_now_clock.proof_37` -> raw-name axiom gate
+        #          must FAIL reporting BOTH the child and its consumer as extra.
+        m5c = "Keystore2Verify.SelfTest.SuppressedChildConsumer"
+        compile_scratch_module(
+            root, td, m5c,
+            "module\nnamespace Keystore2Verify.Database\n"
+            "public theorem boot_time_now_clock : True := by sorry\n"
+            "set_option warn.sorry false in\n"
+            "public theorem boot_time_now_clock.proof_37 : False := by sorry\n"
+            "public theorem consumer_of_child : False := boot_time_now_clock.proof_37\n"
+            "end Keystore2Verify.Database\n",
+        )
+        rc, out, dt = run_axiom_sorry_check(
+            root, [m5c], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
+        )
+        details.append(f"  [scratch/suppressed_child_consumer] rc={rc} ({dt:.2f}s): {out}")
+        if (
+            rc == 0
+            or "Keystore2Verify.Database.boot_time_now_clock.proof_37" not in out
+            or "Keystore2Verify.Database.consumer_of_child" not in out
+        ):
+            failures.append(
+                f"ax/suppressed_child_consumer: expected FAIL naming both child and consumer, "
+                f"got rc={rc}: {out}"
+            )
+
+        # Case 5d: Suppressed anonymous `example : False := by sorry` -> leaves no constant
+        #          in the `.olean`, so the `warn.sorry` source gate must catch it (printing file
+        #          and line) while comments/strings mentioning `warn.sorry` do NOT false-positive.
+        m5d = "Keystore2Verify.SelfTest.SuppressedExample"
+        m5d_src = (
+            "module\nnamespace Keystore2Verify.Database\n"
+            "public theorem boot_time_now_clock : True := by sorry\n"
+            "set_option warn.sorry false in\n"
+            "example : False := by sorry\n"
+            "end Keystore2Verify.Database\n"
+        )
+        warn_m5d = compile_scratch_module(root, td, m5d, m5d_src)
+        m5d_file = td.joinpath("Keystore2Verify", "SelfTest", "SuppressedExample.lean")
+        ws_m5d, _ = check_warn_sorry_in_files(td, [m5d_file])
+        ws_split = check_warn_sorry_text(
+            "split.lean",
+            "-- set_option warn.sorry false\n"
+            "/- set_option warn.sorry false -/\n"
+            'def s := "set_option warn.sorry false"\n'
+            "set_option /- hide -/ warn.sorry false in\n"
+            "example : False := by sorry\n",
+        )
+        ws_guil = check_warn_sorry_text(
+            "guil.lean",
+            "set_option «warn».«sorry» false in\nexample : False := by sorry\n",
+        )
+        ws_interp = check_warn_sorry_text(
+            "interp.lean",
+            'example : String := s!"{set_option warn.sorry false in (sorry : Nat)}"\n',
+        )
+        details.append(
+            f"  [scratch/suppressed_example] compile_warns={warn_m5d.count('sorry')}, "
+            f"warn_sorry_hits={ws_m5d}, split_hits={ws_split}, guil_hits={ws_guil}, interp_hits={ws_interp}"
+        )
+        if (
+            not ws_m5d
+            or "SuppressedExample.lean:4:" not in ws_m5d[0]
+            or "warn.sorry" not in ws_m5d[0]
+            or len(ws_split) != 1
+            or "split.lean:4:" not in ws_split[0]
+            or len(ws_guil) != 1
+            or "guil.lean:1:" not in ws_guil[0]
+            or len(ws_interp) != 1
+            or "interp.lean:1:" not in ws_interp[0]
+        ):
+            failures.append(
+                f"ax/suppressed_example: expected warn.sorry source failures on exact lines "
+                f"(and none on comments/strings), got ws_m5d={ws_m5d}, ws_split={ws_split}, "
+                f"ws_guil={ws_guil}, ws_interp={ws_interp}"
+            )
+
         # Case 6: Full built package negative tests (when built `.olean`s exist).
         built_marker = root / ".lake/build/lib/lean/Keystore2Verify/Proofs/Database/BootTime.olean"
         if built_marker.is_file():
@@ -783,7 +917,7 @@ def run_axiom_self_tests(root: Path) -> tuple:
                 "end Keystore2Verify.SelfTest\n",
             )
             rc, out, dt = run_axiom_sorry_check(
-                root, all_mods + [m6], KEPT_SORRY_NAMES, extra_lean_path=overlay
+                root, all_mods + [m6], KEPT_SORRY_RAW_NAMES, extra_lean_path=overlay
             )
             details.append(f"  [pkg/extra_public_module] rc={rc} ({dt:.2f}s): {out}")
             if rc == 0 or "Keystore2Verify.SelfTest.extra_after_kept" not in out:
@@ -792,15 +926,21 @@ def run_axiom_self_tests(root: Path) -> tuple:
                 )
 
             # 6b. Real package with one name removed from the 11-name kept list -> must FAIL.
-            removed = KEPT_SORRY_NAMES[0]
+            removed = KEPT_SORRY_RAW_NAMES[0]
             rc, out, dt = run_axiom_sorry_check(
-                root, all_mods, KEPT_SORRY_NAMES[1:]
+                root, all_mods, KEPT_SORRY_RAW_NAMES[1:]
             )
             details.append(f"  [pkg/kept_list_minus_one] rc={rc} ({dt:.2f}s): {out}")
             if rc == 0 or removed not in out:
                 failures.append(
                     f"ax/pkg_kept_list_minus_one: expected FAIL naming `{removed}`, got rc={rc}: {out}"
                 )
+
+            # 6c. Real package `warn.sorry` source scan -> must PASS (0 hits).
+            ws_pkg, ws_count = check_warn_sorry_in_files(root)
+            details.append(f"  [pkg/warn_sorry_clean] checked={ws_count}, hits={len(ws_pkg)}")
+            if ws_pkg:
+                failures.append(f"ax/pkg_warn_sorry_clean: unexpected warn.sorry hits: {ws_pkg}")
 
     return failures, details
 
@@ -824,8 +964,22 @@ if mode == "self-test":
     sys.exit(0)
 
 if mode == "axiom-check":
+    ws_violations, ws_checked = check_warn_sorry_in_files(repo_root)
+    if ws_violations:
+        print(
+            f"[FAIL] warn.sorry source check found {len(ws_violations)} violation(s) "
+            f"across {ws_checked} hand-written Keystore2Verify files:",
+            file=sys.stderr,
+        )
+        for v in ws_violations:
+            print(f"  - {v}", file=sys.stderr)
+        sys.exit(1)
+    print(
+        f"[OK] warn.sorry source check passed "
+        f"(checked {ws_checked} hand-written Keystore2Verify files; 0 hits)"
+    )
     mods = discover_handwritten_modules(repo_root)
-    rc, out, elapsed = run_axiom_sorry_check(repo_root, mods, KEPT_SORRY_NAMES)
+    rc, out, elapsed = run_axiom_sorry_check(repo_root, mods, KEPT_SORRY_RAW_NAMES)
     if out:
         stream = sys.stdout if rc == 0 else sys.stderr
         print(out, file=stream)
