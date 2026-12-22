@@ -237,25 +237,6 @@ theorem round_logarithmic_sum_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
   unfold metrics_store.round_logarithmic
   simp only [hnle, ↓reduceIte, hexp, bind_ok, hi, hi1, lift, hst, hst1, hi3, hover, bind_fail]
 
-/-- **Spec theorem for `keystore2::metrics_store::round_logarithmic`**
-
-conditional: in the highest decade, round to the nearest bucket and cap the result at
-`i64::MAX`. The streaming metrics callers use ten buckets and a minimum increment of one,
-so this decade returns the cap.
-open: verification of this intended behaviour is incomplete
-Intent: the helper's documentation at metrics_store.rs:767-770, its cap at line 784, and the
-streaming metrics calls at lines 761-762. -/
-theorem round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
-    (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val)
-    (hb : 0 < buckets_per_decade.val) :
-    metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold
-      ⦃ (result : Std.I64) =>
-      result.val = (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
-        (2 ^ 63 - 1) : Nat) ∧
-      (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄ := by
-  sorry
-
 /-- conditional: if `val > no_round_threshold` and `val ≥ 10 ^ 19`, `val.ilog10()` returns `19`
 and `10u64.pow(20)` overflows `u64` (`metrics_store.rs:780-781`), so `round_logarithmic` fails
 with an integer overflow. Hypotheses: the assumptions about `u64::ilog10` and `u64::pow`. -/

@@ -35,6 +35,7 @@ import Keystore2Verify.Proofs.LegacyBlob.RemoveUserDirIfEmpty
 import Keystore2Verify.Proofs.LegacyBlob.HasSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.LoadSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.RemoveSuperKey
+import Keystore2Verify.Specs.OpenIntent.LegacyBlob
 
 /-!
 # Exported statements for `LegacyBlob`
@@ -1851,40 +1852,40 @@ recall load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messag
 #guard_msgs (whitespace := lax) in
 #print axioms load_super_key_decrypted
 
-recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
-    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
+example : load_super_key_decrypt_err_intent =
+    (∀ (root : anyhow.Error → ErrRoot) (_hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (_hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
-    (hps : PathSpecs pview view)
+    (_hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
     (h64 : System.Platform.numBits = 64)
-    (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (_hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hcc : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (_hcc : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
     (gcmOpen : List Std.U8 → List Std.U8 → List Std.U8 → List Std.U8 → Option (List Std.U8))
-    (hdl : DeriveKeyPbkdf2Spec kdf) (hgcm : AesGcmOpenSpec gcmOpen) (pwb : List Std.U8)
-    (hpw : PasswordBytes pw pwb)
-    (bs : List Std.U8) (hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
-    (hhdr : BlobHeaderOk bs)
+    (_hdl : DeriveKeyPbkdf2Spec kdf) (_hgcm : AesGcmOpenSpec gcmOpen) (pwb : List Std.U8)
+    (_hpw : PasswordBytes pw pwb)
+    (bs : List Std.U8) (_hfile : file (superKeyFileBytes (view self.path) user) = some (.bytes bs))
+    (_hhdr : BlobHeaderOk bs)
     (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
-    (hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
-    (hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
+    (_hv : BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (_hfl : Nat.testBit (blobByte bs 2) 0 = true) (key : keystore2_crypto.zvec.ZVec)
     (ks : Slice Std.U8) (e : keystore2_crypto.error.Error)
-    (hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
-    (hk : zvecSlice key = ok ks)
-    (hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
-      ok (.Err e)) :
+    (_hder : keystore2_crypto.Password.derive_key_pbkdf2 pw (vecDeref salt) n = ok (.Ok key))
+    (_hk : zvecSlice key = ok ks)
+    (_hdec : keystore2_crypto.aes_gcm_decrypt (vecDeref data) (vecDeref iv) (vecDeref tag) ks =
+      ok (.Err e)),
     load_super_key self user pw
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧
         ks.val = kdf pwb salt.val n.val ∧
         ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
-          ∃ ze, e = .ZVec ze) ⦄
+          ∃ ze, e = .ZVec ze) ⦄) := rfl
 
-/-- info: 'Keystore2Verify.LegacyBlob.load_super_key_decrypt_err' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.LegacyBlob.load_super_key_decrypt_err_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -1924,7 +1925,7 @@ recall load_super_key_decrypt_err (root : anyhow.Error → ErrRoot) (hmsg : Mess
  std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref,
  VALUE_CORRUPTED] -/
 #guard_msgs (whitespace := lax) in
-#print axioms load_super_key_decrypt_err
+#print axioms load_super_key_decrypt_err_intent
 
 recall load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
     (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))

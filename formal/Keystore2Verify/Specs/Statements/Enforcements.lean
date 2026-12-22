@@ -21,6 +21,7 @@ import Keystore2Verify.Proofs.Enforcements.RegisterOpAuthReceiver
 import Keystore2Verify.Proofs.Enforcements.SuperEncryptionRequired
 import Keystore2Verify.Proofs.Enforcements.EnforcementsGetAuthTokens
 import Keystore2Verify.Proofs.Enforcements.GetLastAuthTime
+import Keystore2Verify.Specs.OpenIntent.Enforcements
 
 /-!
 # Exported statements for `Enforcements`
@@ -385,17 +386,17 @@ recall after_finish_closure_borrow_panics (key_id : Std.I64)
 #guard_msgs (whitespace := lax) in
 #print axioms after_finish_closure_borrow_panics
 
-recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
+example : usage_count_commit_accounted_intent =
+    (∀ (run : UsageCountObservation database.KeystoreDB)
+    (_hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
     (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit)
-    (domain : UsageStore stock tables db)
-    (observed : run.first db key = .committed input)
-    (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
-    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)
+    (_domain : UsageStore stock tables db)
+    (_observed : run.first db key = .committed input)
+    (_ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')),
+    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)) := rfl
 
-/-- info: 'Keystore2Verify.Enforcements.usage_count_commit_accounted' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Enforcements.usage_count_commit_accounted_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -415,12 +416,13 @@ recall usage_count_commit_accounted (run : UsageCountObservation database.Keysto
  std.sync.poison.mutex.Mutex,
  std.sync.poison.rwlock.RwLock] -/
 #guard_msgs (whitespace := lax) in
-#print axioms usage_count_commit_accounted
+#print axioms usage_count_commit_accounted_intent
 
-recall after_finish_closure_used (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
+example : after_finish_closure_used_intent =
+    (∀ (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (_hctx : AnyWalkedStrCtxSpec walks root Unit)
     (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
+    (_hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -428,18 +430,17 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (kd : database.KeystoreDB)
     (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (_hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (_hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (input : UsageCountCommit) (standard : UsageStore stock tables kd)
-    (hrun : run.first kd key_id = .committed input) :
+    (_hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (input : UsageCountCommit) (_standard : UsageStore stock tables kd)
+    (_hrun : run.first kd key_id = .committed input),
     afterFinishOnce.call_once key_id c ⦃ (result : core.result.Result Unit anyhow.Error) =>
       result = .Ok () ∧
-      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄
+      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄) := rfl
 
-/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_used' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_used_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -467,7 +468,7 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
  core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
  core.result.Result.Insts.AnyhowContext.context] -/
 #guard_msgs (whitespace := lax) in
-#print axioms after_finish_closure_used
+#print axioms after_finish_closure_used_intent
 
 recall after_finish_closure_update_fails (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)

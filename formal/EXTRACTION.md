@@ -786,10 +786,16 @@ an effect the translation does not show, are listed in
 
 Every `recall` across all 34 `Specs/Statements/*.lean` files is followed by a
 `#guard_msgs (whitespace := lax) in #print axioms` guard pinning the axioms its proof rests on.
-Building the recalls checks that each restatement matches its theorem origin. The 11 open
-statements that carry `sorry` pin `sorryAx` in their guard, while all other theorem origins are
-proved without `sorry`. Neither the proofs nor the axiom guards check that the external hypotheses
-hold on Android.
+Building the recalls checks that each restatement matches its theorem origin. There are 747
+recalled theorems, and all are proved without `sorry`. The 11 open statements are not theorems:
+each is a `def <name>_intent : Prop` in `Specs/OpenIntent/`, with no proof. Its entry in
+`Specs/Statements/` is `example : <name>_intent = (…) := rfl` against the stated text, followed by
+the same kind of guard (without `sorryAx`). No theorem takes an `*_intent` as a hypothesis, and
+`formal/scripts/check-lint.sh` checks this and demands zero `sorry`. Every axiom of the project is
+in `Extraction/Keystore2.lean` and is a type or a function or constant whose type ends in
+`Result _` (the 932 extraction axioms), except the two reflection axioms that `bv_decide`
+generated in `Proofs/AuditLog/KeyOwner.lean`. Neither the proofs nor the axiom guards check that
+the external hypotheses hold on Android.
 
 `Extraction/translation.json` maps each Rust item to its Lean name. `Extraction/.fvs-publication.json`
 records the hashes of the published files.

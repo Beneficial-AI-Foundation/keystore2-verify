@@ -15,6 +15,7 @@ import Keystore2Verify.Proofs.MetricsStore.RoundLogarithmic
 import Keystore2Verify.Proofs.MetricsStore.RoundLatency
 import Keystore2Verify.Proofs.MetricsStore.UpdateKeystoreCrashSysprop
 import Keystore2Verify.Proofs.MetricsStore.ShowBitmaps
+import Keystore2Verify.Specs.OpenIntent.MetricsStore
 
 /-!
 # Exported statements for `MetricsStore`
@@ -1204,8 +1205,8 @@ recall insert_atom_full_overflow_existing_ok
 #guard_msgs (whitespace := lax) in
 #print axioms insert_atom_full_overflow_existing_ok
 
-recall insert_atom_full_overflow_existing_count_overflow
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+example : insert_atom_full_overflow_existing_count_overflow_intent =
+    (∀ (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
@@ -1238,11 +1239,10 @@ recall insert_atom_full_overflow_existing_count_overflow
         ok (Entry.Occupied o2, e3b))
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o2) 0#i32 = ok (c, cb))
-    (hc : c.val = 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow
+    (_hc : c.val = 2 ^ 31 - 1),
+    metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow) := rfl
 
-/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_overflow_existing_count_overflow' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_overflow_existing_count_overflow_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  log.Metadata,
@@ -1285,10 +1285,10 @@ recall insert_atom_full_overflow_existing_count_overflow
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreCmpPartialEqKeystoreAtomPayload.eq,
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreHashHash.hash] -/
 #guard_msgs (whitespace := lax) in
-#print axioms insert_atom_full_overflow_existing_count_overflow
+#print axioms insert_atom_full_overflow_existing_count_overflow_intent
 
-recall insert_atom_full_existing_ok
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+example : insert_atom_full_existing_ok_intent =
+    (∀ (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
@@ -1304,12 +1304,11 @@ recall insert_atom_full_existing_ok
     (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o) 0#i32 = ok (c, cb))
-    (hc : c.val < 2 ^ 31 - 1) :
+    (_hc : c.val < 2 ^ 31 - 1),
     metrics_store.MetricsStore.insert_atom self atom_id atom ⦃ (result : Unit) =>
-      result = () ⦄
+      result = () ⦄) := rfl
 
-/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_existing_ok' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_existing_ok_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  log.Metadata,
@@ -1352,10 +1351,10 @@ recall insert_atom_full_existing_ok
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreCmpPartialEqKeystoreAtomPayload.eq,
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreHashHash.hash] -/
 #guard_msgs (whitespace := lax) in
-#print axioms insert_atom_full_existing_ok
+#print axioms insert_atom_full_existing_ok_intent
 
-recall insert_atom_full_existing_count_overflow
-    (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
+example : insert_atom_full_existing_count_overflow_intent =
+    (∀ (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
     (g : MutexGuard AtomStore) (hm : AtomStore) (dmb : AtomStore → MutexGuard AtomStore)
     (e : Entry Std.I32 AtomMap alloc.alloc.Global)
     (eb : Entry Std.I32 AtomMap alloc.alloc.Global → AtomStore)
@@ -1371,11 +1370,10 @@ recall insert_atom_full_existing_count_overflow
     (hent2 : HashMap.entry payloadEq payloadHash buildHasher m atom = ok (Entry.Occupied o, e1b))
     (c : Std.I32) (cb : Std.I32 → Entry AtomPayload Std.I32 alloc.alloc.Global)
     (hins : Entry.or_insert (Entry.Occupied o) 0#i32 = ok (c, cb))
-    (hc : c.val = 2 ^ 31 - 1) :
-    metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow
+    (_hc : c.val = 2 ^ 31 - 1),
+    metrics_store.MetricsStore.insert_atom self atom_id atom = fail Error.integerOverflow) := rfl
 
-/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_existing_count_overflow' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.MetricsStore.insert_atom_full_existing_count_overflow_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  log.Metadata,
@@ -1418,7 +1416,7 @@ recall insert_atom_full_existing_count_overflow
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreCmpPartialEqKeystoreAtomPayload.eq,
  KeystoreAtomPayload.KeystoreAtomPayload.Insts.CoreHashHash.hash] -/
 #guard_msgs (whitespace := lax) in
-#print axioms insert_atom_full_existing_count_overflow
+#print axioms insert_atom_full_existing_count_overflow_intent
 
 recall insert_atom_full_overflow_returns
     (self : metrics_store.MetricsStore) (atom_id : Std.I32) (atom : AtomPayload)
@@ -1556,24 +1554,24 @@ recall round_logarithmic_sum_overflow (hil : U64Ilog10Spec) (hpow : U64PowSpec)
 #guard_msgs (whitespace := lax) in
 #print axioms round_logarithmic_sum_overflow
 
-recall round_logarithmic_high_bucket (hil : U64Ilog10Spec) (hpow : U64PowSpec)
+example : round_logarithmic_high_bucket_intent =
+    (∀ (_hil : U64Ilog10Spec) (_hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)
-    (hgt : no_round_threshold.val < val.val) (hval : 10 ^ 19 ≤ val.val)
-    (hb : 0 < buckets_per_decade.val) :
+    (_hgt : no_round_threshold.val < val.val) (_hval : 10 ^ 19 ≤ val.val)
+    (_hb : 0 < buckets_per_decade.val),
     metrics_store.round_logarithmic val buckets_per_decade min_step no_round_threshold
       ⦃ (result : Std.I64) =>
       result.val = (min (roundLogRounded val.val buckets_per_decade.val min_step.val)
         (2 ^ 63 - 1) : Nat) ∧
-      (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄
+      (buckets_per_decade.val = 10 → min_step.val = 1 → result.val = 2 ^ 63 - 1) ⦄) := rfl
 
-/-- info: 'Keystore2Verify.MetricsStore.round_logarithmic_high_bucket' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.MetricsStore.round_logarithmic_high_bucket_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  core.num.U64.ilog10,
  core.num.U64.pow] -/
 #guard_msgs (whitespace := lax) in
-#print axioms round_logarithmic_high_bucket
+#print axioms round_logarithmic_high_bucket_intent
 
 recall round_logarithmic_high_bucket_overflows (hil : U64Ilog10Spec) (hpow : U64PowSpec)
     (val : Std.U64) (buckets_per_decade : Std.U32) (min_step no_round_threshold : Std.U64)

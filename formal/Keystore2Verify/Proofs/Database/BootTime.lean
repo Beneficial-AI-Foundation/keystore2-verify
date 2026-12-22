@@ -12,8 +12,9 @@ import Keystore2Verify.Proofs.Lemmas.StepAdapters
 `BootTime` is a time in milliseconds on the boot clock. The statements cover the derived
 `clone`, `default`, `eq`, `cmp` and `partial_cmp`, the clock read `now`, the conversions
 `milliseconds` and `seconds`, and `checked_sub`. The spec theorem of `now` covers the runs
-where the clock read returns, and `boot_time_now_clock` relates the returned time to the clock
-observation.
+where the clock read returns. The statement that relates the returned time to the clock
+observation is `boot_time_now_clock_intent` in `Specs/OpenIntent/Database.lean`, which has no
+proof.
 
 Source: "keystore2/src/database.rs"
 -/
@@ -174,21 +175,3 @@ theorem checked_sub_spec (self other : database.BootTime) :
     step*
 
 end keystore2.database.BootTime
-
-namespace Keystore2Verify.Database
-open Aeneas Aeneas.Std Result keystore2
-open Keystore2Verify.Externals
-open database.BootTime renaming now → bootTimeNow
-
-/-- boundary(get_current_time_in_milliseconds): one CLOCK_BOOTTIME observation supplies the reading.
-conditional: every time returned by `BootTime::now` equals the successful reading in milliseconds.
-open: verification of this intended behaviour is incomplete
-Intent: utils.rs:512-521 and database.rs:835-837. -/
-theorem boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
-    (hsample : bootClockObservation = clock)
-    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
-    (returned : bootTimeNow = ok t) :
-    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t := by
-  sorry
-
-end Keystore2Verify.Database

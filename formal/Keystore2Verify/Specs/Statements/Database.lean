@@ -23,6 +23,7 @@ import Keystore2Verify.Proofs.Database.SubComponentType
 import Keystore2Verify.Proofs.Database.DoGc
 import Keystore2Verify.Proofs.Database.BootTime
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
+import Keystore2Verify.Specs.OpenIntent.Database
 
 /-!
 # Exported statements for `Database`
@@ -2166,19 +2167,19 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open database.BootTime renaming now → bootTimeNow
 
-recall boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
-    (hsample : bootClockObservation = clock)
-    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
-    (returned : bootTimeNow = ok t) :
-    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t
+example : boot_time_now_clock_intent =
+    (∀ (t : Std.I64) (clock : BootClockRead)
+    (_hsample : bootClockObservation = clock)
+    (_h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
+    (_returned : bootTimeNow = ok t),
+    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t) := rfl
 
-/-- info: 'Keystore2Verify.Database.boot_time_now_clock' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Database.boot_time_now_clock_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  utils.get_current_time_in_milliseconds] -/
 #guard_msgs (whitespace := lax) in
-#print axioms boot_time_now_clock
+#print axioms boot_time_now_clock_intent
 
 end Keystore2Verify.Database
 

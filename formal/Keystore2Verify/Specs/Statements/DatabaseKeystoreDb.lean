@@ -19,6 +19,7 @@ import Keystore2Verify.Proofs.DatabaseKeystoreDb.InsertAuthToken
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.FindAuthTokenEntry
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.LoadKeyDescriptor
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.Pragma
+import Keystore2Verify.Specs.OpenIntent.DatabaseKeystoreDb
 
 /-!
 # Exported statements for `DatabaseKeystoreDb`
@@ -563,25 +564,25 @@ recall get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storage
 #guard_msgs (whitespace := lax) in
 #print axioms get_storage_stat_table
 
-recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Storage.Storage)
+example : get_storage_stat_auth_token_large_intent =
+    (∀ (self : database.KeystoreDB) (st : Storage.Storage)
     (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+    (_h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
+    (_hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
       (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hlen : authTokensLen pd = ok n)
-    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hsz0 : 0 < sz.val) (hszmax : (sz.val : Int) ≤ Std.I32.max)
-    (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
-    (hfit : n.val * sz.val ≤ Std.Usize.max) :
+    (drops : watchdog_rs.WatchPoint → Prop) (_hwdrop : WatchDropReturns drops w)
+    (_hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
+    (_hlen : authTokensLen pd = ok n)
+    (_hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
+    (_hsz0 : 0 < sz.val) (_hszmax : (sz.val : Int) ≤ Std.I32.max)
+    (_hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
+    (_hfit : n.val * sz.val ≤ Std.Usize.max),
     ∀ (stats : StorageStats.StorageStats) (db' : database.KeystoreDB),
       database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, db') →
       db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
-      (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val
+      (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val) := rfl
 
-/-- info: 'Keystore2Verify.DatabaseKeystoreDb.get_storage_stat_auth_token_large' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.DatabaseKeystoreDb.get_storage_stat_auth_token_large_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -613,7 +614,7 @@ recall get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Stor
  std.sync.poison.rwlock.RwLockReadGuard.Insts.CoreOpsDerefDeref.deref,
  Storage.Storage.Insts.CoreFmtDebug.fmt] -/
 #guard_msgs (whitespace := lax) in
-#print axioms get_storage_stat_auth_token_large
+#print axioms get_storage_stat_auth_token_large_intent
 
 end Keystore2Verify.DatabaseKeystoreDb
 

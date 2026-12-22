@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.Maintenance.GetAppUidsAffectedBySid
+import Keystore2Verify.Specs.OpenIntent.Maintenance
 
 /-!
 # Exported statements for `Maintenance`
@@ -157,29 +158,28 @@ open maintenance.Maintenance.get_app_uids_affected_by_sid.closure.Insts
   renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecAppUidError → uidsClosure
 open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
 
-recall get_app_uids_affected_by_sid_ok
-    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
+example : get_app_uids_affected_by_sid_ok_intent =
+    (∀ (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
       Option (core.cell.RefCell database.KeystoreDB))
-    (hwith : DbWithSpec cell)
+    (_hwith : DbWithSpec cell)
     (user : utils.AndroidUserId) (sid : utils.SecureUserId)
-    (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Ok ()))
+    (_hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Ok ()))
     (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
     (c : core.cell.RefCell database.KeystoreDB)
-    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
+    (_hdb : globals.DB = ok lk) (_hcell : cell lk = some c)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
     (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (_hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (_hd : refMutDerefMut rm = ok (kd, f1, f2))
     (history : SidCallInterval)
-    (hread : sidCallHistory .service c kd user sid = history)
-    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .service history user sid uids.val
+    (_hread : sidCallHistory .service c kd user sid = history)
+    (uids : alloc.vec.Vec utils.AppUid) (_hsuccess : getAppUids user sid = ok (.Ok uids)),
+    uids.val.Nodup ∧ AffectedApp .service history user sid uids.val) := rfl
 
-/-- info: 'Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_ok' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_ok_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -222,7 +222,7 @@ recall get_app_uids_affected_by_sid_ok
  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,
  android_hardware_security_keymint.aidl.android.hardware.security.keymint.ErrorCode.ErrorCode.CANNOT_ATTEST_IDS] -/
 #guard_msgs (whitespace := lax) in
-#print axioms get_app_uids_affected_by_sid_ok
+#print axioms get_app_uids_affected_by_sid_ok_intent
 
 recall get_app_uids_affected_by_sid_tls_panics (walks : anyhow.Error → Prop)
     (root : anyhow.Error → ErrRoot)
@@ -342,24 +342,23 @@ recall get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Prop
 #guard_msgs (whitespace := lax) in
 #print axioms get_app_uids_affected_by_sid_closure_fails
 
-recall get_app_uids_closure_ok
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
+example : get_app_uids_closure_ok_intent =
+    (∀ (user : utils.AndroidUserId) (sid : utils.SecureUserId)
     (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
     (back : core.cell.RefMut database.KeystoreDB → Unit)
     (kd : database.KeystoreDB)
     (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (_hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (_hd : refMutDerefMut rm = ok (kd, f1, f2))
     (history : SidCallInterval)
-    (hread : sidCallHistory .closure c kd user sid = history)
+    (_hread : sidCallHistory .closure c kd user sid = history)
     (uids : alloc.vec.Vec utils.AppUid)
-    (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val
+    (_hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)),
+    uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val) := rfl
 
-/-- info: 'Keystore2Verify.Maintenance.get_app_uids_closure_ok' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Maintenance.get_app_uids_closure_ok_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -379,7 +378,7 @@ recall get_app_uids_closure_ok
  std.sync.poison.rwlock.RwLock,
  core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut] -/
 #guard_msgs (whitespace := lax) in
-#print axioms get_app_uids_closure_ok
+#print axioms get_app_uids_closure_ok_intent
 
 end GetAppUidsAffectedBySid
 
