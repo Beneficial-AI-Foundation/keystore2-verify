@@ -44,7 +44,7 @@ classifier `root`, the property read `read` and the result `f`. When the read of
   is a classified type.
 After the read the call splits and compares the text, logs (idealisation I6) and adds a context
 message; none of these panics. Conversely, `system_properties::read(PROPERTY_NAME)` is the first
-step of `lookup_level_zero_km_and_strategy` (boot_level_keys.rs:58), so returning `ok r` implies
+step of `lookup_level_zero_km_and_strategy` (boot_level_keys.rs:56-57), so returning `ok r` implies
 the property read returned some `x`. Idealisation: allocation never fails.
 Intent: the doc comment of `PROPERTY_NAME` (boot_level_keys.rs:48-52: the property, set at build
 time, fixes the KeyMint device and the strategy; without it they are inferred by probing the

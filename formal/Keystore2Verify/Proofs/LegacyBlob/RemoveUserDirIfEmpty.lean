@@ -37,10 +37,9 @@ error), it returns `Ok ()` before the directory is removed. If `is_empty_user` r
 chain of the observed error `e` returns the same root on every walk.
 Hypotheses: the outcome of `is_empty_user`; the `context` assumption for an `anyhow::Error`; and
 the message assumptions. Only on the path of an empty directory: the call `fs::remove_dir` that
-the retry loop makes returns, with `Ok` or with an error whose kind is not `Interrupted`, on every
-path with the bytes of the directory; the assumptions about the external functions that build and
-view paths (`PathSpecs`), with twice the bytes of the directory at most `isize::MAX` bytes
-(idealisation I5). Only on the error path: `walks e`.
+the retry loop makes returns, with `Ok` or with an error whose kind is not `Interrupted`, on the
+path constructed by `make_user_path_name` and `PathBuf::as_path`; and the assumptions about the
+external functions that build and view paths (`PathSpecs`). Only on the error path: `walks e`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:1233.
 Intent: the doc comment of the caller `remove_keystore_entry` (legacy_blob.rs:1099-1100: "Also

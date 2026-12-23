@@ -27,10 +27,9 @@ boundary(std::path::Path::is_file): the statement pins the path
 `<root>/user_<user>/.masterkey` (`superKeyFileBytes`) and the outcome `b` of `is_file`; whether
 the file exists is file system state that the model does not represent.
 conditional: `has_super_key` returns what `is_file` returns on the super key file of the user: a
-missing file gives `false`; there is no error case. Hypotheses: the outcome of `is_file` on every
-path with those bytes; the assumptions about the external functions that build and view paths
-(`PathSpecs`); and that twice the bytes of the path are at most `isize::MAX` bytes (idealisation
-I5).
+missing file gives `false`; there is no error case. Hypotheses: the outcome of `is_file` on the
+path constructed by `make_super_key_filename` and `PathBuf::deref`; and the assumptions about the
+external functions that build and view paths (`PathSpecs`).
 Intent: the doc comment legacy_blob.rs:1308 ("Returns true if the given user has a super key") and
 the caller legacy_importer.rs:858-861. -/
 @[step]

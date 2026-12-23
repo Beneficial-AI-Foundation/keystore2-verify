@@ -772,13 +772,13 @@ an effect the translation does not show, are listed in
   and key to the input cache through the HKDF advance chain (`HkdfAdvanceChain` /
   `HkdfAdvanceFail`). The underlying `hkdf_expand` and `ZVec::deref` operations remain external
   assumptions.
-* Software keyblob helpers (`sw_keyblob::new_from_serialized`, `compute_hmac`, `hidden_params`,
-  `serialize_params`, and `export_key`) identify their returned bytes, formats and ordered
-  parameter lists relative to the observed parse, serialization and tag-lookup calls. The parameter
-  coder/decoder (`serialize_params`, `deserialize_params`) and `hidden_params` are opaque: their
-  outputs and remaining slices are call results, not a specification of which values particular
-  bytes encode; `compute_hmac` does not pin the MAC input byte layout; the tag lookup is not
-  specified to return the first matching tag; and no independent DER decoder is modeled.
+* Software keyblob helpers (`KeyBlob::new_from_serialized`, `compute_hmac`, and `export_key`)
+  identify their returned bytes, formats and ordered parameter lists relative to the observed
+  parse, serialization and tag-lookup calls. The parameter coder/decoder (`serialize_params`,
+  `deserialize_params`) and `hidden_params` are opaque: their outputs and remaining slices are call
+  results, not a specification of which values particular bytes encode; `compute_hmac` does not pin
+  the MAC input byte layout; the tag lookup is not specified to return the first matching tag; and
+  no independent DER decoder is modeled.
 * The EC length and wiring statements do not imply a round trip. A current-version round trip
   through the recipient's serialized private key needs marshal/parse and public-point agreement,
   equal derived key bytes at the sender and recipient, and inverse AES operations on those bytes.

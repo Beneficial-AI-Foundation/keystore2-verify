@@ -525,9 +525,9 @@ def RowGetStringSpec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.Co
     (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
       alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
 
-/-- The two `FromSql` instances at which keystore2 reads a PRAGMA with `pragma`, each with the names
-that its callers pass at that type (maintenance.rs:483-503): `i32` with `pragmaI32Names`, and
-`String` with `pragmaStringNames`. These are the instances of `QueryRowSpec` for `pragma`. -/
+/-- The two `FromSql` instances and name lists that `maintenance.rs:483-503` passes to `pragma`:
+`i32` with `pragmaI32Names`, and `String` with `pragmaStringNames`. Retained for compatibility;
+`QueryRowSpec` and `pragma_spec` apply to any `FromSql` type `T` and PRAGMA name. -/
 inductive PragmaRead : {T : Type} → rusqlite.types.from_sql.FromSql T → List String → Prop where
   /-- `pragma_i32` (maintenance.rs:490-497). -/
   | i32 : PragmaRead I32.Insts.RusqliteTypesFrom_sqlFromSql pragmaI32Names
@@ -1623,9 +1623,9 @@ entries in the token set when the call reads it, and the function `find`:
   entry on which it returns `true` has a later `time_received` (entries with the same time are
   allowed). The entry returned is a clone of the stored one: the statement holds for predicates
   that give a clone the answer they give the entry.
-* conversely, `.iter().filter(|e| p(e)).max_by_key(...).cloned()` (database/perboot.rs:90-98)
-  exhausts the iterator and calls `p` on every entry in `tokens pd`, so returning `ok o` implies
-  `p` returned a `Bool` on every entry.
+* conversely, `reader.iter().filter(|x| p(&x.0)).collect()` followed by `sort_by_key` and
+  `last().map(...)` (database/perboot.rs:95-97) exhausts the iterator and calls `p` on every entry
+  in `tokens pd`, so returning `ok o` implies `p` returned a `Bool` on every entry.
 Intent: the doc comment database/perboot.rs:88-89 ("Locate an auth token entry which matches the
 predicate with the most recent update time"); the comment on the lock, database/perboot.rs:68-70
 (only a panic while the write lock is held poisons it, and the only writer inserts a ready entry,

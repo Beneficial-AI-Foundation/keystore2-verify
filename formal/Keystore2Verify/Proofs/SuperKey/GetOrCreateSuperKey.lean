@@ -59,9 +59,10 @@ context) and `db1`; by the contract of the extraction, the root cause is
 `keystore2_crypto` error otherwise. If the load returns `None` (new database `db0`) and
 `create_super_key(self, db0, user, key_type, password, reencrypt_with)` returns `Ok(k)` with the
 database `db1`, the function returns `Ok(k)` and `db1`; the key has the algorithm of `key_type`,
-an identifier `DatabaseId(id)` and `reencrypt_with`. If the creation returns an error `x` with the
-database `db1`, the function
-returns an error with the root cause of `x` and `db1`. If the load returns an error `x` (new
+an identifier `DatabaseId(id)` and `reencrypt_with`, and any returning `Ok` call
+`load_super_key db1 key_type user` finds an entry with `ke.id = id`. If the creation returns an
+error `x` with the database `db1`, the function returns an error with the root cause of `x` and
+`db1`. If the load returns an error `x` (new
 database `db1`), the function returns an error with the same root cause (the `?` adds no context)
 and `db1`; in the Rust source this path returns before the extraction.
 Hypotheses: the load returns (its panic is `SuperKeyManager_get_or_create_super_key_load_fails`).

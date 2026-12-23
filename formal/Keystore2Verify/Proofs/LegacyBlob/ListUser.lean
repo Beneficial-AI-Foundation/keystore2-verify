@@ -255,8 +255,8 @@ so the iterator is not called again and nothing is assumed about what it would y
 the directory returns an error of the kind `NotFound`, `list_user` returns `Ok` of the empty list;
 for an error of a kind other than `NotFound` and `Interrupted`, it returns an error whose root
 cause is an `io::Error` (class `other`).
-Hypotheses: the paths are built by the external functions of `PathSpecs`, and twice the bytes of
-the directory are at most `isize::MAX` bytes (idealisation I5); the outcome `rd` of `fs::read_dir`
+Hypotheses: the paths are built by the external functions of `PathSpecs`; the outcome `rd` of
+`fs::read_dir`
 (`hrd`). When `rd` is an error: its kind, not `Interrupted`; for the kind `NotFound` the assumption
 about `default` of a vector of strings; for another kind the assumption about `format`, the
 `context` assumption for an `io::Error` and the premise `IoRootSpec rootIo`. When `rd` is `Ok dir`:

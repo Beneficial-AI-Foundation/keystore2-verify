@@ -405,16 +405,16 @@ b/141955555) and `ZVec::try_from` returns `z` for the encrypted-key field, it re
 `Ok (Some z)`, and the slice view of `z` holds exactly the value of the file; if `try_from` returns
 an error, it returns an error whose root cause is a `ZVec` error (class `other`). In the Rust source
 this path does not derive a key.
-The path where the key derivation returns a key is not covered here: it is the subject of the open
-statements `load_super_key_decrypted` and `load_super_key_decrypt_err`, and this statement assumes
-that on that path the derivation returns an error (`hkey`).
+When `derive_key_pbkdf2` returns `Ok key`, `aes_gcm_decrypt` decrypts `data` with `iv`, `tag`, and
+`zvecSlice key`, returning `Ok (Some plain)` on success or an error with the crypto root cause on
+decryption failure (`EncryptedLegacySuperKeyOutcome`).
 Hypotheses: the contract for `read_generic_blob` (`ReadGenericBlobContract`, on the 64-bit AArch64
 extraction target `h64`, EXTRACTION.md:49-52) and the outcome `fr` of `file`; when the file holds a
 `PwEncrypted` value, its fields are `iv`, `tag`, `data`, `salt` and `n` (`hv`); the `context`
 assumption for an `anyhow::Error` (`AnyWalkedCtxSpec`), which keeps the root cause of an error of
 `read_generic_blob`, whose cause chain the contract says can be walked (`walks`); the message
-assumptions; the path is built by the external functions of `PathSpecs`, and twice its bytes are
-at most `isize::MAX` bytes (idealisation I5). Only for a corrupted file or a file of a wrong type:
+assumptions; and the path is built by the external functions of `PathSpecs`. Only for a corrupted
+file or a file of a wrong type:
 the value 8 of the constant `VALUE_CORRUPTED` (`ValueCorruptedSpec`), and for a wrong type the
 `context` assumption for a `keystore2::error::Error`. Only for a `PwEncrypted` value with the bit
 `ENCRYPTED` set: the `context` assumption for a crypto error, the assumption about

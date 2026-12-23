@@ -70,7 +70,7 @@ theorem new_hyps_and_outcome (root : anyhow.Error → ErrRoot)
   cases Result.ok_injective hks'
   exact ⟨.Ok plain, hdec⟩
 
-/-- Public-safe witness that `derive_key_pbkdf2` and `aes_gcm_decrypt` can both return `Ok`. -/
+/-- Witness that `derive_key_pbkdf2` and `aes_gcm_decrypt` can both return `Ok`. -/
 theorem premises_satisfiable :
     ∃ (der : Unit → Result (core.result.Result Unit keystore2_crypto.error.Error))
       (dec : Unit → Result (core.result.Result Unit keystore2_crypto.error.Error)),

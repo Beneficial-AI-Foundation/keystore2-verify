@@ -1211,8 +1211,10 @@ final `File::open`, after the retries on `Interrupted`, idealisation I4), the ca
 an absent file gives `Ok None`; a file that cannot be opened or read gives an error of class
 `other` (an `io::Error` from the OS, with a context) whose cause chain can be walked; a file with
 the bytes `bs` gives the outcome `BlobBytesRead` of `new_from_stream` on `bs`, with a context added
-to an error. Nothing is stated for a path whose opening or reading has no outcome (`file` gives
-`none`, I7).
+to an error. Conversely, `read_generic_blob` opens and reads `p` before returning
+(legacy_blob.rs:778-788), so a path whose opening or reading has no outcome (`file` gives `none`,
+idealisation I7) never returns: every returning call `rgb p = ok y` has `file (pview p) = some fr`
+for some `fr`.
 Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the header layout at
 268-279) and `read_generic_blob` (778-788: `NotFound` gives `Ok(None)`); the tests
 `read_golden_key_blob_test`, `read_golden_key_blob_too_short_test` and `test_legacy_blobs`
@@ -1220,7 +1222,7 @@ Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the 
 `Decrypted` of its value, 255-262), whose files are the vectors of
 legacy_blob/test_utils/legacy_blob_test_vectors.rs.
 Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return (`file` gives
-`some`), the final outcome of `File::open`; call sites: legacy_blob.rs:698
+`some`) and runs that return, the final outcome of `File::open`; call sites: legacy_blob.rs:698
 (`read_characteristics_file`), 1316 (`load_super_key`) (through `ReadGenericBlobContract`). -/
 def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
     (pview : std.path.Path → List Std.U8)
@@ -1307,8 +1309,10 @@ observes that dropping the closure value `f` returns: the translation runs no de
 (idealisation I1), and a closure that owns a value whose drop panics (a `KeyIdGuard` when the key
 id lock is poisoned, database.rs:629-635) panics when it is dropped. `file` observes the outcome of
 the final `File::open`, after the retries that `with_retry_interrupted` makes on `Interrupted`
-(legacy_blob.rs:1084-1096; idealisation I4); nothing is stated for a path whose opening or reading
-has no outcome (`file` gives `none`, I7). For a path `p` and a closure `f`:
+(legacy_blob.rs:1084-1096; idealisation I4). Conversely, `read_generic_blob_decrypt_with` opens
+and reads `p` before returning (legacy_blob.rs:790-803), so a path whose opening or reading has no
+outcome (`file` gives `none`, idealisation I7) never returns: every returning call `rgbd p f = ok y`
+has `file (pview p) = some fr` for some `fr`. For a path `p` and a closure `f`:
 * when the closure is not called (the file is absent or unreadable, its header is bad, or its
   value is `Generic`, `Characteristics`, `EncryptedCharacteristics` or `CharacteristicsCache`,
   which are returned as they are read), it is dropped unused, which is stated only for a closure
@@ -1329,7 +1333,8 @@ is only called if the to-be-read blob is encrypted", and the arguments of the ca
 (485-511), and the tests `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that
 must not be called) and `read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the
 callback for an `Encrypted` blob, and its plaintext as `Decrypted`).
-Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, closures
+Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return and runs that
+return, closures
 whose drop returns (`drops`) where the closure is dropped unused, closure errors whose cause chain
 can be walked, the final outcome of `File::open`; call sites: legacy_blob.rs:820
 (`read_legacy_keystore_entry`, through `ReadGenericBlobDecryptWithContract`). -/
