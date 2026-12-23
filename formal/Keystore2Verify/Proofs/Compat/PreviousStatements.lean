@@ -42,6 +42,8 @@ import Keystore2Verify.Proofs.Enforcements.EnforcementsDefault
 import Keystore2Verify.Proofs.MetricsStore.Default
 import Keystore2Verify.Proofs.Error.IntoBinder
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.Pragma
+import Keystore2Verify.Proofs.Database.DateTime
+import Keystore2Verify.Proofs.MetricsStore.RoundLatency
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1808,5 +1810,67 @@ theorem pragma_spec_prev (rootSql : rusqlite.error.Error → ErrRoot)
     hto hpush hsd hfmt hnm hsv hq hconn walksSql hctx hfound hrow hnorow hfail
 
 end DatabaseKeystoreDbPragma
+
+section DateTimeMillis
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Database
+open std.time
+
+/-- Previous statement of `DateTime::now_spec` derived from the strengthened spec. -/
+theorem date_time_now_spec_prev (nanos : SystemTime → Int) (dnanos : core.time.Duration → Nat)
+    (t : SystemTime) (hnow : SystemTime.now = ok t)
+    (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
+    (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
+    (_hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
+      nanos t / 1000000 ≤ Std.U128.max) :
+    database.DateTime.now
+      ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
+      match result with
+      | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
+      | .Err e =>
+          (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
+            SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
+          (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
+            ∃ e', e = .TypeConversion e') ⦄ :=
+  database.DateTime.now_spec nanos dnanos t hnow hep hds hms hc
+
+/-- Previous statement of `DateTime::try_from_spec` derived from the strengthened spec. -/
+theorem date_time_try_from_spec_prev (t : SystemTime) (nanos : SystemTime → Int)
+    (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
+    (hds : DurationSinceSpec nanos dnanos)
+    (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
+    (_hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
+      nanos t / 1000000 ≤ Std.U128.max) :
+    database.DateTime.Insts.CoreConvertTryFromSystemTimeDateTimeError.try_from t
+      ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
+        match result with
+        | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
+        | .Err e =>
+            (nanos t < 0 ∧ ∃ ep e', SystemTime.UNIX_EPOCH = ok ep ∧
+              SystemTime.duration_since t ep = ok (.Err e') ∧ e = .SystemTimeError e') ∨
+            (0 ≤ nanos t ∧ Std.I64.max < nanos t / 1000000 ∧
+              ∃ e', e = .TypeConversion e') ⦄ :=
+  database.DateTime.Insts.CoreConvertTryFromSystemTimeDateTimeError.try_from_spec
+    t nanos dnanos hep hds hms hc
+
+end DateTimeMillis
+
+section MetricsStoreRoundLatency
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.MetricsStore
+
+/-- Previous statement of `metrics_store::round_latency_spec` derived from the strengthened spec. -/
+theorem metrics_store_round_latency_spec_prev (latency : core.time.Duration)
+    (millis : core.time.Duration → Nat)
+    (hms : DurationAsMillisSpec millis) (_hmsfit : millis latency ≤ Std.U128.max)
+    (hil : 100 < min (millis latency) (2 ^ 31 - 1) → U32Ilog10Spec)
+    (hpow : 100 < min (millis latency) (2 ^ 31 - 1) → U32PowSpec) :
+    metrics_store.round_latency latency ⦃ (result : Std.I32) =>
+      result.val = (roundLatencyNat (millis latency) : Int) ⦄ :=
+  metrics_store.round_latency_spec latency millis hms hil hpow
+
+end MetricsStoreRoundLatency
 
 end Keystore2Verify.Compat.PreviousStatements

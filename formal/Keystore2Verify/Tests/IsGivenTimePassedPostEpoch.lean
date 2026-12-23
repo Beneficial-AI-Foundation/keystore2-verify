@@ -50,10 +50,9 @@ theorem new_spec_accepts_post_epoch_inclusive (nanos : SystemTime → Int)
     intro ep d hep' hd'
     obtain ⟨ep0, hep0_ok, hep0⟩ := hep
     rw [hep0_ok] at hep'; obtain rfl := Result.ok_injective hep'
-    obtain ⟨d0, hd0_ok, hd0_val⟩ := (hds st ep0).1 (by omega)
+    obtain ⟨d0, hd0_ok, _⟩ := (hds st ep0).1 (by omega)
     rw [hd0_ok] at hd'; obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hd')
-    have h100u : (100 : Nat) ≤ Std.U128.max := by scalar_tac
-    obtain ⟨m, hm_ok, _⟩ := hms d0 (by omega)
+    obtain ⟨m, hm_ok, _⟩ := hms d0
     exact ⟨m, hm_ok⟩
   refine ⟨hasm, WP.spec_mono
     (enforcements.Enforcements.is_given_time_passed_spec nanos dnanos hep hds
@@ -84,9 +83,9 @@ theorem new_spec_proves_exclusive_strict (nanos : SystemTime → Int)
     intro ep d hep' hd'
     obtain ⟨ep0, hep0_ok, hep0⟩ := hep
     rw [hep0_ok] at hep'; obtain rfl := Result.ok_injective hep'
-    obtain ⟨d0, hd0_ok, hd0_val⟩ := (hds st ep0).1 (by omega)
+    obtain ⟨d0, hd0_ok, _⟩ := (hds st ep0).1 (by omega)
     rw [hd0_ok] at hd'; obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hd')
-    obtain ⟨m, hm_ok, _⟩ := hms d0 (by omega)
+    obtain ⟨m, hm_ok, _⟩ := hms d0
     exact ⟨m, hm_ok⟩
   exact WP.spec_mono
     (enforcements.Enforcements.is_given_time_passed_spec nanos dnanos hep hds
@@ -104,20 +103,36 @@ theorem new_spec_proves_exclusive_strict (nanos : SystemTime → Int)
 /-- Concrete witness that the time-assumption shapes and post-epoch reading
 (`100 ms`) used in the tests above are jointly satisfiable. -/
 theorem premises_satisfiable :
-    Database.UnixEpochAssumption (Tm := Int) (fun x => x) (ok (0 : Int)) ∧
-    Database.DurationSinceAssumption (Tm := Int) (Du := Nat) (E := Unit) (fun x => x) (fun x => x)
-      (fun a b => if b ≤ a then ok (.Ok (a - b).toNat) else ok (.Err ())) ∧
-    Database.DurationAsMillisAssumption (Du := Nat) (fun x => x)
-      (fun d => if h : d / 1000000 ≤ Std.U128.max then
-        ok (Std.U128.ofNatCore (d / 1000000) (by scalar_tac)) else fail Error.panic) ∧
-    (100000000 : Int) = 100000000 := by
-  refine ⟨⟨0, rfl, rfl⟩, ?_, ?_, rfl⟩
+    let MTime := {t : Int // Database.unixNanosMin ≤ t ∧ t ≤ Database.unixNanosMax}
+    let MDur := {n : Nat // n / 1000000 ≤ Std.U128.max}
+    ∃ (epoch : Result MTime)
+      (since : MTime → MTime → Result (core.result.Result MDur Unit))
+      (as_millis : MDur → Result Std.U128),
+      Database.UnixEpochAssumption Subtype.val epoch ∧
+      Database.DurationSinceAssumption Subtype.val Subtype.val since ∧
+      Database.DurationAsMillisAssumption Subtype.val as_millis ∧
+      (100000000 : Int) = 100000000 := by
+  have hbounds : Database.unixNanosMin = -9223372036854775808000000000 ∧
+      Database.unixNanosMax = 9223372036854775807999999999 := by
+    unfold Database.unixNanosMin Database.unixNanosMax
+    norm_num
+  have hfit : ∀ a b : {t : Int // Database.unixNanosMin ≤ t ∧ t ≤ Database.unixNanosMax},
+      (a.val - b.val).toNat / 1000000 ≤ Std.U128.max := by
+    intro a b
+    have := a.property; have := b.property
+    rw [Std.U128.max_eq]; omega
+  refine ⟨ok ⟨0, by omega⟩,
+    fun a b => if b.val ≤ a.val then
+      ok (.Ok ⟨(a.val - b.val).toNat, hfit a b⟩)
+    else ok (.Err ()),
+    fun d => ok (Std.U128.ofNatCore (d.val / 1000000) (by have := d.property; scalar_tac)),
+    ⟨⟨0, by omega⟩, rfl, rfl⟩, ?_, ?_, rfl⟩
   · intro a b
-    refine ⟨fun h => by dsimp only at h; exact ⟨(a - b).toNat, by simp [h], by dsimp only; omega⟩,
-            fun h => by dsimp only at h; exact ⟨(), by simp [show ¬ (b ≤ a) by omega]⟩⟩
-  · intro d h
-    refine ⟨Std.U128.ofNatCore (d / 1000000) (by scalar_tac), ?_, ?_⟩
-    · simp only [h, ↓reduceDIte]
-    · simp [Std.U128.ofNatCore]
+    refine ⟨fun h => ⟨⟨(a.val - b.val).toNat, hfit a b⟩,
+        by simp only [h, ↓reduceIte],
+        by change ((a.val - b.val).toNat : Int) = a.val - b.val; omega⟩,
+      fun h => ⟨(), by simp only [show ¬ b.val ≤ a.val by omega, ↓reduceIte]⟩⟩
+  · intro d
+    exact ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩
 
 end Keystore2Verify.Tests.IsGivenTimePassedPostEpoch

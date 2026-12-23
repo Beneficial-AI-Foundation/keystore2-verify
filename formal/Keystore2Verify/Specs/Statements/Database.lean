@@ -1078,9 +1078,7 @@ recall now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → Na
     (t : SystemTime) (hnow : SystemTime.now = ok t)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     now ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
@@ -1115,9 +1113,7 @@ recall try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     try_from t ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000

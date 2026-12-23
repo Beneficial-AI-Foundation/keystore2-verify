@@ -158,10 +158,9 @@ private theorem duration_since_spec {nanos : SystemTime → Int} {dnanos : core.
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Database in
 @[local step]
 private theorem duration_as_millis_spec {dnanos : core.time.Duration → Nat}
-    (hms : DurationAsMillisSpec dnanos) (d : core.time.Duration)
-    (hfit : dnanos d / 1000000 ≤ Std.U128.max) :
+    (hms : DurationAsMillisSpec dnanos) (d : core.time.Duration) :
     core.time.Duration.as_millis d ⦃ (m : Std.U128) => m.val = dnanos d / 1000000 ⦄ := by
-  obtain ⟨m, hm, hmv⟩ := hms d hfit
+  obtain ⟨m, hm, hmv⟩ := hms d
   exact Keystore2Verify.SpecStyle.spec_of_ok hm hmv
 
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Database in
@@ -306,9 +305,7 @@ conditional: `DateTime::now`, when `SystemTime::now` returned `t`, reads the Uni
 or after the Unix epoch it returns the millisecond count of `t`, rounded down, when that count
 fits in an `i64`, and otherwise the error `TypeConversion`. Hypotheses: `SystemTime::now`
 returned `t`, `UnixEpochSpec`, `DurationSinceSpec`; for `t` at or after the epoch,
-`DurationAsMillisSpec` and `I64TryFromU128Spec`; for a count that does not fit in an `i64`, the
-count fits in a `u128`, the result type of `as_millis` (every Unix `SystemTime` has fewer than
-`2^73` milliseconds).
+`DurationAsMillisSpec` and `I64TryFromU128Spec`.
 Intent: doc comment database.rs:416-417 (`now` denotes the current time, and may fail in the
 conversion to Unix epoch time or to the internal `i64` representation), the code database.rs:419
 (the milliseconds since the Unix epoch, `as_millis().try_into()`), as the doc comment
@@ -320,9 +317,7 @@ theorem now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → N
     (t : SystemTime) (hnow : SystemTime.now = ok t)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     now ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
@@ -347,12 +342,6 @@ theorem now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → N
     subst hcf
     have ht : 0 ≤ nanos t := by omega
     have hdiv : (dnanos d / 1000000 : Int) = nanos t / 1000000 := by omega
-    have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
-      by_cases hfit : nanos t / 1000000 ≤ Std.I64.max
-      · have : (Std.I64.max : Int) ≤ (Std.U128.max : Int) := by scalar_tac
-        omega
-      · have := hmsfit ht (by omega)
-        omega
     have := hms ht
     have := hc ht
     step
@@ -385,9 +374,7 @@ conditional: `DateTime::try_from(SystemTime)` reads the Unix epoch and
 or after the Unix epoch it returns the millisecond count of `t`, rounded down, when that count
 fits in an `i64`, and otherwise the error `TypeConversion`. Observations: `nanos` and `dnanos`
 (see the assumptions). Hypotheses: `UnixEpochSpec`, `DurationSinceSpec`; for `t` at or after the
-epoch, `DurationAsMillisSpec` and `I64TryFromU128Spec`; for a count that does not fit in an
-`i64`, the count fits in a `u128`, the result type of `as_millis` (every Unix `SystemTime` has
-fewer than `2^73` milliseconds).
+epoch, `DurationAsMillisSpec` and `I64TryFromU128Spec`.
 Intent: database.rs:479 (`duration_since(...)?` and `as_millis().try_into()?`: a count above
 `i64::MAX` does not convert) and the derived conversions database.rs:404 (`#[from]`, which stores
 the `SystemTimeError` unchanged) and database.rs:407-408 (`#[from] TryFromIntError`). -/
@@ -396,9 +383,7 @@ theorem try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     try_from t ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
@@ -420,12 +405,6 @@ theorem try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
     subst hcf
     have ht : 0 ≤ nanos t := by omega
     have hdiv : (dnanos d / 1000000 : Int) = nanos t / 1000000 := by omega
-    have hu128 : dnanos d / 1000000 ≤ Std.U128.max := by
-      by_cases hfit : nanos t / 1000000 ≤ Std.I64.max
-      · have : (Std.I64.max : Int) ≤ (Std.U128.max : Int) := by scalar_tac
-        omega
-      · have := hmsfit ht (by omega)
-        omega
     have := hms ht
     have := hc ht
     step

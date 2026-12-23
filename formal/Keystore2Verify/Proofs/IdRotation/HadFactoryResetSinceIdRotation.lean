@@ -271,7 +271,7 @@ theorem had_factory_reset_since_id_rotation_spec (root : anyhow.Error → ErrRoo
       have has_millis_spec : ∀ (dur : core.time.Duration),
           dnanos dur / 1000000 ≤ Std.U128.max →
           core.time.Duration.as_millis dur ⦃ (ms : Std.U128) => ms.val = dnanos dur / 1000000 ⦄ :=
-        fun dur hle => spec_iff_ok.mpr (has_millis dur hle)
+        fun dur _ => spec_iff_ok.mpr (has_millis dur)
       have hper_spec := id_rotation_period_spec hfrom_secs
       step as ⟨md_ms, hmd_ms_val⟩
       step as ⟨dp, hdp_nanos_val⟩

@@ -59,10 +59,7 @@ theorem is_given_time_passed_inclusive (nanos : SystemTime → Int)
       result = decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 64) ⦄ := by
   obtain ⟨ep, hep_ok, hep0⟩ := hep
   obtain ⟨d, hd_ok, hd_val⟩ := (hds st ep).1 (by omega)
-  have hms_bound : dnanos d / 1000000 ≤ Std.U128.max := by
-    have : (Std.I64.max : Int) ≤ Std.U128.max := by scalar_tac
-    omega
-  obtain ⟨m, hm_ok, hm_val⟩ := hms d hms_bound
+  obtain ⟨m, hm_ok, hm_val⟩ := hms d
   unfold enforcements.Enforcements.is_given_time_passed
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨st', hst'⟩
   subst hst'
@@ -116,10 +113,7 @@ theorem is_given_time_passed_exclusive (nanos : SystemTime → Int)
       result = decide (nanos st / 1000000 > given_time.val % 2 ^ 64) ⦄ := by
   obtain ⟨ep, hep_ok, hep0⟩ := hep
   obtain ⟨d, hd_ok, hd_val⟩ := (hds st ep).1 (by omega)
-  have hms_bound : dnanos d / 1000000 ≤ Std.U128.max := by
-    have : (Std.I64.max : Int) ≤ Std.U128.max := by scalar_tac
-    omega
-  obtain ⟨m, hm_ok, hm_val⟩ := hms d hms_bound
+  obtain ⟨m, hm_ok, hm_val⟩ := hms d
   unfold enforcements.Enforcements.is_given_time_passed
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨st', hst'⟩
   subst hst'
@@ -265,9 +259,8 @@ theorem is_given_time_passed_spec (nanos : SystemTime → Int)
         rw [hd_ok] at hd0'; obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hd0')
         rw [hts_ok] at hts0'; obtain rfl := Result.ok_injective hts0'
         exact hr_ts
-      · intro hms hfit
-        have hms_b : dnanos d / 1000000 ≤ Std.U128.max := by omega
-        obtain ⟨m, hm_ok, hm_val⟩ := hms d hms_b
+      · intro hms _
+        obtain ⟨m, hm_ok, hm_val⟩ := hms d
         rw [hts_ok] at hm_ok; obtain rfl := Result.ok_injective hm_ok
         have hts_int : (ts.val : Int) = nanos st / 1000000 := by omega
         rw [hr_ts, hts_int]

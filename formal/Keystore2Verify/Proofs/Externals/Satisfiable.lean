@@ -3069,7 +3069,7 @@ real observation are below `2^74`), an `as_millis` that returns that value satis
 theorem duration_as_millis_satisfiable (millis : core.time.Duration → Nat)
     (h : ∀ d, millis d < 2 ^ 128) :
     ∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis :=
-  ⟨fun d => ok (Std.U128.ofNatCore (millis d) (h d)), fun d _ => ⟨_, rfl, by simp⟩⟩
+  ⟨fun d => ok (Std.U128.ofNatCore (millis d) (h d)), fun d => ⟨_, rfl, by simp⟩⟩
 
 /-- A map that is its list of pairs, with an iterator that is the list it has left, satisfies the
 shape of the assumption about `HashMap::iter` on an inner map, with live states. -/
@@ -3294,7 +3294,7 @@ theorem time_assumptions_satisfiable :
       omega
     · have : ¬ b.val ≤ a.val := by omega
       simp only [mSince, this, ↓reduceIte]
-  · intro d _
+  · intro d
     exact ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩
   · intro m
     exact ⟨_, rfl, rfl⟩
@@ -4793,26 +4793,19 @@ private theorem u128_fits {n : Nat} (h : n ≤ Std.U128.max) :
   rw [Std.U128.max_eq] at h
   omega
 
-/-- For every observation of a duration (`dnanos` in nanoseconds, `millis` in whole
-milliseconds), an `as_millis` that returns the observed number of whole milliseconds when it fits
-in a `u128` satisfies the shape of the assumption about `Duration::as_millis` (in `Database` and
-in `MetricsStore`). Where the number does not fit, a case that no `Duration` reaches, the model
-panics; the shapes state nothing there. -/
+/-- For every representable observation of a duration (`dnanos` in nanoseconds with whole
+milliseconds at most `u128::MAX`, `millis` in whole milliseconds at most `u128::MAX`), an
+`as_millis` that returns the observed number of whole milliseconds satisfies the shape of the
+assumption about `Duration::as_millis` (in `Database` and in `MetricsStore`). -/
 theorem duration_as_millis_shapes_satisfiable (Du : Type) (dnanos : Du → Nat)
-    (millis : core.time.Duration → Nat) :
+    (hd : ∀ d, dnanos d / 1000000 ≤ Std.U128.max)
+    (millis : core.time.Duration → Nat) (hm : ∀ d, millis d ≤ Std.U128.max) :
     (∃ as_millis, Database.DurationAsMillisAssumption dnanos as_millis) ∧
-    (∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis) := by
-  classical
-  refine ⟨⟨fun d => if h : dnanos d / 1000000 ≤ Std.U128.max then
-      ok (Std.U128.ofNatCore (dnanos d / 1000000) (u128_fits h)) else fail .panic, ?_⟩,
-    ⟨fun d => if h : millis d ≤ Std.U128.max then
-      ok (Std.U128.ofNatCore (millis d) (u128_fits h)) else fail .panic, ?_⟩⟩
-  · intro d h
-    exact ⟨Std.U128.ofNatCore (dnanos d / 1000000) (u128_fits h),
-      by simp only [h, _root_.dite_true], Std.U128.ofNatCore_val_eq _⟩
-  · intro d h
-    exact ⟨Std.U128.ofNatCore (millis d) (u128_fits h), by simp only [h, _root_.dite_true],
-      Std.U128.ofNatCore_val_eq _⟩
+    (∃ as_millis, MetricsStore.DurationAsMillisAssumption millis as_millis) :=
+  ⟨⟨fun d => ok (Std.U128.ofNatCore (dnanos d / 1000000) (u128_fits (hd d))),
+    fun _ => ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩⟩,
+   ⟨fun d => ok (Std.U128.ofNatCore (millis d) (u128_fits (hm d))),
+    fun _ => ⟨_, rfl, Std.U128.ofNatCore_val_eq _⟩⟩⟩
 
 end Keystore2Verify.WitnessC3
 

@@ -349,7 +349,7 @@ recall round_logarithmic_spec (val : Std.U64) (buckets_per_decade : Std.U32)
 #print axioms round_logarithmic_spec
 
 recall round_latency_spec (latency : core.time.Duration) (millis : core.time.Duration → Nat)
-    (hms : DurationAsMillisSpec millis) (hmsfit : millis latency ≤ Std.U128.max)
+    (hms : DurationAsMillisSpec millis)
     (hil : 100 < min (millis latency) (2 ^ 31 - 1) → U32Ilog10Spec)
     (hpow : 100 < min (millis latency) (2 ^ 31 - 1) → U32PowSpec) :
     round_latency latency ⦃ (result : Std.I32) =>
