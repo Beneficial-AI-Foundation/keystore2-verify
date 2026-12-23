@@ -11,6 +11,8 @@ import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewKey
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
 import Keystore2Verify.Proofs.LegacyBlob.BlobEq
 import Keystore2Verify.Proofs.LegacyBlob.MoveKeystoreFileIfExists
+import Keystore2Verify.Proofs.LegacyBlob.LegacyKeyCharacteristics
+import Keystore2Verify.Proofs.LegacyImporter.AugmentLegacyCharacteristics
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -287,5 +289,127 @@ theorem move_keystore_file_if_exists_spec_prev (root : anyhow.Error → ErrRoot)
         exact ⟨⟨e, he⟩, hr'⟩
 
 end LegacyBlobMoveKeystoreFileIfExists
+
+section LegacyKeyCharacteristicsAndAugment
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.LegacyBlob Keystore2Verify.LegacyImporter Keystore2Verify.RemoteProvisioning
+open key_parameter.KeyParameter.Insts renaming
+  CoreCloneClone.clone → kpClone,
+  CoreCmpPartialEqKeyParameter → kpEqInst,
+  CoreCmpOrd → kpOrdInst
+open key_parameter.KeyParameterValue.Insts renaming
+  CoreCmpPartialEqKeyParameterValue → valueEqInst
+open legacy_importer.augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
+  renaming CoreOpsFunctionFnMutTupleShared0KeyParameterBool → augClosure
+
+/-- Previous global-quantifier statement of `LegacyKeyCharacteristics::clone_spec`. -/
+theorem lkc_clone_spec_prev (self : legacy_blob.LegacyKeyCharacteristics)
+    (hkp : lkcList self ≠ [] → ∀ x, kpClone x = ok x) :
+    legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone.clone self
+      ⦃ (result : legacy_blob.LegacyKeyCharacteristics) => result = self ⦄ :=
+  legacy_blob.LegacyKeyCharacteristics.Insts.CoreCloneClone.clone_spec self
+    (fun x hx => hkp (List.ne_nil_of_mem hx) x)
+
+/-- Previous global-quantifier statement of `LegacyKeyCharacteristics::eq_spec`. -/
+theorem lkc_eq_spec_prev (self other : legacy_blob.LegacyKeyCharacteristics)
+    (hkp : characteristicsIndex self = characteristicsIndex other →
+      (lkcList self).length = (lkcList other).length → lkcList self ≠ [] →
+      ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true ↔ x = y)) :
+    legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics.eq
+        self other
+      ⦃ (result : Bool) =>
+        (characteristicsIndex self ≠ characteristicsIndex other → result = false) ∧
+        (characteristicsIndex self = characteristicsIndex other →
+          (result = true ↔ lkcList self = lkcList other)) ⦄ :=
+  legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialEqLegacyKeyCharacteristics.eq_spec
+    self other (fun hidx hlen _ h1 _ _ =>
+      hkp hidx hlen (List.ne_nil_of_length_pos (by omega)) _ _)
+
+private lemma hcmp_of_old (self other : legacy_blob.LegacyKeyCharacteristics)
+    (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
+    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
+    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → VecCmpSpec c)
+    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
+      a.val = [] ∨ b.val = [] →
+      alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
+        ok (Keystore2Verify.LegacyBlob.lexOrd c a.val b.val)) :
+    ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
+      alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
+        ok (Keystore2Verify.LegacyBlob.lexOrd c a.val b.val) := by
+  intro a b hsame
+  by_cases hne : a.val = [] ∨ b.val = []
+  · exact hnil a b hsame hne
+  · push Not at hne
+    rcases hsame with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact hv rfl hne.1 hne.2 (hc rfl hne.1 hne.2) a b
+    · exact hv rfl hne.1 hne.2 (hc rfl hne.1 hne.2) a b
+
+/-- Previous global-quantifier statement of `LegacyKeyCharacteristics::cmp_spec`. -/
+theorem lkc_cmp_spec_prev (self other : legacy_blob.LegacyKeyCharacteristics)
+    (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
+    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
+    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → VecCmpSpec c)
+    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
+      a.val = [] ∨ b.val = [] →
+      alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
+        ok (Keystore2Verify.LegacyBlob.lexOrd c a.val b.val)) :
+    legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp self other
+      ⦃ (result : Ordering) => result = lkcOrder c self other ⦄ :=
+  legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp_spec
+    self other c (hcmp_of_old self other c hc hv hnil)
+
+/-- Previous global-quantifier statement of `LegacyKeyCharacteristics::partial_cmp_spec`. -/
+theorem lkc_partial_cmp_spec_prev (self other : legacy_blob.LegacyKeyCharacteristics)
+    (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
+    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
+    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
+      lkcList other ≠ [] → VecCmpSpec c)
+    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
+      a.val = [] ∨ b.val = [] →
+      alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
+        ok (Keystore2Verify.LegacyBlob.lexOrd c a.val b.val)) :
+    legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpPartialOrdLegacyKeyCharacteristics.partial_cmp
+        self other
+      ⦃ (result : Option Ordering) => result = some (lkcOrder c self other) ⦄ :=
+  open legacy_blob.LegacyKeyCharacteristics.Insts in
+  CoreCmpPartialOrdLegacyKeyCharacteristics.partial_cmp_spec
+    self other c (hcmp_of_old self other c hc hv hnil)
+
+/-- Previous global-quantifier and unconditional-`size_of` statement of
+`augment_legacy_characteristics_file_with_key_characteristics_spec`. -/
+theorem augment_legacy_characteristics_spec_prev
+    (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
+    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
+    (hany : CoreSliceIterAnySpec
+      (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
+    (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
+    (sz : Std.Usize) (_hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (hpos : 0 < sz.val)
+    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
+      Std.Isize.max) :
+    legacy_importer.augment_legacy_characteristics_file_with_key_characteristics
+        (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
+      ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
+      result.val = augmentList eqv from_km.val legacy.val ⦄ := by
+  have hL : (augmentList eqv from_km.val legacy.val).length ≤ Std.Usize.max := by
+    have h1 : (augmentList eqv from_km.val legacy.val).length ≤
+        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) := by omega
+    have h2 : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) ≤
+        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val :=
+      Nat.le_mul_of_pos_right _ hpos
+    have h3 : Std.Isize.max < (Std.Usize.max : Int) := by
+      simp only [Std.Isize.max, Std.Usize.max, Std.Isize.numBits, Std.Usize.numBits,
+        IScalarTy.Isize_numBits_eq, UScalarTy.Usize_numBits_eq]
+      rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> norm_num
+    omega
+  exact legacy_importer.augment_legacy_characteristics_file_with_key_characteristics_spec
+    eqv hany from_km legacy (fun y x _ => heq y.value x.value) hL
+
+end LegacyKeyCharacteristicsAndAugment
 
 end Keystore2Verify.Compat.PreviousStatements

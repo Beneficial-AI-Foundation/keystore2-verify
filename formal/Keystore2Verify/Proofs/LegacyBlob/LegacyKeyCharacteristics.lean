@@ -25,25 +25,23 @@ open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCloneClone.clone → kpClone
 
 private lemma vecClone_spec (v : alloc.vec.Vec key_parameter.KeyParameter)
-    (hkp : v.val ≠ [] → ∀ x, kpClone x = ok x) :
+    (hkp : ∀ x ∈ v.val, kpClone x = ok x) :
     alloc.vec.CloneVec.clone key_parameter.KeyParameter.Insts.CoreCloneClone v
       ⦃ (r : alloc.vec.Vec key_parameter.KeyParameter) => r = v ⦄ := by
   unfold alloc.vec.CloneVec.clone
-  step with Slice.clone_spec (clone := kpClone) (s := v.slice)
-    (fun x hx => hkp (List.ne_nil_of_mem hx) x)
+  step with Slice.clone_spec (clone := kpClone) (s := v.slice) hkp
   rw [← s_post]
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{impl core::clone::Clone
 for keystore2::legacy_blob::LegacyKeyCharacteristics}::clone`**
 
-conditional: if cloning a `KeyParameter` always returns an equal value, the clone of a
-`LegacyKeyCharacteristics` returns an equal value. Hypothesis: the clone of `KeyParameter`
-(keystore2's own translated function) returns its argument for every `KeyParameter`, taken only
-when the vector is not empty, because the clone of an empty vector clones no element. -/
+conditional: if cloning each `KeyParameter` present in `lkcList self` returns an equal value,
+the clone of `self` returns `self`. Hypothesis: `kpClone x = ok x` for each `x ∈ lkcList self`
+(vacuous when the vector is empty). -/
 @[step]
 theorem clone_spec (self : legacy_blob.LegacyKeyCharacteristics)
-    (hkp : lkcList self ≠ [] → ∀ x, kpClone x = ok x) :
+    (hkp : ∀ x ∈ lkcList self, kpClone x = ok x) :
     clone self ⦃ (result : legacy_blob.LegacyKeyCharacteristics) =>
       result = self ⦄ := by
   unfold clone
@@ -61,8 +59,11 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → kpEqInst
 
-private lemma kpAllM (h : ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true ↔ x = y))
-    (xs ys : List key_parameter.KeyParameter) (hlen : xs.length = ys.length) :
+private lemma kpAllM
+    (xs ys : List key_parameter.KeyParameter) (hlen : xs.length = ys.length)
+    (h : ∀ i (h1 : i < xs.length) (h2 : i < ys.length),
+      xs.take i = ys.take i →
+      ∃ r, kpEqInst.eq (xs[i]) (ys[i]) = ok r ∧ (r = true ↔ xs[i] = ys[i])) :
     ∃ r, List.allM (fun (p : key_parameter.KeyParameter × key_parameter.KeyParameter) =>
       kpEqInst.eq p.1 p.2) (List.zip xs ys) = ok r ∧ (r = true ↔ xs = ys) := by
   induction xs generalizing ys with
@@ -75,36 +76,41 @@ private lemma kpAllM (h : ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true �
     | nil => simp at hlen
     | cons y ys =>
       have ht : xs.length = ys.length := by simpa using hlen
-      obtain ⟨r1, hr1, hiff⟩ := h x y
-      obtain ⟨r2, hr2, hiff2⟩ := ih ys ht
+      obtain ⟨r1, hr1, hiff⟩ := h 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ _) rfl
+      simp only [List.getElem_cons_zero] at hr1 hiff
       cases r1
       · refine ⟨false, ?_, ?_⟩
-        · simp [hr1, pure_tc_eq]
+        · simp [List.zip_cons_cons, List.allM_cons, hr1, pure_tc_eq]
         · simp only [Bool.false_eq_true, false_iff, List.cons.injEq, not_and]
           intro hxy
           exact absurd (hiff.2 hxy) (by simp)
       · have hxy : x = y := hiff.1 rfl
         subst hxy
+        have htail : ∀ i (h1 : i < xs.length) (h2 : i < ys.length),
+            xs.take i = ys.take i →
+            ∃ r, kpEqInst.eq (xs[i]) (ys[i]) = ok r ∧ (r = true ↔ xs[i] = ys[i]) := by
+          intro i h1 h2 htake
+          exact h (i + 1) (Nat.succ_lt_succ h1) (Nat.succ_lt_succ h2)
+            (by simp [List.take_succ_cons, htake])
+        obtain ⟨r2, hr2, hiff2⟩ := ih ys ht htail
         refine ⟨r2, ?_, ?_⟩
-        · simp [hr1, hr2, pure_tc_eq]
+        · simp [List.zip_cons_cons, List.allM_cons, hr1, hr2, pure_tc_eq]
         · simp [hiff2]
 
 private lemma vecEq_spec (a b : alloc.vec.Vec key_parameter.KeyParameter)
-    (h : a.val.length = b.val.length → a.val ≠ [] →
-      ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true ↔ x = y)) :
+    (h : a.val.length = b.val.length →
+      ∀ i (h1 : i < a.val.length) (h2 : i < b.val.length),
+        a.val.take i = b.val.take i →
+        ∃ r, kpEqInst.eq (a.val[i]) (b.val[i]) = ok r ∧ (r = true ↔ a.val[i] = b.val[i])) :
     alloc.vec.partial_eq.PartialEqVec.eq kpEqInst a b ⦃ (r : Bool) =>
       (r = true ↔ a.val = b.val) ⦄ := by
   unfold alloc.vec.partial_eq.PartialEqVec.eq
   by_cases hl : a.length = b.length
   · have hl' : a.val.length = b.val.length := hl
     simp only [hl, ↓reduceIte]
-    by_cases hne : a.val = []
-    · have hb : b.val = [] := List.length_eq_zero_iff.1 (by rw [← hl', hne]; rfl)
-      rw [hne, hb]
-      simp [pure_tc_eq, Aeneas.Std.WP.spec_ok]
-    · obtain ⟨r, hr, hiff⟩ := kpAllM (h hl' hne) a.val b.val hl'
-      rw [hr, Aeneas.Std.WP.spec_ok]
-      exact hiff
+    obtain ⟨r, hr, hiff⟩ := kpAllM a.val b.val hl' (h hl')
+    rw [hr, Aeneas.Std.WP.spec_ok]
+    exact hiff
   · have hl' : ¬ a.val.length = b.val.length := hl
     simp only [hl, ↓reduceIte, Aeneas.Std.WP.spec_ok]
     simp only [Bool.false_eq_true, false_iff]
@@ -119,17 +125,17 @@ for keystore2::legacy_blob::LegacyKeyCharacteristics}::eq`**
 exact: a `Cache` and a `File` are never equal: the comparison returns `false` and looks at no
 element.
 conditional: two values of the same variant are equal exactly when their vectors are equal.
-Hypothesis: comparing two key parameters returns `true` exactly when they are equal (a statement
-about the translated comparison of `KeyParameter`, which rests on external comparisons of
-the AIDL enums), taken only when the two values are of the same variant and their vectors have
-the same length and are not empty, because only that path compares elements: the comparison of
-vectors of different lengths returns `false`, and that of two empty vectors `true`, without
-comparing an element. -/
+Hypothesis: when both values have the same variant and equal length, for each index `i` whose
+preceding elements agree (`take i`), `kpEqInst.eq` on the `i`-th pair returns `true` iff those
+two elements are equal (short-circuiting at the first mismatch). -/
 @[step]
 theorem eq_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (hkp : characteristicsIndex self = characteristicsIndex other →
-      (lkcList self).length = (lkcList other).length → lkcList self ≠ [] →
-      ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true ↔ x = y)) :
+      (lkcList self).length = (lkcList other).length →
+      ∀ i (h1 : i < (lkcList self).length) (h2 : i < (lkcList other).length),
+        (lkcList self).take i = (lkcList other).take i →
+        ∃ r, kpEqInst.eq ((lkcList self)[i]) ((lkcList other)[i]) = ok r ∧
+          (r = true ↔ (lkcList self)[i] = (lkcList other)[i])) :
     eq self other ⦃ (result : Bool) =>
       (characteristicsIndex self ≠ characteristicsIndex other → result = false) ∧
       (characteristicsIndex self = characteristicsIndex other →
@@ -165,21 +171,6 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 
-private lemma vecCmp_ok
-    (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
-    (a b : alloc.vec.Vec key_parameter.KeyParameter)
-    (hc : a.val ≠ [] → b.val ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
-    (hv : a.val ≠ [] → b.val ≠ [] → VecCmpSpec c)
-    (hnil : a.val = [] ∨ b.val = [] →
-      alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
-        ok (lexOrd c a.val b.val)) :
-    alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
-      ok (lexOrd c a.val b.val) := by
-  by_cases hne : a.val = [] ∨ b.val = []
-  · exact hnil hne
-  · push Not at hne
-    exact hv hne.1 hne.2 (hc hne.1 hne.2) a b
-
 /-- **Spec theorem for
 `keystore2::legacy_blob::{impl core::cmp::Ord
 for keystore2::legacy_blob::LegacyKeyCharacteristics}::cmp`**
@@ -187,24 +178,14 @@ for keystore2::legacy_blob::LegacyKeyCharacteristics}::cmp`**
 exact: a `Cache` is smaller than a `File`, and a `File` is greater than a `Cache`. The
 comparison looks at no element.
 conditional: the comparison of two values is `lkcOrder c`: `Cache` before `File`, and two
-values of one variant ordered as their vectors, element by element, a proper prefix being
-smaller (so two empty vectors are equal). The comparison of the vectors is reached only when the
-two values are of the same variant; because `alloc::vec::Vec::cmp` is left opaque by extraction,
-the same-variant lexicographic ordering comes from its contract (`VecCmpSpec c` when both vectors
-are non-empty, and `hnil` when either is empty). Hypotheses: when both vectors are not empty,
-comparing two key parameters returns `c x y`, and the contract for opaque `alloc::vec::Vec::cmp`
-(`VecCmpSpec c`); when one of the vectors is empty, `Vec::cmp` compares no element, and `hnil` is
-the observed outcome of that call, the lexicographic order `lexOrd c` of the two lists (`VecCmpSpec`
-states that outcome only for an order `c` of every pair of key parameters). -/
+values of one variant ordered as their vectors (`lexOrd c`). Hypothesis: when `self` and `other`
+hold vectors `a` and `b` of the same variant, the opaque `alloc::vec::Vec::cmp` call on `(a, b)`
+returns `lexOrd c a.val b.val`. -/
 @[step]
 theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
-    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
-    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → VecCmpSpec c)
-    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
-      a.val = [] ∨ b.val = [] →
+    (hcmp : ∀ a b,
+      (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
       alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
         ok (lexOrd c a.val b.val)) :
     cmp self other ⦃ (result : Ordering) =>
@@ -215,7 +196,7 @@ theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     cases other with
     | Cache b =>
       have hk := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
-        (vecCmp_ok c a b (hc rfl) (hv rfl) (hnil a b (Or.inl ⟨rfl, rfl⟩)))
+        (hcmp a b (Or.inl ⟨rfl, rfl⟩))
       have ho : core.cmp.impls.OrdIsize.cmp 0#isize 0#isize = Ordering.eq := by
         simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
         split_ifs <;> first | rfl | scalar_tac
@@ -240,7 +221,7 @@ theorem cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
       rfl
     | File b =>
       have hk := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
-        (vecCmp_ok c a b (hc rfl) (hv rfl) (hnil a b (Or.inr ⟨rfl, rfl⟩)))
+        (hcmp a b (Or.inr ⟨rfl, rfl⟩))
       have ho : core.cmp.impls.OrdIsize.cmp 1#isize 1#isize = Ordering.eq := by
         simp only [core.cmp.impls.OrdIsize.cmp, compare, compareOfLessAndEq]
         split_ifs <;> first | rfl | scalar_tac
@@ -261,25 +242,20 @@ open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 core::cmp::PartialOrd<keystore2::legacy_blob::LegacyKeyCharacteristics>
 for keystore2::legacy_blob::LegacyKeyCharacteristics}::partial_cmp`**
 
-conditional: `partial_cmp` returns `Some` of `lkcOrder c`, delegating to `CoreCmpOrd.cmp_spec` (so
-the same-variant vector order comes from the contract `VecCmpSpec c` / `hnil` for opaque
-`alloc::vec::Vec::cmp`). Hypotheses: those of `CoreCmpOrd.cmp_spec`, guarded in the same way. -/
+conditional: `partial_cmp` returns `Some` of `lkcOrder c`, delegating to `CoreCmpOrd.cmp_spec`.
+Hypothesis: `hcmp` from `CoreCmpOrd.cmp_spec`. -/
 @[step]
 theorem partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
-    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
-    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → VecCmpSpec c)
-    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
-      a.val = [] ∨ b.val = [] →
+    (hcmp : ∀ a b,
+      (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
       alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
         ok (lexOrd c a.val b.val)) :
     partial_cmp self other ⦃ (result : Option Ordering) =>
       result = some (lkcOrder c self other) ⦄ := by
   unfold partial_cmp
   step with keystore2.legacy_blob.LegacyKeyCharacteristics.Insts.CoreCmpOrd.cmp_spec
-    self other c hc hv hnil
+    self other c hcmp
   rw [o_post]
 
 end CoreCmpPartialOrdLegacyKeyCharacteristics

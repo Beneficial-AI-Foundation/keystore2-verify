@@ -55,20 +55,24 @@ private lemma next_cons (it : alloc.vec.into_iter.IntoIter key_parameter.KeyPara
 
 private lemma augment_loop_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
-    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (xs : List key_parameter.KeyParameter) :
     ∀ (it : alloc.vec.into_iter.IntoIter key_parameter.KeyParameter)
       (acc : alloc.vec.Vec key_parameter.KeyParameter), it.val = xs →
-      (augmentList eqv acc.val xs).length < Std.Usize.max →
+      (∀ y x,
+        (y ∈ acc.val ∧ x ∈ xs ∨
+         ∃ (i j : Nat) (hi : i < xs.length) (hj : j < xs.length),
+           i < j ∧ y = xs[i] ∧ x = xs[j]) →
+        valueEqInst.eq y.value x.value = ok (eqv y.value x.value)) →
+      (augmentList eqv acc.val xs).length ≤ Std.Usize.max →
       augment_legacy_characteristics_file_with_key_characteristics_loop
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) it acc
         ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
           result.val = augmentList eqv acc.val xs ⦄ := by
   induction xs with
   | nil =>
-    intro it acc hit _
+    intro it acc hit _ _
     unfold augment_legacy_characteristics_file_with_key_characteristics_loop
     rw [loop]
     unfold augment_legacy_characteristics_file_with_key_characteristics_loop.body
@@ -77,44 +81,73 @@ private lemma augment_loop_spec
     subst x_post
     exact Keystore2Verify.SpecStyle.spec_of_ok (v := acc) (by simp) (by simp [augmentList])
   | cons x xs ih =>
-    intro it acc hit hlen
+    intro it acc hit heq hlen
     obtain ⟨it', hnext, hit'⟩ := next_cons it x xs hit
     have hcall : ∀ y ∈ remaining (⟨acc.deref, 0⟩ : core.slice.iter.Iter key_parameter.KeyParameter),
         (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)).call_mut
           x y = ok (eqv y.value x.value, x) := by
-      intro y _
+      intro y hy
+      have hy' : y ∈ acc.val := by simpa [remaining, alloc.vec.Vec.deref] using hy
+      have heqyx := heq y x (Or.inl ⟨hy', List.mem_cons_self⟩)
       simp [augClosure.call_mut,
-        key_parameter.KeyParameter.key_parameter_value, heq]
+        key_parameter.KeyParameter.key_parameter_value, heqyx]
     obtain ⟨itx, hany', -⟩ := hany (.augmentClosure _ _) ⟨acc.deref, 0⟩ x
       (fun y => eqv y.value x.value) hcall
     have hrem : remaining (⟨acc.deref, 0⟩ : core.slice.iter.Iter key_parameter.KeyParameter) =
         acc.val := by
       simp [remaining, alloc.vec.Vec.deref]
     rw [hrem] at hany'
+    have heq_skip : ∀ y z,
+        (y ∈ acc.val ∧ z ∈ xs ∨
+         ∃ (i j : Nat) (hi : i < xs.length) (hj : j < xs.length),
+           i < j ∧ y = xs[i] ∧ z = xs[j]) →
+        valueEqInst.eq y.value z.value = ok (eqv y.value z.value) := by
+      intro y z h
+      apply heq y z
+      rcases h with ⟨hy, hz⟩ | ⟨i, j, hi, hj, hij, rfl, rfl⟩
+      · exact Or.inl ⟨hy, List.mem_cons_of_mem x hz⟩
+      · exact Or.inr ⟨i + 1, j + 1, Nat.succ_lt_succ hi, Nat.succ_lt_succ hj,
+          Nat.succ_lt_succ hij, rfl, rfl⟩
     unfold augment_legacy_characteristics_file_with_key_characteristics_loop
     rw [loop]
     unfold augment_legacy_characteristics_file_with_key_characteristics_loop.body
     have hn := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnext
-    step as ⟨x, hx⟩
-    subst hx
+    step as ⟨x1, hx1⟩
+    subst hx1
     step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
       (show core.slice.Slice.iter acc.deref = ok ⟨acc.deref, 0⟩ from rfl) as ⟨itr, hitr⟩
     subst hitr
     step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hany' as ⟨x2, hx2⟩
     subst hx2
     by_cases hb : acc.val.any (fun y => eqv y.value x.value) = true
-    · have ih' := ih it' acc hit' (by simpa [augmentList, hb] using hlen)
+    · have ih' := ih it' acc hit' heq_skip (by simpa [augmentList, hb] using hlen)
       obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 ih'
       simp only [hb, uncurry_apply_pair, ↓reduceIte, bind_ok]
       exact Keystore2Verify.SpecStyle.spec_of_ok hr (by simpa [augmentList, hb] using hp)
     · have hb' : acc.val.any (fun y => eqv y.value x.value) = false := by simpa using hb
-      have hlen' : (acc.val ++ [x]).length < Std.Usize.max := by
-        refine Nat.lt_of_le_of_lt ?_ hlen
+      have hlen' : (acc.val ++ [x]).length ≤ Std.Usize.max := by
+        refine Nat.le_trans ?_ hlen
         simp only [augmentList, hb']
         simpa using augmentList_length_ge eqv xs (acc.val ++ [x])
       simp only [hb', uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       step with alloc.vec.Vec.push_spec acc x (by simp at hlen'; omega) as ⟨acc', hacc'⟩
-      have ih' := ih it' acc' hit' (by rw [hacc']; simpa [augmentList, hb'] using hlen)
+      have heq_push : ∀ y z,
+          (y ∈ acc'.val ∧ z ∈ xs ∨
+           ∃ (i j : Nat) (hi : i < xs.length) (hj : j < xs.length),
+             i < j ∧ y = xs[i] ∧ z = xs[j]) →
+          valueEqInst.eq y.value z.value = ok (eqv y.value z.value) := by
+        intro y z h
+        rcases h with ⟨hy, hz⟩ | hpair
+        · rw [hacc'] at hy
+          rcases List.mem_append.mp hy with hyacc | hyx
+          · exact heq_skip y z (Or.inl ⟨hyacc, hz⟩)
+          · have hy_eq : y = x := List.mem_singleton.mp hyx
+            rw [hy_eq]
+            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hz
+            exact heq x xs[j] (Or.inr ⟨0, j + 1, Nat.zero_lt_succ _, Nat.succ_lt_succ hj,
+              Nat.zero_lt_succ _, rfl, rfl⟩)
+        · exact heq_skip y z (Or.inr hpair)
+      have ih' := ih it' acc' hit' heq_push (by rw [hacc']; simpa [augmentList, hb'] using hlen)
       obtain ⟨r, hr, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.1 ih'
       exact Keystore2Verify.SpecStyle.spec_of_ok hr (by simpa [augmentList, hb', hacc'] using hp)
 
@@ -125,45 +158,29 @@ conditional: the result is `from_km` followed by those parameters of `legacy`, i
 value is not equal (`eqv`) to the value of any element already in the vector, including a
 parameter pushed earlier in the same call (`augmentList`). Only the value is compared, not the
 security level. A parameter that repeats a value is skipped, and for an empty `legacy` the result
-is `from_km`. `legacy` is a vector of key parameters, the one type that keystore2 passes (the
-parameters of a characteristics file, legacy_importer.rs:488-489, 577-578), iterated by the
-`IntoIterator` of `Vec`. Hypotheses: `eqv` is the result of the equality of two parameter values,
-which never fails; the assumption about `Iter::any` (`CoreSliceIterAnySpec`) for the closure of
-this function; and a byte bound for each push that must grow the buffer. At such a push the
-capacity equals the current length. Doubling it or reserving the minimum for the first allocation
-requires at most `max 4 (2 * (augmentList eqv from_km.val legacy.val).length)` elements of
-`sz` bytes. A vector with spare capacity can retain a larger allocation. The bound excludes the
-capacity-overflow panic above `isize::MAX` bytes (idealisation I5).
+is `from_km`. Hypotheses: `valueEqInst.eq` equals `eqv` on pairs `(y, x)` reachable during the
+scan (`y ∈ from_km` with `x ∈ legacy`, or earlier/later elements `legacy[i]` and `legacy[j]`
+with `i < j`); `CoreSliceIterAnySpec` for the closure; and the final result length fits in
+`Usize.max`.
 Intent: the doc comment legacy_importer.rs:890-895 ("augments the former with entries from the
 latter only if no equivalent entry is present ignoring the security level of enforcement"). -/
 @[step]
 theorem augment_legacy_characteristics_file_with_key_characteristics_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
-    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
-    (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
-      Std.Isize.max) :
+    (heq : ∀ y x,
+      (y ∈ from_km.val ∧ x ∈ legacy.val ∨
+       ∃ (i j : Nat) (hi : i < legacy.val.length) (hj : j < legacy.val.length),
+         i < j ∧ y = legacy.val[i] ∧ x = legacy.val[j]) →
+      valueEqInst.eq y.value x.value = ok (eqv y.value x.value))
+    (hcap : (augmentList eqv from_km.val legacy.val).length ≤ Std.Usize.max) :
     augment_legacy_characteristics_file_with_key_characteristics
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
       ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
       result.val = augmentList eqv from_km.val legacy.val ⦄ := by
-  have _hsz := hsz
-  have hL : (augmentList eqv from_km.val legacy.val).length < Std.Usize.max := by
-    have h1 : (augmentList eqv from_km.val legacy.val).length ≤
-        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) := by omega
-    have h2 : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) ≤
-        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val :=
-      Nat.le_mul_of_pos_right _ hpos
-    have h3 : Std.Isize.max < (Std.Usize.max : Int) := by
-      simp only [Std.Isize.max, Std.Usize.max, Std.Isize.numBits, Std.Usize.numBits,
-        IScalarTy.Isize_numBits_eq, UScalarTy.Usize_numBits_eq]
-      rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> norm_num
-    omega
-  have hlp := augment_loop_spec eqv heq hany legacy.val
+  have hlp := augment_loop_spec eqv hany legacy.val
   have hi : (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter).into_iter
       legacy ⦃ r => r = legacy ⦄ := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr rfl
   unfold augment_legacy_characteristics_file_with_key_characteristics

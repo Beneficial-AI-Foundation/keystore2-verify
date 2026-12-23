@@ -106,7 +106,7 @@ open Keystore2Verify.LegacyBlob
 open key_parameter.KeyParameter.Insts renaming CoreCloneClone.clone → kpClone
 
 recall clone_spec (self : legacy_blob.LegacyKeyCharacteristics)
-    (hkp : lkcList self ≠ [] → ∀ x, kpClone x = ok x) :
+    (hkp : ∀ x ∈ lkcList self, kpClone x = ok x) :
     clone self ⦃ (result : legacy_blob.LegacyKeyCharacteristics) =>
       result = self ⦄
 
@@ -136,8 +136,11 @@ open key_parameter.KeyParameter.Insts renaming CoreCmpPartialEqKeyParameter → 
 
 recall eq_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (hkp : characteristicsIndex self = characteristicsIndex other →
-      (lkcList self).length = (lkcList other).length → lkcList self ≠ [] →
-      ∀ x y, ∃ r, kpEqInst.eq x y = ok r ∧ (r = true ↔ x = y)) :
+      (lkcList self).length = (lkcList other).length →
+      ∀ i (h1 : i < (lkcList self).length) (h2 : i < (lkcList other).length),
+        (lkcList self).take i = (lkcList other).take i →
+        ∃ r, kpEqInst.eq ((lkcList self)[i]) ((lkcList other)[i]) = ok r ∧
+          (r = true ↔ (lkcList self)[i] = (lkcList other)[i])) :
     eq self other ⦃ (result : Bool) =>
       (characteristicsIndex self ≠ characteristicsIndex other → result = false) ∧
       (characteristicsIndex self = characteristicsIndex other →
@@ -169,12 +172,8 @@ open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 
 recall cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
-    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
-    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → VecCmpSpec c)
-    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
-      a.val = [] ∨ b.val = [] →
+    (hcmp : ∀ a b,
+      (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
       alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
         ok (lexOrd c a.val b.val)) :
     cmp self other ⦃ (result : Ordering) =>
@@ -217,12 +216,8 @@ open key_parameter.KeyParameter.Insts renaming CoreCmpOrd → kpOrdInst
 
 recall partial_cmp_spec (self other : legacy_blob.LegacyKeyCharacteristics)
     (c : key_parameter.KeyParameter → key_parameter.KeyParameter → Ordering)
-    (hc : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → ∀ x y, kpOrdInst.cmp x y = ok (c x y))
-    (hv : characteristicsIndex self = characteristicsIndex other → lkcList self ≠ [] →
-      lkcList other ≠ [] → VecCmpSpec c)
-    (hnil : ∀ a b, (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
-      a.val = [] ∨ b.val = [] →
+    (hcmp : ∀ a b,
+      (self = .Cache a ∧ other = .Cache b ∨ self = .File a ∧ other = .File b) →
       alloc.vec.Vec.Insts.CoreCmpOrd.cmp alloc.alloc.Global kpOrdInst a b =
         ok (lexOrd c a.val b.val)) :
     partial_cmp self other ⦃ (result : Option Ordering) =>

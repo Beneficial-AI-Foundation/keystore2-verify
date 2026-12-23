@@ -133,14 +133,15 @@ open augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
 
 recall augment_legacy_characteristics_file_with_key_characteristics_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
-    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
-    (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
-      Std.Isize.max) :
+    (heq : ∀ y x,
+      (y ∈ from_km.val ∧ x ∈ legacy.val ∨
+       ∃ (i j : Nat) (hi : i < legacy.val.length) (hj : j < legacy.val.length),
+         i < j ∧ y = legacy.val[i] ∧ x = legacy.val[j]) →
+      valueEqInst.eq y.value x.value = ok (eqv y.value x.value))
+    (hcap : (augmentList eqv from_km.val legacy.val).length ≤ Std.Usize.max) :
     augment_legacy_characteristics_file_with_key_characteristics
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
       ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
@@ -149,7 +150,6 @@ recall augment_legacy_characteristics_file_with_key_characteristics_spec
 /-- info: 'keystore2.legacy_importer.augment_legacy_characteristics_file_with_key_characteristics_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- core.mem.size_of,
  std.path.PathBuf,
  std.time.SystemTime,
  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,

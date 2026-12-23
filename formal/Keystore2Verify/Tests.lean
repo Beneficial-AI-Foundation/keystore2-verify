@@ -10,6 +10,11 @@ import Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewCertificate
 import Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey
 import Keystore2Verify.Tests.DatabaseKeystoreDb.GetStorageStat
 import Keystore2Verify.Tests.BlobEqEqualFlags
+import Keystore2Verify.Tests.LegacyKeyCharacteristicsCloneGap
+import Keystore2Verify.Tests.LegacyKeyCharacteristicsEqGap
+import Keystore2Verify.Tests.LegacyKeyCharacteristicsCmpGap
+import Keystore2Verify.Tests.LegacyKeyCharacteristicsPartialCmpGap
+import Keystore2Verify.Tests.AugmentLegacyCharacteristicsGap
 
 /-!
 # Specification-tightening regression tests
