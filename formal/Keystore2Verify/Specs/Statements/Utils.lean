@@ -559,11 +559,14 @@ recall key_characteristics_to_internal_spec
     (hflatDef : FlatMapDefaultSpec src fn front valid)
     (hflatNext : FlatMapNextSpec src fn front valid)
     (hconv : Keystore2Verify.KeyParameter.ValueFromKmParamContract)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
-    (hpos : 0 < sz.val)
-    (hbound :
-      max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
-        sz.val ≤ Std.Isize.max) :
+    (hcap :
+      key_characteristics.val.flatMap (fun kc => kc.authorizations.val) ≠ [] →
+        ∃ sz : Std.Usize,
+          core.mem.size_of key_parameter.KeyParameter = ok sz ∧
+          0 < sz.val ∧
+          max 4
+              (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
+            sz.val ≤ Std.Isize.max) :
     key_characteristics_to_internal key_characteristics
       ⦃ (result : Vec key_parameter.KeyParameter) =>
       List.Forall₂ (fun (ckp : KeyCharacteristics.KeyCharacteristics × KeyParameter.KeyParameter)

@@ -38,14 +38,15 @@ Hypotheses: the assumptions about external functions `MapDefaultSpec`, `MapNextS
 `map`, with the observations `srcI` and `fnI`), `FlatMapDefaultSpec` and `FlatMapNextSpec`
 (`flat_map`, with the observations `src`, `fn` and `front`, and the predicate `valid` of
 forward-iteration states); the contract for the conversion `From<KeyParameter>` for
-`KeyParameterValue`, which the extraction leaves opaque; and that, with `sz` the size of a
-`KeyParameter` (`size_of`, not zero:
-the type is not zero-sized), room for `max 4 (2 * n)` parameters fits in `isize::MAX` bytes, for
-the number `n` of authorizations of all the entries (`hbound`): `collect` starts with room for at
-least 4 parameters and grows to at least double its capacity, so it never asks for more, and above
-`isize::MAX` bytes Rust panics with a capacity overflow, which the model does not represent
-(idealisation I5). The assumptions about `flat_map` and its `next` are those of this call, with its
-outer closure and its inner iterator.
+`KeyParameterValue`, which the extraction leaves opaque; and, when the flattened authorizations
+are non-empty, that there is a positive size `sz` of `KeyParameter` (`size_of`) such that room
+for `max 4 (2 * n)` parameters fits in `isize::MAX` bytes, where `n` is the total number of
+authorizations across all entries (`hcap`): when at least one element is collected, `collect`
+starts with room for at least 4 parameters and grows to at least double its capacity, so it never
+asks for more, and above `isize::MAX` bytes Rust panics with a capacity overflow, which the model
+does not represent (idealisation I5). When there are no authorizations to collect, no allocation
+occurs and `hcap` holds vacuously. The assumptions about `flat_map` and its `next` are those of
+this call, with its outer closure and its inner iterator.
 Intent: the doc comment of `key_characteristics_to_internal` (utils.rs:243-244: it converts the key
 characteristics returned by KeyMint into the internal representation), with every parameter
 tagged by the security level of its entry (security_level.rs:174); the conversion of each
@@ -61,11 +62,14 @@ theorem key_characteristics_to_internal_spec
     (hflatDef : FlatMapDefaultSpec src fn front valid)
     (hflatNext : FlatMapNextSpec src fn front valid)
     (hconv : Keystore2Verify.KeyParameter.ValueFromKmParamContract)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
-    (hpos : 0 < sz.val)
-    (hbound :
-      max 4 (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
-        sz.val ≤ Std.Isize.max) :
+    (hcap :
+      key_characteristics.val.flatMap (fun kc => kc.authorizations.val) ≠ [] →
+        ∃ sz : Std.Usize,
+          core.mem.size_of key_parameter.KeyParameter = ok sz ∧
+          0 < sz.val ∧
+          max 4
+              (2 * (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length) *
+            sz.val ≤ Std.Isize.max) :
     key_characteristics_to_internal key_characteristics
       ⦃ (result : Vec key_parameter.KeyParameter) =>
       List.Forall₂ (fun (ckp : KeyCharacteristics.KeyCharacteristics × KeyParameter.KeyParameter)
@@ -74,7 +78,6 @@ theorem key_characteristics_to_internal_spec
           r.security_level = ckp.1.securityLevel)
         (key_characteristics.val.flatMap
           (fun kc => (kc.authorizations).val.map (fun kp => (kc, kp)))) result.val ⦄ := by
-  have _ := hsz
   let outer := open closure.Insts in
     CoreOpsFunctionFnMutTupleKeyCharacteristicsMapIntoIterKeyParameterGlobalclosure
   let iter := flatten.FlatMap.Insts.CoreIterTraitsIteratorIterator
@@ -200,14 +203,18 @@ theorem key_characteristics_to_internal_spec
     | cons kc ks ih => simp [entries, pairs, List.length_flatMap, List.length_map] at ih ⊢
   have hb : ys.length ≤ Usize.max := by
     rw [← hrel.length_eq, hlen]
-    have hmono := Nat.le_mul_of_pos_right (max 4 (2 *
-      (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length)) hpos
-    have hmax := Nat.le_max_right 4 (2 *
-      (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length)
-    have hsize : Std.Isize.max ≤ Std.Usize.max := by
-      rcases System.Platform.numBits_eq with h | h <;>
-        simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
-    omega
+    by_cases hempty : key_characteristics.val.flatMap (fun kc => kc.authorizations.val) = []
+    · simp only [hempty, List.length_nil]
+      exact Nat.zero_le _
+    · obtain ⟨sz, -, hpos, hbound⟩ := hcap hempty
+      have hmono := Nat.le_mul_of_pos_right (max 4 (2 *
+        (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length)) hpos
+      have hmax := Nat.le_max_right 4 (2 *
+        (key_characteristics.val.flatMap (fun kc => kc.authorizations.val)).length)
+      have hsize : Std.Isize.max ≤ Std.Usize.max := by
+        rcases System.Platform.numBits_eq with h | h <;>
+          simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+      omega
   unfold key_characteristics_to_internal
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr
     (rfl : IntoIteratorVec.into_iter key_characteristics = ok key_characteristics) as ⟨ii, hii⟩
