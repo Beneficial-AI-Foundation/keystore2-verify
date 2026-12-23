@@ -1118,7 +1118,7 @@ theorem read_characteristics_file_spec (root : anyhow.Error → ErrRoot) (hmsg :
     (make_chr_filename_spec pview view hps henc self uid al pre ta tp hal hpre user hu hlen)
   obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.1 pb
   have hfile_pp : file (pview pp) = some fr := by rw [hvpp, hvpb]; exact hfile
-  have ⟨hrgb_abs, hrgb_fail, hrgb_bytes⟩ := hrgb pp
+  have ⟨hrgb_abs, hrgb_fail, hrgb_bytes⟩ := hrgb.1 pp
   cases hfr : fr with
   | absent =>
     subst hfr

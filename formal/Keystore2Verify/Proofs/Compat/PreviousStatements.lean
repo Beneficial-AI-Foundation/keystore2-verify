@@ -34,6 +34,7 @@ import Keystore2Verify.Proofs.LegacyBlob.RemoveSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.HasSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
 import Keystore2Verify.Proofs.LegacyBlob.RemoveLegacyKeystoreEntry
+import Keystore2Verify.Proofs.LegacyBlob.ReadLegacyKeystoreEntry
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1491,5 +1492,62 @@ theorem remove_legacy_keystore_entry_spec_prev (hik : IsKeystoreAliasContract)
   exact hrm hk q (by rw [hvq', hvpb'])
 
 end LegacyBlobPathObs
+
+section LegacyBlobFileMap
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
+open legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry.closure.Insts renaming
+  CoreOpsFunctionFnOnceTupleBlobOptionVecU8 → entryClosureInst
+
+/-- Previous `read_legacy_keystore_entry_spec` (with bundled `hpath`) derived from the
+strengthened spec. -/
+theorem read_legacy_keystore_entry_spec_prev {F : Type} (inst : DecryptFn F)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str) (decrypt : F)
+    (hik : IsKeystoreAliasContract) (root : anyhow.Error → ErrRoot)
+    (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (drops : F → Prop) (zconv : ZVecConv)
+    (called : std.path.Path → F → Bool) (user : utils.AndroidUserId) (fr : FileRead)
+    (v : legacy_blob.BlobValue) (a : DecryptArgs)
+    (hwarn : hasKnownPrefix al.val = true →
+      ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
+    (hinfo : hasKnownPrefix al.val = false → LegacyEntryIgnored inst decrypt zconv fr v a →
+      ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Info)
+    (hdrop : hasKnownPrefix al.val = true ∨
+      ¬ (∃ bs, fr = .bytes bs ∧ BlobHeaderOk bs ∧ BlobValueOf bs v ∧ CallbackArgs v a) →
+      drops decrypt)
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hread : hasKnownPrefix al.val = false →
+      LegacyEntryReadContract inst pview file root detail walks drops zconv called fr)
+    (hfile : hasKnownPrefix al.val = false →
+      file (entryFileBytes (view self.path) user uid al.val) = some fr)
+    (hand : hasKnownPrefix al.val = false → LegacyEntryReadOk inst decrypt zconv fr v a →
+      OptionAndThenSpec (entryClosureInst inst))
+    (hv : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      (∃ v', BlobValueOf bs v') → BlobValueOf bs v)
+    (ha : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs v → (∃ a', CallbackArgs v a') → CallbackArgs v a)
+    (hdec : hasKnownPrefix al.val = false → ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs v → CallbackArgs v a →
+      LegacyEntryDecryptContract inst decrypt pview
+        (entryFileBytes (view self.path) user uid al.val) walks detail v a bs) :
+    legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry inst self uid al decrypt
+      ⦃ (result : core.result.Result (Option (alloc.vec.Vec Std.U8)) anyhow.Error) =>
+      (hasKnownPrefix al.val = true → result = .Ok none) ∧
+      (hasKnownPrefix al.val = false →
+        (fr = .absent → result = .Ok none) ∧
+        (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
+        (∀ bs, fr = .bytes bs → BlobCorrupted bs →
+          ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
+        (∀ bs, fr = .bytes bs → BlobKmPlain bs → (∃ z, zconv (blobPayload bs) = .Ok z) →
+          result = .Ok none) ∧
+        (∀ bs, fr = .bytes bs → BlobHeaderOk bs → BlobValueOf bs v →
+          LegacyEntryBlobOutcome inst decrypt root detail v a result)) ⦄ :=
+  legacy_blob.LegacyBlobLoader.read_legacy_keystore_entry_spec inst self uid al decrypt
+    hik root detail walks pview view (fun h => (hpath h).1) (fun h => (hpath h).2.1)
+    file drops zconv called user fr v a hwarn hinfo hdrop
+    (fun h => (hpath h).2.2.1) (fun h => (hpath h).2.2.2) hread hfile hand hv ha hdec
+
+end LegacyBlobFileMap
 
 end Keystore2Verify.Compat.PreviousStatements

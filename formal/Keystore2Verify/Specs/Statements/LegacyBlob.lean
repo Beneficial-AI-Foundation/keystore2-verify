@@ -795,6 +795,8 @@ recall read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
     (hik : IsKeystoreAliasContract) (root : anyhow.Error → ErrRoot)
     (detail : anyhow.Error → ExternalsMore.ErrDetail) (walks : anyhow.Error → Prop)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
+    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
     (file : List Std.U8 → Option FileRead) (drops : F → Prop) (zconv : ZVecConv)
     (called : std.path.Path → F → Bool) (user : utils.AndroidUserId) (fr : FileRead)
     (v : legacy_blob.BlobValue) (a : DecryptArgs)
@@ -805,7 +807,9 @@ recall read_legacy_keystore_entry_spec {F : Type} (inst : DecryptFn F)
     (hdrop : hasKnownPrefix al.val = true ∨
       ¬ (∃ bs, fr = .bytes bs ∧ BlobHeaderOk bs ∧ BlobValueOf bs v ∧ CallbackArgs v a) →
       drops decrypt)
-    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
+    (hlen : hasKnownPrefix al.val = false →
+      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (hread : hasKnownPrefix al.val = false →
       LegacyEntryReadContract inst pview file root detail walks drops zconv called fr)
     (hfile : hasKnownPrefix al.val = false →

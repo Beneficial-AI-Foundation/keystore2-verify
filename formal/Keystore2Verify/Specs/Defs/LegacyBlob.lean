@@ -1227,10 +1227,11 @@ def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
     (walks : Err → Prop)
     (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
-  ∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
+  (∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
     (file (pview p) = some .failed →
       ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
-    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))
+    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))) ∧
+  (∀ p y, rgb p = ok y → ∃ fr, file (pview p) = some fr)
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob` (record
 `ks2-ext-legacy-blob-legacyblobloader-read-generic-blob`), the contract
@@ -1341,7 +1342,7 @@ def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.
     (drops : F → Prop) (zconv : ZVecConv) (called : std.path.Path → F → Bool)
     (rgbd : std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) Err)) :
     Prop :=
-  ∀ p f,
+  (∀ p f,
     (∀ observed, file (pview p) = some observed → (called p f = true ↔
       match observed with
       | .bytes bs => BlobHeaderOk bs ∧ ∃ v a, BlobValueOf bs v ∧ CallbackArgs v a
@@ -1380,7 +1381,8 @@ def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.
       called p f = true ∧ DecryptOutcome root detail walks
         (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
           some (alloc.vec.Vec.deref salt), some n))
-        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f))
+        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f))) ∧
+  (∀ p f y, rgbd p f = ok y → ∃ fr, file (pview p) = some fr)
 
 /-- The error `x` is the one that the decryption closure of `import_one_legacy_entry` returns when
 the user has no super key: `Err(Error::sys()).context("No key found for user. Device may be

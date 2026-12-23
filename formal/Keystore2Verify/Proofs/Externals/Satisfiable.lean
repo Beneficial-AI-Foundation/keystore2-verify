@@ -1230,12 +1230,16 @@ theorem read_generic_blob_satisfiable (h64 : System.Platform.numBits = 64)
     | some .absent => ok (.Ok none)
     | some .failed => ok (.Err (.other, .unknown))
     | some (.bytes bs) => blobRead zconv bs
-    | none => ok (.Ok none), fun p => ⟨fun h => ?_, fun h => ?_, fun bs h => ?_⟩⟩
+    | none => fail .panic,
+    ⟨fun p => ⟨fun h => ?_, fun h => ?_, fun bs h => ?_⟩, fun p y hy => ?_⟩⟩
   · simp only [h]
   · simp only [h]
     exact ⟨_, rfl, rfl, hw _⟩
   · simp only [h]
     exact blobRead_spec h64 zconv walks hw bs
+  · cases hf : file (pview p) with
+    | none => simp [hf] at hy
+    | some fr => exact ⟨fr, rfl⟩
 
 /-- The model of `read_generic_blob_decrypt_with` on a value `v` of a blob file with the flags
 `flags`: `EncryptedGeneric`, `Encrypted` and `PwEncrypted` call the closure, the others are
@@ -1305,11 +1309,12 @@ theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBit
     | some .absent => ok (.Ok none)
     | some .failed => ok (.Err (.other, .unknown))
     | some (.bytes bs) => blobReadWith zconv inst f bs
-    | none => ok (.Ok none),
-    fun _ p f => ⟨fun observed ho => ?_, fun _ => ⟨fun h => ?_, fun h => ?_,
+    | none => fail .panic,
+    fun _ => ⟨fun p f => ⟨fun observed ho => ?_, fun _ => ⟨fun h => ?_, fun h => ?_,
       fun bs h => ⟨fun hb => ?_, fun hc rc hrc => ?_, fun hh v hv hi => ?_, fun hk => ?_⟩⟩,
       fun bs iv tag d h hh hv => ?_, fun bs iv tag d h hh hv => ?_,
-      fun bs iv tag d salt n h hh hv => ?_⟩⟩
+      fun bs iv tag d salt n h hh hv => ?_⟩,
+      fun p f y hy => ?_⟩⟩
   · cases observed <;> simp [ho, modelDecryptCalled]
   · simp only [h]
   · simp only [h]
@@ -1351,6 +1356,9 @@ theorem read_generic_blob_decrypt_with_satisfiable (h64 : System.Platform.numBit
     · simp only [modelDecryptCalled, decide_eq_true_eq]
       exact ⟨hh, .PwEncrypted iv tag d salt n, _, hv, rfl⟩
     · exact outcomeWith_spec walks _ _ _ some _ (fun z _ _ => ⟨_, rfl, rfl⟩)
+  · cases hf : file (pview p) with
+    | none => simp [hf] at hy
+    | some fr => exact ⟨fr, rfl⟩
 
 /-- The model of `decrypt_if_required` with the decryption `dec`. -/
 private noncomputable def dirModel {K : Type}

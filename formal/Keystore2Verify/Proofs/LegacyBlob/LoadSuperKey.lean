@@ -429,7 +429,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
   step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some fr := by rw [hvp, hvpath, hfile]
-  have hrgb_p := hrgb p
+  have hrgb_p := hrgb.1 p
   cases hfr : fr with
   | absent =>
     subst hfr
@@ -986,7 +986,7 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
   step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
-  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
+  have hread := ((hrgb.1 p).2.2 bs hfile_p).1 hhdr _ hv
   step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
   subst hr
   step*
@@ -1113,7 +1113,7 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
   step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
-  have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
+  have hread := ((hrgb.1 p).2.2 bs hfile_p).1 hhdr _ hv
   step with Keystore2Verify.SpecStyle.of_eq_ok hread as ⟨r, hr⟩
   subst hr
   step*
