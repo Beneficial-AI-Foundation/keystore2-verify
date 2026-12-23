@@ -4,14 +4,15 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewCertificate
+import Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionFixture
 
 /-!
 # Regression tests for `KeystoreDB::store_new_certificate_spec`
 
 Tests directly exercising the exported `store_new_certificate_spec` on an accepted `APP` key
 descriptor (`alias = some "demo"`, `domain = 0#i32`, `blob = none`) that the previous
-specification excluded through its rejected-descriptor guard, together with a parametric
-witness satisfying the context, formatting, transaction, and frame predicates.
+specification excluded through its rejected-descriptor guard, together with a witness of the
+context, formatting, transaction, and frame predicates on the closure of `store_new_certificate`.
 -/
 
 namespace Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewCertificate
@@ -163,32 +164,144 @@ theorem store_new_certificate_caller_ok_from_spec
     hctx
   exact ⟨hco.1 g rfl, hdb⟩
 
-/-- Parametric witness showing that the accepted-descriptor transaction, frame (`gc`/`perboot`),
-context (`WalkedContextAssumption`), and formatting (`TotalAssumption`) predicates are jointly
-satisfiable. -/
-theorem store_new_certificate_premises_satisfiable :
-    ∃ (Db : Type) (connOf gcOf perbootOf : Db → Nat)
-      (watchFn : Str → Result (Option Unit))
-      (txFn : Db → database.TransactionBehavior →
-        Result (core.result.Result database.KeyIdGuard ErrRoot × Db))
+/-- The transaction, frame, context and formatting premises of `store_new_certificate_spec` are
+jointly satisfiable on an accepted descriptor. The witness is built on the closure `newCertFn`
+itself: every helper call returns `Ok`, so `newCertFn.call_spec` leaves only the result
+`Ok (b, g)`, and the shared model of `with_transaction` then gives `WithTransactionAssumption`,
+`KeystoreConn`, `TxFirstAttempt` and the returned `Ok g` on that same input, with the collector
+absent (`self.gc = none`). -/
+theorem store_new_certificate_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (rootDt : database.DateTimeError → ErrRoot)
+    (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (hgc : self.gc = none) (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_certificate") = ok wTx)
+    (keyType : database.KeyType) (cert : Slice Std.U8) (kmUuid : database.Uuid)
+    (g : database.KeyIdGuard) (m0 : database.KeyMetaData) (t : database.DateTime)
+    (m1 : database.KeyMetaData) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType kmUuid = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hm0 : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
+    (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
+    (hstore : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes "demo")
+    (hreb : database.KeystoreDB.rebind_alias tx g sa acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType = ok (.Ok b))
+    (hflag : RebindAliasFlagContract updated)
+    (hctxG : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (hctxB : ExternalsMore.AnyStrCtxPreservesOkSpec Bool)
+    (hdt : DateTimeStrCtxSpec rootDt root) :
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+      (wt : database.KeystoreDB → database.TransactionBehavior →
+        database.KeystoreDB.store_new_certificate.closure →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error × database.KeystoreDB))
       (fmtFn : core.fmt.Arguments → Result String)
       (fromStrFn : Str → Result core.fmt.Arguments)
-      (ctxFn : core.result.Result database.KeyIdGuard ErrRoot → String →
-        Result (core.result.Result database.KeyIdGuard ErrRoot)),
-      watchFn (toStr "KeystoreDB::store_new_certificate") = ok (some ()) ∧
-      TotalAssumption fmtFn ∧
-      TotalAssumption fromStrFn ∧
-      ExternalsMore.WalkedContextAssumption (fun _ => True) id id ctxFn ∧
-      (∀ db, ∃ db1,
-        txFn db (.Immediate (toStr "TX_store_new_certificate")) = ok (.Ok 1#i64, db1) ∧
-        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db ∧ connOf db1 = connOf db + 1) := by
-  let Db := Nat × Nat × Nat
-  refine ⟨Db, Prod.fst, fun d => d.2.1, fun d => d.2.2,
-    fun _ => ok (some ()),
-    fun db _ => ok (.Ok 1#i64, (db.1 + 1, db.2.1, db.2.2)),
-    fun _ => ok "ctx", fun _ => ok (), fun r _ => ok r,
-    rfl, fun _ => ⟨"ctx", rfl⟩, fun _ => ⟨(), rfl⟩,
-    ⟨fun _ _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩,
-    fun db => ⟨(db.1 + 1, db.2.1, db.2.2), rfl, rfl, rfl, rfl⟩⟩
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      WithTransactionAssumption newCertFn walks code begin commit drops dropsTx stock root wt ∧
+      KeystoreConn stock self.conn ∧
+      TxFirstAttempt walks code begin commit drops newCertFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, cert, "demo")
+        self (.Immediate (toStr "TX_store_new_certificate")) (.Ok g) ∧
+      wt self (.Immediate (toStr "TX_store_new_certificate"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, cert,
+          "demo") = ok (.Ok g, self) ∧
+      DbFrame self self ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption walks root root ctxFn := by
+  have hcall : newCertFn.call (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace,
+      keyType, kmUuid, cert, "demo") tx = ok (.Ok (b, g)) := by
+    have hnoneg : ∀ g', database.KeystoreDB.create_key_entry_internal tx
+        acceptedAppDescriptor.domain acceptedAppDescriptor.nspace keyType kmUuid = ok (.Ok g') →
+        g' = g := fun g' h => by
+      rw [hcreate] at h; simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at h
+      exact h.symm
+    have hsaeq : ∀ sa' : Str, sa'.val = ExternalsMore.utf8Bytes "demo" → sa' = sa :=
+      fun sa' h => (Slice.eq_iff _ _).mpr (h.trans hsa.symm)
+    have hprep : ∀ g' m0' t' m1', CertificateMetadataPrepared tx acceptedAppDescriptor.domain
+        acceptedAppDescriptor.nspace keyType kmUuid cert g' m0' t' m1' →
+        g' = g ∧ m0' = m0 ∧ t' = t ∧ m1' = m1 := by
+      rintro g' m0' t' m1' ⟨⟨hc, -⟩, hn, hw, ha⟩
+      obtain rfl := hnoneg g' hc
+      rw [hm0] at hn; rw [hnow] at hw
+      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hn hw
+      subst hn hw
+      rw [hadd] at ha; simp only [Result.ok.injEq] at ha
+      exact ⟨rfl, rfl, rfl, ha.symm⟩
+    obtain ⟨r, hr, hpost⟩ := SpecStyle.spec_iff_ok.mp
+      (newCertFn.call_spec root rootDt tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace
+        keyType kmUuid cert "demo" (hsa ▸ Slice.length_ineq sa) (fun _ => True)
+        (SpecStyle.spec_of_ok hcreate (SpecStyle.StrCtxKeeps.of_ok hctxG))
+        (fun _ _ _ => trivial)
+        (fun g' hc => by
+          obtain rfl := hnoneg g' hc
+          exact SpecStyle.spec_of_ok hset (SpecStyle.StrCtxKeeps.of_ok hctxU))
+        (fun _ _ => ⟨SpecStyle.spec_of_ok hm0 trivial,
+          SpecStyle.spec_of_ok hnow trivial, hdt⟩)
+        (fun g' m0' t' hblob hn hw => by
+          rw [hm0] at hn; rw [hnow] at hw
+          simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hn hw
+          subst hn hw
+          exact SpecStyle.spec_of_ok hadd trivial)
+        (fun g' m0' t' m1' hp => by
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := hprep g' m0' t' m1' hp
+          exact SpecStyle.spec_of_ok hstore (SpecStyle.StrCtxKeeps.of_ok hctxU))
+        (fun g' m0' t' m1' hs => by
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := hprep g' m0' t' m1' hs.1
+          exact ⟨hsd, fun sa' h => by
+            obtain rfl := hsaeq sa' h
+            exact SpecStyle.spec_of_ok hreb (SpecStyle.StrCtxKeeps.of_ok hctxB)⟩)
+        updated
+        (fun _ _ _ _ _ _ _ _ _ => hflag))
+    rw [hr]
+    revert hpost
+    cases r with
+    | Ok p =>
+      obtain ⟨b', g'⟩ := p
+      rintro ⟨m0', t', m1', sa', hs, hsa', hreb', -⟩
+      obtain ⟨rfl, -, -, -⟩ := hprep g' m0' t' m1' hs.1
+      obtain rfl := hsaeq sa' hsa'
+      rw [hreb] at hreb'
+      simp only [Result.ok.injEq, core.result.Result.Ok.injEq] at hreb'
+      subst hreb'
+      rfl
+    | Err e =>
+      rintro (⟨x, hc, -⟩ | ⟨g', x, hc, hs, -⟩ | ⟨g', m0', x, hbl, hn, hw, -⟩ |
+        ⟨g', m0', t', m1', x, hp, hst, -⟩ | ⟨g', m0', t', m1', sa', x, hs, hsa', hreb', -⟩)
+      · rw [hcreate] at hc; simp at hc
+      · obtain rfl := hnoneg g' hc
+        rw [hset] at hs; simp at hs
+      · rw [hnow] at hw; simp at hw
+      · obtain ⟨rfl, rfl, rfl, rfl⟩ := hprep g' m0' t' m1' hp
+        rw [hstore] at hst; simp at hst
+      · obtain ⟨rfl, rfl, rfl, rfl⟩ := hprep g' m0' t' m1' hs.1
+        obtain rfl := hsaeq sa' hsa'
+        rw [hreb] at hreb'; simp at hreb'
+  obtain ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
+    hwt, hconn, hfirst, hret, hframe, hdrop, hfmt, hfrom, hctx⟩ :=
+    TransactionFixture.shared_tx_model_satisfiable newCertFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, cert, "demo")
+      self (.Immediate (toStr "TX_store_new_certificate")) tx g b
+      hnew hderef (fun _ hn => by cases hn; exact ⟨wTx, hwatchTx, fun _ _ => trivial⟩)
+      (fun _ a ha => by rw [hgc] at ha; cases ha) hcall e0 root
+  exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
+    hwt, hconn, hfirst, hret, hframe, hwatch, hdrop w, hfmt, hfrom, hctx⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewCertificate

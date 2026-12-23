@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
+import Keystore2Verify.Proofs.Externals.Satisfiable
 
 /-!
 # Regression tests for `KeystoreDB::get_storage_stat_spec`
@@ -11,7 +12,7 @@ import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
 Tests directly exercising the exported `get_storage_stat_spec` on the `DATABASE` (`15`)
 and table/index (`KEY_ENTRY = 1`, etc.) storage categories that the previous primary
 specification excluded through `storage_type.val ≠ storageDatabase` and
-`storageTableName storage_type.val = none`, together with a parametric witness exercising
+`storageTableName storage_type.val = none`, together with a witness of the query premises exercising
 `AidlConstAssumption` and frame preservation (`gc`/`perboot`).
 -/
 
@@ -148,50 +149,125 @@ theorem get_storage_stat_caller_table_from_spec
   have ⟨hframe, hok_post, _⟩ := hpost.2.1 t ht walks code first hc
   exact ⟨hok_post a b hok, hframe⟩
 
-/-- Parametric witness showing that `StorageDatabaseSpec` (`AidlConstAssumption _ 15#i32`),
-frame preservation (`gc`, `perboot` unchanged across connection updates), and the query
-premises for `DATABASE` (`15#i32`), `KEY_ENTRY` (`1#i32`), and `AUTH_TOKEN` (`11#i32`, 1 entry
-of 72 bytes) are jointly satisfiable. -/
-theorem get_storage_stat_premises_satisfiable :
-    ∃ (Db : Type) (connOf gcOf perbootOf : Db → Nat)
+/-- The two parameter lists of the size queries are different. -/
+private theorem databaseParams_ne_tableParams :
+    Array.to_slice (Std.Array.empty Str) ≠
+      Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"]) := by
+  intro h
+  have := congrArg (fun s : Slice Str => s.val.length) h
+  simp [Array.to_slice, Std.Array.empty, Array.make] at this
+
+/-- The query premises of `get_storage_stat_spec` for `DATABASE` (`15#i32`) and `KEY_ENTRY`
+(`1#i32`) are jointly satisfiable with the contract `DoTableSizeQueryAssumption`. The first
+attempt is a `TableSizeFirst` whose two selected rows are the rows `rowDb` and `rowTab` with the
+given column reads (`TableSizeRowRun.decoded`), and `do_table_size_query` returns the exact
+`StorageStats` of each, with the database unchanged. `StorageDatabaseSpec` (`AidlConstAssumption`
+at `15#i32`), the watchdog call and the `AUTH_TOKEN` size bound hold as well. -/
+theorem get_storage_stat_premises_satisfiable
+    (self : database.KeystoreDB)
+    (rowDb : rusqlite.row.Row) (hDb0 : sizeColumn rowDb 0#usize = ok (.Ok 81920#i32))
+    (hDb1 : sizeColumn rowDb 1#usize = ok (.Ok 8192#i32))
+    (rowTab : rusqlite.row.Row) (hTab0 : sizeColumn rowTab 0#usize = ok (.Ok 4096#i32))
+    (hTab1 : sizeColumn rowTab 1#usize = ok (.Ok 0#i32))
+    (e0 : anyhow.Error) :
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (first : TableSizeFirst) (root : anyhow.Error → ErrRoot)
+      (dtsq : database.KeystoreDB → Storage.Storage → Str → Slice Str →
+        Result (core.result.Result StorageStats.StorageStats anyhow.Error × database.KeystoreDB))
       (watchFn : Str → Std.U64 → Storage.Storage → Result (Option Unit))
       (dbConst : Result Storage.Storage)
-      (queryFn : Db → Storage.Storage → Str → Slice Str →
-        Result (core.result.Result StorageStats.StorageStats ErrRoot × Db))
-      (authLen : Nat → Result Std.Usize)
-      (entrySize : Result Std.Usize),
+      (authLen : Nat → Result Std.Usize) (entrySize : Result Std.Usize),
+      DoTableSizeQueryAssumption walks code first root dtsq ∧
+      (database.KeystoreDB.do_table_size_query = dtsq →
+        DoTableSizeQueryContract walks code first root) ∧
+      (first self totalSizeSql (Array.to_slice (Std.Array.empty Str))).outcome =
+        .Ok (81920#i32, 8192#i32) ∧
+      dtsq self 15#i32 totalSizeSql (Array.to_slice (Std.Array.empty Str)) =
+        ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, self) ∧
+      (first self tableSizeSql
+        (Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"]))).outcome =
+        .Ok (4096#i32, 0#i32) ∧
+      dtsq self 1#i32 tableSizeSql
+        (Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"])) =
+        ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, self) ∧
+      DbFrame self self ∧
       ExternalsMore.AidlConstAssumption dbConst 15#i32 ∧
       watchFn (toStr "KeystoreDB::get_storage_stat") 500#u64 15#i32 = ok (some ()) ∧
-      (∀ db res db1,
-        queryFn db 15#i32 totalSizeSql (Array.to_slice (Std.Array.empty Str)) = ok (res, db1) →
-        res = .Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 } ∧
-        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db) ∧
-      (∀ db, ∃ db1,
-        queryFn db 1#i32 tableSizeSql
-          (Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"])) =
-          ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, db1) ∧
-        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db ∧ connOf db1 = connOf db + 1) ∧
-      authLen 0 = ok 1#usize ∧
-      entrySize = ok 72#usize ∧
+      authLen 0 = ok 1#usize ∧ entrySize = ok 72#usize ∧
       (((1#usize).val * (72#usize).val : Nat) : Int) ≤ Std.I32.max := by
-  let Db := Nat × Nat × Nat
-  let queryFn : Db → Storage.Storage → Str → Slice Str →
-      Result (core.result.Result StorageStats.StorageStats ErrRoot × Db) :=
-    fun db st _ _ =>
-      let db' := (db.1 + 1, db.2.1, db.2.2)
-      if st = 15#i32 then
-        ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, db')
-      else
-        ok (.Ok { storage_type := st, size := 4096#i32, unused_size := 0#i32 }, db')
-  refine ⟨Db, Prod.fst, fun d => d.2.1, fun d => d.2.2,
-    fun _ _ _ => ok (some ()), ok 15#i32, queryFn, fun _ => ok 1#usize, ok 72#usize,
-    rfl, rfl, ?_, ?_, rfl, rfl, by scalar_tac⟩
-  · intro db res db1 h
-    simp only [queryFn, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨rfl, rfl, rfl⟩
-  · intro db
-    have hne : (1#i32 : Storage.Storage) ≠ 15#i32 := by decide
-    exact ⟨(db.1 + 1, db.2.1, db.2.2), by simp only [queryFn, hne, ↓reduceIte], rfl, rfl, rfl⟩
+  classical
+  let p1 : Slice Str := Array.to_slice (Std.Array.empty Str)
+  let p2 : Slice Str :=
+    Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"])
+  let first : TableSizeFirst :=
+    { attempt := fun s q ps =>
+        if s = self ∧ q = totalSizeSql ∧ ps = p1 then
+          .selected rowDb (.decoded 81920#i32 8192#i32 hDb0 hDb1 (.Ok ()))
+        else if s = self ∧ q = tableSizeSql ∧ ps = p2 then
+          .selected rowTab (.decoded 4096#i32 0#i32 hTab0 hTab1 (.Ok ()))
+        else .beforeRow e0
+      walksSql := fun _ => False
+      rootSql := fun _ => .other
+      codeSql := fun _ => .notSqlite
+      cause := fun _ => none }
+  have hne : p1 ≠ p2 := databaseParams_ne_tableParams
+  have hdb : (first self totalSizeSql p1).outcome = .Ok (81920#i32, 8192#i32) := by
+    simp [first, TableSizeAttempt.outcome]
+  have htab : (first self tableSizeSql p2).outcome = .Ok (4096#i32, 0#i32) := by
+    simp [first, TableSizeAttempt.outcome, hne.symm]
+  obtain ⟨dtsq0, hdtsq0, -⟩ := WitnessC2.do_table_size_query_satisfiable (fun _ => True)
+    (fun _ => .notSqlite) first (fun _ => .other) (fun _ => e0) (fun _ h => h.elim)
+  let dtsq : database.KeystoreDB → Storage.Storage → Str → Slice Str →
+      Result (core.result.Result StorageStats.StorageStats anyhow.Error × database.KeystoreDB) :=
+    fun s st q ps =>
+      if s = self ∧ st = 15#i32 ∧ q = totalSizeSql ∧ ps = p1 then
+        ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, self)
+      else if s = self ∧ st = 1#i32 ∧ q = tableSizeSql ∧ ps = p2 then
+        ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, self)
+      else dtsq0 s st q ps
+  have hdtsq : DoTableSizeQueryAssumption (fun _ => True) (fun _ => .notSqlite) first
+      (fun _ => .other) dtsq := by
+    intro s st q ps r s1 h
+    by_cases h1 : s = self ∧ st = 15#i32 ∧ q = totalSizeSql ∧ ps = p1
+    · have e : dtsq s st q ps =
+          ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, self) :=
+        ite_eq_left h1
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+      rw [e] at h
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨⟨rfl, rfl⟩, fun a b hab => ?_, fun f hf => ?_⟩
+      · rw [hdb] at hab
+        simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hab
+        obtain ⟨rfl, rfl⟩ := hab
+        rfl
+      · rw [hdb] at hf; cases hf
+    · by_cases h2 : s = self ∧ st = 1#i32 ∧ q = tableSizeSql ∧ ps = p2
+      · have e : dtsq s st q ps =
+            ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, self) :=
+          (ite_eq_right h1).trans (ite_eq_left h2)
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := h2
+        rw [e] at h
+        simp only [Result.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨⟨rfl, rfl⟩, fun a b hab => ?_, fun f hf => ?_⟩
+        · rw [htab] at hab
+          simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hab
+          obtain ⟨rfl, rfl⟩ := hab
+          rfl
+        · rw [htab] at hf; cases hf
+      · simp only [dtsq, h1, h2, ↓reduceIte] at h
+        exact hdtsq0 s st q ps r s1 h
+  have hret1 : dtsq self 15#i32 totalSizeSql p1 =
+      ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, self) := by
+    simp [dtsq]
+  have hret2 : dtsq self 1#i32 tableSizeSql p2 =
+      ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, self) := by
+    have h1 : ¬ ((1#i32 : Storage.Storage) = 15#i32) := by decide
+    simp [dtsq, h1]
+  exact ⟨fun _ => True, fun _ => .notSqlite, first, fun _ => .other, dtsq,
+    fun _ _ _ => ok (some ()), ok 15#i32, fun _ => ok 1#usize, ok 72#usize, hdtsq,
+    fun h => by unfold DoTableSizeQueryContract; rw [h]; exact hdtsq,
+    hdb, hret1, htab, hret2, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, by scalar_tac⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.GetStorageStat

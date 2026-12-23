@@ -4,14 +4,15 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewKey
+import Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionFixture
 
 /-!
 # Regression tests for `KeystoreDB::store_new_key_spec`
 
 Tests directly exercising the exported `store_new_key_spec` on an accepted `APP` key
 descriptor (`alias = some "demo"`, `domain = 0#i32`, `blob = none`) that the previous
-specification excluded through its rejected-descriptor guard, together with a parametric
-witness satisfying the context, formatting, transaction, and frame predicates.
+specification excluded through its rejected-descriptor guard, together with a witness of the
+context, formatting, transaction, and frame predicates on the closure of `store_new_key`.
 -/
 
 namespace Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey
@@ -169,32 +170,74 @@ theorem store_new_key_caller_ok_from_spec
     hctx
   exact ⟨hco.1 g rfl, hdb⟩
 
-/-- Parametric witness showing that the accepted-descriptor transaction, frame (`gc`/`perboot`),
-context (`WalkedContextAssumption`), and formatting (`TotalAssumption`) predicates are jointly
-satisfiable. -/
-theorem store_new_key_premises_satisfiable :
-    ∃ (Db : Type) (connOf gcOf perbootOf : Db → Nat)
-      (watchFn : Str → Result (Option Unit))
-      (txFn : Db → database.TransactionBehavior →
-        Result (core.result.Result database.KeyIdGuard ErrRoot × Db))
+/-- The transaction, frame, context and formatting premises of `store_new_key_spec` are jointly
+satisfiable on an accepted descriptor. The witness is built on the closure `newKeyFn` itself: its
+helper calls return `Ok` (`StoreNewKeyClosureOkGuard`), so `newKeyFn.call_spec` gives the call
+`Ok (b || superseded, g)`, and the shared model of `with_transaction` then gives
+`WithTransactionAssumption`, `KeystoreConn`, `TxFirstAttempt` and the returned `Ok g` on that
+same input, with the collector absent (`self.gc = none`). -/
+theorem store_new_key_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (hgc : self.gc = none) (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_key") = ok wTx)
+    (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blobInfo : database.BlobInfo) (certInfo : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (kmUuid : database.Uuid)
+    (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hok : StoreNewKeyClosureOkGuard tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace
+      keyType kmUuid blobInfo certInfo params metadata "demo" g sa b updated) :
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+      (wt : database.KeystoreDB → database.TransactionBehavior →
+        database.KeystoreDB.store_new_key.closure →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error × database.KeystoreDB))
       (fmtFn : core.fmt.Arguments → Result String)
       (fromStrFn : Str → Result core.fmt.Arguments)
-      (ctxFn : core.result.Result database.KeyIdGuard ErrRoot → String →
-        Result (core.result.Result database.KeyIdGuard ErrRoot)),
-      watchFn (toStr "KeystoreDB::store_new_key") = ok (some ()) ∧
-      TotalAssumption fmtFn ∧
-      TotalAssumption fromStrFn ∧
-      ExternalsMore.WalkedContextAssumption (fun _ => True) id id ctxFn ∧
-      (∀ db, ∃ db1,
-        txFn db (.Immediate (toStr "TX_store_new_key")) = ok (.Ok 1#i64, db1) ∧
-        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db ∧ connOf db1 = connOf db + 1) := by
-  let Db := Nat × Nat × Nat
-  refine ⟨Db, Prod.fst, fun d => d.2.1, fun d => d.2.2,
-    fun _ => ok (some ()),
-    fun db _ => ok (.Ok 1#i64, (db.1 + 1, db.2.1, db.2.2)),
-    fun _ => ok "ctx", fun _ => ok (), fun r _ => ok r,
-    rfl, fun _ => ⟨"ctx", rfl⟩, fun _ => ⟨(), rfl⟩,
-    ⟨fun _ _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩,
-    fun db => ⟨(db.1 + 1, db.2.1, db.2.2), rfl, rfl, rfl, rfl⟩⟩
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root wt ∧
+      KeystoreConn stock self.conn ∧
+      TxFirstAttempt walks code begin commit drops newKeyFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, blobInfo,
+          certInfo, params, metadata, "demo")
+        self (.Immediate (toStr "TX_store_new_key")) (.Ok g) ∧
+      wt self (.Immediate (toStr "TX_store_new_key"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, blobInfo,
+          certInfo, params, metadata, "demo") = ok (.Ok g, self) ∧
+      DbFrame self self ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption walks root root ctxFn := by
+  have hcall : newKeyFn.call (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace,
+      keyType, kmUuid, blobInfo, certInfo, params, metadata, "demo") tx =
+      ok (.Ok (b || blobInfo.superseded_blob.isSome, g)) := by
+    obtain ⟨r, hr, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (newKeyFn.call_spec tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace keyType
+        kmUuid blobInfo certInfo params metadata "demo"
+        (Or.inl ⟨g, sa, b, updated, hok⟩))
+    rw [(hpost.1 g sa b updated hok).1] at hr
+    exact hr
+  obtain ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
+    hwt, hconn, hfirst, hret, hframe, hdrop, hfmt, hfrom, hctx⟩ :=
+    TransactionFixture.shared_tx_model_satisfiable newKeyFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, blobInfo,
+        certInfo, params, metadata, "demo")
+      self (.Immediate (toStr "TX_store_new_key")) tx g (b || blobInfo.superseded_blob.isSome)
+      hnew hderef (fun _ hn => by cases hn; exact ⟨wTx, hwatchTx, fun _ _ => trivial⟩)
+      (fun _ a ha => by rw [hgc] at ha; cases ha) hcall e0 root
+  exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
+    hwt, hconn, hfirst, hret, hframe, hwatch, hdrop w, hfmt, hfrom, hctx⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey
