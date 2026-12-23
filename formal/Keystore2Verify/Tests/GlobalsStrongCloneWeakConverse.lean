@@ -9,13 +9,13 @@ import Keystore2Verify.Specs.Defs.Globals
 # Regression test: `StrongCloneAssumption` weak-count converse
 
 The previous `StrongCloneAssumption` only constrained runs with `weak d ≤ 0xfffff`, allowing a
-bogus `clone` to return `ok d'` even when `weak d > 0xfffff` (whereas libutils `RefBase.cpp`
+a `clone` model to return `ok d'` even when `weak d > 0xfffff` (whereas libutils `RefBase.cpp`
 terminates on counts above `MAX_COUNT = 0xfffff`). The `issued` predicate remains a provenance
 hypothesis without a converse.
 
 This file checks:
 1. The previous one-way contract admits `weak d = 0x100000` paired with `clone d = ok d`.
-2. The updated `StrongCloneAssumption` rejects that bogus pair.
+2. The updated `StrongCloneAssumption` rejects that pair.
 3. Under the updated contract, any returning `clone d = ok d'` implies `weak d ≤ 0xfffff`.
 4. The updated contract is satisfiable for every `issued`, `ident`, and `weak`.
 -/

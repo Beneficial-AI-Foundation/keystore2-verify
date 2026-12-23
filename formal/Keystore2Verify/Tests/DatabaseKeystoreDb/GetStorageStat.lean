@@ -8,18 +8,16 @@ import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
 /-!
 # Regression tests for `KeystoreDB::get_storage_stat_spec`
 
-Tests covering the `DATABASE` (`15`) and table/index (`KEY_ENTRY = 1`, etc.)
-storage categories that the previous primary specification excluded through
-`storage_type.val ≠ storageDatabase` and `storageTableName storage_type.val = none`,
-together with a concrete parametric witness showing the query premises are
-jointly satisfiable.
+Tests directly exercising the exported `get_storage_stat_spec` on the `DATABASE` (`15`)
+and table/index (`KEY_ENTRY = 1`, etc.) storage categories that the previous primary
+specification excluded through `storage_type.val ≠ storageDatabase` and
+`storageTableName storage_type.val = none`, together with a parametric witness exercising
+`AidlConstAssumption` and frame preservation (`gc`/`perboot`).
 -/
 
 namespace Keystore2Verify.Tests.DatabaseKeystoreDb.GetStorageStat
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
-open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
-open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
 open android_security_metrics.aidl.android.security.metrics
 
 /-- SQL query used by `get_total_size` for `Storage::DATABASE`. -/
@@ -38,45 +36,6 @@ private def tableSizeSql : Str :=
 private def oldPre (st : Storage.Storage) : Prop :=
   st.val ≠ storageDatabase ∧ storageTableName st.val = none
 
-/-- Strengthened postcondition of `get_storage_stat_spec` on `(res, db1)`. -/
-private def newPost (root : anyhow.Error → ErrRoot)
-    (self : database.KeystoreDB) (st : Storage.Storage)
-    (res : core.result.Result StorageStats.StorageStats anyhow.Error)
-    (db1 : database.KeystoreDB) : Prop :=
-  (st.val = storageDatabase →
-    ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-      (first : TableSizeFirst),
-      StorageDatabaseSpec → DoTableSizeQueryContract walks code first root →
-      DbFrame self db1 ∧
-      (∀ a b, (first self totalSizeSql (Array.to_slice (Std.Array.empty Str))).outcome =
-          .Ok (a, b) →
-        res = .Ok { storage_type := 15#i32, size := a, unused_size := b }) ∧
-      (∀ failure, (first self totalSizeSql (Array.to_slice (Std.Array.empty Str))).outcome =
-          .Err failure →
-        failure.isFinal first walks code →
-        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
-  (∀ t, storageTableName st.val = some t →
-    ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
-      (first : TableSizeFirst),
-      DoTableSizeQueryContract walks code first root →
-      DbFrame self db1 ∧
-      (∀ a b, (first self tableSizeSql
-          (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Ok (a, b) →
-        res = .Ok { storage_type := st, size := a, unused_size := b }) ∧
-      (∀ failure, (first self tableSizeSql
-          (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Err failure →
-        failure.isFinal first walks code →
-        ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
-  (st.val ≠ storageDatabase → storageTableName st.val = none →
-    db1 = self ∧
-    match res with
-    | .Ok stats => st.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
-        (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
-        authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
-        stats.storage_type = st ∧ stats.unused_size = 0#i32 ∧
-        stats.size.val = ((n.val * sz.val : Nat) : Int)
-    | .Err e => st.val ≠ storageAuthToken ∧ root e = ErrRoot.other)
-
 /-- Against the old specification: `Storage::DATABASE` (`15#i32`) and
 `Storage::KEY_ENTRY` (`1#i32`) both violate `oldPre`. -/
 theorem get_storage_stat_sqlite_arms_old_gap :
@@ -85,23 +44,34 @@ theorem get_storage_stat_sqlite_arms_old_gap :
   have h1 : storageTableName (1#i32 : Storage.Storage).val ≠ none := by decide
   exact h1 h.2
 
-/-- Against the new specification: on `Storage::DATABASE` (`15#i32`) when the
-first query attempt returns `Ok (81920#i32, 8192#i32)`, `newPost` forces the
-exact `StorageStats` payload (rejecting `size = 0, unused_size = 0`) and
-preserves `DbFrame`. -/
-theorem get_storage_stat_database_new_covered
+/-- Direct application of `get_storage_stat_spec` on `Storage::DATABASE` (`15#i32`): when the
+first query attempt returns `Ok (81920#i32, 8192#i32)`, `get_storage_stat` returns the exact
+`StorageStats` payload (rejecting `size = 0, unused_size = 0`) and preserves `DbFrame`. -/
+theorem get_storage_stat_database_from_spec
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode) (first : TableSizeFirst)
-    (self db1 : database.KeystoreDB)
-    (res : core.result.Result StorageStats.StorageStats anyhow.Error)
+    (self : database.KeystoreDB) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 15#i32 = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (hsd : StorageDatabaseSpec)
     (hc : DoTableSizeQueryContract walks code first root)
+    (hret : database.KeystoreDB.do_table_size_query self 15#i32 totalSizeSql
+      (Array.to_slice (Std.Array.empty Str)) ⦃ fun _ => True ⦄)
     (hok : (first self totalSizeSql (Array.to_slice (Std.Array.empty Str))).outcome =
-      .Ok (81920#i32, 8192#i32))
-    (hpost : newPost root self 15#i32 res db1) :
-    res = .Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 } ∧
-    res ≠ .Ok { storage_type := 15#i32, size := 0#i32, unused_size := 0#i32 } ∧
-    DbFrame self db1 := by
+      .Ok (81920#i32, 8192#i32)) :
+    database.KeystoreDB.get_storage_stat self 15#i32 ⦃ fun (res, db1) =>
+      res = .Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 } ∧
+      res ≠ .Ok { storage_type := 15#i32, size := 0#i32, unused_size := 0#i32 } ∧
+      DbFrame self db1 ⦄ := by
+  have hspec := database.KeystoreDB.get_storage_stat_spec root self 15#i32 w hw drops hwdrop
+    (fun _ => ⟨walks, code, first, hsd, hc, hret⟩)
+    (fun t ht => by have h15 : storageTableName (15#i32 : Storage.Storage).val = none := by decide
+                    rw [h15] at ht; cases ht)
+    (fun h => absurd h (by decide))
+    (fun h => absurd (by decide) h)
+  refine WP.spec_mono hspec ?_
+  rintro ⟨res, db1⟩ hpost
   have ⟨hframe, hok_post, _⟩ := hpost.1 (by decide) walks code first hsd hc
   have hres := hok_post 81920#i32 8192#i32 hok
   refine ⟨hres, ?_, hframe⟩
@@ -140,57 +110,88 @@ theorem get_storage_stat_caller_sqlite_old_weak :
     simp only [hne, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     cases h.1
 
-/-- Against the new specification: from `newPost` alone, every table/index arm
-(`storageTableName st.val = some t`) whose first query attempt yields `Ok (a, b)`
-returns `Ok { storage_type := st, size := a, unused_size := b }` and preserves
-`DbFrame`. -/
-theorem get_storage_stat_caller_table_new_proved
+/-- Direct application of `get_storage_stat_spec` on any table/index arm
+(`storageTableName st.val = some t`): when the first query attempt yields `Ok (a, b)`,
+`get_storage_stat` returns `Ok { storage_type := st, size := a, unused_size := b }` and
+preserves `DbFrame`. -/
+theorem get_storage_stat_caller_table_from_spec
     (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
     (code : anyhow.Error → SqliteRootCode) (first : TableSizeFirst)
-    (self db1 : database.KeystoreDB) (st : Storage.Storage) (t : Str)
-    (a b : Std.I32)
-    (res : core.result.Result StorageStats.StorageStats anyhow.Error)
+    (self : database.KeystoreDB) (st : Storage.Storage) (t : Str)
+    (a b : Std.I32) (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
     (ht : storageTableName st.val = some t)
     (hc : DoTableSizeQueryContract walks code first root)
+    (hret : database.KeystoreDB.do_table_size_query self st tableSizeSql
+      (Array.to_slice (Array.make 2#usize [toStr "persistent", t])) ⦃ fun _ => True ⦄)
     (hok : (first self tableSizeSql
-      (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Ok (a, b))
-    (hpost : newPost root self st res db1) :
-    res = .Ok { storage_type := st, size := a, unused_size := b } ∧ DbFrame self db1 := by
+      (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Ok (a, b)) :
+    database.KeystoreDB.get_storage_stat self st ⦃ fun (res, db1) =>
+      res = .Ok { storage_type := st, size := a, unused_size := b } ∧ DbFrame self db1 ⦄ := by
+  have hneDb : st.val ≠ storageDatabase := by
+    intro h; rw [h] at ht
+    have hnone : storageTableName storageDatabase = none := by decide
+    rw [hnone] at ht; cases ht
+  have hneAuth : st.val ≠ storageAuthToken := by
+    intro h; rw [h] at ht
+    have hnone : storageTableName storageAuthToken = none := by decide
+    rw [hnone] at ht; cases ht
+  have hspec := database.KeystoreDB.get_storage_stat_spec root self st w hw drops hwdrop
+    (fun h => absurd h hneDb)
+    (fun t' ht' => by rw [ht] at ht'; cases ht'; exact ⟨walks, code, first, hc, hret⟩)
+    (fun h => absurd h hneAuth)
+    (fun _ hnone => by rw [ht] at hnone; cases hnone)
+  refine WP.spec_mono hspec ?_
+  rintro ⟨res, db1⟩ hpost
   have ⟨hframe, hok_post, _⟩ := hpost.2.1 t ht walks code first hc
   exact ⟨hok_post a b hok, hframe⟩
 
-/-- Parametric witness showing that the query premises for `DATABASE` (`15#i32`),
-`KEY_ENTRY` (`1#i32`), and `AUTH_TOKEN` (`11#i32`, 1 entry of 72 bytes) are
-jointly satisfiable. -/
+/-- Parametric witness showing that `StorageDatabaseSpec` (`AidlConstAssumption _ 15#i32`),
+frame preservation (`gc`, `perboot` unchanged across connection updates), and the query
+premises for `DATABASE` (`15#i32`), `KEY_ENTRY` (`1#i32`), and `AUTH_TOKEN` (`11#i32`, 1 entry
+of 72 bytes) are jointly satisfiable. -/
 theorem get_storage_stat_premises_satisfiable :
-    ∃ (watchFn : Str → Std.U64 → Storage.Storage → Result (Option Unit))
+    ∃ (Db : Type) (connOf gcOf perbootOf : Db → Nat)
+      (watchFn : Str → Std.U64 → Storage.Storage → Result (Option Unit))
       (dbConst : Result Storage.Storage)
-      (queryFn : Unit → Storage.Storage → Str → Slice Str →
-        Result (core.result.Result StorageStats.StorageStats ErrRoot × Unit))
-      (authLen : Unit → Result Std.Usize)
+      (queryFn : Db → Storage.Storage → Str → Slice Str →
+        Result (core.result.Result StorageStats.StorageStats ErrRoot × Db))
+      (authLen : Nat → Result Std.Usize)
       (entrySize : Result Std.Usize),
+      ExternalsMore.AidlConstAssumption dbConst 15#i32 ∧
       watchFn (toStr "KeystoreDB::get_storage_stat") 500#u64 15#i32 = ok (some ()) ∧
-      dbConst = ok 15#i32 ∧
-      queryFn () 15#i32 totalSizeSql (Array.to_slice (Std.Array.empty Str)) =
-        ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, ()) ∧
-      queryFn () 1#i32 tableSizeSql
-        (Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"])) =
-        ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, ()) ∧
-      authLen () = ok 1#usize ∧
+      (∀ db res db1,
+        queryFn db 15#i32 totalSizeSql (Array.to_slice (Std.Array.empty Str)) = ok (res, db1) →
+        res = .Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 } ∧
+        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db) ∧
+      (∀ db, ∃ db1,
+        queryFn db 1#i32 tableSizeSql
+          (Array.to_slice (Array.make 2#usize [toStr "persistent", toStr "keyentry"])) =
+          ok (.Ok { storage_type := 1#i32, size := 4096#i32, unused_size := 0#i32 }, db1) ∧
+        gcOf db1 = gcOf db ∧ perbootOf db1 = perbootOf db ∧ connOf db1 = connOf db + 1) ∧
+      authLen 0 = ok 1#usize ∧
       entrySize = ok 72#usize ∧
-      (((1#usize).val * (72#usize).val : Nat) : Int) ≤ Std.I32.max :=
-  ⟨fun _ _ _ => ok (some ()), ok 15#i32,
-   fun _ st _ _ =>
-     if st = 15#i32 then
-       ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, ())
-     else
-       ok (.Ok { storage_type := st, size := 4096#i32, unused_size := 0#i32 }, ()),
-   fun _ => ok 1#usize, ok 72#usize, rfl, rfl,
-   by simp,
-   by
-     dsimp only
-     have hne : (1#i32 : Storage.Storage) ≠ 15#i32 := by decide
-     simp [hne],
-   rfl, rfl, by scalar_tac⟩
+      (((1#usize).val * (72#usize).val : Nat) : Int) ≤ Std.I32.max := by
+  let Db := Nat × Nat × Nat
+  let queryFn : Db → Storage.Storage → Str → Slice Str →
+      Result (core.result.Result StorageStats.StorageStats ErrRoot × Db) :=
+    fun db st _ _ =>
+      let db' := (db.1 + 1, db.2.1, db.2.2)
+      if st = 15#i32 then
+        ok (.Ok { storage_type := 15#i32, size := 81920#i32, unused_size := 8192#i32 }, db')
+      else
+        ok (.Ok { storage_type := st, size := 4096#i32, unused_size := 0#i32 }, db')
+  refine ⟨Db, Prod.fst, fun d => d.2.1, fun d => d.2.2,
+    fun _ _ _ => ok (some ()), ok 15#i32, queryFn, fun _ => ok 1#usize, ok 72#usize,
+    rfl, rfl, ?_, ?_, rfl, rfl, by scalar_tac⟩
+  · intro db res db1 h
+    simp only [queryFn, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl⟩
+  · intro db
+    have hne : (1#i32 : Storage.Storage) ≠ 15#i32 := by decide
+    exact ⟨(db.1 + 1, db.2.1, db.2.2), by simp only [queryFn, hne, ↓reduceIte], rfl, rfl, rfl⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.GetStorageStat

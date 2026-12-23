@@ -91,9 +91,8 @@ and `success`, and `key_owner_spec` determines the encoded owner `o`. The audit 
 delivery are ambient state not represented in the model (idealisation I9).
 conditional: for any key descriptor, when `log_key_event` returns on tag `210026`, `key`,
 `calling_app`, and `success` at call occurrence `occ` of `obs`, `log_key_deleted` returns `()`
-and enqueues a fresh low-priority security audit job with tag `210026` and the owner `o` encoded by
-`key_owner` (`o.bv = calling_app.bv` for `APP`; `o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32`
-and `o.val < 0` for `SELINUX`; `o = 0` otherwise).
+and enqueues a fresh low-priority security audit job with tag `210026` and the owner `o`
+computed by `key_owner` (`key_owner_spec`).
 Intent: audit_log.rs:28, 55-58 (`log_key_deleted` forwards `TAG_KEY_DESTROYED` = 210026 to
 `log_key_event` to log key deletion events to the NIAP audit log). -/
 @[step]

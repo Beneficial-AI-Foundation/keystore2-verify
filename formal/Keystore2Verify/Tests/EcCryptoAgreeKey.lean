@@ -8,11 +8,11 @@ import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 /-!
 # Regression tests for `ECDHPrivateKey::agree_key_spec`
 
-Tests contrasting the previous and strengthened specifications of `agree_key`:
-1. Wrong-answer rejection: an `Ok` key when peer point decoding fails, a mismatched
-   error from an unreached step, and an unlinked 32-byte key on full success.
-2. Precondition coverage: an early sender-extract failure when unreached `ecdh_compute_key`
-   fails at the Aeneas `Result` level.
+Tests contrasting the previous specification with the exported `agree_key_spec`:
+1. Wrong-answer rejection directly via `agree_key_spec`: rejecting an `Ok` key and rejecting an
+   unreached `ECDHComputeKeyFailed` error when peer point decoding fails with `ECPoint2OctFailed`.
+2. Precondition coverage directly via `agree_key_spec`: an early sender-extract failure succeeds
+   under `agree_key_spec` even when unreached `ecdh_compute_key` fails at the Aeneas `Result` level.
 3. Parametric witness showing the test premises are jointly satisfiable.
 -/
 
@@ -35,55 +35,6 @@ private def oldPost (root : anyhow.Error → ErrRoot) (self : ec_crypto.ECDHPriv
        (∃ prk, keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo =
          ok (.Err ce)))
 
-/-- Strengthened postcondition of `agree_key_spec`. -/
-private def newPost (root : anyhow.Error → ErrRoot) (self : ec_crypto.ECDHPrivateKey)
-    (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) : Prop :=
-  match result with
-  | .Ok key =>
-    (∃ k1 s1 k2 pt eps sec ss s2 prk s3,
-      keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧ zvecDeref k1 = ok s1 ∧
-      keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) ∧
-      keystore2_crypto.ec_point_oct_to_point other = ok (.Ok pt) ∧
-      keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
-      keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
-      zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
-      keystore2_crypto.hkdf_extract ss s2 = ok (.Ok prk) ∧ zvecDeref prk = ok s3 ∧
-      keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH s3 aesKeyInfo =
-        ok (.Ok key)) ∧
-    ∃ s, zvecDeref key = ok s ∧ s.length = 32
-  | .Err e' =>
-    ∃ ce, root e' = ErrRoot.crypto ce ∧
-      (keystore2_crypto.hkdf_extract sender salt = ok (.Err ce) ∨
-       (∃ k1 s1, keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧ zvecDeref k1 = ok s1 ∧
-         keystore2_crypto.hkdf_extract recipient s1 = ok (.Err ce)) ∨
-       (∃ k1 s1 k2, keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧
-         zvecDeref k1 = ok s1 ∧ keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) ∧
-         keystore2_crypto.ec_point_oct_to_point other = ok (.Err ce)) ∨
-       (∃ k1 s1 k2 pt eps, keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧
-         zvecDeref k1 = ok s1 ∧ keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) ∧
-         keystore2_crypto.ec_point_oct_to_point other = ok (.Ok pt) ∧
-         keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
-         keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
-       (∃ k1 s1 k2 pt eps sec ss s2, keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧
-         zvecDeref k1 = ok s1 ∧ keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) ∧
-         keystore2_crypto.ec_point_oct_to_point other = ok (.Ok pt) ∧
-         keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
-         keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
-         zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
-         keystore2_crypto.hkdf_extract ss s2 = ok (.Err ce)) ∨
-       (∃ k1 s1 k2 pt eps sec ss s2 prk s3,
-         keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) ∧ zvecDeref k1 = ok s1 ∧
-         keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) ∧
-         keystore2_crypto.ec_point_oct_to_point other = ok (.Ok pt) ∧
-         keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
-         keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
-         zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
-         keystore2_crypto.hkdf_extract ss s2 = ok (.Ok prk) ∧ zvecDeref prk = ok s3 ∧
-         keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH s3 aesKeyInfo =
-           ok (.Err ce)))
-
 /-- Against the old specification: even when peer point decoding fails, `oldPost`
 accepts an `Ok` result carrying any 32-byte `ZVec`. -/
 theorem old_post_accepts_ok_on_invalid_peer (root : anyhow.Error → ErrRoot)
@@ -93,19 +44,6 @@ theorem old_post_accepts_ok_on_invalid_peer (root : anyhow.Error → ErrRoot)
     (hd : zvecDeref fakeKey = ok s) (hl : s.length = 32) :
     oldPost root self other version (.Ok fakeKey) :=
   ⟨s, hd, hl⟩
-
-/-- Against the new specification: when peer point decoding returns `Err`, `newPost`
-rejects every `Ok` result. -/
-theorem new_post_rejects_ok_on_invalid_peer (root : anyhow.Error → ErrRoot)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
-    (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (fakeKey : keystore2_crypto.zvec.ZVec)
-    (hoct : keystore2_crypto.ec_point_oct_to_point other =
-      ok (.Err keystore2_crypto.error.Error.ECPoint2OctFailed)) :
-    ¬ newPost root self salt other sender recipient version (.Ok fakeKey) := by
-  rintro ⟨⟨_, _, _, pt, _, _, _, _, _, _, _, _, _, hpt, _⟩, _⟩
-  rw [hoct] at hpt
-  cases Result.ok_injective hpt
 
 /-- Against the old specification: when `ec_point_oct_to_point` fails with
 `ECPoint2OctFailed` while `ecdh_compute_key` returns `ECDHComputeKeyFailed` on
@@ -121,36 +59,69 @@ theorem old_post_accepts_wrong_err_on_invalid_peer (root : anyhow.Error → ErrR
   ⟨keystore2_crypto.error.Error.ECDHComputeKeyFailed, hr,
     Or.inr (Or.inr (Or.inl ⟨eps, hecdh⟩))⟩
 
-/-- Against the new specification: when the first two extracts succeed and peer
-point decoding fails with `ECPoint2OctFailed`, `newPost` rejects an error whose
-root is `ECDHComputeKeyFailed`. -/
-theorem new_post_rejects_wrong_err_on_invalid_peer (root : anyhow.Error → ErrRoot)
-    (self : ec_crypto.ECDHPrivateKey) (salt other sender recipient : Slice Std.U8)
+/-- Direct application of `agree_key_spec`: when the first two extracts succeed and peer point
+decoding returns `Err ECPoint2OctFailed`, `agree_key` rejects every `Ok` result and pins the
+returned error root strictly to `ECPoint2OctFailed` (rejecting `ECDHComputeKeyFailed`). -/
+theorem new_agree_key_invalid_peer_from_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec) (h_fmt : AllocFmtFormatSpec)
+    (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
+    (h_len : KeystoreCryptoHkdfExpandSpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (k1 k2 : keystore2_crypto.zvec.ZVec) (s1 : Slice Std.U8) (eWrong : anyhow.Error)
+    (k1 k2 : keystore2_crypto.zvec.ZVec) (s1 : Slice Std.U8)
     (he1 : keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1))
     (hd1 : zvecDeref k1 = ok s1)
     (he2 : keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2))
     (hoct : keystore2_crypto.ec_point_oct_to_point other =
-      ok (.Err keystore2_crypto.error.Error.ECPoint2OctFailed))
-    (hr : root eWrong = ErrRoot.crypto keystore2_crypto.error.Error.ECDHComputeKeyFailed) :
-    ¬ newPost root self salt other sender recipient version (.Err eWrong) := by
-  rintro ⟨ce, hce, hcases⟩
-  rw [hr] at hce
-  injection hce with hce
-  subst hce
-  rcases hcases with
-    h1 | ⟨k1', s1', h1, hd1', h2⟩ | ⟨_, _, _, _, _, _, h3⟩ |
-    ⟨_, _, _, _, _, _, _, _, h3, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, h3, _⟩ |
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h3, _⟩
-  · rw [he1] at h1; cases Result.ok_injective h1
-  · rw [he1] at h1; cases Result.ok_injective h1
-    rw [hd1] at hd1'; have := Result.ok_injective hd1'; subst this
-    rw [he2] at h2; cases Result.ok_injective h2
-  · rw [hoct] at h3; cases Result.ok_injective h3
-  · rw [hoct] at h3; cases Result.ok_injective h3
-  · rw [hoct] at h3; cases Result.ok_injective h3
-  · rw [hoct] at h3; cases Result.ok_injective h3
+      ok (.Err keystore2_crypto.error.Error.ECPoint2OctFailed)) :
+    agree_key self salt other sender recipient version ⦃ fun res =>
+      (∀ k, res ≠ .Ok k) ∧
+      (∀ e', res = .Err e' →
+        root e' = ErrRoot.crypto keystore2_crypto.error.Error.ECPoint2OctFailed ∧
+        root e' ≠ ErrRoot.crypto keystore2_crypto.error.Error.ECDHComputeKeyFailed) ⦄ := by
+  have hspec := agree_key_spec root h_args h_fmt h_hz h_hp h_len self salt other sender recipient
+    version
+    ⟨.Ok k1, he1⟩
+    (fun k1' h => by rw [he1] at h; cases Result.ok_injective h; exact ⟨s1, hd1⟩)
+    (fun k1' s1' h1 hd1' => by
+      rw [he1] at h1; cases Result.ok_injective h1
+      rw [hd1] at hd1'; cases Result.ok_injective hd1'
+      exact ⟨.Ok k2, he2⟩)
+    (fun _ _ _ _ _ _ => ⟨.Err .ECPoint2OctFailed, hoct⟩)
+    (fun _ _ _ _ _ _ _ hpt => by rw [hoct] at hpt; cases Result.ok_injective hpt)
+    (fun _ _ _ _ _ _ _ _ hpt _ => by rw [hoct] at hpt; cases Result.ok_injective hpt)
+    (fun _ _ _ _ _ _ _ _ _ hpt _ _ => by rw [hoct] at hpt; cases Result.ok_injective hpt)
+    (fun _ _ _ _ _ _ _ _ _ _ _ hpt _ _ _ _ => by rw [hoct] at hpt; cases Result.ok_injective hpt)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ hpt _ _ _ _ _ => by
+      rw [hoct] at hpt; cases Result.ok_injective hpt)
+  refine WP.spec_mono hspec ?_
+  intro res hpost
+  cases res with
+  | Ok fakeKey =>
+    exfalso
+    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hpt, _⟩, _⟩ := hpost
+    rw [hoct] at hpt
+    cases Result.ok_injective hpt
+  | Err e' =>
+    refine ⟨(fun _ h => by cases h), fun e'' he => ?_⟩
+    cases he
+    obtain ⟨ce, hce, hcases⟩ := hpost
+    rcases hcases with
+      h1 | ⟨k1', s1', h1, hd1', h2⟩ | ⟨_, _, _, _, _, _, h3⟩ |
+      ⟨_, _, _, _, _, _, _, _, h3, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, h3, _⟩ |
+      ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h3, _⟩
+    · rw [he1] at h1; cases Result.ok_injective h1
+    · rw [he1] at h1; cases Result.ok_injective h1
+      rw [hd1] at hd1'; have := Result.ok_injective hd1'; subst this
+      rw [he2] at h2; cases Result.ok_injective h2
+    · rw [hoct] at h3
+      cases Result.ok_injective h3
+      exact ⟨hce, by rw [hce]; intro h; injection h with h; cases h⟩
+    · rw [hoct] at h3; cases Result.ok_injective h3
+    · rw [hoct] at h3; cases Result.ok_injective h3
+    · rw [hoct] at h3; cases Result.ok_injective h3
 
 /-- Against the old specification: requiring totality of `ecdh_compute_key` on all
 points rejects an early sender-extract failure when `ecdh_compute_key` fails. -/
@@ -164,24 +135,49 @@ theorem old_pre_rejects_unreached_ecdh_fail (self : ec_crypto.ECDHPrivateKey)
   rw [hfail] at hr
   simp only [Result.fail, vis_not_ok] at hr
 
-/-- Against the new specification: when the first `hkdf_extract` returns `Err`, the
-reachability-guarded `ecdh_compute_key` hypothesis holds vacuously even if
-`ecdh_compute_key` fails. -/
-theorem new_pre_accepts_unreached_ecdh_fail (self : ec_crypto.ECDHPrivateKey)
+/-- Direct application of `agree_key_spec`: when the first `hkdf_extract` returns `Err ce`,
+`agree_key_spec` still applies and proves `Err` with root `ErrRoot.crypto ce` even if unreached
+`ecdh_compute_key` fails with `fail Error.panic`. -/
+theorem new_pre_accepts_unreached_ecdh_fail_from_spec (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec) (h_fmt : AllocFmtFormatSpec)
+    (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
+    (h_len : KeystoreCryptoHkdfExpandSpec)
+    (self : ec_crypto.ECDHPrivateKey)
     (salt other sender recipient : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
     (ce : keystore2_crypto.error.Error)
     (he1 : keystore2_crypto.hkdf_extract sender salt = ok (.Err ce)) :
-    ∀ k1 s1 k2 pt eps,
-      keystore2_crypto.hkdf_extract sender salt = ok (.Ok k1) →
-      zvecDeref k1 = ok s1 →
-      keystore2_crypto.hkdf_extract recipient s1 = ok (.Ok k2) →
-      keystore2_crypto.ec_point_oct_to_point other = ok (.Ok pt) →
-      keystore2_crypto.OwnedECPoint.get_point pt = ok eps →
-      ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r := by
-  intro k1 _ _ _ _ h1
-  rw [he1] at h1
-  cases Result.ok_injective h1
+    agree_key self salt other sender recipient version ⦃ fun res =>
+      ∃ e', res = .Err e' ∧ root e' = ErrRoot.crypto ce ⦄ := by
+  have hspec := agree_key_spec root h_args h_fmt h_hz h_hp h_len self salt other sender recipient
+    version
+    ⟨.Err ce, he1⟩
+    (fun _ h => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ h _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ h _ _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ _ h _ _ _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ _ _ h _ _ _ _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ _ _ _ h _ _ _ _ _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ _ _ _ _ _ h _ _ _ _ _ _ _ => by rw [he1] at h; cases Result.ok_injective h)
+    (fun _ _ _ _ _ _ _ _ _ h _ _ _ _ _ _ _ _ => by rw [he1] at h; cases Result.ok_injective h)
+  refine WP.spec_mono hspec ?_
+  intro res hpost
+  cases res with
+  | Ok _ =>
+    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, h1, _⟩, _⟩ := hpost
+    rw [he1] at h1; cases Result.ok_injective h1
+  | Err e' =>
+    obtain ⟨ce', hce, hcases⟩ := hpost
+    rcases hcases with
+      h1 | ⟨_, _, h1, _⟩ | ⟨_, _, _, h1, _⟩ | ⟨_, _, _, _, _, h1, _⟩ |
+      ⟨_, _, _, _, _, _, _, _, h1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h1, _⟩
+    · rw [he1] at h1; cases Result.ok_injective h1; exact ⟨e', rfl, hce⟩
+    · rw [he1] at h1; cases Result.ok_injective h1
+    · rw [he1] at h1; cases Result.ok_injective h1
+    · rw [he1] at h1; cases Result.ok_injective h1
+    · rw [he1] at h1; cases Result.ok_injective h1
+    · rw [he1] at h1; cases Result.ok_injective h1
 
 /-- Parametric witness showing that the test premises (two succeeding extracts,
 a failing peer point decode with `ECPoint2OctFailed`, an unreached `ecdh_compute_key`

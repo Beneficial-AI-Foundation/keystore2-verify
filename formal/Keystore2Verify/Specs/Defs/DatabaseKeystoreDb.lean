@@ -285,7 +285,7 @@ error `noRows` (`QueryReturnedNoRows`). `found c sql p` is `some o` when the wor
 outside the row reader returns normally (preparing the text, binding the parameters, the first step
 of the query, and the reset and finalization of the statement when the rows are dropped), with the
 outcome `o`; it is `none` when one of these steps does not return normally (it panics, or it never
-ends), and then nothing is stated. For `c`, `sql` and `p` in `dom`:
+ends), and then `query_row` does not return `ok y`. For `c`, `sql` and `p` in `dom`:
 * for a first row `r`, the call runs the reader once on `r` and returns what it returns: its value,
   its error, or its failure;
 * for an error `x` the call returns `Err x`, and for no row it returns `Err noRows`. The reader is

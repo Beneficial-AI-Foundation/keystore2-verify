@@ -283,10 +283,10 @@ partial observations `legacy` and `dbCount` of the outcomes of its two phases, t
   walked and whose root cause is that of `e`: the function adds a context to the error of the
   legacy read (utils.rs:668), which keeps its cause chain (anyhow 1.0.102 `src/context.rs` 32-39,
   152-158), and returns the error of `count_keys` as it is (utils.rs:670);
-* if both the legacy read and `count_keys` succeed (`some (.Ok ())`), `r` is `Ok n`, and when that
-  namespace has at most `i32::MAX` distinct aliases, `n` is `(entries db d ns).dedup.length`,
-  because `utils::count_key_entries` returns `Ok` immediately after both phases succeed
-  (utils.rs:670-672).
+* if both the legacy read and `count_keys` succeed (`some (.Ok ())`), `r` is `Ok n` (because
+  `utils::count_key_entries` returns `Ok` immediately after both phases succeed,
+  utils.rs:670-672), and when that namespace has at most `i32::MAX` distinct aliases, `n` obeys
+  the first clause above (`(entries db d ns).dedup.length`).
 Panics are not stated.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comment utils.rs:664; the test

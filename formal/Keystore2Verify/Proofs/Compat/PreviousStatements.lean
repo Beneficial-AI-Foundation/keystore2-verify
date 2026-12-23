@@ -48,10 +48,9 @@ import Keystore2Verify.Proofs.MetricsStore.RoundLatency
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
 
-Each theorem in this module restates the previous (weaker) version of a tightened specification
-theorem and derives it directly from the strengthened version without unfolding the extracted
-function body. This mechanically witnesses that every tightening is strictly stronger than the
-statement it replaced.
+Each theorem in this module restates the previous version of a tightened specification theorem
+and derives it from the updated theorem without unfolding the target function body, establishing
+backward compatibility relative to any updated contract definitions.
 -/
 
 namespace Keystore2Verify.Compat.PreviousStatements

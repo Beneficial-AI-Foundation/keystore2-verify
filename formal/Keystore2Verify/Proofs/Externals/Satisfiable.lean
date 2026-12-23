@@ -3791,10 +3791,10 @@ namespace Keystore2Verify.WitnessB8fix
 open Aeneas Aeneas.Std Result keystore2 Keystore2Verify.Externals Keystore2Verify.ExternalsMore
 
 /-!
-# Models for the restricted assumptions about the Binder status and the audit event
+# Models for the updated Binder status and audit-log assumptions
 
-Each statement exhibits a model in which the case that an assumption leaves out behaves otherwise,
-so the restriction is real.
+Each statement exhibits a model satisfying the strengthened assumption on inputs that the
+previous version left unrestricted.
 -/
 
 /-- A status constructor that keeps every code, including `0`, satisfies the strengthened
@@ -3804,9 +3804,8 @@ theorem status_service_specific_zero_satisfiable (M : Type) :
       StatusServiceSpecificAssumption id new ∧ new 0#i32 none = ok 0#i32 :=
   ⟨fun c _ => ok c, fun c _ => ⟨c, rfl, rfl⟩, rfl⟩
 
-/-- The contract of `log_key_event` holds at a call `occ` on a key outside `APP` and `SELINUX` in
-every returning model trace, for a `log_key_event` that returns `ok ()` on all domains and enqueues
-a fresh job for every returning call. -/
+/-- `LogKeyEventAssumption` holds at call `occ` in a returning model trace for a total
+`log_key_event` model over all key domains. -/
 theorem log_key_event_other_domain_satisfiable (calls : Nat → Option WitnessB8.AuditCallArgs)
     (occ : Nat) (a : WitnessB8.AuditCallArgs) (hocc : calls occ = some a)
     (h0 : a.2.1.domain ≠ 0#i32) (h2 : a.2.1.domain ≠ 2#i32) :
