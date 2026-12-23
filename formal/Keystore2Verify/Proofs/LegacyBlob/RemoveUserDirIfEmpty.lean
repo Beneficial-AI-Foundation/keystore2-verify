@@ -58,9 +58,9 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
     (r : core.result.Result Bool anyhow.Error) (his : is_empty_user self user = ok r)
     (hwalk : ∀ e, r = .Err e → walks e)
     (hps : r = .Ok true → PathSpecs pview view)
-    (hlen : r = .Ok true → 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
     (hr : r = .Ok true →
-      ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
+      ∀ pb q, make_user_path_name self user = ok pb →
+        std.path.PathBuf.as_path pb = ok q → CallReturns (removeDirCall q)) :
     remove_user_dir_if_empty self user ⦃ (result : core.result.Result Unit anyhow.Error) =>
       match result with
       | .Ok _ => ∃ b, r = .Ok b
@@ -85,18 +85,19 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
     cases b
     · step*
     · have hps' := hps rfl
-      have hlen' := hlen rfl
       step
       subst cf_post
       simp only [↓reduceIte]
-      step with make_user_path_name_spec pview view hps' self user hlen' as ⟨path, hvp⟩
-      obtain ⟨pp, hpp, hvpp⟩ := hps'.2.2.2.2.1 path
+      obtain ⟨path, hpath, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+        (make_user_path_name_spec pview view hps' self user)
+      obtain ⟨pp, hpp, _⟩ := hps'.2.2.2.2.1 path
       have hcr : CallReturns
           (remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
             path ()) := by
         unfold remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
         simp only [hpp, bind_ok]
-        exact hr rfl pp (by rw [hvpp, hvp])
+        exact hr rfl path pp hpath hpp
+      rw [hpath, bind_ok]
       step with Keystore2Verify.StepAdapters.retry_callReturns_spec
         remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
         Keystore2Verify.ExternalsMore.DropSafe.pathBuf path hcr

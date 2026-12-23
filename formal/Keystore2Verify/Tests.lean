@@ -25,6 +25,7 @@ import Keystore2Verify.Tests.ServiceCountNumEntriesDualOk
 import Keystore2Verify.Tests.SuperKeyGetOrCreatePostDb
 import Keystore2Verify.Tests.BootLevelKeysExpandAndAes
 import Keystore2Verify.Tests.BootLevelKeysAdvancePersistence
+import Keystore2Verify.Tests.LegacyPathLongRootGap
 
 /-!
 # Specification-tightening regression tests

@@ -396,7 +396,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
     (h64 : System.Platform.numBits = 64)
     (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
     (fr : FileRead) (hfile : file (superKeyFileBytes (view self.path) user) = some fr)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
     (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
@@ -426,7 +426,7 @@ theorem load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.
           PlainLegacySuperKeyOutcome root data bs result)) ⦄ := by
   obtain ⟨hfmt, hfrom⟩ := hmsg
   unfold load_super_key
-  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some fr := by rw [hvp, hvpath, hfile]
   have hrgb_p := hrgb p
@@ -945,6 +945,7 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
       ∃ s, zvecSlice plain = ok s ∧
         gcmOpen ks.val (iv.val.take 12) data.val tag.val = some s.val ∧
         s.val.length = data.val.length ⦄ := by
+  let _ := hlen
   obtain ⟨hfmt, hfrom⟩ := hmsg
   obtain ⟨s_key, hs_key, hks_len, hks_kdf⟩ := hdl.1 pw (vecDeref salt) n key hder
   have hsk_eq : s_key = ks := by rw [hk] at hs_key; simpa using hs_key.symm
@@ -982,7 +983,7 @@ theorem load_super_key_decrypted (root : anyhow.Error → ErrRoot) (hmsg : Messa
   have hs_len : s.val.length = data.val.length := by
     simpa [vecDeref, Slice.length] using hs'_len
   unfold load_super_key
-  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
   have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv
@@ -1077,6 +1078,7 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
         ks.val = kdf pwb salt.val n.val ∧
         ((e = .DecryptionFailed ∧ gcmOpen ks.val (iv.val.take 12) data.val tag.val = none) ∨
           ∃ ze, e = .ZVec ze) ⦄ := by
+  let _ := hlen
   obtain ⟨hfmt, hfrom⟩ := hmsg
   obtain ⟨s_key, hs_key, hks_len, hks_kdf⟩ := hdl.1 pw (vecDeref salt) n key hder
   have hsk_eq : s_key = ks := by rw [hk] at hs_key; simpa using hs_key.symm
@@ -1108,7 +1110,7 @@ theorem load_super_key_decrypt_err_lt_2g (root : anyhow.Error → ErrRoot) (hmsg
       ∃ ze, e = .ZVec ze := by
     simpa [vecDeref] using herr
   unfold load_super_key
-  step with make_super_key_filename_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with make_super_key_filename_spec pview view hps self user as ⟨path, hvpath⟩
   step with Keystore2Verify.StepAdapters.pathbuf_deref_spec hps path as ⟨p, hvp⟩
   have hfile_p : file (pview p) = some (.bytes bs) := by rw [hvp, hvpath, hfile]
   have hread := ((hrgb p).2.2 bs hfile_p).1 hhdr _ hv

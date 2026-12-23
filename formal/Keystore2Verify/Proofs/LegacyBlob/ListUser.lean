@@ -287,7 +287,6 @@ error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem list_user_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (osBytes : std.ffi.os_str.OsStr → List Std.U8) (dropsDir : std.fs.ReadDir → Prop)
     (nm : std.fs.DirEntry → Option Str) (sz : Std.Usize)
@@ -299,7 +298,7 @@ theorem list_user_spec (pview : std.path.Path → List Std.U8)
       | .Err e' => root e' = ErrRoot.other ∧
           ∀ rd, ReadsUserDirectory pview view self user rd → UserDirListingFailed rd ⦄ := by
   unfold list_user
-  step with make_user_path_name_spec pview view hps self user hlen as ⟨path, hvpath⟩
+  step with make_user_path_name_spec pview view hps self user as ⟨path, hvpath⟩
   obtain ⟨q, hq, hvq⟩ := hps.2.2.2.2.1 path
   have hq_bytes : pview q = userDirBytes (view self.path) user := by rw [hvq, hvpath]
   obtain ⟨rd, hrd_call, hcontract⟩ := hrd
