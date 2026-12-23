@@ -49,22 +49,21 @@ private lemma retry_ok {F T : Type}
 boundary(std::fs::rename): the statement pins the source `src`, the destination `dest` and the
 outcome `r` of `rename`; the move of the file, which replaces the destination, is file system
 state that the model does not represent.
-conditional: if the rename returns `Ok`, `move_keystore_file_if_exists` returns `Ok ()`. If it
-returns an error `e` whose kind `k` is neither `NotFound` nor `Interrupted`, it returns an error
-whose root cause is an `io::Error` (class `other`). The Rust source computes the source name first
-and then the destination name. The kind `NotFound` is covered separately by
-`move_keystore_file_if_exists_not_found`. Hypotheses: the outcomes of the two calls of
-`make_filename` and of the call `fs::rename` from the source to the destination, which the retry
-loop makes; the `context` assumption for an `io::Error`; and the message assumptions. Only on the
-error path: the kind `k`, the assumption about the comparison of kinds (`IoKindEqSpec`), and the
-premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a `std::fs` call (`IoFromFs`,
-which the statement obtains from its hypothesis about that call), so it has no source and its
-root cause is itself, of class `other`.
+conditional: if the rename returns `Ok`, or returns an error `e` of kind `NotFound`,
+`move_keystore_file_if_exists` returns `Ok ()`. If it returns an error `e` whose kind `k` is
+neither `NotFound` nor `Interrupted`, it returns an error whose root cause is an `io::Error`
+(class `other`). The Rust source computes the source name first and then the destination name.
+Hypotheses: the outcomes of the two calls of `make_filename` and of the call `fs::rename` from
+the source to the destination, which the retry loop makes; the `context` assumption for an
+`io::Error`; and the message assumptions. Only on the error path: the kind `k`
+(`k ≠ ioInterrupted`), the assumption about the comparison of kinds (`IoKindEqSpec`), and for kinds
+other than `NotFound` the premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a
+so it has no source and its root cause is itself, of class `other`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:1170.
 Intent: the doc comment of `move_keystore_file_if_exists` (legacy_blob.rs:1153-1156): the file is
-moved from the source name to the destination name, which is overwritten silently; the test
-`test_move_keystore_entry` (legacy_blob/tests.rs:639-690).
+moved from the source name to the destination name, which is overwritten silently, and `NotFound`
+succeeds with no side effect; the test `test_move_keystore_entry` (legacy_blob/tests.rs:639-690).
 Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 @[step]
@@ -79,13 +78,16 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (r : core.result.Result Unit IoError) (hr : renameCall src dest = ok r)
     (hkeq : ∀ e, r = .Err e → IoKindEqSpec)
-    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioNotFound ∧ k ≠ ioInterrupted)
-    (hroot : ∀ e, r = .Err e → ExternalsMore.IoRootSpec rootIo) :
+    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted)
+    (hroot : ∀ e k, r = .Err e → ioErrorKind e = ok k → k ≠ ioNotFound →
+      ExternalsMore.IoRootSpec rootIo) :
     move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
       ⦃ (result : core.result.Result Unit anyhow.Error) =>
       match result with
-      | .Ok _ => r = .Ok ()
-      | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄ := by
+      | .Ok _ => r = .Ok () ∨ ∃ e, r = .Err e ∧ ioErrorKind e = ok ioNotFound
+      | .Err e' =>
+          (∃ e k, r = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioNotFound) ∧
+          root e' = ErrRoot.other ⦄ := by
   have _ := hmk
   obtain ⟨hfmt, hfrom⟩ := hmsg
   open move_keystore_file_if_exists.closure.Insts in
@@ -98,8 +100,7 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
   subst dest_path
   step with with_retry_interrupted_spec
     (move_keystore_file_if_exists.closure.Insts.CoreOpsFunctionFnTupleResultTupleError inst)
-    ExternalsMore.DropSafe.pathBufPair (src, dest) r hcall
-    (fun e he => by obtain ⟨k, hek, -, hne⟩ := hk e he; exact ⟨k, hek, hne⟩) as ⟨r', hr'⟩
+    ExternalsMore.DropSafe.pathBufPair (src, dest) r hcall hk as ⟨r', hr'⟩
   subst r'
   cases r with
   | Ok u =>
@@ -108,30 +109,41 @@ theorem move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
       (hctx.1 ExternalsMore.DropSafe.string () s)
     step*
   | Err e =>
-    obtain ⟨k, hek, hnf, _⟩ := hk e rfl
-    obtain ⟨b, hb, hiff⟩ := hkeq e rfl k ioNotFound
-    have hbf : b = false := by
-      cases b
-      · rfl
-      · exact absurd (hiff.1 rfl) hnf
-    subst hbf
-    have hfs : ExternalsMore.IoFromFs e :=
-      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, hr⟩))))))
-    have := fun s => (hctx.2 e s hfs).elim fun e' h =>
-      Keystore2Verify.SpecStyle.spec_of_ok
-        (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo e)
-        h.1 ⟨e', rfl, h.2⟩
+    obtain ⟨k, hek, _⟩ := hk e rfl
     have hek0 : core.io.error.Error.kind e = ok k := hek
-    have hb0 : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq k
-        core.io.error.ErrorKind.NotFound = ok false := hb
     step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hek0 as ⟨ek, hek'⟩
     subst ek
-    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
-    subst b'
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    step*
-    subst result
-    exact ⟨⟨e, rfl⟩, Eq.trans ‹_› (hroot e rfl e hfs).2⟩
+    by_cases hnf : k = ioNotFound
+    · subst hnf
+      obtain ⟨b, hb, hiff⟩ := hkeq e rfl ioNotFound ioNotFound
+      have hbt : b = true := hiff.2 rfl
+      subst hbt
+      have hb0 : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq
+          ioNotFound core.io.error.ErrorKind.NotFound = ok true := hb
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
+      subst b'
+      simp only [↓reduceIte, WP.spec_ok]
+      exact Or.inr ⟨e, rfl, hek⟩
+    · obtain ⟨b, hb, hiff⟩ := hkeq e rfl k ioNotFound
+      have hbf : b = false := by
+        cases b
+        · rfl
+        · exact absurd (hiff.1 rfl) hnf
+      subst hbf
+      have hfs : ExternalsMore.IoFromFs e :=
+        Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, _, _, _, hr⟩))))))
+      have := fun s => (hctx.2 e s hfs).elim fun e' h =>
+        Keystore2Verify.SpecStyle.spec_of_ok
+          (p := fun res => ∃ e', res = core.result.Result.Err e' ∧ root e' = rootIo e)
+          h.1 ⟨e', rfl, h.2⟩
+      have hb0 : core.io.error.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq k
+          core.io.error.ErrorKind.NotFound = ok false := hb
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
+      subst b'
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      step*
+      subst result
+      exact ⟨⟨e, k, rfl, hek, hnf⟩, Eq.trans ‹_› (hroot e k rfl hek hnf e hfs).2⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader
 

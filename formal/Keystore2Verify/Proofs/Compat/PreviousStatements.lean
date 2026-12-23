@@ -10,6 +10,7 @@ import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewCertificate
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewKey
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
 import Keystore2Verify.Proofs.LegacyBlob.BlobEq
+import Keystore2Verify.Proofs.LegacyBlob.MoveKeystoreFileIfExists
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -241,5 +242,50 @@ theorem blob_eq_spec_prev (self other : legacy_blob.Blob) (h : self.flags ≠ ot
     fun _ hr => hr.1 h
 
 end LegacyBlobBlobEq
+
+section LegacyBlobMoveKeystoreFileIfExists
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
+open core.ops.function renaming Fn → functionFn
+
+/-- Previous non-NotFound-only statement of `move_keystore_file_if_exists_spec`, derived from
+the full-domain replacement. -/
+theorem move_keystore_file_if_exists_spec_prev (root : anyhow.Error → ErrRoot)
+    (hmsg : MessageSpecs) (rootIo : IoError → ErrRoot)
+    (hctx : IoErrCtxSpec rootIo root Unit)
+    (inst : functionFn legacy_blob.LegacyBlobLoader (utils.AppUid × Str × Str) std.path.PathBuf)
+    (hmk : MakeFilenameClosure inst)
+    (src_uid dest_uid : utils.AppUid) (src_alias dest_alias pre : Str)
+    (l : legacy_blob.LegacyBlobLoader) (src dest : std.path.PathBuf)
+    (hsrc : inst.call l (src_uid, src_alias, pre) = ok src)
+    (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
+    (r : core.result.Result Unit IoError) (hr : renameCall src dest = ok r)
+    (hkeq : ∀ e, r = .Err e → IoKindEqSpec)
+    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioNotFound ∧ k ≠ ioInterrupted)
+    (hroot : ∀ e, r = .Err e → ExternalsMore.IoRootSpec rootIo) :
+    legacy_blob.LegacyBlobLoader.move_keystore_file_if_exists
+        inst src_uid dest_uid src_alias dest_alias pre l
+      ⦃ (result : core.result.Result Unit anyhow.Error) =>
+      match result with
+      | .Ok _ => r = .Ok ()
+      | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄ :=
+  WP.spec_mono
+    (legacy_blob.LegacyBlobLoader.move_keystore_file_if_exists_spec root hmsg rootIo hctx inst hmk
+      src_uid dest_uid src_alias dest_alias pre l src dest hsrc hdest r hr hkeq
+      (fun e he => by obtain ⟨k, h1, _, h3⟩ := hk e he; exact ⟨k, h1, h3⟩)
+      (fun e _ he _ _ => hroot e he))
+    fun res hres => by
+      cases res with
+      | Ok _ =>
+        rcases hres with hok | ⟨e, he, hnf⟩
+        · exact hok
+        · obtain ⟨k, hek, hne, _⟩ := hk e he
+          rw [hnf] at hek
+          exact absurd (Result.ok_injective hek).symm hne
+      | Err e' =>
+        obtain ⟨⟨e, _, he, _, _⟩, hr'⟩ := hres
+        exact ⟨⟨e, he⟩, hr'⟩
+
+end LegacyBlobMoveKeystoreFileIfExists
 
 end Keystore2Verify.Compat.PreviousStatements

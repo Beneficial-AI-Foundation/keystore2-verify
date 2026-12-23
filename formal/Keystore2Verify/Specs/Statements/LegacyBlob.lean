@@ -1514,13 +1514,16 @@ recall move_keystore_file_if_exists_spec (root : anyhow.Error → ErrRoot)
     (hdest : inst.call l (dest_uid, dest_alias, pre) = ok dest)
     (r : core.result.Result Unit IoError) (hr : renameCall src dest = ok r)
     (hkeq : ∀ e, r = .Err e → IoKindEqSpec)
-    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioNotFound ∧ k ≠ ioInterrupted)
-    (hroot : ∀ e, r = .Err e → ExternalsMore.IoRootSpec rootIo) :
+    (hk : ∀ e, r = .Err e → ∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted)
+    (hroot : ∀ e k, r = .Err e → ioErrorKind e = ok k → k ≠ ioNotFound →
+      ExternalsMore.IoRootSpec rootIo) :
     move_keystore_file_if_exists inst src_uid dest_uid src_alias dest_alias pre l
       ⦃ (result : core.result.Result Unit anyhow.Error) =>
       match result with
-      | .Ok _ => r = .Ok ()
-      | .Err e' => (∃ e, r = .Err e) ∧ root e' = ErrRoot.other ⦄
+      | .Ok _ => r = .Ok () ∨ ∃ e, r = .Err e ∧ ioErrorKind e = ok ioNotFound
+      | .Err e' =>
+          (∃ e k, r = .Err e ∧ ioErrorKind e = ok k ∧ k ≠ ioNotFound) ∧
+          root e' = ErrRoot.other ⦄
 
 /-- info: 'keystore2.legacy_blob.LegacyBlobLoader.move_keystore_file_if_exists_spec' depends on axioms: [propext,
  Classical.choice,
