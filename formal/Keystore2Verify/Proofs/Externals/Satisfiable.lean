@@ -3301,11 +3301,10 @@ private noncomputable def auditModelObs (calls : Nat → Option AuditCallArgs)
   invocation n := (calls n).map (auditModelInvocation n (panics n))
   seenBefore n id := id < n
 
-/-- Every call of a model trace obeys the enqueue rule of the contract: a returning call on a key of
-the domain `APP` or `SELINUX` pushes one fresh job of its own arguments, whose identifier is the
-index of the call, and a failing call panics. So the contract holds at the call `occ` for every
-`log_key_event` that has the outcome of that call at its arguments and fails only with a panic on
-those domains. -/
+/-- Every call of a model trace obeys the enqueue rule of the contract: a returning call pushes one
+fresh job of its own arguments, whose identifier is the index of the call, and a failing call
+panics. So the contract holds at the call `occ` for every `log_key_event` that has the outcome of
+that call at its arguments and fails only with a panic. -/
 private theorem auditModelObs_assumption (calls : Nat → Option AuditCallArgs) (panics : Nat → Bool)
     (occ : Nat)
     (f : Std.U32 →
@@ -3313,11 +3312,11 @@ private theorem auditModelObs_assumption (calls : Nat → Option AuditCallArgs) 
       Std.U32 → Bool → Result Unit)
     (hocc : ∃ inv, (auditModelObs calls panics).invocation occ = some inv ∧
       inv.outcome = f inv.tag inv.key inv.calling_app inv.success)
-    (hpanic : ∀ tag key calling_app success, (key.domain = 0#i32 ∨ key.domain = 2#i32) →
-      ∀ e, f tag key calling_app success = fail e → e = Error.panic) :
+    (hpanic : ∀ tag key calling_app success e,
+      f tag key calling_app success = fail e → e = Error.panic) :
     AuditLog.LogKeyEventAssumption (auditModelObs calls panics) occ f := by
   classical
-  refine ⟨fun i inv hi _ => ?_, hocc, hpanic⟩
+  refine ⟨fun i inv hi => ?_, hocc, hpanic⟩
   simp only [auditModelObs, Option.map_eq_some_iff] at hi
   obtain ⟨a, hcall, rfl⟩ := hi
   cases hp : panics i
@@ -3370,7 +3369,7 @@ theorem log_key_event_satisfiable (calls : Nat → Option AuditCallArgs) (panics
       ⟨auditModelInvocation occ (panics occ) a, by simp [auditModelObs, ha], ?_⟩ ?_⟩
   · unfold auditModelInvocation
     cases panics occ <;> rfl
-  · intro _ _ _ _ _ e h
+  · intro _ _ _ _ e h
     cases hp : panics occ
     · simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
       exact (ok_not_fail h).elim
@@ -3493,25 +3492,22 @@ theorem status_service_specific_zero_satisfiable (M : Type) :
   ⟨fun c _ => if c = 0#i32 then ok (-2147483648)#i32 else ok c,
     fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
 
-/-- The contract of `log_key_event`, stated for keys of the domains `APP` and `SELINUX`, holds at a
-call `occ` on a key of those domains of every returning model trace, for a `log_key_event` that
-returns for those keys and that fails with an error other than a panic for a key of any other
-domain: the contract says nothing about those keys. -/
+/-- The contract of `log_key_event` holds at a call `occ` on a key outside `APP` and `SELINUX` in
+every returning model trace, for a `log_key_event` that returns `ok ()` on all domains and enqueues
+a fresh job for every returning call. -/
 theorem log_key_event_other_domain_satisfiable (calls : Nat → Option WitnessB8.AuditCallArgs)
     (occ : Nat) (a : WitnessB8.AuditCallArgs) (hocc : calls occ = some a)
-    (hd : a.2.1.domain = 0#i32 ∨ a.2.1.domain = 2#i32) :
+    (h0 : a.2.1.domain ≠ 0#i32) (h2 : a.2.1.domain ≠ 2#i32) :
     ∃ f, AuditLog.LogKeyEventAssumption (WitnessB8.auditModelObs calls fun _ => false) occ f ∧
+      a.2.1.domain ≠ 0#i32 ∧ a.2.1.domain ≠ 2#i32 ∧
       ∀ tag
         (key : android_system_keystore2.aidl.android.system.keystore2.KeyDescriptor.KeyDescriptor)
-        calling_app success, key.domain ≠ 0#i32 → key.domain ≠ 2#i32 →
-        f tag key calling_app success = fail .undef := by
-  classical
-  refine ⟨fun _ key _ _ => if key.domain = 0#i32 ∨ key.domain = 2#i32 then ok () else fail .undef,
+        calling_app success, f tag key calling_app success = ok () := by
+  refine ⟨fun _ _ _ _ => ok (),
     WitnessB8.auditModelObs_assumption calls _ occ _
-      ⟨WitnessB8.auditModelInvocation occ false a, by simp [WitnessB8.auditModelObs, hocc], ?_⟩
-      (fun _ _ _ _ hd' _ h => by simp [hd'] at h),
-    fun _ _ _ _ h0 h2 => by simp [h0, h2]⟩
-  simp [WitnessB8.auditModelInvocation, hd]
+      ⟨WitnessB8.auditModelInvocation occ false a, by simp [WitnessB8.auditModelObs, hocc], rfl⟩
+      (fun _ _ _ _ _ h => (ok_not_fail h).elim),
+    h0, h2, fun _ _ _ _ => rfl⟩
 
 end Keystore2Verify.WitnessB8fix
 

@@ -17,6 +17,9 @@ import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 import Keystore2Verify.Proofs.EcCrypto.EncryptMessage
 import Keystore2Verify.Proofs.EcCrypto.DecryptMessage
 import Keystore2Verify.Proofs.SuperKey.PopulateCacheFromSuperKeyBlob
+import Keystore2Verify.Proofs.AuditLog.LogKeyGenerated
+import Keystore2Verify.Proofs.AuditLog.LogKeyImported
+import Keystore2Verify.Proofs.AuditLog.LogKeyDeleted
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -647,5 +650,84 @@ theorem populate_cache_from_super_key_blob_spec_prev (root : anyhow.Error → Er
       | Err e => exact h)
 
 end SuperKeyPopulateCache
+
+section AuditLogEvents
+open Aeneas Aeneas.Std Result keystore2
+open android_system_keystore2.aidl.android.system.keystore2
+open Keystore2Verify.AuditLog
+
+/-- Derives the previous domain-restricted `log_key_generated_spec` from the strengthened
+statement. -/
+theorem log_key_generated_spec_prev (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool)
+    (obs : AuditEnqueueObs) (occ : Nat)
+    (hc : LogKeyEventContract obs occ)
+    (hocc : HasCallArgs obs occ 210024#u32 key calling_app success)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hret : audit_log.log_key_event 210024#u32 key calling_app success ⦃ fun _ => True ⦄) :
+    audit_log.log_key_generated key calling_app success ⦃ (result : Unit) =>
+      result = () ∧
+      ∃ o : Std.I32,
+        (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
+        (key.domain = 2#i32 →
+          o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        FreshAuditEnqueue obs occ 210024#u32 key calling_app success o ⦄ :=
+  WP.spec_mono
+    (audit_log.log_key_generated_spec key calling_app success obs occ hc hocc
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2)) hret)
+    (fun _ ⟨hu, o, h0, h2, _, hfr⟩ => ⟨hu, o, h0, h2, hfr⟩)
+
+/-- Derives the previous domain-restricted `log_key_imported_spec` from the strengthened
+statement. -/
+theorem log_key_imported_spec_prev (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool)
+    (obs : AuditEnqueueObs) (occ : Nat)
+    (hc : LogKeyEventContract obs occ)
+    (hocc : HasCallArgs obs occ 210025#u32 key calling_app success)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hret : audit_log.log_key_event 210025#u32 key calling_app success ⦃ fun _ => True ⦄) :
+    audit_log.log_key_imported key calling_app success ⦃ (result : Unit) =>
+      result = () ∧
+      ∃ o : Std.I32,
+        (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
+        (key.domain = 2#i32 →
+          o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        FreshAuditEnqueue obs occ 210025#u32 key calling_app success o ⦄ :=
+  WP.spec_mono
+    (audit_log.log_key_imported_spec key calling_app success obs occ hc hocc
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2)) hret)
+    (fun _ ⟨hu, o, h0, h2, _, hfr⟩ => ⟨hu, o, h0, h2, hfr⟩)
+
+/-- Derives the previous domain-restricted `log_key_deleted_spec` from the strengthened
+statement. -/
+theorem log_key_deleted_spec_prev (key : KeyDescriptor.KeyDescriptor)
+    (calling_app : Std.U32) (success : Bool)
+    (obs : AuditEnqueueObs) (occ : Nat)
+    (hc : LogKeyEventContract obs occ)
+    (hocc : HasCallArgs obs occ 210026#u32 key calling_app success)
+    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hret : audit_log.log_key_event 210026#u32 key calling_app success ⦃ fun _ => True ⦄) :
+    audit_log.log_key_deleted key calling_app success ⦃ (result : Unit) =>
+      result = () ∧
+      ∃ o : Std.I32,
+        (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
+        (key.domain = 2#i32 →
+          o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        FreshAuditEnqueue obs occ 210026#u32 key calling_app success o ⦄ :=
+  WP.spec_mono
+    (audit_log.log_key_deleted_spec key calling_app success obs occ hc hocc
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2))
+      (fun h0 h2 => False.elim (hdom.elim h0 h2)) hret)
+    (fun _ ⟨hu, o, h0, h2, _, hfr⟩ => ⟨hu, o, h0, h2, hfr⟩)
+
+end AuditLogEvents
 
 end Keystore2Verify.Compat.PreviousStatements
