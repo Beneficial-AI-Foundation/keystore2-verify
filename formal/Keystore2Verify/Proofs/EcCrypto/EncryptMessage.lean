@@ -440,11 +440,9 @@ private theorem enc_from_residual_err (e : anyhow.Error) :
 
 Encrypts `message` for `recipient_public_key` using an ephemeral sender key (`generate`), its
 public key (`public_key`), a fresh salt (`generate_salt`), `agree_key` with `Current`, and
-`aes_gcm_encrypt`. On `Ok (spk, salt, iv, ct, tag)`, guarantees `1 ≤ spk.val.length ≤ 133` (via
-`EcPointPointToOctSpec` and `CryptoCtxSpec`), `salt.val.length = 16`
-(`KeystoreCryptoGenerateSaltSpec`), `iv.val.length = 12`, `tag.val.length = 16`, and
-`ct.val.length = message.length` (`AesGcmEncryptSpec`). On `Err e'`, traces `root e'` to the
-failing callee (`generate`, `public_key`, `generate_salt`, `agree_key`, or `aes_gcm_encrypt`).
+`aes_gcm_encrypt` under reachability-guarded call hypotheses. On `Ok (spk, salt, iv, ct, tag)`,
+pins every output component to the exact callee outputs and guarantees the five length bounds.
+On `Err e'`, traces `root e'` to the first failing callee in execution order.
 Intent: ec_crypto.rs:78-97. -/
 @[step]
 theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -463,21 +461,36 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
     (h_gen : ∃ r, generate = ok r ∧ ∀ e, r = .Err e → walks e)
     (h_pk : ∀ k, generate = ok (.Ok k) →
       ∃ r, public_key k = ok r ∧ ∀ e, r = .Err e → walks e)
-    (h_salt : ∃ r, keystore2_crypto.generate_salt = ok r)
+    (h_salt : ∀ k spk, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      ∃ r, keystore2_crypto.generate_salt = ok r)
     (h_agree : ∀ k spk salt, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
       keystore2_crypto.generate_salt = ok (.Ok salt) →
       ∃ r, agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
         (alloc.vec.Vec.deref spk) recipient_public_key
         keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
         ∀ e, r = .Err e → walks e)
-    (h_aes : ∀ key, ∃ ks r,
-      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
+    (h_aes : ∀ k spk salt key, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      keystore2_crypto.generate_salt = ok (.Ok salt) →
+      agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+        (alloc.vec.Vec.deref spk) recipient_public_key
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) →
+      ∃ ks r,
+        zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
     encrypt_message recipient_public_key message
       ⦃ (result : core.result.Result
           (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
             alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8) anyhow.Error) =>
       match result with
       | .Ok (spk, salt, iv, ct, tag) =>
+        (∃ k key ks,
+          generate = ok (.Ok k) ∧
+          public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_encrypt message ks = ok (.Ok (ct, iv, tag))) ∧
         1 ≤ spk.val.length ∧ spk.val.length ≤ 133 ∧
         salt.val.length = 16 ∧
         iv.val.length = 12 ∧
@@ -486,14 +499,21 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
       | .Err e' =>
         (∃ e, generate = ok (.Err e) ∧ root e' = root e) ∨
         (∃ k e, generate = ok (.Ok k) ∧ public_key k = ok (.Err e) ∧ root e' = root e) ∨
-        (∃ ce, keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
+        (∃ k spk ce, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
         (∃ k spk salt e, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
           keystore2_crypto.generate_salt = ok (.Ok salt) ∧
           agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
             (alloc.vec.Vec.deref spk) recipient_public_key
             keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
           root e' = root e) ∨
-        (∃ ks ce, keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
+        (∃ k spk salt key ks ce, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
           root e' = ErrRoot.crypto ce) ⦄ := by
   unfold encrypt_message
   obtain ⟨r0, hr0, hw0⟩ := h_gen
@@ -511,7 +531,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
     subst hcf
     step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
     subst hres
-    step*
+    exact Or.inl ⟨e, hr0, hroot⟩
   | Ok k =>
     step with of_eq_ok (h_c82.1 (Or.inl rfl) k s1) as ⟨r1, hr1⟩
     subst hr1
@@ -534,7 +554,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
       subst hcf1
       step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
       subst hres
-      step*
+      exact Or.inr (Or.inl ⟨k, e, hr0, hr2, hroot⟩)
     | Ok spk =>
       step with of_eq_ok (h_c83.1 (Or.inl rfl) spk s3) as ⟨r3, hr3⟩
       subst hr3
@@ -542,7 +562,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
           core.result.Result (alloc.vec.Vec Std.U8) anyhow.Error) = ok (.Continue spk) := rfl
       step with of_eq_ok hbr1 as ⟨cf1, hcf1⟩
       subst hcf1
-      obtain ⟨r4, hr4⟩ := h_salt
+      obtain ⟨r4, hr4⟩ := h_salt k spk hr0 hr2
       step with of_eq_ok hr4 as ⟨r4', hr4'⟩
       subst hr4'
       step*
@@ -558,7 +578,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
         subst hcf2
         step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
         subst hres
-        step*
+        exact Or.inr (Or.inr (Or.inl ⟨k, spk, ce, hr0, hr2, hr4, hroot⟩))
       | Ok salt =>
         step with of_eq_ok (h_c84.1 salt s5) as ⟨r5, hr5⟩
         subst hr5
@@ -582,7 +602,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
           subst hcf3
           step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
           subst hres
-          step*
+          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨k, spk, salt, e, hr0, hr2, hr4, hr6, hroot⟩)))
         | Ok key =>
           step with of_eq_ok (h_c93.1 (Or.inl rfl) key s9) as ⟨r7, hr7⟩
           subst hr7
@@ -591,7 +611,7 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
               ok (.Continue key) := rfl
           step with of_eq_ok hbr3 as ⟨cf3, hcf3⟩
           subst hcf3
-          obtain ⟨ks_0, r8_0, hks, hr8⟩ := h_aes key
+          obtain ⟨ks_0, r8_0, hks, hr8⟩ := h_aes k spk salt key hr0 hr2 hr4 hr6
           step with of_eq_ok hks as ⟨ks, hs10⟩
           subst hs10
           step with of_eq_ok hr8 as ⟨r8, hr8'⟩
@@ -610,7 +630,8 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
             subst hcf4
             step with of_eq_ok (enc_from_residual_err e') as ⟨res, hres⟩
             subst hres
-            step*
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨k, spk, salt, key, ks, ce, hr0, hr2, hr4, hr6, hks, hr8, hroot⟩)))
           | Ok enc =>
             rcases enc with ⟨ct, iv, tag⟩
             step with of_eq_ok (h_c95.1 (ct, iv, tag) s12) as ⟨r9, hr9⟩
@@ -621,9 +642,10 @@ theorem encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Erro
                   anyhow.Error) = ok (.Continue (ct, iv, tag)) := rfl
             step with of_eq_ok hbr4 as ⟨cf4, hcf4⟩
             subst hcf4
-            step*
             obtain ⟨hpk_lo, hpk_hi⟩ := public_key_ok_length_of_result root h_c84 h_oct k spk hr2
             obtain ⟨hct, hiv, htag⟩ := h_aes_len message ks ct iv tag hr8
-            exact ⟨hpk_lo, hpk_hi, h_salt_len salt hr4, hiv, htag, hct⟩
+            step*
+            exact ⟨⟨k, key, ks, hr0, hr2, hr4, hr6, hks, hr8⟩,
+              hpk_lo, hpk_hi, h_salt_len salt hr4, hiv, htag, hct⟩
 
 end keystore2.ec_crypto.ECDHPrivateKey

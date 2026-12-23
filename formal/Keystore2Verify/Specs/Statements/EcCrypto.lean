@@ -1392,28 +1392,116 @@ recall agree_key_spec (root : anyhow.Error → ErrRoot)
     (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
     (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
     (h_len : KeystoreCryptoHkdfExpandSpec)
-    (h_deref : TotalAssumption zvecDeref)
-    (h_ext : Total2Assumption keystore2_crypto.hkdf_extract)
-    (h_oct : TotalAssumption keystore2_crypto.ec_point_oct_to_point)
-    (h_gp : TotalAssumption keystore2_crypto.OwnedECPoint.get_point)
     (self : ec_crypto.ECDHPrivateKey)
     (salt other_public_key sender_public_key recipient_public_key : Slice Std.U8)
     (version : keystore2_crypto.EcdhComputeKeyVersion)
-    (h_ecdh : ∀ eps, ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r)
-    (h_exp : ∀ prk, ∃ r,
-      keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo = ok r) :
+    (h_ext1 : ∃ r, keystore2_crypto.hkdf_extract sender_public_key salt = ok r)
+    (h_d1 : ∀ k1, keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      ∃ s1, zvecDeref k1 = ok s1)
+    (h_ext2 : ∀ k1 s1, keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      ∃ r, keystore2_crypto.hkdf_extract recipient_public_key s1 = ok r)
+    (h_oct : ∀ k1 s1 k2, keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      ∃ r, keystore2_crypto.ec_point_oct_to_point other_public_key = ok r)
+    (h_gp : ∀ k1 s1 k2 pt, keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) →
+      ∃ eps, keystore2_crypto.OwnedECPoint.get_point pt = ok eps)
+    (h_ecdh : ∀ k1 s1 k2 pt eps,
+      keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) →
+      keystore2_crypto.OwnedECPoint.get_point pt = ok eps →
+      ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r)
+    (h_dsec : ∀ k1 s1 k2 pt eps sec,
+      keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) →
+      keystore2_crypto.OwnedECPoint.get_point pt = ok eps →
+      keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) →
+      ∃ ss s2, zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2)
+    (h_ext3 : ∀ k1 s1 k2 pt eps sec ss s2,
+      keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) →
+      keystore2_crypto.OwnedECPoint.get_point pt = ok eps →
+      keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) →
+      zvecDeref sec = ok ss → zvecDeref k2 = ok s2 →
+      ∃ r, keystore2_crypto.hkdf_extract ss s2 = ok r)
+    (h_exp : ∀ k1 s1 k2 pt eps sec ss s2 prk,
+      keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) →
+      zvecDeref k1 = ok s1 →
+      keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) →
+      keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) →
+      keystore2_crypto.OwnedECPoint.get_point pt = ok eps →
+      keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) →
+      zvecDeref sec = ok ss → zvecDeref k2 = ok s2 →
+      keystore2_crypto.hkdf_extract ss s2 = ok (.Ok prk) →
+      ∃ s3 r, zvecDeref prk = ok s3 ∧
+        keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH s3 aesKeyInfo = ok r) :
     agree_key self salt other_public_key sender_public_key recipient_public_key version
       ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
       match result with
       | .Ok key =>
+        (∃ k1 s1 k2 pt eps sec ss s2 prk s3,
+          keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+          zvecDeref k1 = ok s1 ∧
+          keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) ∧
+          keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) ∧
+          keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
+          keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
+          zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
+          keystore2_crypto.hkdf_extract ss s2 = ok (.Ok prk) ∧
+          zvecDeref prk = ok s3 ∧
+          keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH s3 aesKeyInfo =
+            ok (.Ok key)) ∧
         ∃ s, zvecDeref key = ok s ∧ s.length = 32
       | .Err e' =>
         ∃ ce, root e' = ErrRoot.crypto ce ∧
-          ((∃ a b, keystore2_crypto.hkdf_extract a b = ok (.Err ce)) ∨
-           keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Err ce) ∨
-           (∃ eps, keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
-           (∃ prk, keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo =
-             ok (.Err ce))) ⦄
+          (keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Err ce) ∨
+           (∃ k1 s1,
+             keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+             zvecDeref k1 = ok s1 ∧
+             keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Err ce)) ∨
+           (∃ k1 s1 k2,
+             keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+             zvecDeref k1 = ok s1 ∧
+             keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) ∧
+             keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Err ce)) ∨
+           (∃ k1 s1 k2 pt eps,
+             keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+             zvecDeref k1 = ok s1 ∧
+             keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) ∧
+             keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) ∧
+             keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
+             keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
+           (∃ k1 s1 k2 pt eps sec ss s2,
+             keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+             zvecDeref k1 = ok s1 ∧
+             keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) ∧
+             keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) ∧
+             keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
+             keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
+             zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
+             keystore2_crypto.hkdf_extract ss s2 = ok (.Err ce)) ∨
+           (∃ k1 s1 k2 pt eps sec ss s2 prk s3,
+             keystore2_crypto.hkdf_extract sender_public_key salt = ok (.Ok k1) ∧
+             zvecDeref k1 = ok s1 ∧
+             keystore2_crypto.hkdf_extract recipient_public_key s1 = ok (.Ok k2) ∧
+             keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Ok pt) ∧
+             keystore2_crypto.OwnedECPoint.get_point pt = ok eps ∧
+             keystore2_crypto.ecdh_compute_key eps self version = ok (.Ok sec) ∧
+             zvecDeref sec = ok ss ∧ zvecDeref k2 = ok s2 ∧
+             keystore2_crypto.hkdf_extract ss s2 = ok (.Ok prk) ∧
+             zvecDeref prk = ok s3 ∧
+             keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH s3 aesKeyInfo =
+               ok (.Err ce))) ⦄
 
 /-- info: 'keystore2.ec_crypto.ECDHPrivateKey.agree_key_spec' depends on axioms:
 [propext,
@@ -1458,21 +1546,36 @@ recall encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error
     (h_gen : ∃ r, generate = ok r ∧ ∀ e, r = .Err e → walks e)
     (h_pk : ∀ k, generate = ok (.Ok k) →
       ∃ r, public_key k = ok r ∧ ∀ e, r = .Err e → walks e)
-    (h_salt : ∃ r, keystore2_crypto.generate_salt = ok r)
+    (h_salt : ∀ k spk, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      ∃ r, keystore2_crypto.generate_salt = ok r)
     (h_agree : ∀ k spk salt, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
       keystore2_crypto.generate_salt = ok (.Ok salt) →
       ∃ r, agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
         (alloc.vec.Vec.deref spk) recipient_public_key
         keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
         ∀ e, r = .Err e → walks e)
-    (h_aes : ∀ key, ∃ ks r,
-      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
+    (h_aes : ∀ k spk salt key, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      keystore2_crypto.generate_salt = ok (.Ok salt) →
+      agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+        (alloc.vec.Vec.deref spk) recipient_public_key
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) →
+      ∃ ks r,
+        zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
     encrypt_message recipient_public_key message
       ⦃ (result : core.result.Result
           (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
             alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8) anyhow.Error) =>
       match result with
       | .Ok (spk, salt, iv, ct, tag) =>
+        (∃ k key ks,
+          generate = ok (.Ok k) ∧
+          public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_encrypt message ks = ok (.Ok (ct, iv, tag))) ∧
         1 ≤ spk.val.length ∧ spk.val.length ≤ 133 ∧
         salt.val.length = 16 ∧
         iv.val.length = 12 ∧
@@ -1481,14 +1584,21 @@ recall encrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error
       | .Err e' =>
         (∃ e, generate = ok (.Err e) ∧ root e' = root e) ∨
         (∃ k e, generate = ok (.Ok k) ∧ public_key k = ok (.Err e) ∧ root e' = root e) ∨
-        (∃ ce, keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
+        (∃ k spk ce, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
         (∃ k spk salt e, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
           keystore2_crypto.generate_salt = ok (.Ok salt) ∧
           agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
             (alloc.vec.Vec.deref spk) recipient_public_key
             keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
           root e' = root e) ∨
-        (∃ ks ce, keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
+        (∃ k spk salt key ks ce, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
           root e' = ErrRoot.crypto ce) ⦄
 
 /-- info: 'keystore2.ec_crypto.ECDHPrivateKey.encrypt_message_spec' depends on axioms:
@@ -1539,16 +1649,48 @@ recall decrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error
       ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
         keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
         ∀ e, r = .Err e → walks e)
-    (h_agree_leg : ∀ rpk, public_key self = ok (.Ok rpk) →
+    (h_dec_cur : ∀ rpk key, public_key self = ok (.Ok rpk) →
+      agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) →
+      ∃ ks r, zvecDeref key = ok ks ∧
+        keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok r)
+    (h_agree_leg : ∀ rpk key ks e1, public_key self = ok (.Ok rpk) →
+      agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) →
+      zvecDeref key = ok ks →
+      keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err e1) →
       ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
         keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok r ∧
         ∀ e, r = .Err e → walks e)
-    (h_dec : ∀ key, ∃ ks r,
-      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok r) :
+    (h_dec_leg : ∀ rpk key ks e1 key2, public_key self = ok (.Ok rpk) →
+      agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) →
+      zvecDeref key = ok ks →
+      keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err e1) →
+      agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Ok key2) →
+      ∃ ks2 r, zvecDeref key2 = ok ks2 ∧
+        keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks2 = ok r) :
     decrypt_message self sender_public_key salt iv ciphertext tag
       ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
       match result with
       | .Ok p =>
+        ((∃ rpk key ks,
+            public_key self = ok (.Ok rpk) ∧
+            agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+              keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+            zvecDeref key = ok ks ∧
+            keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Ok p)) ∨
+          (∃ rpk key ks e1 key2 ks2,
+            public_key self = ok (.Ok rpk) ∧
+            agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+              keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+            zvecDeref key = ok ks ∧
+            keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err e1) ∧
+            agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+              keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Ok key2) ∧
+            zvecDeref key2 = ok ks2 ∧
+            keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks2 = ok (.Ok p))) ∧
         ∃ s, zvecDeref p = ok s ∧ s.length = ciphertext.length
       | .Err e' =>
         public_key self = ok (.Err e') ∨
@@ -1556,11 +1698,23 @@ recall decrypt_message_spec (walks : anyhow.Error → Prop) (root : anyhow.Error
           agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
             keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
           root e' = root e) ∨
-        (∃ rpk e, public_key self = ok (.Ok rpk) ∧
+        (∃ rpk key ks e1 e, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err e1) ∧
           agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
             keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Err e) ∧
           root e' = root e) ∨
-        (∃ ks ce, keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err ce) ∧
+        (∃ rpk key ks e1 key2 ks2 ce, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Ok key) ∧
+          zvecDeref key = ok ks ∧
+          keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err e1) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Ok key2) ∧
+          zvecDeref key2 = ok ks2 ∧
+          keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks2 = ok (.Err ce) ∧
           root e' = ErrRoot.crypto ce) ⦄
 
 /-- info: 'keystore2.ec_crypto.ECDHPrivateKey.decrypt_message_spec' depends on axioms:

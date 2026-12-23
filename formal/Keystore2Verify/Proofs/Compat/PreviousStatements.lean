@@ -13,6 +13,9 @@ import Keystore2Verify.Proofs.LegacyBlob.BlobEq
 import Keystore2Verify.Proofs.LegacyBlob.MoveKeystoreFileIfExists
 import Keystore2Verify.Proofs.LegacyBlob.LegacyKeyCharacteristics
 import Keystore2Verify.Proofs.LegacyImporter.AugmentLegacyCharacteristics
+import Keystore2Verify.Proofs.EcCrypto.AgreeKey
+import Keystore2Verify.Proofs.EcCrypto.EncryptMessage
+import Keystore2Verify.Proofs.EcCrypto.DecryptMessage
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -411,5 +414,191 @@ theorem augment_legacy_characteristics_spec_prev
     eqv hany from_km legacy (fun y x _ => heq y.value x.value) hL
 
 end LegacyKeyCharacteristicsAndAugment
+
+section EcCrypto
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.EcCrypto
+open Keystore2Verify.SpecStyle
+open keystore2.ec_crypto.ECDHPrivateKey
+
+/-- Previous specification of `agree_key_spec` derived from the strengthened spec. -/
+theorem agree_key_spec_prev (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_hz : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_hp : CryptoCtxSpec root keystore2_crypto.OwnedECPoint)
+    (h_len : KeystoreCryptoHkdfExpandSpec)
+    (h_deref : TotalAssumption zvecDeref)
+    (h_ext : Total2Assumption keystore2_crypto.hkdf_extract)
+    (h_oct : TotalAssumption keystore2_crypto.ec_point_oct_to_point)
+    (h_gp : TotalAssumption keystore2_crypto.OwnedECPoint.get_point)
+    (self : ec_crypto.ECDHPrivateKey)
+    (salt other_public_key sender_public_key recipient_public_key : Slice Std.U8)
+    (version : keystore2_crypto.EcdhComputeKeyVersion)
+    (h_ecdh : ∀ eps, ∃ r, keystore2_crypto.ecdh_compute_key eps self version = ok r)
+    (h_exp : ∀ prk, ∃ r,
+      keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo = ok r) :
+    agree_key self salt other_public_key sender_public_key recipient_public_key version
+      ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match result with
+      | .Ok key =>
+        ∃ s, zvecDeref key = ok s ∧ s.length = 32
+      | .Err e' =>
+        ∃ ce, root e' = ErrRoot.crypto ce ∧
+          ((∃ a b, keystore2_crypto.hkdf_extract a b = ok (.Err ce)) ∨
+           keystore2_crypto.ec_point_oct_to_point other_public_key = ok (.Err ce) ∨
+           (∃ eps, keystore2_crypto.ecdh_compute_key eps self version = ok (.Err ce)) ∨
+           (∃ prk, keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH prk aesKeyInfo =
+             ok (.Err ce))) ⦄ := by
+  refine WP.spec_mono (agree_key_spec root h_args h_fmt h_hz h_hp h_len
+    self salt other_public_key sender_public_key recipient_public_key version
+    (h_ext sender_public_key salt)
+    (fun k1 _ => h_deref k1)
+    (fun _ s1 _ _ => h_ext recipient_public_key s1)
+    (fun _ _ _ _ _ _ => h_oct other_public_key)
+    (fun _ _ _ pt _ _ _ _ => h_gp pt)
+    (fun _ _ _ _ eps _ _ _ _ _ => h_ecdh eps)
+    (fun _ _ k2 _ _ sec _ _ _ _ _ _ =>
+      let ⟨ss, hss⟩ := h_deref sec; let ⟨s2, hs2⟩ := h_deref k2; ⟨ss, s2, hss, hs2⟩)
+    (fun _ _ _ _ _ _ ss s2 _ _ _ _ _ _ _ _ => h_ext ss s2)
+    (fun _ _ _ _ _ _ _ _ prk _ _ _ _ _ _ _ _ _ =>
+      let ⟨s3, hs3⟩ := h_deref prk; let ⟨r, hr⟩ := h_exp s3; ⟨s3, r, hs3, hr⟩)) ?_
+  intro result hres
+  cases result with
+  | Ok _ => exact hres.2
+  | Err _ =>
+    obtain ⟨ce, hroot, hcases⟩ := hres
+    refine ⟨ce, hroot, ?_⟩
+    rcases hcases with
+      h1 | ⟨_, s1, _, _, h2⟩ | ⟨_, _, _, _, _, _, h3⟩ |
+      ⟨_, _, _, _, eps, _, _, _, _, _, h4⟩ |
+      ⟨_, _, _, _, _, _, ss, s2, _, _, _, _, _, _, _, _, h5⟩ |
+      ⟨_, _, _, _, _, _, _, _, _, s3, _, _, _, _, _, _, _, _, _, _, h6⟩
+    · exact Or.inl ⟨sender_public_key, salt, h1⟩
+    · exact Or.inl ⟨recipient_public_key, s1, h2⟩
+    · exact Or.inr (Or.inl h3)
+    · exact Or.inr (Or.inr (Or.inl ⟨eps, h4⟩))
+    · exact Or.inl ⟨ss, s2, h5⟩
+    · exact Or.inr (Or.inr (Or.inr ⟨s3, h6⟩))
+
+/-- Previous specification of `encrypt_message_spec` derived from the strengthened spec. -/
+theorem encrypt_message_spec_prev (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_c82 : ExternalsMore.AnyWalkedCtxSpec walks root ec_crypto.ECDHPrivateKey)
+    (h_c83 : ExternalsMore.AnyWalkedCtxSpec walks root (alloc.vec.Vec Std.U8))
+    (h_c84 : CryptoCtxSpec root (alloc.vec.Vec Std.U8))
+    (h_c93 : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
+    (h_c95 : CryptoCtxSpec root
+      (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8))
+    (h_oct : EcPointPointToOctSpec)
+    (h_salt_len : KeystoreCryptoGenerateSaltSpec)
+    (h_aes_len : AesGcmEncryptSpec)
+    (recipient_public_key message : Slice Std.U8)
+    (h_gen : ∃ r, generate = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_pk : ∀ k, generate = ok (.Ok k) →
+      ∃ r, public_key k = ok r ∧ ∀ e, r = .Err e → walks e)
+    (h_salt : ∃ r, keystore2_crypto.generate_salt = ok r)
+    (h_agree : ∀ k spk salt, generate = ok (.Ok k) → public_key k = ok (.Ok spk) →
+      keystore2_crypto.generate_salt = ok (.Ok salt) →
+      ∃ r, agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+        (alloc.vec.Vec.deref spk) recipient_public_key
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_aes : ∀ key, ∃ ks r,
+      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_encrypt message ks = ok r) :
+    encrypt_message recipient_public_key message
+      ⦃ (result : core.result.Result
+          (alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8 ×
+            alloc.vec.Vec Std.U8 × alloc.vec.Vec Std.U8) anyhow.Error) =>
+      match result with
+      | .Ok (spk, salt, iv, ct, tag) =>
+        1 ≤ spk.val.length ∧ spk.val.length ≤ 133 ∧
+        salt.val.length = 16 ∧
+        iv.val.length = 12 ∧
+        tag.val.length = 16 ∧
+        ct.val.length = message.length
+      | .Err e' =>
+        (∃ e, generate = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ k e, generate = ok (.Ok k) ∧ public_key k = ok (.Err e) ∧ root e' = root e) ∨
+        (∃ ce, keystore2_crypto.generate_salt = ok (.Err ce) ∧ root e' = ErrRoot.crypto ce) ∨
+        (∃ k spk salt e, generate = ok (.Ok k) ∧ public_key k = ok (.Ok spk) ∧
+          keystore2_crypto.generate_salt = ok (.Ok salt) ∧
+          agree_key k (alloc.vec.Vec.deref salt) recipient_public_key
+            (alloc.vec.Vec.deref spk) recipient_public_key
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ ks ce, keystore2_crypto.aes_gcm_encrypt message ks = ok (.Err ce) ∧
+          root e' = ErrRoot.crypto ce) ⦄ := by
+  refine WP.spec_mono (encrypt_message_spec walks root h_args h_fmt
+    h_c82 h_c83 h_c84 h_c93 h_c95 h_oct h_salt_len h_aes_len recipient_public_key message
+    h_gen h_pk (fun _ _ _ _ => h_salt) h_agree (fun _ _ _ key _ _ _ _ => h_aes key)) ?_
+  intro result hres
+  cases result with
+  | Ok _ => exact hres.2
+  | Err _ =>
+    rcases hres with
+      h1 | h2 | ⟨_, _, ce, _, _, hs, hr⟩ | h4 | ⟨_, _, _, _, ks, ce, _, _, _, _, _, he, hr⟩
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl h2)
+    · exact Or.inr (Or.inr (Or.inl ⟨ce, hs, hr⟩))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨ks, ce, he, hr⟩)))
+
+/-- Previous specification of `decrypt_message_spec` derived from the strengthened spec. -/
+theorem decrypt_message_spec_prev (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_c : ExternalsMore.AnyWalkedCtxSpec walks root keystore2_crypto.zvec.ZVec)
+    (h_c131 : CryptoCtxSpec root keystore2_crypto.zvec.ZVec)
+    (h_len : AesGcmDecryptSpec)
+    (self : ec_crypto.ECDHPrivateKey)
+    (sender_public_key salt iv ciphertext tag : Slice Std.U8)
+    (h_pk : ∃ r, public_key self = ok r)
+    (h_agree_cur : ∀ rpk, public_key self = ok (.Ok rpk) →
+      ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.Current = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_agree_leg : ∀ rpk, public_key self = ok (.Ok rpk) →
+      ∃ r, agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+        keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok r ∧
+        ∀ e, r = .Err e → walks e)
+    (h_dec : ∀ key, ∃ ks r,
+      zvecDeref key = ok ks ∧ keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok r) :
+    decrypt_message self sender_public_key salt iv ciphertext tag
+      ⦃ (result : core.result.Result keystore2_crypto.zvec.ZVec anyhow.Error) =>
+      match result with
+      | .Ok p =>
+        ∃ s, zvecDeref p = ok s ∧ s.length = ciphertext.length
+      | .Err e' =>
+        public_key self = ok (.Err e') ∨
+        (∃ rpk e, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.Current = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ rpk e, public_key self = ok (.Ok rpk) ∧
+          agree_key self salt sender_public_key sender_public_key (alloc.vec.Vec.deref rpk)
+            keystore2_crypto.EcdhComputeKeyVersion.LegacyTruncated = ok (.Err e) ∧
+          root e' = root e) ∨
+        (∃ ks ce, keystore2_crypto.aes_gcm_decrypt ciphertext iv tag ks = ok (.Err ce) ∧
+          root e' = ErrRoot.crypto ce) ⦄ := by
+  refine WP.spec_mono (decrypt_message_spec walks root h_args h_fmt h_c h_c131 h_len
+    self sender_public_key salt iv ciphertext tag
+    h_pk h_agree_cur (fun _ key _ _ => h_dec key)
+    (fun rpk _ _ _ hpk _ _ _ => h_agree_leg rpk hpk)
+    (fun _ _ _ _ key2 _ _ _ _ _ => h_dec key2)) ?_
+  intro result hres
+  cases result with
+  | Ok _ => exact hres.2
+  | Err _ =>
+    rcases hres with
+      h1 | h2 | ⟨rpk, _, _, _, e, hpk, _, _, _, ha2, hr⟩ |
+      ⟨_, _, _, _, _, ks2, ce, _, _, _, _, _, _, hd2, hr⟩
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl h2)
+    · exact Or.inr (Or.inr (Or.inl ⟨rpk, e, hpk, ha2, hr⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨ks2, ce, hd2, hr⟩))
+
+end EcCrypto
 
 end Keystore2Verify.Compat.PreviousStatements

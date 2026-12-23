@@ -15,6 +15,9 @@ import Keystore2Verify.Tests.LegacyKeyCharacteristicsEqGap
 import Keystore2Verify.Tests.LegacyKeyCharacteristicsCmpGap
 import Keystore2Verify.Tests.LegacyKeyCharacteristicsPartialCmpGap
 import Keystore2Verify.Tests.AugmentLegacyCharacteristicsGap
+import Keystore2Verify.Tests.EcCryptoAgreeKey
+import Keystore2Verify.Tests.EcCryptoEncryptMessage
+import Keystore2Verify.Tests.EcCryptoDecryptMessage
 
 /-!
 # Specification-tightening regression tests
