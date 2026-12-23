@@ -565,36 +565,41 @@ def LookupKeyContract (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries) (weak
     super_key.UserSuperKeys.unlocked_device_required_private kiEnts weakTo
     held live super_key.SuperKeyManager.lookup_key
 
-/-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key`
-(super_key.rs:754-793) (the shape of the contract, over function parameters), over the observation
-`view` of the fields of a super key and the function `create`. When
-`create(s, db, user, key_type, password, reencrypt_with)` returns, the manager is `s` unchanged
-(the function does not use it), and a returned key `k` has the algorithm of `key_type`, an
-identifier `DatabaseId(id)` (the id of the entry that `store_super_key` wrote) and
-`reencrypt_with`. The database part (the new key, its encryption with the password by
-`encrypt_with_password`, the public key in the metadata of an ECDH key, the write by
-`store_super_key`) is a boundary: the database that the call returns is not stated.
+/-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key` (record
+`ks2-ext-super-key-superkeymanager-create-super-key`), parameterised over the types of the
+manager, the database, the keys, the guard, the entry, and the errors. The call leaves the manager
+unchanged; on `Ok k`, `k` has the requested algorithm, a database identifier `id`, and the
+requested `reencrypt_with`, and any succeeding `load` on the returned database `db'` for
+`(kt, user)` returns `some (g, ke)` with `entryId ke = id`. Err outcomes and encrypted blob bytes
+remain outside the contract.
 Intent: the comment super_key.rs:776-777 (the new key is encrypted with a key derived from the
 password before it is stored) and the code super_key.rs:787-792 (the identifier is the id of the
 stored entry); the caller `get_or_create_super_key` (doc comment super_key.rs:795: the key is
 created when it does not exist).
 Domain: runs that return (Rust also calls it at super_key.rs:1145, in `initialize_user`, which
 the translation keeps opaque, so no translated call); call sites: super_key.rs:815. -/
-def CreateSuperKeyAssumption {S D K Err : Type} (view : K → SuperKeyFields K)
+def CreateSuperKeyAssumption {S D K G E Err : Type} (view : K → SuperKeyFields K)
+    (entryId : E → Std.I64)
+    (load : D → super_key.SuperKeyType → utils.AndroidUserId →
+      Result (core.result.Result (Option (G × E)) Err × D))
     (create : S → D → utils.AndroidUserId → super_key.SuperKeyType → keystore2_crypto.Password →
       Option K → Result (core.result.Result K Err × S × D)) : Prop :=
   ∀ s db user kt pw rw r s' db', create s db user kt pw rw = ok (r, s', db') →
     s' = s ∧ ∀ k, r = .Ok k → (view k).algorithm = kt.algorithm ∧
-      (∃ id, (view k).id = .DatabaseId id) ∧ (view k).reencryptWith = rw
+      (∃ id, (view k).id = .DatabaseId id ∧
+        ∀ r2 db2, load db' kt user = ok (r2, db2) →
+          ∀ opt, r2 = .Ok opt → ∃ g ke, opt = some (g, ke) ∧ entryId ke = id) ∧
+      (view k).reencryptWith = rw
 
 /-- Unproved assumption about keystore2 code: `SuperKeyManager::create_super_key` (record
 `ks2-ext-super-key-superkeymanager-create-super-key`), the contract `CreateSuperKeyAssumption` at
-the opaque function.
+the opaque function, pinning the stored entry on `db'` via `load_super_key`.
 Intent: super_key.rs:776-777, 787-792, 795.
 Domain: runs that return (Rust also calls it at super_key.rs:1145, in `initialize_user`, which
 the translation keeps opaque, so no translated call); call sites: super_key.rs:815. -/
 def CreateSuperKeyContract (view : SuperKeyArc → SuperKeyFields SuperKeyArc) : Prop :=
-  CreateSuperKeyAssumption view super_key.SuperKeyManager.create_super_key
+  CreateSuperKeyAssumption view database.KeyEntry.id database.KeystoreDB.load_super_key
+    super_key.SuperKeyManager.create_super_key
 
 /-- The drop of the key `rw` to re-encrypt with, which `get_or_create_super_key` owns and drops
 unused when it returns before the extraction and the creation, returns: if `rw` is `Some(k)`,
@@ -678,7 +683,7 @@ def ExistingSuperKeyLoaded (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
       reencrypt_with = ok (.Ok k) ∧
     view k = ⟨key_type.algorithm, .DatabaseId ke.id, reencrypt_with⟩
 
-/-- `load_super_key` gives no entry, and `create_super_key` gives `k`. -/
+/-- `load_super_key` gives no entry, and `create_super_key` gives `k` stored in `db1`. -/
 def NewSuperKeyCreated (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
     (self : super_key.SuperKeyManager) (db : database.KeystoreDB) (user : utils.AndroidUserId)
     (key_type : super_key.SuperKeyType) (password : keystore2_crypto.Password)
@@ -686,7 +691,10 @@ def NewSuperKeyCreated (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
   ∃ db0 self2, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db0) ∧
     super_key.SuperKeyManager.create_super_key self db0 user key_type password reencrypt_with =
       ok (.Ok k, self2, db1) ∧
-    (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
+    (view k).algorithm = key_type.algorithm ∧
+    (∃ id, (view k).id = .DatabaseId id ∧
+      ∀ r2 db2, database.KeystoreDB.load_super_key db1 key_type user = ok (r2, db2) →
+        ∀ opt, r2 = .Ok opt → ∃ g ke, opt = some (g, ke) ∧ ke.id = id) ∧
     (view k).reencryptWith = reencrypt_with
 
 /-- `load_super_key` fails, and `e` has the root cause of its error. -/

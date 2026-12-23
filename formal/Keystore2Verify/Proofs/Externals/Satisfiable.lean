@@ -2523,7 +2523,7 @@ new key with a database identifier; and the lookup returns the indexed key while
 it, and returns none after the last user reference disappears. -/
 theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     (gcmOpen : SuperKey.GcmOpenFn) :
-    ∃ (K S UK KI C V W R Err D : Type) (view : K → SuperKey.SuperKeyFields K)
+    ∃ (K S UK KI C V W R Err D G E : Type) (view : K → SuperKey.SuperKeyFields K)
       (material : K → List Std.U8) (walks : Err → Prop) (root : Err → ErrRoot)
       (userKeys : S → UK) (keyIndex : S → KI)
       (cache : S → C) (ukEnts : UK → List (utils.AndroidUserId × V)) (cred : V → Option K)
@@ -2531,6 +2531,9 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       (weak : S → utils.AndroidUserId → K → Nat) (drops : S → utils.AndroidUserId → K → Prop)
       (ops : super_key.SuperEncryptionAlgorithm → database.KeyEntry → keystore2_crypto.Password →
         Option K → Prop) (held live : S → Std.I64 → K → Prop)
+      (entryId : E → Std.I64)
+      (load : D → super_key.SuperKeyType → utils.AndroidUserId →
+        Result (core.result.Result (Option (G × E)) Err × D))
       (extract : super_key.SuperEncryptionAlgorithm → database.KeyEntry →
         keystore2_crypto.Password → Option K → Result (core.result.Result K Err))
       (install : S → utils.AndroidUserId → K → Result (core.result.Result Unit Err × S))
@@ -2540,27 +2543,38 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       SuperKey.ExtractSuperKeyAssumption view material walks root hkdf kdf gcmOpen ops extract ∧
       SuperKey.InstallCredentialKeyAssumption view walks root userKeys keyIndex cache ukEnts cred
         rest restEmpty kiEnts weakTo weak drops install ∧
-      SuperKey.CreateSuperKeyAssumption view create ∧
+      SuperKey.CreateSuperKeyAssumption view entryId load create ∧
       SuperKey.LookupKeyAssumption userKeys keyIndex ukEnts cred cred cred kiEnts weakTo held live
         lookup ∧
       (∀ alg entry pw rw, ∃ r, extract alg entry pw rw = ok r) ∧
       (∀ s db user kt pw rw, ∃ k s' db', create s db user kt pw rw = ok (.Ok k, s', db')) ∧
       (∀ s id, ∃ o, lookup s (.DatabaseId id) = ok (.Ok o)) := by
   classical
+  let DB := super_key.SuperKeyType → utils.AndroidUserId → Option Std.I64
+  let loadM : DB → super_key.SuperKeyType → utils.AndroidUserId →
+      Result (core.result.Result (Option (Unit × Std.I64)) ErrRoot × DB) :=
+    fun db kt u => ok (.Ok ((db kt u).map (fun id => ((), id))), db)
+  let createM : WState → DB → utils.AndroidUserId → super_key.SuperKeyType →
+      keystore2_crypto.Password → Option WKey →
+      Result (core.result.Result WKey ErrRoot × WState × DB) :=
+    fun s db user kt _ rw =>
+      ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw []), s,
+        fun kt' u' => if kt' = kt ∧ u' = user then some 0#i64 else db kt' u')
   let live := fun (s : WState) (_ : Std.I64) (k : WKey) =>
     ∃ user, (user, some k) ∈ s.1.val
   let indexed := fun (s : WState) (id : Std.I64) (k : WKey) =>
     (id, k) ∈ s.2.val ∧ live s id k
   refine ⟨WKey, WState, WMap utils.AndroidUserId (Option WKey), WMap Std.I64 WKey, Unit,
-    Option WKey, WKey, Unit, ErrRoot, Unit, WKey.fields, WKey.material, fun _ => True, id,
+    Option WKey, WKey, Unit, ErrRoot, DB, Unit, Std.I64, WKey.fields, WKey.material,
+    fun _ => True, id,
     Prod.fst, Prod.snd, fun _ => (), Subtype.val, id, fun _ => (), (), Subtype.val,
     fun w k => w = k, fun _ _ _ => 0, fun _ _ _ => True, fun _ _ _ _ => True,
-    fun _ _ _ => False, live,
+    fun _ _ _ => False, live, id, loadM,
     extractModel hkdf kdf gcmOpen,
     fun s user k => match k.fields.id with
       | .DatabaseId id => ok (.Ok (), (s.1.set user (some k), s.2.set id k))
       | .BootLevel _ => ok (.Err (.ks Keystore2Verify.Permission.sysError), s),
-    fun s db _ kt _ rw => ok (.Ok (.mk kt.algorithm (.DatabaseId 0#i64) rw []), s, db),
+    createM,
     fun s ki => match ki with
       | .DatabaseId id =>
         ok (.Ok (if h : ∃ k, indexed s id k then some (Classical.choose h) else none))
@@ -2577,9 +2591,17 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
       · exact Or.inr ⟨fun old hold => h ⟨old, hold⟩, rfl⟩
     · exact ⟨_, by simp [hlv], trivial, rfl⟩
   · intro s db user kt pw rw r s' db' h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, -⟩ := h
-    exact ⟨rfl, fun k hk => by cases hk; exact ⟨rfl, ⟨_, rfl⟩, rfl⟩⟩
+    simp only [createM, Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨hr, hs, hdb⟩ := h
+    subst hr; subst hs; subst hdb
+    refine ⟨rfl, fun k hk => ?_⟩
+    cases hk
+    refine ⟨rfl, ⟨0#i64, rfl, ?_⟩, rfl⟩
+    intro r2 db2 hl opt hopt
+    simp only [loadM, Result.ok.injEq, Prod.mk.injEq, and_self, ↓reduceIte, Option.map_some] at hl
+    obtain ⟨rfl, -⟩ := hl
+    cases hopt
+    exact ⟨(), 0#i64, rfl, rfl⟩
   · intro s id r hr
     simp only [Result.ok.injEq] at hr
     subst hr

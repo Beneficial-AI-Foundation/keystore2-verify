@@ -22,6 +22,7 @@ import Keystore2Verify.Proofs.AuditLog.LogKeyImported
 import Keystore2Verify.Proofs.AuditLog.LogKeyDeleted
 import Keystore2Verify.Proofs.Service.ListEntries
 import Keystore2Verify.Proofs.Service.CountNumEntries
+import Keystore2Verify.Proofs.SuperKey.GetOrCreateSuperKey
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -860,5 +861,61 @@ theorem count_num_entries_closure_call_once_spec_prev
     (fun _ h => h.2.2.1 e herr hwe)
 
 end ServiceCountNumEntriesClosure
+
+section SuperKeyGetOrCreate
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
+
+open keystore2.super_key.SuperKeyManager in
+/-- Previous postcondition of `get_or_create_super_key_spec` (without the `load_super_key`
+post-state clause on `db1`) derived from the strengthened `get_or_create_super_key_spec`. -/
+theorem get_or_create_super_key_spec_prev (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (view : SuperKeyArc → SuperKeyFields SuperKeyArc)
+    (material : SuperKeyArc → List Std.U8) (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn)
+    (ops : ExtractOps) (dropsGuard : database.KeyIdGuard → Prop) (dropsRw : SuperKeyArc → Prop)
+    (self : super_key.SuperKeyManager) (db : database.KeystoreDB) (user : utils.AndroidUserId)
+    (key_type : super_key.SuperKeyType) (password : keystore2_crypto.Password)
+    (reencrypt_with : Option SuperKeyArc)
+    (hload : database.KeystoreDB.load_super_key db key_type user ⦃ fun _ => True ⦄)
+    (hrw : ∀ x db1, database.KeystoreDB.load_super_key db key_type user = ok (.Err x, db1) →
+      ReencryptDropReturns dropsRw reencrypt_with)
+    (hext : ∀ g ke db1,
+      database.KeystoreDB.load_super_key db key_type user = ok (.Ok (some (g, ke)), db1) →
+      ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops ∧ dropsGuard g ∧
+      extract_super_key_from_key_entry key_type.algorithm ke password reencrypt_with
+        ⦃ fun _ => True ⦄)
+    (hcreate : ∀ db1, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db1) →
+      CreateSuperKeyContract view ∧
+      create_super_key self db1 user key_type password reencrypt_with ⦃ fun _ => True ⦄) :
+    get_or_create_super_key self db user key_type password reencrypt_with ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error),
+         (self1 : super_key.SuperKeyManager),
+         (db1 : database.KeystoreDB)) =>
+      self1 = self ∧
+      (match res with
+      | .Ok k =>
+          ExistingSuperKeyLoaded view db user key_type password reencrypt_with k db1 ∨
+          (∃ db0 self2, database.KeystoreDB.load_super_key db key_type user = ok (.Ok none, db0) ∧
+            create_super_key self db0 user key_type password reencrypt_with =
+              ok (.Ok k, self2, db1) ∧
+            (view k).algorithm = key_type.algorithm ∧ (∃ id, (view k).id = .DatabaseId id) ∧
+            (view k).reencryptWith = reencrypt_with)
+      | .Err e =>
+          SuperKeyLoadFailed root db user key_type e db1 ∨
+          ExistingSuperKeyExtractFailed root db user key_type password reencrypt_with e db1 ∨
+          NewSuperKeyCreateFailed root self db user key_type password reencrypt_with e db1) ⦄ := by
+  refine WP.spec_mono (get_or_create_super_key_spec root walks view material hkdf kdf gcmOpen
+    ops dropsGuard dropsRw self db user key_type password reencrypt_with
+    hload hrw hext hcreate) ?_
+  rintro ⟨res, self1, db1⟩ ⟨hself, hbody⟩
+  refine ⟨hself, ?_⟩
+  cases res with
+  | Ok k =>
+    rcases hbody with hEx | ⟨db0, self2, hld, hcr, halg, ⟨id, hid, _⟩, hrw'⟩
+    · exact Or.inl hEx
+    · exact Or.inr ⟨db0, self2, hld, hcr, halg, ⟨id, hid⟩, hrw'⟩
+  | Err _ => exact hbody
+
+end SuperKeyGetOrCreate
 
 end Keystore2Verify.Compat.PreviousStatements
