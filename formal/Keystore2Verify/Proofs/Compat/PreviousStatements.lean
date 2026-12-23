@@ -41,6 +41,7 @@ import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
 import Keystore2Verify.Proofs.Enforcements.EnforcementsDefault
 import Keystore2Verify.Proofs.MetricsStore.Default
 import Keystore2Verify.Proofs.Error.IntoBinder
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.Pragma
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1759,5 +1760,53 @@ theorem error_into_binder_spec_prev (walks : anyhow.Error → Prop) (root : anyh
   error.into_binder_spec walks root code sBytes cBytes hser hder hnew e hdrop hw h_cstring hcd
 
 end ErrorIntoBinder
+
+section DatabaseKeystoreDbPragma
+open Aeneas Aeneas.Std Result keystore2 keystore2.database.KeystoreDB
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
+
+/-- Previous statement of `keystore2.database.KeystoreDB.pragma_spec` (with the `PragmaRead`
+allowlist hypotheses `names`, `hread`, `hpn`), derived directly from the widened statement without
+unfolding `KeystoreDB::pragma`. -/
+theorem pragma_spec_prev (rootSql : rusqlite.error.Error → ErrRoot)
+    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
+    (self : database.KeystoreDB) («name» : Str) (pname : String) (sv : Str)
+    (stock : rusqlite.Connection → Prop)
+    (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
+    (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
+    (_hread : PragmaRead inst names) (_hpn : pname ∈ names)
+    (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
+    (hfmt : AllocFmtFormatSpec)
+    (hnm : ExternalsMore.utf8Bytes pname = «name».val)
+    (hsv : sv.val = ExternalsMore.utf8Bytes (pragmaSql pname))
+    (hq : QueryRowSpec stock foundS foundU noRows rootSql) (hconn : KeystoreConn stock self.conn)
+    (walksSql : rusqlite.error.Error → Prop)
+    (hctx : RusqliteCtxSpec walksSql rootSql root T)
+    (hfound : foundU self.conn sv ≠ none)
+    (hrow : ∀ row, foundU self.conn sv = some (.row row) →
+      pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+        row ⦃ (r : core.result.Result T rusqlite.error.Error) =>
+          ∀ x, r = .Err x → walksSql x ⦄)
+    (hnorow : foundU self.conn sv = some .noRow → walksSql noRows)
+    (hfail : ∀ x, foundU self.conn sv = some (.failed x) → walksSql x) :
+    pragma inst self «name» ⦃
+        ((res : core.result.Result T anyhow.Error), (db1 : database.KeystoreDB)) =>
+      db1 = self ∧
+      match res with
+      | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧
+          pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+            row = ok (.Ok v)
+      | .Err e =>
+          (∃ row x, foundU self.conn sv = some (.row row) ∧
+            pragma.closure.Insts.CoreOpsFunctionFnOnceTupleShared0RowResultTError.call_once inst ()
+              row = ok (.Err x) ∧
+            root e = rootSql x) ∨
+          (foundU self.conn sv = some .noRow ∧ root e = ErrRoot.other) ∨
+          (∃ x, foundU self.conn sv = some (.failed x) ∧ root e = rootSql x) ⦄ :=
+  pragma_spec rootSql root inst self «name» pname sv stock foundS foundU noRows
+    hto hpush hsd hfmt hnm hsv hq hconn walksSql hctx hfound hrow hnorow hfail
+
+end DatabaseKeystoreDbPragma
 
 end Keystore2Verify.Compat.PreviousStatements

@@ -343,39 +343,39 @@ def pragmaI32Names : List String :=
 def pragmaStringNames : List String := ["journal_mode"]
 
 /-- Assumption about an external function: `rusqlite::Connection::query_row` (record
-`ks2-ext-rusqlite-connection-query-row`) at the four row readers that keystore2 passes to it, with
-the observations `stock` (see `KeystoreConn`), `foundS` (queries with a slice of parameters) and
+`ks2-ext-rusqlite-connection-query-row`) at the row readers that keystore2 passes to it, with the
+observations `stock` (see `KeystoreConn`), `foundS` (queries with a slice of parameters) and
 `foundU` (queries with no parameters), each `none` when the work of the call outside the row reader
 does not return normally (see `QueryRowAssumption`), and the error `noRows`. The conjuncts are
 `QueryRowAssumption` at the extracted symbol and the reader of `get_key_km_uuid` (a `Uuid` from
-column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and of `pragma` at
-`i32` and at `String` (column 0), the two types that the callers of `pragma` read
-(maintenance.rs:486, 492). Each is stated only for what keystore2 passes at its call site:
+column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and of `pragma` for any
+`T` and `FromSql` instance `inst` (column 0, database.rs:3125-3130). Each is stated only for what
+keystore2 passes at its call site:
 * a connection of keystore2 (`KeystoreConn stock`): a callback registered on the connection or in
   the process can change what the query computes, wait, or call back into the connection while
   `rusqlite` holds it borrowed (a busy handler that runs `query_row` makes it panic before the
   reader runs); keystore2 registers none of these (its error log only writes to the system log);
 * the literal query text of the call site (`kmUuidSql`, `descriptorSql`), or for `pragma` the text
-  `PRAGMA persistent.{name}` for a name that its callers pass at that type (`pragmaI32Names`,
-  `pragmaStringNames`): these queries read one row of a table by its key, or the value of a PRAGMA,
-  and end; a query of another text can run forever (a recursive query that never gives a row), and
-  then the call gives none of the three outcomes (its observation is `none`);
+  `PRAGMA persistent.{nm}` for any `nm : String` (database.rs:3126-3128): `foundU` observes that
+  call's outcome (`row`, `noRow` for a mutating pragma such as `user_version = 11`, `failed` for a
+  parse or SQLite error, or `none` if the query does not return), without asserting SQLite
+  post-state on mutating pragmas;
 * for the first two, the parameters `params![key_id]` with one `i64` (`i64Params`): a parameter of
   another type, whose `to_sql` can fail or panic while the query binds it, is outside the domain.
 The error `noRows` has no source, so it is its own root cause, of class `other` for `rootSql`.
 A call that blocks forever (the end of the implicit read transaction when the rows are dropped,
 waiting on a file-system lock request that is never answered) does not return: its observation is
-`none`, and nothing is stated about it (idealisations I3, I7).
+`none`, and `QueryRowAssumption` states that `query_row` does not return `ok y` (idealisations
+I3, I7).
 Source: rusqlite 0.32.1, `src/lib.rs:696-704` (`prepare`, `check_no_tail`, then
 `Statement::query_row`), `src/statement.rs:373-380` (`query`, then
 `get_expected_row().and_then(f)`: the reader runs once, on the first row, and its result is
 returned), `src/row.rs:101-106` (`QueryReturnedNoRows` when the query gives no row), and
 `src/error.rs`, `Error::source` (`None` for `QueryReturnedNoRows`).
 Idealisation: allocation never fails; an external read is a function of its arguments.
-Domain: those four readers, each a closure that captures nothing, on a connection of keystore2,
-with the query text of the call site, the first two with one `i64` parameter, runs whose work
-outside the reader returns; call sites: database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048
-(`load_key_descriptor`), 3128 (`pragma`). -/
+Domain: those readers, each a closure that captures nothing, on a connection of keystore2, with the
+query text of the call site, the first two with one `i64` parameter; call sites:
+database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048 (`load_key_descriptor`), 3128 (`pragma`). -/
 def QueryRowSpec (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
     (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
@@ -390,18 +390,12 @@ def QueryRowSpec (stock : rusqlite.Connection → Prop)
     (fun c sql k => foundS c sql (i64Params k)) noRows
     (fun c sql k => rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
       descriptorRow c sql (i64Params k)) ∧
-  QueryRowAssumption (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)
-    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
-      ∃ nm ∈ pragmaI32Names, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
-    (fun c sql (_ : Unit) => foundU c sql) noRows
-    (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
-      (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
-  QueryRowAssumption (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
-    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
-      ∃ nm ∈ pragmaStringNames, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
-    (fun c sql (_ : Unit) => foundU c sql) noRows
-    (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
-      (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
+  ∀ {T : Type} (inst : rusqlite.types.from_sql.FromSql T),
+    QueryRowAssumption (pragmaRow inst)
+      (fun c sql (_ : Unit) => KeystoreConn stock c ∧
+        ∃ nm : String, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
+      (fun c sql (_ : Unit) => foundU c sql) noRows
+      (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams (pragmaRow inst))
 
 /-- The shape of an assumption about `OptionalExtension::optional`, over the error `noRows`: `Ok v`
 becomes `Ok (Some v)`, the error `noRows` becomes `Ok None`, and any other error stays the same

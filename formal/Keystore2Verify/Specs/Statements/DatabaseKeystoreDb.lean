@@ -3580,12 +3580,11 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreD
 open rusqlite.types.from_sql renaming FromSql → FromSqlTrait
 
 recall pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
+    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T)
     (self : database.KeystoreDB) («name» : Str) (pname : String) (sv : Str)
     (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
     (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
     (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
     (hfmt : AllocFmtFormatSpec)
     (hnm : ExternalsMore.utf8Bytes pname = «name».val)
