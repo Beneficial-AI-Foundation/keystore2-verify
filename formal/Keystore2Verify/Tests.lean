@@ -9,6 +9,7 @@ import Keystore2Verify.Tests.OperationDbGetInRange
 import Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewCertificate
 import Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey
 import Keystore2Verify.Tests.DatabaseKeystoreDb.GetStorageStat
+import Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionConnection
 import Keystore2Verify.Tests.BlobEqEqualFlags
 import Keystore2Verify.Tests.LegacyKeyCharacteristicsCloneGap
 import Keystore2Verify.Tests.LegacyKeyCharacteristicsEqGap

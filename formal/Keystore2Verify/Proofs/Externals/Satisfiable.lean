@@ -3951,6 +3951,7 @@ theorem path_assumptions_satisfiable :
   · intro s h
     exact ⟨Slice.from (utf8Bytes s) h, by simp [h], Slice.from_val _ _⟩
 
+open Classical in
 theorem transaction_assumptions_satisfiable (T F : Type)
     (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
       (core.result.Result (Bool × T) anyhow.Error))
@@ -3959,39 +3960,49 @@ theorem transaction_assumptions_satisfiable (T F : Type)
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (dropsTx : rusqlite.transaction.Transaction → Prop)
-    (stock : rusqlite.Connection → Prop) (root : anyhow.Error → ErrRoot) :
+    (stock : rusqlite.Connection → Prop) (root : anyhow.Error → ErrRoot)
+    (hbegin : ∀ self b tx, KeystoreConn stock self.conn → begin self b = .Ok tx →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+        ok self.conn) :
     (∃ isLocked, IsLockedErrorAssumption walks code isLocked) ∧
     ∃ wt, WithTransactionAssumption inst walks code begin commit drops dropsTx stock root wt ∧
       ∀ self b f, ((∃ e, begin self b = .Err e) ∨
-        (∃ tx r', begin self b = .Ok tx ∧ inst.call f tx = ok r')) →
+        (∃ tx r', begin self b = .Ok tx ∧
+          rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+            ok self.conn ∧
+          inst.call f tx = ok r')) →
         ∃ r self1, wt self b f = ok (r, self1) := by
   refine ⟨⟨fun e => ok (code e).isBusyOrLocked, fun _ _ => rfl⟩, ?_⟩
   refine ⟨fun self b f => match begin self b with
     | .Err e => ok (.Err e, self)
-    | .Ok tx => do
-      let r ← inst.call f tx
-      match r with
-      | .Err e => ok (.Err e, self)
-      | .Ok (_, v) => match commit inst f tx with
+    | .Ok tx => if rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+        ok self.conn then do
+        let r ← inst.call f tx
+        match r with
         | .Err e => ok (.Err e, self)
-        | .Ok () => ok (.Ok v, self), ?_, ?_⟩
-  · intro self b f _
+        | .Ok (_, v) => match commit inst f tx with
+          | .Err e => ok (.Err e, self)
+          | .Ok () => ok (.Ok v, self)
+      else fail .panic, ?_, ?_⟩
+  · intro self b f hconn
     have hco : ∀ r : core.result.Result T anyhow.Error, ContextOutcome root r r :=
       fun r => ⟨fun x h => h, fun e h => ⟨e, h, rfl⟩⟩
-    refine ⟨fun r0 h r self1 hwt => ?_, fun r self1 hwt => ?_,
-      fun tx err hb _ _ hc => by simp [hb, hc]⟩
+    refine ⟨fun tx hb => hbegin self b tx hconn hb, fun r0 h r self1 hwt => ?_,
+      fun r self1 hwt => ?_,
+      fun tx err hb _ _ hc => by simp [hb, hbegin self b tx hconn hb, hc]⟩
     · rcases h with ⟨e, hb, _, rfl⟩ |
-        ⟨tx, hb, _, ⟨e, hc, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
+        ⟨tx, hb, hd, _,
+          ⟨e, hc, _, rfl⟩ | ⟨g, v, hc, ⟨e, hcm, _, rfl⟩ | ⟨hcm, _, rfl⟩⟩⟩
       · simp only [hb, Result.ok.injEq, Prod.mk.injEq] at hwt
         obtain ⟨rfl, -⟩ := hwt
         exact hco _
-      · simp only [hb, hc, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+      · simp only [hb, hd, ↓reduceIte, hc, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
         obtain ⟨rfl, -⟩ := hwt
         exact hco _
-      · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+      · simp only [hb, hd, ↓reduceIte, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
         obtain ⟨rfl, -⟩ := hwt
         exact hco _
-      · simp only [hb, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
+      · simp only [hb, hd, ↓reduceIte, hc, hcm, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hwt
         obtain ⟨rfl, -⟩ := hwt
         exact hco _
     · suffices hs : self1 = self by subst hs; exact ⟨rfl, rfl⟩
@@ -4003,28 +4014,32 @@ theorem transaction_assumptions_satisfiable (T F : Type)
         rintro ⟨-, rfl⟩; rfl
       | Ok tx =>
         simp only
-        cases hc : inst.call f tx with
-        | ret r' =>
-          rcases r' with ⟨g, v⟩ | e
-          · cases hcm : commit inst f tx with
-            | Err e =>
-              simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+        by_cases hd :
+          rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx = ok self.conn
+        · rw [ite_eq_left hd]
+          cases hc : inst.call f tx with
+          | ret r' =>
+            rcases r' with ⟨g, v⟩ | e
+            · cases hcm : commit inst f tx with
+              | Err e =>
+                simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+                rintro ⟨-, rfl⟩; rfl
+              | Ok u =>
+                simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
+                rintro ⟨-, rfl⟩; rfl
+            · simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
               rintro ⟨-, rfl⟩; rfl
-            | Ok u =>
-              simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
-              rintro ⟨-, rfl⟩; rfl
-          · simp only [bind_ok, Result.ok.injEq, Prod.mk.injEq]
-            rintro ⟨-, rfl⟩; rfl
-        | vis i k => simp
-        | div => simp
+          | vis i k => simp
+          | div => simp
+        · rw [ite_eq_right hd]; simp
   · intro self b f h
-    rcases h with ⟨e, hb⟩ | ⟨tx, r', hb, hc⟩
+    rcases h with ⟨e, hb⟩ | ⟨tx, r', hb, hd, hc⟩
     · exact ⟨.Err e, self, by simp [hb]⟩
     · rcases r' with ⟨_, v⟩ | e
       · cases hcm : commit inst f tx with
-        | Err e => exact ⟨.Err e, self, by simp [hb, hc, hcm]⟩
-        | Ok u => exact ⟨.Ok v, self, by simp [hb, hc, hcm]⟩
-      · exact ⟨.Err e, self, by simp [hb, hc]⟩
+        | Err e => exact ⟨.Err e, self, by simp [hb, hd, hc, hcm]⟩
+        | Ok u => exact ⟨.Ok v, self, by simp [hb, hd, hc, hcm]⟩
+      · exact ⟨.Err e, self, by simp [hb, hd, hc]⟩
 
 /-- A run of `bind x (fun r => ok (r, d))` that returns gives back `d`. -/
 private theorem bind_pair_ok {α D : Type} {x : Result α} {d d1 : D} {r : α}

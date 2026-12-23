@@ -569,8 +569,8 @@ theorem load_key_descriptor_transaction (root : anyhow.Error → ErrRoot)
   | ret pair =>
     obtain ⟨r, db⟩ := pair
     change _ = ok (r, db) at ht
-    have hh := hc.1 r0 hfirst r db ht
-    have hd := hc.2.1 r db ht
+    have hh := hc.2.1 r0 hfirst r db ht
+    have hd := hc.2.2.1 r db ht
     cases r with
     | Ok value =>
       have hx := hctx.1 (Or.inl rfl) value message
@@ -656,8 +656,8 @@ theorem load_key_descriptor_spec (root : anyhow.Error → ErrRoot)
   step with Keystore2Verify.StepAdapters.spec_with_eq htx as ⟨r, self1, hteq, hwalk⟩
   step*
   have hc := hwt.2.2.2.1 self .Deferred key_id hconn
-  have hh := hc.1 r0 hfirst r self1 hteq
-  have hd := hc.2.1 r self1 hteq
+  have hh := hc.2.1 r0 hfirst r self1 hteq
+  have hd := hc.2.2.1 r self1 hteq
   cases r with
   | Ok value =>
     have hx : core.result.Result.Insts.AnyhowContext.context

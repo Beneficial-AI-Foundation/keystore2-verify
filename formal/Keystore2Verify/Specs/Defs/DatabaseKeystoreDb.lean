@@ -658,8 +658,10 @@ the transaction with `transaction_with_behavior`, with its context), `commit` (t
 `f` is the closure, with the instance `inst`. The cases:
 * starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not
   called;
-* it starts the transaction `tx`, the watch point and its drop return, and the closure, called once
-  on `tx`, returns a final error `e`: `r0 = Err e` (the transaction is dropped and rolled back);
+* it starts the transaction `tx` on the connection of `self` (`deref tx = ok self.conn`:
+  `transaction_with_behavior` is called on `self.conn`, database.rs:1584-1586), the watch point
+  and its drop return, and the closure, called once on `tx`, returns a final error `e`:
+  `r0 = Err e` (the transaction is dropped and rolled back);
 * the closure returns `Ok (g, v)` and the commit fails with a final error `e`: `r0 = Err e` (the
   `?` after the commit discards `v`, database.rs:1594);
 * the closure returns `Ok (g, v)`, the commit succeeds and the notification of the garbage
@@ -677,7 +679,9 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
     (self : database.KeystoreDB) (b : database.TransactionBehavior)
     (r0 : core.result.Result T anyhow.Error) : Prop :=
   (∃ e, begin self b = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
-  (∃ tx, begin self b = .Ok tx ∧ TxWatchReturns drops b ∧
+  (∃ tx, begin self b = .Ok tx ∧
+    rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx = ok self.conn ∧
+    TxWatchReturns drops b ∧
     ((∃ e, inst.call f tx = ok (.Err e) ∧ FinalError walks code e ∧ r0 = .Err e) ∨
      (∃ g v, inst.call f tx = ok (.Ok (g, v)) ∧
        ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
@@ -687,6 +691,10 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
 (database.rs:1576-1617), the invocation contract over the closure instance `inst`, the observations
 `walks`, `code`, `begin`, `commit`, `drops`, `dropsTx` and `stock`, the root classifier `root` and
 the function `wt`. For a database whose connection is one of keystore2 (`KeystoreConn stock`):
+* every transaction that `begin` returns is on the connection of `self`: its dereference to a
+  connection is `self.conn` (`with_transaction` starts it with
+  `self.conn.transaction_with_behavior`, database.rs:1584-1586), so a transaction of another
+  connection is excluded;
 * when the first attempt returns and is final with the result `r0` (`TxFirstAttempt`) and the call
   returns `r`, `r` is `r0` with a context added to an error (`ContextOutcome`): the closure ran at
   most once, only after the transaction started, an error of the closure or of the commit is
@@ -738,6 +746,9 @@ def WithTransactionAssumption {T F : Type}
     (wt : database.KeystoreDB → database.TransactionBehavior → F →
       Result ((core.result.Result T anyhow.Error) × database.KeystoreDB)) : Prop :=
   ∀ self b f, KeystoreConn stock self.conn →
+    (∀ tx, begin self b = .Ok tx →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+        ok self.conn) ∧
     (∀ r0, TxFirstAttempt walks code begin commit drops inst f self b r0 →
       ∀ r self1, wt self b f = ok (r, self1) → ContextOutcome root r0 r) ∧
     (∀ r self1, wt self b f = ok (r, self1) → DbFrame self self1) ∧
@@ -760,6 +771,8 @@ open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
 opaque function and the five transaction closures that keystore2 passes to it: those of
 `set_deleted_blob`, `store_new_key`, `store_new_certificate`, `load_key_descriptor`, and
 `unbind_key` at a permission callback that captures nothing (type `Unit`, as at service.rs:355).
+It includes the connection-identity clause of `WithTransactionAssumption`: a transaction that
+`begin` returns dereferences to `self.conn` (database.rs:1584-1586).
 Rust: a `loop` that starts a transaction, arms the watch point, calls `f(&tx)`, commits, and on an
 error asks `is_locked_error`, then sleeps and retries or returns the error with a context; on
 success it notifies the collector when the flag is `true` and returns the value.
