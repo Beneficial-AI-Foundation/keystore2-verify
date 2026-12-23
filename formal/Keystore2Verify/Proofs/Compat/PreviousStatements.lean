@@ -31,6 +31,9 @@ import Keystore2Verify.Proofs.LegacyBlob.MakeSuperKeyFilename
 import Keystore2Verify.Proofs.LegacyBlob.ListUser
 import Keystore2Verify.Proofs.LegacyBlob.RemoveUserDirIfEmpty
 import Keystore2Verify.Proofs.LegacyBlob.RemoveSuperKey
+import Keystore2Verify.Proofs.LegacyBlob.HasSuperKey
+import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
+import Keystore2Verify.Proofs.LegacyBlob.RemoveLegacyKeystoreEntry
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1364,5 +1367,129 @@ theorem remove_super_key_spec_prev (pview : std.path.Path → List Std.U8)
     exact hr2 hok q (by rw [hvq', hvpb'])
 
 end LegacyBlobPathHlen
+
+section LegacyBlobPathObs
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
+open std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError renaming
+  next → readDirNextFn
+open std.path.Path renaming is_file → pathIsFile, is_dir → pathIsDir
+
+/-- Previous `has_super_key_spec` (with `hlen` and byte-quantified `hf`) derived from the
+strengthened spec. -/
+theorem has_super_key_spec_prev (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
+    (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
+    legacy_blob.LegacyBlobLoader.has_super_key self user ⦃ (result : Bool) => result = b ⦄ := by
+  apply legacy_blob.LegacyBlobLoader.has_super_key_spec pview view hps self user b
+  intro pb p hpb hp
+  obtain ⟨pb', hpb', hvpb'⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (legacy_blob.LegacyBlobLoader.make_super_key_filename_spec pview view hps self user)
+  rw [hpb] at hpb'; cases Result.ok_injective hpb'
+  obtain ⟨p', hp', hvp'⟩ := hps.2.2.2.1 pb
+  rw [hp] at hp'; cases Result.ok_injective hp'
+  exact hf p (by rw [hvp', hvpb'])
+
+/-- Previous `is_empty_user_spec` (with `hlen` and byte-quantified `hdir`/`hrd`) derived from the
+strengthened spec. -/
+theorem is_empty_user_spec_prev (pview : std.path.Path → List Std.U8)
+    (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (_hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
+    (b : Bool) (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok b)
+    (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
+    (dropsDir : std.fs.ReadDir → Prop)
+    (hmsg : b = true → MessageSpecs)
+    (hctx : b = true → IoErrCtxSpec rootIo root std.fs.ReadDir)
+    (hrd : b = true → ∃ rd,
+      (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) ∧
+      (∀ dir, rd = .Ok dir → ∃ o dir', readDirNextFn dir = ok (o, dir') ∧ dropsDir dir') ∧
+      (∀ e, rd = .Err e →
+        (∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) ∧ ExternalsMore.IoRootSpec rootIo)) :
+    legacy_blob.LegacyBlobLoader.is_empty_user self user
+      ⦃ (result : core.result.Result Bool anyhow.Error) =>
+        match result with
+        | .Ok v => (b = false ∧ v = true) ∨
+            (b = true ∧ ∀ rd,
+              (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+              ∃ dir, rd = .Ok dir ∧ ∀ o dir', readDirNextFn dir = ok (o, dir') → v = o.isNone)
+        | .Err e' => b = true ∧ root e' = ErrRoot.other ∧ ∀ rd,
+            (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+            ∃ e, rd = .Err e ⦄ := by
+  have hmk_view : ∀ pb, legacy_blob.LegacyBlobLoader.make_user_path_name self user = ok pb →
+      view pb = userDirBytes (view self.path) user := by
+    intro pb hpb
+    obtain ⟨pb', hpb', hv⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (legacy_blob.LegacyBlobLoader.make_user_path_name_spec pview view hps self user)
+    rw [hpb] at hpb'; cases Result.ok_injective hpb'; exact hv
+  have hspec := legacy_blob.LegacyBlobLoader.is_empty_user_spec pview view hps self user b
+    (fun pb p hpb hp => by
+      obtain ⟨p', hp', hvp'⟩ := hps.2.2.2.2.1 pb
+      rw [hp] at hp'; cases Result.ok_injective hp'
+      exact hdir p (by rw [hvp', hmk_view pb hpb]))
+    root rootIo dropsDir hmsg hctx
+    (fun hb => let ⟨rd, h1, h2, h3⟩ := hrd hb; ⟨rd, fun pb p hpb hp => by
+      obtain ⟨p', hp', hvp'⟩ := hps.2.2.2.1 pb
+      rw [hp] at hp'; cases Result.ok_injective hp'
+      exact h1 p (by rw [hvp', hmk_view pb hpb]), h2, h3⟩)
+  obtain ⟨res, hres, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hspec
+  refine Keystore2Verify.SpecStyle.spec_of_ok hres ?_
+  cases res with
+  | Ok v =>
+    rcases hpost with h | ⟨hb, h⟩
+    · exact Or.inl h
+    · refine Or.inr ⟨hb, fun rd hrd_all => h rd fun pb p hpb hp => ?_⟩
+      obtain ⟨p', hp', hvp'⟩ := hps.2.2.2.1 pb
+      rw [hp] at hp'; cases Result.ok_injective hp'
+      exact hrd_all p (by rw [hvp', hmk_view pb hpb])
+  | Err e' =>
+    obtain ⟨hb, hroot, h⟩ := hpost
+    refine ⟨hb, hroot, fun rd hrd_all => h rd fun pb p hpb hp => ?_⟩
+    obtain ⟨p', hp', hvp'⟩ := hps.2.2.2.1 pb
+    rw [hp] at hp'; cases Result.ok_injective hp'
+    exact hrd_all p (by rw [hvp', hmk_view pb hpb])
+
+/-- Previous `remove_legacy_keystore_entry_spec` (with bundled `hpath` and byte-quantified `hrm`)
+derived from the strengthened spec. -/
+theorem remove_legacy_keystore_entry_spec_prev (hik : IsKeystoreAliasContract)
+    (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (user : utils.AndroidUserId) (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
+    (walks : anyhow.Error → Prop) (rm : core.result.Result Unit IoError)
+    (rdir : core.result.Result Unit anyhow.Error)
+    (hlog : hasKnownPrefix al.val = true →
+      ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
+    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hrm : hasKnownPrefix al.val = false →
+      ∀ q, pview q = entryFileBytes (view self.path) user uid al.val → removeFileCall q = ok rm)
+    (hcalls : hasKnownPrefix al.val = false →
+      LegacyEntryRemovalContract self user root rootIo walks rm rdir) :
+    legacy_blob.LegacyBlobLoader.remove_legacy_keystore_entry self uid al
+      ⦃ (result : core.result.Result Bool anyhow.Error) =>
+      (hasKnownPrefix al.val = true → result = .Ok false) ∧
+      (hasKnownPrefix al.val = false →
+        (∀ e, rm = .Err e → ioErrorKind e = ok ioNotFound → result = .Ok false) ∧
+        (∀ e k, rm = .Err e → ioErrorKind e = ok k → k ≠ ioNotFound →
+          ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
+        (rm = .Ok () → rdir = .Ok () → result = .Ok true) ∧
+        (rm = .Ok () → ∀ e, rdir = .Err e → ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
+  apply legacy_blob.LegacyBlobLoader.remove_legacy_keystore_entry_spec hik self uid al pview view
+    (fun h => (hpath h).1) (fun h => (hpath h).2.1) user root rootIo walks rm rdir hlog
+    (fun h => (hpath h).2.2.1) (fun h => (hpath h).2.2.2) ?_ hcalls
+  intro hk pb q hmk hq
+  obtain ⟨o, ho, _, ho_f⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (legacy_blob.LegacyBlobLoader.make_legacy_keystore_entry_filename_spec
+      pview view hik self uid al user hlog
+      (fun h => (hpath h).1) (fun h => (hpath h).2.1)
+      (fun h => (hpath h).2.2.1) (fun h => (hpath h).2.2.2))
+  obtain ⟨pb', rfl, hvpb'⟩ := ho_f hk
+  rw [hmk] at ho; cases Result.ok_injective ho
+  obtain ⟨q', hq', hvq'⟩ := (hpath hk).1.2.2.2.2.1 pb
+  rw [hq] at hq'; cases Result.ok_injective hq'
+  exact hrm hk q (by rw [hvq', hvpb'])
+
+end LegacyBlobPathObs
 
 end Keystore2Verify.Compat.PreviousStatements

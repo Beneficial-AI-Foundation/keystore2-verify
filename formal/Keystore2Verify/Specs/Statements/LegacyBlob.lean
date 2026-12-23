@@ -976,14 +976,19 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 recall remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
+    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
     (user : utils.AndroidUserId) (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (walks : anyhow.Error → Prop) (rm : core.result.Result Unit IoError)
     (rdir : core.result.Result Unit anyhow.Error)
     (hlog : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
+    (hlen : hasKnownPrefix al.val = false →
+      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (hrm : hasKnownPrefix al.val = false →
-      ∀ q, pview q = entryFileBytes (view self.path) user uid al.val → removeFileCall q = ok rm)
+      ∀ pb q, make_legacy_keystore_entry_filename self uid al = ok (some pb) →
+        std.path.PathBuf.as_path pb = ok q → removeFileCall q = ok rm)
     (hcalls : hasKnownPrefix al.val = false →
       LegacyEntryRemovalContract self user root rootIo walks rm rdir) :
     remove_legacy_keystore_entry self uid al
@@ -1305,15 +1310,17 @@ open std.path.Path renaming is_dir → pathIsDir
 
 recall is_empty_user_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
-    (b : Bool) (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok b)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
+    (hdir : ∀ pb p, make_user_path_name self user = ok pb →
+      std.path.PathBuf.as_path pb = ok p → pathIsDir p = ok b)
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (dropsDir : std.fs.ReadDir → Prop)
     (hmsg : b = true → MessageSpecs)
     (hctx : b = true → IoErrCtxSpec rootIo root std.fs.ReadDir)
     (hrd : b = true → ∃ rd,
-      (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) ∧
+      (∀ pb p, make_user_path_name self user = ok pb →
+        std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+        pathReadDirCall p = ok rd) ∧
       (∀ dir, rd = .Ok dir → ∃ o dir', readDirNextFn dir = ok (o, dir') ∧ dropsDir dir') ∧
       (∀ e, rd = .Err e →
         (∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) ∧ ExternalsMore.IoRootSpec rootIo)) :
@@ -1321,10 +1328,14 @@ recall is_empty_user_spec (pview : std.path.Path → List Std.U8)
       match result with
       | .Ok v => (b = false ∧ v = true) ∨
           (b = true ∧ ∀ rd,
-            (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+            (∀ pb p, make_user_path_name self user = ok pb →
+              std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+              pathReadDirCall p = ok rd) →
             ∃ dir, rd = .Ok dir ∧ ∀ o dir', readDirNextFn dir = ok (o, dir') → v = o.isNone)
       | .Err e' => b = true ∧ root e' = ErrRoot.other ∧ ∀ rd,
-          (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+          (∀ pb p, make_user_path_name self user = ok pb →
+            std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+            pathReadDirCall p = ok rd) →
           ∃ e, rd = .Err e ⦄
 
 /-- info: 'keystore2.legacy_blob.LegacyBlobLoader.is_empty_user_spec' depends on axioms: [propext,
@@ -1675,8 +1686,8 @@ open std.path.Path renaming is_file → pathIsFile
 recall has_super_key_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
+    (hf : ∀ pb p, make_super_key_filename self user = ok pb →
+      std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄
 

@@ -26,6 +26,9 @@ import Keystore2Verify.Tests.SuperKeyGetOrCreatePostDb
 import Keystore2Verify.Tests.BootLevelKeysExpandAndAes
 import Keystore2Verify.Tests.BootLevelKeysAdvancePersistence
 import Keystore2Verify.Tests.LegacyPathLongRootGap
+import Keystore2Verify.Tests.HasSuperKeyPathScope
+import Keystore2Verify.Tests.IsEmptyUserPathScope
+import Keystore2Verify.Tests.RemoveLegacyEntryPathScope
 
 /-!
 # Specification-tightening regression tests

@@ -37,15 +37,15 @@ the caller legacy_importer.rs:858-861. -/
 theorem has_super_key_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
-    (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
+    (hf : ∀ pb p, make_super_key_filename self user = ok pb →
+      std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄ := by
   have hderef := hps.2.2.2.1
+  obtain ⟨pb, hpb, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (make_super_key_filename_spec pview view hps self user)
+  obtain ⟨p, hp, _⟩ := hderef pb
   unfold has_super_key
-  step with make_super_key_filename_spec pview view hps self user as ⟨pb, hpb⟩
-  step with Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hderef pb) as ⟨p, hp⟩
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hf p (by rw [hp, hpb]))
-  exact result_post
+  rw [hpb, bind_ok, hp, bind_ok, hf pb p hpb hp, Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.LegacyBlobLoader
