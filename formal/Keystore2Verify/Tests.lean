@@ -18,6 +18,7 @@ import Keystore2Verify.Tests.AugmentLegacyCharacteristicsGap
 import Keystore2Verify.Tests.EcCryptoAgreeKey
 import Keystore2Verify.Tests.EcCryptoEncryptMessage
 import Keystore2Verify.Tests.EcCryptoDecryptMessage
+import Keystore2Verify.Tests.SuperKeyPopulateCacheStatePinned
 
 /-!
 # Specification-tightening regression tests

@@ -342,6 +342,7 @@ recall populate_cache_from_super_key_blob_spec (root : anyhow.Error → ErrRoot)
       match res with
       | .Ok k =>
           extract_super_key_from_key_entry algorithm entry pw none = ok (.Ok k) ∧
+          install_credential_encrypted_key_for_user self user k = ok (.Ok (), self1) ∧
           view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
           self1.data.boot_level_key_cache = self.data.boot_level_key_cache ∧
           (∃ w, MapUpdate kiEnts self.data.key_index self1.data.key_index entry.id w ∧

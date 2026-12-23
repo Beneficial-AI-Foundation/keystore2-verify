@@ -16,6 +16,7 @@ import Keystore2Verify.Proofs.LegacyImporter.AugmentLegacyCharacteristics
 import Keystore2Verify.Proofs.EcCrypto.AgreeKey
 import Keystore2Verify.Proofs.EcCrypto.EncryptMessage
 import Keystore2Verify.Proofs.EcCrypto.DecryptMessage
+import Keystore2Verify.Proofs.SuperKey.PopulateCacheFromSuperKeyBlob
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -589,5 +590,62 @@ theorem decrypt_message_spec_prev (walks : anyhow.Error → Prop) (root : anyhow
     · exact Or.inr (Or.inr (Or.inr ⟨ks2, ce, hd2, hr⟩))
 
 end EcCrypto
+
+section SuperKeyPopulateCache
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Globals Keystore2Verify.SuperKey
+
+/-- Derives the previous `populate_cache_from_super_key_blob_spec` (which omitted the post-state
+equation for `install_credential_encrypted_key_for_user`) from the strengthened statement. -/
+theorem populate_cache_from_super_key_blob_spec_prev (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (hc1 : ExternalsMore.AnyWalkedCtxSpec walks root SuperKeyArc)
+    (hfmt : AllocFmtFormatSpec) (hstr : CoreFmtArgumentsFromStrNonconstSpec)
+    (view : SuperKeyArc → SuperKeyFields SuperKeyArc) (material : SuperKeyArc → List Std.U8)
+    (hkdf kdf : KdfFn) (gcmOpen : GcmOpenFn) (ops : ExtractOps)
+    (hxc : ExtractSuperKeyContract view material walks root hkdf kdf gcmOpen ops)
+    (strong : SuperKeyArc → Nat) (ukEnts : UserKeyEntries) (kiEnts : KeyIndexEntries)
+    (weakTo : WeakToArc)
+    (weak : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Nat)
+    (drops : super_key.SuperKeyManager → utils.AndroidUserId → SuperKeyArc → Prop)
+    (self : super_key.SuperKeyManager) (user : utils.AndroidUserId)
+    (algorithm : super_key.SuperEncryptionAlgorithm)
+    (entry : database.KeyEntry) (pw : keystore2_crypto.Password)
+    (hext : super_key.SuperKeyManager.extract_super_key_from_key_entry
+      algorithm entry pw none ⦃ fun _ => True ⦄)
+    (hinstall : ∀ k,
+      super_key.SuperKeyManager.extract_super_key_from_key_entry algorithm entry pw none =
+        ok (.Ok k) →
+      ExternalsMore.AnyWalkedCtxSpec walks root Unit ∧ ArcCloneSpec strong ∧
+      InstallCredentialKeyContract view walks root ukEnts kiEnts weakTo weak drops ∧
+      (strong k : Int) ≤ Std.Isize.max ∧ (weak self user k : Int) ≤ Std.Isize.max ∧
+      drops self user k) :
+    super_key.SuperKeyManager.populate_cache_from_super_key_blob self user algorithm entry pw ⦃
+        ((res : core.result.Result SuperKeyArc anyhow.Error),
+         (self1 : super_key.SuperKeyManager)) =>
+      match res with
+      | .Ok k =>
+          super_key.SuperKeyManager.extract_super_key_from_key_entry
+            algorithm entry pw none = ok (.Ok k) ∧
+          view k = ⟨algorithm, .DatabaseId entry.id, none⟩ ∧ PasswordBlob entry ∧
+          self1.data.boot_level_key_cache = self.data.boot_level_key_cache ∧
+          (∃ w, MapUpdate kiEnts self.data.key_index self1.data.key_index entry.id w ∧
+            weakTo w k) ∧
+          CredentialInstalled ukEnts super_key.UserSuperKeys.credential_encrypted userKeysRest
+            (none, none, none) self.data.user_keys self1.data.user_keys user k
+      | .Err e =>
+          self1 = self ∧ ∃ x,
+            super_key.SuperKeyManager.extract_super_key_from_key_entry
+              algorithm entry pw none = ok (.Err x) ∧
+            root e = root x ⦄ :=
+  WP.spec_mono
+    (super_key.SuperKeyManager.populate_cache_from_super_key_blob_spec root walks hc1 hfmt hstr
+      view material hkdf kdf gcmOpen ops hxc strong ukEnts kiEnts weakTo weak drops self user
+      algorithm entry pw hext hinstall)
+    (fun ⟨res, _⟩ h => by
+      cases res with
+      | Ok k => exact ⟨h.1, h.2.2⟩
+      | Err e => exact h)
+
+end SuperKeyPopulateCache
 
 end Keystore2Verify.Compat.PreviousStatements
