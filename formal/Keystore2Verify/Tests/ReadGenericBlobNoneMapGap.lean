@@ -34,6 +34,16 @@ theorem old_assumption_accepts_unmapped_return (h64 : System.Platform.numBits = 
       (fun _ : Unit => ErrRoot.other) (fun _ => True) (fun _ => ok (.Ok none)) :=
   fun _ => ⟨fun h => (by cases h), fun h => (by cases h), fun _ h => (by cases h)⟩
 
+/-- The forward-only clauses are the previous shape of `ReadGenericBlobAssumption`, so they accept
+an unmapped returning path as `OldAssumption` does. -/
+theorem forward_assumption_is_old : @ReadGenericBlobForwardAssumption = @OldAssumption := rfl
+
+theorem forward_assumption_accepts_unmapped_return (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8) (zconv : ZVecConv) :
+    ReadGenericBlobForwardAssumption h64 pview (fun _ => none) zconv
+      (fun _ : Unit => ErrRoot.other) (fun _ => True) (fun _ => ok (.Ok none)) :=
+  old_assumption_accepts_unmapped_return h64 pview zconv
+
 /-- Under the strengthened `ReadGenericBlobAssumption`, returning `ok (.Ok none)` on an unmapped
 path (`file _ = none`) is rejected. -/
 theorem new_assumption_rejects_unmapped_return (h64 : System.Platform.numBits = 64)

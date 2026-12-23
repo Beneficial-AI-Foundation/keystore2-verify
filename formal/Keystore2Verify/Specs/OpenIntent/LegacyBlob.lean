@@ -53,7 +53,7 @@ def load_super_key_decrypt_err_intent : Prop :=
     (_hps : PathSpecs pview view)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
     (h64 : System.Platform.numBits = 64)
-    (_hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (_hrgb : ReadGenericBlobForwardContract h64 pview file zconv root walks)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
     (pw : keystore2_crypto.Password)
     (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)

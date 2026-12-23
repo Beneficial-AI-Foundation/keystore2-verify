@@ -1202,6 +1202,30 @@ def BlobBytesRead {Err : Type} (_h64 : System.Platform.numBits = 64) (zconv : ZV
   (BlobCorrupted bs → ∀ rc, VALUE_CORRUPTED = ok rc →
     ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e)
 
+/-- The forward clauses of `ReadGenericBlobAssumption`, without the return converse: for every
+path `p`, an absent file (`file (pview p) = some .absent`) gives `Ok None`, a file that cannot be
+opened or read gives an error of class `other` whose cause chain can be walked, and a file with the
+bytes `bs` gives the outcome `BlobBytesRead` on `bs`. It says nothing about a path with
+`file (pview p) = none`. Arguments as in `ReadGenericBlobAssumption`. -/
+def ReadGenericBlobForwardAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
+    (walks : Err → Prop)
+    (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
+  ∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
+    (file (pview p) = some .failed →
+      ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))
+
+/-- The forward-only clauses `ReadGenericBlobForwardAssumption` at the function
+`LegacyBlobLoader::read_generic_blob`, without the return converse of `ReadGenericBlobContract`. -/
+def ReadGenericBlobForwardContract (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) : Prop :=
+  ReadGenericBlobForwardAssumption h64 pview file zconv root walks
+    legacy_blob.LegacyBlobLoader.read_generic_blob
+
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob`
 (legacy_blob.rs:778-788), over the observation `pview` of the bytes of a path, the partial
 observation `file` of the file at a path (by its bytes), the observation `zconv` of the conversion
@@ -1229,10 +1253,7 @@ def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
     (walks : Err → Prop)
     (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
-  (∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
-    (file (pview p) = some .failed →
-      ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
-    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))) ∧
+  ReadGenericBlobForwardAssumption h64 pview file zconv root walks rgb ∧
   (∀ p y, rgb p = ok y → ∃ fr, file (pview p) = some fr)
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob` (record
