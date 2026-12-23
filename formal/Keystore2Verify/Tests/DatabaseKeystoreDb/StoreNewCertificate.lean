@@ -28,14 +28,10 @@ open database.KeystoreDB.store_new_certificate.closure.Insts renaming
 private def acceptedAppDescriptor : KeyDesc :=
   { domain := 0#i32, nspace := 42#i64, «alias» := some "demo", blob := none }
 
-/-- Previous rejected-descriptor precondition of `store_new_certificate_spec`. -/
-private def oldPre (key : KeyDesc) : Prop :=
-  key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none
-
 /-- Against the old specification: an accepted `APP` descriptor violates the
 rejected-descriptor precondition `oldPre`. -/
 theorem store_new_certificate_accepted_descriptor_old_gap :
-    ¬ oldPre acceptedAppDescriptor := by
+    ¬ TransactionFixture.oldPre acceptedAppDescriptor := by
   rintro (h | h | h)
   · cases h
   · exact h.1 rfl
@@ -93,7 +89,7 @@ theorem store_new_certificate_accepted_descriptor_from_spec
 `Err INVALID_ARGUMENT` satisfies the old postcondition on every input meeting
 `oldPre`, while never returning `Ok` on an accepted descriptor. -/
 theorem store_new_certificate_caller_ok_old_weak :
-    (∀ (self : Unit) (key : KeyDesc), oldPre key →
+    (∀ (self : Unit) (key : KeyDesc), TransactionFixture.oldPre key →
       (ok (.Err (ErrRoot.ks (error.Error.Rc invalidArgument)), self) :
         Result (core.result.Result database.KeyIdGuard ErrRoot × Unit)) ⦃
           fun (res, db1) => db1 = self ∧
@@ -140,7 +136,7 @@ theorem store_new_certificate_caller_ok_from_spec
     (hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard) :
     database.KeystoreDB.store_new_certificate self key keyType cert kmUuid ⦃
       fun (res, db1) => res = .Ok g ∧ DbFrame self db1 ⦄ := by
-  have hnotRej : ¬ oldPre key := by
+  have hnotRej : ¬ TransactionFixture.oldPre key := by
     rintro (h | h | h)
     · rw [ha] at h; cases h
     · rcases hd with h0 | h2

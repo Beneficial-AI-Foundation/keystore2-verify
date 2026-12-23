@@ -19,6 +19,12 @@ The model of one first attempt of `KeystoreDB::with_transaction` that the satisf
 namespace Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionFixture
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Permission (KeyDesc)
+
+/-- Historical rejected-descriptor precondition of the store specifications. Independent of the
+current production contracts. -/
+def oldPre (key : KeyDesc) : Prop :=
+  key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none
 
 /-- If the closure `f` returns `Ok (needGc, v)` on the transaction `tx` of `self.conn` and the
 watch point and the notification of the collector return, then `WithTransactionAssumption` holds

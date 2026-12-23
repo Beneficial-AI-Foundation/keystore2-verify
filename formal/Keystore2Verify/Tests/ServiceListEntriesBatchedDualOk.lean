@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.Service.ListEntries
+import Keystore2Verify.Tests.ServiceDualOkFixture
 
 /-!
 # Regression test for `KeystoreService::list_entries_batched` dual-`Ok` closure coverage
@@ -41,11 +42,6 @@ private def entsAB : database.KeystoreDB → Domain.Domain → Std.I64 → List 
 
 private def curA : Option Str := some (toStr "a")
 
-/-- The previous batched `call_once_spec` precondition required a `PhaseErr` witness. -/
-private def OldClosurePre (kd : database.KeystoreDB) : Prop :=
-  ∃ e : anyhow.Error,
-    PhaseErr (legOk kd domainApp 10001#i64) (dbListOk kd domainApp 10001#i64 curA) e
-
 /-- The previous postcondition allowed `.Err` when both phases returned `Ok`. -/
 private def OldDualOkPost (kd : database.KeystoreDB)
     (res : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) : Prop :=
@@ -63,7 +59,9 @@ private def NewDualOkPost (kd : database.KeystoreDB)
 /-- Against the previous statement: dual-`Ok` has no `PhaseErr` witness and `.Err` satisfies
 `OldDualOkPost`. -/
 theorem old_allows_err_and_misses_dual_ok (kd : database.KeystoreDB) (eBad : anyhow.Error) :
-    ¬ OldClosurePre kd ∧ OldDualOkPost kd (.Err eBad) := by
+    ¬ ServiceDualOkFixture.OldClosurePre
+      (legOk kd domainApp 10001#i64) (dbListOk kd domainApp 10001#i64 curA) ∧
+    OldDualOkPost kd (.Err eBad) := by
   refine ⟨?_, ⟨(fun _ h => by cases h), fun e herr => ?_⟩⟩
   · rintro ⟨e, h | ⟨_, h⟩⟩ <;> simp only [legOk, dbListOk] at h <;> cases h
   · rcases herr with h | ⟨_, h⟩ <;> simp only [legOk, dbListOk] at h <;> cases h

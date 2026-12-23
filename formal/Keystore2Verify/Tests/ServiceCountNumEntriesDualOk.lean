@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.Service.CountNumEntries
+import Keystore2Verify.Tests.ServiceDualOkFixture
 
 /-!
 # Regression test for `KeystoreService::count_num_entries` dual-`Ok` closure coverage
@@ -38,10 +39,6 @@ private def dbCountOk :
 private def entsAB : database.KeystoreDB → Domain.Domain → Std.I64 → List String :=
   fun _ d ns => if d = domainApp ∧ ns = 10001#i64 then ["a", "b"] else []
 
-/-- The previous `count_num_entries` closure precondition required a `PhaseErr` witness. -/
-private def OldClosurePre (kd : database.KeystoreDB) : Prop :=
-  ∃ e : anyhow.Error, PhaseErr (legOk kd domainApp 10001#i64) (dbCountOk kd domainApp 10001#i64) e
-
 /-- The previous postcondition allowed `.Err` when both phases returned `Ok`. -/
 private def OldDualOkPost (kd : database.KeystoreDB)
     (res : core.result.Result Std.I32 anyhow.Error) : Prop :=
@@ -62,7 +59,9 @@ private def NewDualOkPost (kd : database.KeystoreDB)
 /-- Against the previous statement: dual-`Ok` has no `PhaseErr` witness and `.Err` satisfies
 `OldDualOkPost`. -/
 theorem old_allows_err_and_misses_dual_ok (kd : database.KeystoreDB) (eBad : anyhow.Error) :
-    ¬ OldClosurePre kd ∧ OldDualOkPost kd (.Err eBad) := by
+    ¬ ServiceDualOkFixture.OldClosurePre
+      (legOk kd domainApp 10001#i64) (dbCountOk kd domainApp 10001#i64) ∧
+    OldDualOkPost kd (.Err eBad) := by
   refine ⟨?_, ⟨(fun _ h _ => by cases h), fun e herr => ?_⟩⟩
   · rintro ⟨e, h | ⟨_, h⟩⟩ <;> simp only [legOk, dbCountOk] at h <;> cases h
   · rcases herr with h | ⟨_, h⟩ <;> simp only [legOk, dbCountOk] at h <;> cases h

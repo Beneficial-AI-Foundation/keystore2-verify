@@ -21,6 +21,7 @@ import Keystore2Verify.Tests.EcCryptoAgreeKey
 import Keystore2Verify.Tests.EcCryptoEncryptMessage
 import Keystore2Verify.Tests.EcCryptoDecryptMessage
 import Keystore2Verify.Tests.SuperKeyPopulateCacheStatePinned
+import Keystore2Verify.Tests.ServiceDualOkFixture
 import Keystore2Verify.Tests.ServiceListEntriesDualOk
 import Keystore2Verify.Tests.ServiceListEntriesBatchedDualOk
 import Keystore2Verify.Tests.ServiceCountNumEntriesDualOk
