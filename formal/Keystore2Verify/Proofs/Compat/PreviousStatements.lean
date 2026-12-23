@@ -9,6 +9,7 @@ import Keystore2Verify.Proofs.Operation.OperationDbGet
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewCertificate
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewKey
 import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
+import Keystore2Verify.Proofs.LegacyBlob.BlobEq
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -225,5 +226,20 @@ theorem get_storage_stat_spec_prev (root : anyhow.Error → ErrRoot)
   exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.2.2 hdb htab)
 
 end DatabaseKeystoreDbStepSpecs
+
+section LegacyBlobBlobEq
+open Aeneas Aeneas.Std Result keystore2
+
+/-- Previous distinct-flags-only statement of `Blob.eq_spec`, derived from the full-domain
+replacement. -/
+theorem blob_eq_spec_prev (self other : legacy_blob.Blob) (h : self.flags ≠ other.flags) :
+    legacy_blob.Blob.Insts.CoreCmpPartialEqBlob.eq self other ⦃ (result : Bool) =>
+      result = false ⦄ :=
+  WP.spec_mono
+    (legacy_blob.Blob.Insts.CoreCmpPartialEqBlob.eq_spec self other (fun _ => ())
+      (fun hf => absurd hf h))
+    fun _ hr => hr.1 h
+
+end LegacyBlobBlobEq
 
 end Keystore2Verify.Compat.PreviousStatements
