@@ -20,6 +20,7 @@ import Keystore2Verify.Specs.Defs.Service
 import Keystore2Verify.Specs.Defs.Entropy
 import Keystore2Verify.Specs.Defs.KeyParameter
 import Keystore2Verify.Specs.Defs.BootLevelKeysMore
+import Keystore2Verify.Specs.Defs.BootLevelKeys
 import Keystore2Verify.Specs.Defs.SuperKey
 import Keystore2Verify.Specs.Defs.DatabasePerboot
 import Keystore2Verify.Specs.Defs.LegacyImporter
@@ -2644,6 +2645,235 @@ theorem super_key_contracts_satisfiable (hkdf kdf : SuperKey.KdfFn)
     split
     · split <;> exact ⟨_, rfl⟩
     · split <;> exact ⟨_, rfl⟩
+
+private def mkBlkSlice (l : List Std.U8) (h : l.length ≤ Std.Usize.max) : Slice Std.U8 :=
+  Slice.from l h
+
+private def repBlkSlice32 (b : Std.U8) : Slice Std.U8 :=
+  mkBlkSlice (List.replicate 32 b) (by simp only [List.length_replicate]; scalar_tac)
+
+private def blkDerefPure (l : List Std.U8) : Slice Std.U8 :=
+  if h : l.length ≤ Std.Usize.max then mkBlkSlice l h else repBlkSlice32 0#u8
+
+private def blkExpandPure (len : Std.Usize) (prk _info : Slice Std.U8) :
+    core.result.Result (List Std.U8) keystore2_crypto.error.Error :=
+  if prk.val = [] then .Err keystore2_crypto.error.Error.HKDFExpandFailed
+  else .Ok (List.replicate len.val 1#u8)
+
+private theorem blkDerefPure_val (l : List Std.U8) (h : l.length ≤ Std.Usize.max) :
+    (blkDerefPure l).val = l := by
+  unfold blkDerefPure
+  rw [dite_eq_left h]
+  simp [mkBlkSlice]
+
+private def blkAdvanceModel :
+    List Std.U8 → Nat → List (List Std.U8) × Option keystore2_crypto.error.Error
+  | _, 0 => ([], none)
+  | prev, n + 1 =>
+    match blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE (blkDerefPure prev)
+        boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE with
+    | .Ok next =>
+      let p := blkAdvanceModel next n
+      (next :: p.1, p.2)
+    | .Err ce => ([], some ce)
+
+private theorem blkAdvanceModel_ok {prev : List Std.U8} {n : Nat} {extra : List (List Std.U8)}
+    (h : blkAdvanceModel prev n = (extra, none)) :
+    BootLevelKeys.HkdfAdvanceChain (fun z => ok (blkDerefPure z))
+      (fun l p i => ok (blkExpandPure l p i)) prev n extra := by
+  induction n generalizing prev extra with
+  | zero =>
+    simp only [blkAdvanceModel, Prod.mk.injEq] at h
+    rw [← h.1]
+    exact BootLevelKeys.HkdfAdvanceChain.zero prev
+  | succ n ih =>
+    simp only [blkAdvanceModel] at h
+    cases he : blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE (blkDerefPure prev)
+        boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE with
+    | Ok next =>
+      rw [he] at h; dsimp only at h
+      cases hm : blkAdvanceModel next n with
+      | mk rest err =>
+        rw [hm] at h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact BootLevelKeys.HkdfAdvanceChain.succ rfl (congrArg ok he) (ih hm)
+    | Err ce =>
+      rw [he] at h; simp at h
+
+private theorem blkAdvanceModel_err {prev : List Std.U8} {n : Nat} {extra : List (List Std.U8)}
+    {ce : keystore2_crypto.error.Error}
+    (h : blkAdvanceModel prev n = (extra, some ce)) :
+    BootLevelKeys.HkdfAdvanceFail (fun z => ok (blkDerefPure z))
+      (fun l p i => ok (blkExpandPure l p i)) prev n extra ce := by
+  induction n generalizing prev extra with
+  | zero => simp [blkAdvanceModel] at h
+  | succ n ih =>
+    simp only [blkAdvanceModel] at h
+    cases he : blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE (blkDerefPure prev)
+        boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE with
+    | Ok next =>
+      rw [he] at h; dsimp only at h
+      cases hm : blkAdvanceModel next n with
+      | mk rest err =>
+        rw [hm] at h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨hlt, hch, sl', hsl', he'⟩ := ih hm
+        refine ⟨by simp only [List.length_cons]; omega,
+          BootLevelKeys.HkdfAdvanceChain.succ rfl (congrArg ok he) hch, sl', ?_, he'⟩
+        simpa only [List.getLast_cons (List.cons_ne_nil _ _)] using hsl'
+    | Err ce' =>
+      rw [he] at h
+      simp only [Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨Nat.zero_lt_succ n, BootLevelKeys.HkdfAdvanceChain.zero prev, blkDerefPure prev, rfl,
+        congrArg ok he⟩
+
+/-- Joint satisfiability witness for `GetHkdfKeyAssumption` (exercising inaccessible `Ok none`,
+accessible `Ok (some k)` with 0 and >0 advance steps, and failing advance step `Err` preserving
+earlier pushed keys) together with `HkdfExpandLenAssumption`. -/
+theorem get_hkdf_key_satisfiable :
+    ∃ (C Q Z Err : Type) (current : C → boot_level_keys.BootLevel) (cache : C → Q)
+      (view : Q → List Z) (walks : Err → Prop) (root : Err → ErrRoot)
+      (deref : Z → Result (Slice Std.U8))
+      (expand : Std.Usize → Slice Std.U8 → Slice Std.U8 →
+        Result (core.result.Result Z keystore2_crypto.error.Error))
+      (getKey : C → boot_level_keys.BootLevel →
+        Result (core.result.Result (Option Z) Err × C)),
+      BootLevelKeys.GetHkdfKeyAssumption current cache view walks root deref expand getKey ∧
+      (∀ len prk info z, expand len prk info = ok (.Ok z) →
+        ∃ s, deref z = ok s ∧ s.length = len.val) ∧
+      (∃ s0 s1 k, view (cache s0) ≠ [] ∧ getKey s0 (current s0) = ok (.Ok (some k), s1)) ∧
+      (∃ s0 s1 k, (view (cache s0)).length = 1 ∧ (current s0).val = 0 ∧
+        getKey s0 2#usize = ok (.Ok (some k), s1) ∧ (view (cache s1)).length = 3) ∧
+      (∃ s0 s1 e, view (cache s0) ≠ [] ∧ getKey s0 2#usize = ok (.Err e, s1)) := by
+  let derefM : List Std.U8 → Result (Slice Std.U8) := fun z => ok (blkDerefPure z)
+  let expandM : Std.Usize → Slice Std.U8 → Slice Std.U8 →
+      Result (core.result.Result (List Std.U8) keystore2_crypto.error.Error) :=
+    fun len prk info => ok (blkExpandPure len prk info)
+  let getKeyM : (boot_level_keys.BootLevel × List (List Std.U8)) → boot_level_keys.BootLevel →
+      Result (core.result.Result (Option (List Std.U8)) ErrRoot ×
+        (boot_level_keys.BootLevel × List (List Std.U8))) :=
+    fun s L =>
+      if s.1.val ≤ L.val ∧ s.2 ≠ [] then
+        match s.2.getLast? with
+        | some last =>
+          let need := L.val + 1 - s.1.val - s.2.length
+          match blkAdvanceModel last need with
+          | (extra, none) =>
+            let full := s.2 ++ extra
+            match full[L.val - s.1.val]? with
+            | some k => ok (.Ok (some k), (s.1, full))
+            | none => ok (.Err (.crypto .HKDFExpandFailed), (s.1, full))
+          | (extra, some ce) => ok (.Err (.crypto ce), (s.1, s.2 ++ extra))
+        | none => ok (.Ok none, s)
+      else ok (.Ok none, s)
+  refine ⟨boot_level_keys.BootLevel × List (List Std.U8), List (List Std.U8), List Std.U8,
+    ErrRoot,
+    Prod.fst, Prod.snd, id, fun _ => True, id, derefM, expandM, getKeyM, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨fun s L hna => by
+      dsimp only [id] at hna
+      dsimp only [getKeyM]; rw [ite_eq_right hna], ?_⟩
+    intro s L r s1 hget hle last hlast
+    dsimp only [id] at hlast
+    have hne : s.2 ≠ [] := by intro h; rw [h] at hlast; cases hlast
+    dsimp only [getKeyM] at hget
+    rw [ite_eq_left ⟨hle, hne⟩, hlast] at hget
+    dsimp only at hget
+    cases hm : blkAdvanceModel last (L.val + 1 - s.1.val - s.2.length) with
+    | mk extra err =>
+      rw [hm] at hget
+      cases err with
+      | none =>
+        dsimp only at hget
+        have hch := blkAdvanceModel_ok hm
+        have hlen_ex := BootLevelKeys.HkdfAdvanceChain_length hch
+        have hlt : L.val - s.1.val < (s.2 ++ extra).length := by
+          rw [List.length_append, hlen_ex]
+          have hpos : 0 < s.2.length := List.length_pos_of_ne_nil hne
+          omega
+        obtain ⟨k, hk⟩ : ∃ k, (s.2 ++ extra)[L.val - s.1.val]? = some k :=
+          ⟨(s.2 ++ extra)[L.val - s.1.val]'hlt, List.getElem?_eq_getElem hlt⟩
+        rw [hk] at hget
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hget
+        obtain ⟨rfl, rfl⟩ := hget
+        exact ⟨rfl, extra, hch, rfl, hk⟩
+      | some ce =>
+        dsimp only at hget
+        have hf := blkAdvanceModel_err hm
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hget
+        obtain ⟨rfl, rfl⟩ := hget
+        exact ⟨rfl, trivial, extra, ce, hf, rfl, rfl⟩
+  · intro len prk info z h
+    have h' := Result.ok_injective h
+    dsimp only [blkExpandPure] at h'
+    split at h'
+    · cases h'
+    · cases h'
+      refine ⟨blkDerefPure (List.replicate len.val 1#u8), rfl, ?_⟩
+      have hbd : (List.replicate len.val 1#u8).length ≤ Std.Usize.max := by
+        simp only [List.length_replicate]; scalar_tac
+      simp only [Slice.length, blkDerefPure_val _ hbd, List.length_replicate]
+  · refine ⟨(0#usize, [[1#u8]]), (0#usize, [[1#u8]]), [1#u8], by decide, ?_⟩
+    simp [getKeyM, blkAdvanceModel]
+  · have h1 : ([1#u8] : List Std.U8).length ≤ Std.Usize.max := by
+      simp only [List.length_cons, List.length_nil, zero_add]; scalar_tac
+    have h32 : (List.replicate 32 1#u8 : List Std.U8).length ≤ Std.Usize.max := by
+      simp only [List.length_replicate]; scalar_tac
+    have hstep1 : blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE
+        (blkDerefPure [1#u8]) boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE =
+        .Ok (List.replicate 32 1#u8) := by
+      unfold blkExpandPure
+      rw [blkDerefPure_val [1#u8] h1]
+      simp only [List.cons_ne_nil, ↓reduceIte, boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE]
+      rfl
+    have hstep2 : blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE
+        (blkDerefPure (List.replicate 32 1#u8)) boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE =
+        .Ok (List.replicate 32 1#u8) := by
+      unfold blkExpandPure
+      rw [blkDerefPure_val (List.replicate 32 1#u8) h32]
+      have hne32 : (List.replicate 32 1#u8 : List Std.U8) ≠ [] := by decide
+      rw [ite_eq_right hne32]
+      simp only [boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE]
+      rfl
+    refine ⟨(0#usize, [[1#u8]]),
+      (0#usize, [[1#u8], List.replicate 32 1#u8, List.replicate 32 1#u8]),
+      List.replicate 32 1#u8, rfl, rfl, ?_, rfl⟩
+    dsimp only [getKeyM]
+    have hcond : (0#usize : boot_level_keys.BootLevel).val ≤
+        (2#usize : boot_level_keys.BootLevel).val ∧
+        ([[1#u8]] : List (List Std.U8)) ≠ [] := ⟨by scalar_tac, by decide⟩
+    rw [ite_eq_left hcond]
+    have hneed : (2#usize : boot_level_keys.BootLevel).val + 1 -
+        (0#usize : boot_level_keys.BootLevel).val -
+        ([[1#u8]] : List (List Std.U8)).length = 2 := by scalar_tac
+    rw [List.getLast?_singleton]
+    dsimp only
+    rw [hneed]
+    simp only [blkAdvanceModel, hstep1, hstep2]
+    rfl
+  · have h0 : ([] : List Std.U8).length ≤ Std.Usize.max := by
+      simp only [List.length_nil, Nat.zero_le]
+    have hfail : blkExpandPure boot_level_keys.BootLevelKeyCache.HKDF_KEY_SIZE (blkDerefPure [])
+        boot_level_keys.BootLevelKeyCache.HKDF_ADVANCE =
+        .Err keystore2_crypto.error.Error.HKDFExpandFailed := by
+      unfold blkExpandPure
+      rw [blkDerefPure_val [] h0]
+      simp only [↓reduceIte]
+    refine ⟨(0#usize, [[]]), (0#usize, [[]]), .crypto .HKDFExpandFailed, by decide, ?_⟩
+    dsimp only [getKeyM]
+    have hcond : (0#usize : boot_level_keys.BootLevel).val ≤
+        (2#usize : boot_level_keys.BootLevel).val ∧
+        ([[]] : List (List Std.U8)) ≠ [] := ⟨by scalar_tac, by decide⟩
+    rw [ite_eq_left hcond]
+    have hneed : (2#usize : boot_level_keys.BootLevel).val + 1 -
+        (0#usize : boot_level_keys.BootLevel).val -
+        ([[]] : List (List Std.U8)).length = 2 := by scalar_tac
+    rw [List.getLast?_singleton]
+    dsimp only
+    rw [hneed]
+    simp only [blkAdvanceModel, hfail, List.append_nil]
 
 end Keystore2Verify.WitnessB7
 

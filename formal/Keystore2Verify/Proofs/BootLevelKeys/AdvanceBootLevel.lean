@@ -248,6 +248,16 @@ namespace keystore2.boot_level_keys.BootLevelKeyCache
 open Aeneas Aeneas.Std Result keystore2 keystore2.boot_level_keys
 open Keystore2Verify.Externals Keystore2Verify.BootLevelKeys Keystore2Verify.SpecStyle
 open Keystore2Verify.StepAdapters
+open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
+  deref → zvecDeref
+
+private theorem getLast?_of_ne_nil {α : Type} {l : List α} (hne : l ≠ []) :
+    ∃ x, l.getLast? = some x := by
+  cases h : l.getLast? with
+  | some x => exact ⟨x, rfl⟩
+  | none =>
+    simp only [List.getLast?_eq_none_iff] at h
+    exact (hne h).elim
 
 /-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::advance_boot_level`**
 
@@ -259,8 +269,7 @@ sets `current` to `new_boot_level` and drops the prefix `new_boot_level - self1.
 preserving `root e` via `ContextKeySpec` (`h_ctx`). Logging uses `LogMaxLevelSpec`,
 `LogLevelPartialCmpSpec`, `LogLocSpec`, `LogPrivateApiLogSpec`, and `ZVecQueueLenSpec`.
 Intent: boot_level_keys.rs:241-264. -/
-@[step]
-theorem advance_boot_level_spec (view : View)
+private theorem advance_boot_level_spec_raw (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_empty : ZVecQueueIsEmptySpec view)
     (h_len : ZVecQueueLenSpec view)
@@ -362,5 +371,98 @@ theorem advance_boot_level_spec (view : View)
         step*
       · step*
     · step*
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::advance_boot_level`**
+
+Advances the cache to `new_boot_level` under `GetHkdfKeyContract`. When inaccessible, logs an
+error and returns `(Ok (), self)`. When accessible, grows the cache deterministically by
+`HkdfAdvanceChain`, drops the prefix `new_boot_level - self.current`, and sets
+`current = new_boot_level` on `Ok ()`; on a failing advance step (`HkdfAdvanceFail`), keeps
+`current = self.current`, retains earlier pushed entries in the cache, and returns `Err e'` with
+`root e' = ErrRoot.crypto ce`.
+Intent: boot_level_keys.rs:241-264. -/
+@[step]
+theorem advance_boot_level_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_get_c : GetHkdfKeyContract view walks root)
+    (h_empty : ZVecQueueIsEmptySpec view)
+    (h_len : ZVecQueueLenSpec view)
+    (h_split : ZVecQueueSplitOffSpec view)
+    (h_max : LogMaxLevelSpec) (h_cmp : LogLevelPartialCmpSpec)
+    (h_loc : LogLocSpec) (h_log : LogPrivateApiLogSpec)
+    (h_ctx : ContextKeySpec walks root)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self : BootLevelKeyCache)
+    (new_boot_level : BootLevel)
+    (h_get : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+      ∃ r0 self1, get_hkdf_key self new_boot_level = ok (r0, self1)) :
+    advance_boot_level self new_boot_level
+      ⦃ (result : core.result.Result Unit anyhow.Error × BootLevelKeyCache) =>
+      (¬ (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok (), self)) ∧
+      (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ [] →
+        match result.1 with
+        | .Ok () =>
+          result.2.current = new_boot_level ∧
+          ∃ last extra, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (new_boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache =
+              (view self.cache ++ extra).drop (new_boot_level.val - self.current.val)
+        | .Err e' =>
+          (∃ r0, get_hkdf_key self new_boot_level = ok (r0, result.2)) ∧
+          result.2.current = self.current ∧
+          ∃ last extra ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceFail zvecDeref keystore2_crypto.hkdf_expand last
+              (new_boot_level.val + 1 - self.current.val - (view self.cache).length) extra ce ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            root e' = ErrRoot.crypto ce) ⦄ := by
+  by_cases ha : self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []
+  · obtain ⟨hle, hne⟩ := ha
+    obtain ⟨last, hlast⟩ := getLast?_of_ne_nil hne
+    obtain ⟨r0, self1, hget⟩ := h_get hle hne
+    obtain ⟨hcur, hbody⟩ := h_get_c.2 self new_boot_level r0 self1 hget hle last hlast
+    have hok : ∀ o, r0 = .Ok o →
+        self1.current.val ≤ new_boot_level.val ∧
+        new_boot_level.val - self1.current.val ≤ (view self1.cache).length := by
+      intro o ho; subst ho
+      cases o with
+      | none => exact hbody.elim
+      | some k =>
+        obtain ⟨extra, _, hv, hk⟩ := hbody
+        have hlt : new_boot_level.val - self.current.val < (view self1.cache).length :=
+          (List.getElem?_eq_some_iff.mp hk).1
+        rw [hcur]
+        exact ⟨hle, Nat.le_of_lt hlt⟩
+    have herr : ∀ e, r0 = .Err e → walks e := by
+      intro e he; subst he; exact hbody.1
+    refine WP.spec_mono (advance_boot_level_spec_raw view walks root h_empty h_len h_split
+      h_max h_cmp h_loc h_log h_ctx h_fmt h_args self self1 new_boot_level r0
+      (fun _ _ => hget) (fun _ _ => hok) (fun _ _ => herr)) ?_
+    rintro ⟨r1, s1⟩ ⟨_, hres⟩
+    have hres' := hres ⟨hle, hne⟩
+    refine ⟨fun h => (h ⟨hle, hne⟩).elim, fun _ => ?_⟩
+    cases r0 with
+    | Ok o =>
+      cases o with
+      | none => exact hbody.elim
+      | some k =>
+        obtain ⟨extra, hch, hv, _⟩ := hbody
+        obtain ⟨hr1, hcur1, hv1⟩ := hres'
+        subst hr1
+        rw [hcur, hv] at hv1
+        exact ⟨hcur1, last, extra, hlast, hch, hv1⟩
+    | Err e =>
+      obtain ⟨_, extra, ce, hf, hv, hre⟩ := hbody
+      obtain ⟨hs1, e', hr1, hroot'⟩ := hres'
+      subst hs1 hr1
+      exact ⟨⟨.Err e, hget⟩, hcur, last, extra, ce, hlast, hf, hv, hroot'.trans hre⟩
+  · refine WP.spec_mono (advance_boot_level_spec_raw view walks root h_empty h_len h_split
+      h_max h_cmp h_loc h_log h_ctx h_fmt h_args self self new_boot_level (.Ok none)
+      (fun h1 h2 => (ha ⟨h1, h2⟩).elim) (fun h1 h2 => (ha ⟨h1, h2⟩).elim)
+      (fun h1 h2 => (ha ⟨h1, h2⟩).elim)) ?_
+    rintro ⟨r1, s1⟩ ⟨hnacc, _⟩
+    exact ⟨fun _ => hnacc ha, fun h => (ha h).elim⟩
 
 end keystore2.boot_level_keys.BootLevelKeyCache
