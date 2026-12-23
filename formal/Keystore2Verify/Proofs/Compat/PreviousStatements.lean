@@ -40,6 +40,7 @@ import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
 import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
 import Keystore2Verify.Proofs.Enforcements.EnforcementsDefault
 import Keystore2Verify.Proofs.MetricsStore.Default
+import Keystore2Verify.Proofs.Error.IntoBinder
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1730,5 +1731,33 @@ theorem metrics_store_default_spec_prev
     fun _ ⟨m, h1, h2, _⟩ => ⟨m, h1, h2⟩
 
 end MetricsStoreDefault
+
+section ErrorIntoBinder
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.Error
+open alloc.ffi.c_str (CString)
+open core.ffi.c_str (CStr)
+
+/-- Previous statement of `error::into_binder_spec` derived from the strengthened spec. -/
+theorem error_into_binder_spec_prev (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (code : binder.Status → Std.I32)
+    (sBytes : CString → List Std.U8) (cBytes : CStr → List Std.U8)
+    (hser : AnyhowErrorToSerializedErrorContract walks root)
+    (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
+    (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
+    (hw : walks e) (_hnz : wireCode (root e) ≠ 0#i32)
+    (h_cstring : error.anyhow_error_to_cstring e ⦃ fun _ => True ⦄)
+    (hcd : ∀ msg, error.anyhow_error_to_cstring e = ok (some msg) →
+      CStringDerefSpec sBytes cBytes) :
+    error.into_binder e ⦃ (result : binder.Status) =>
+      code result = wireCode (root e) ∧
+      (error.anyhow_error_to_cstring e = ok none →
+        binder.Status.new_service_specific_error (wireCode (root e)) none = ok result) ∧
+      (∀ msg, error.anyhow_error_to_cstring e = ok (some msg) →
+        ∃ m, binder.Status.new_service_specific_error (wireCode (root e)) (some m) = ok result ∧
+          cBytes m = sBytes msg) ⦄ :=
+  error.into_binder_spec walks root code sBytes cBytes hser hder hnew e hdrop hw h_cstring hcd
+
+end ErrorIntoBinder
 
 end Keystore2Verify.Compat.PreviousStatements

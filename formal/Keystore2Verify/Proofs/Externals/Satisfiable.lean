@@ -3461,7 +3461,7 @@ theorem into_binder_assumptions_satisfiable (formats : anyhow.Error → Prop)
       StatusServiceSpecificAssumption code new :=
   ⟨fun _ => True, fun e => ok (Error.wireCode (root e)), fun _ => ok none, Std.I32, id,
     fun c _ => ok c, fun _ _ => rfl, fun _ => trivial, fun _ _ _ _ _ _ => ⟨none, rfl⟩,
-    fun c _ _ => ⟨c, rfl, rfl⟩⟩
+    fun c _ => ⟨c, rfl, rfl⟩⟩
 
 /-- The shapes of the assumptions about `Duration::from_secs`, `Duration::checked_mul` and
 `Duration * u32`, together with the shape of `Database.DurationCheckedSubAssumption` (written
@@ -3779,14 +3779,12 @@ Each statement exhibits a model in which the case that an assumption leaves out 
 so the restriction is real.
 -/
 
-/-- A status constructor that puts another code (`i32::MIN`) in place of the code 0 and keeps every
-other code satisfies the assumption about
-`Status::new_service_specific_error`, which is stated for codes other than 0. -/
+/-- A status constructor that keeps every code, including `0`, satisfies the strengthened
+assumption about `Status::new_service_specific_error`. -/
 theorem status_service_specific_zero_satisfiable (M : Type) :
     ∃ new : Std.I32 → Option M → Result Std.I32,
-      StatusServiceSpecificAssumption id new ∧ new 0#i32 none = ok (-2147483648)#i32 :=
-  ⟨fun c _ => if c = 0#i32 then ok (-2147483648)#i32 else ok c,
-    fun c _ hc => ⟨c, by simp [hc], rfl⟩, by simp⟩
+      StatusServiceSpecificAssumption id new ∧ new 0#i32 none = ok 0#i32 :=
+  ⟨fun c _ => ok c, fun c _ => ⟨c, rfl, rfl⟩, rfl⟩
 
 /-- The contract of `log_key_event` holds at a call `occ` on a key outside `APP` and `SELINUX` in
 every returning model trace, for a `log_key_event` that returns `ok ()` on all domains and enqueues

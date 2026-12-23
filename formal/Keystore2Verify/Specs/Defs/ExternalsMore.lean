@@ -529,28 +529,25 @@ a reader of the status gets from `Status::service_specific_error()`, the wire co
 of a keystore2 service sees. -/
 
 /-- Assumption about an external function, over the function `new` and the observation `code`: for
-every code `c` other than 0 and every optional message, `new c m` returns a status whose
-service-specific code is `c`. Nothing is stated for the code 0, which no error of keystore2 has
-(see `StatusServiceSpecificSpec`).
+every code `c` (including `0`) and every optional message, `new c m` returns a status whose
+service-specific code is `c`. Note that `code s = 0` alone does not distinguish a success status
+from `EX_SERVICE_SPECIFIC(0)`.
 The message of the status is not stated (idealisation I6). Idealisation: allocation never fails.
-Domain: codes other than 0, every message; call sites: error.rs:247; km_compat.rs:60 (through
+Domain: every `i32` code and every message; call sites: error.rs:247; km_compat.rs:60 (through
 `StatusServiceSpecificSpec`). -/
 def StatusServiceSpecificAssumption {S M : Type} (code : S → Std.I32)
     (new : Std.I32 → Option M → Result S) : Prop :=
-  ∀ c m, c ≠ 0#i32 → ∃ s, new c m = ok s ∧ code s = c
+  ∀ c m, ∃ s, new c m = ok s ∧ code s = c
 
 /-- Assumption about an external function: `binder::Status::new_service_specific_error` (record
 `ks2-ext-binder-status-new-service-specific-error`). It is `StatusServiceSpecificAssumption` at the
-extracted symbol. Source: the Binder stand-in fvs-harness/binder/src/lib.rs:91-98 (the status keeps
-`err` as its service-specific code), as Android's `binder` crate does
-(`Status::new_service_specific_error` builds the status with
-`AStatus_fromServiceSpecificError(WithMessage)`, and `service_specific_error()`
-returns that code; it panics only when the status cannot be allocated). The code 0 is outside the
-domain (see `StatusServiceSpecificAssumption`): the calls of keystore2 pass the wire code of an
-error, which is not 0 for the errors that keystore2 creates (error.rs:183-186: `map_km_error` makes
-a `Km` error only from a negative code; ResponseCode.aidl:38-60 has no 0), and the constant
-`UNSUPPORTED_KEY_FORMAT` (-17).
-Domain: codes other than 0, every message; call sites: error.rs:247; km_compat.rs:60. -/
+extracted symbol. Source: the Binder stand-in fvs-harness/binder/src/lib.rs:91-98 and Android's
+`binder` crate (`Status::fromServiceSpecificError` in `Status.cpp:51` and `ndk/status.cpp:42`:
+`AStatus_fromServiceSpecificError(WithMessage)` produces `EX_SERVICE_SPECIFIC(c)` for every `c`,
+including `0`, and `service_specific_error()` returns `c`; it panics only when the status cannot
+be allocated). Note that `code s = 0` alone does not distinguish success from
+`EX_SERVICE_SPECIFIC(0)`.
+Domain: every `i32` code and every message; call sites: error.rs:247; km_compat.rs:60. -/
 def StatusServiceSpecificSpec (code : binder.Status → Std.I32) : Prop :=
   StatusServiceSpecificAssumption code binder.Status.new_service_specific_error
 

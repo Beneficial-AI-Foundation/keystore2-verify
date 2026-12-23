@@ -37,6 +37,7 @@ import Keystore2Verify.Tests.PerbootDbNewUnpoisoned
 import Keystore2Verify.Tests.TokenReceiverMapDefaultUnpoisoned
 import Keystore2Verify.Tests.EnforcementsDefaultUnpoisoned
 import Keystore2Verify.Tests.MetricsStoreDefaultUnpoisoned
+import Keystore2Verify.Tests.ErrorIntoBinderZeroCode
 
 /-!
 # Specification-tightening regression tests

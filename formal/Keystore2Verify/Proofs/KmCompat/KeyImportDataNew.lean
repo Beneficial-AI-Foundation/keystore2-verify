@@ -58,7 +58,7 @@ theorem new_spec (code : binder.Status → Std.I32) (key_format : Std.I32)
         binder.Status.new_service_specific_error (-17)#i32 none ⦃ (s : binder.Status) =>
           binder.Status.new_service_specific_error (-17)#i32 none = ok s ∧
             code s = (-17)#i32 ⦄ := by
-      obtain ⟨s, hs, hcode⟩ := hnew h1 h3 (-17)#i32 none (by decide)
+      obtain ⟨s, hs, hcode⟩ := hnew h1 h3 (-17)#i32 none
       exact SpecStyle.spec_of_ok hs ⟨hs, hcode⟩
     step as ⟨ec, hec_eq⟩
     subst hec_eq
