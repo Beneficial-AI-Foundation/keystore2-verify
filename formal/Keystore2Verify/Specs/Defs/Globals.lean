@@ -217,15 +217,18 @@ frameworks/native `libs/binder/ndk/ibinder.cpp`), which reads the interface desc
 `getBinder()`: that returns a copy of the strong pointer to the `IBinder`, so the count of the
 `IBinder` goes up and down once more, and its release also terminates the process on such a count
 (`decWeak` in `RefBase.cpp`). The two objects are counted apart, so the bound is on both. Such a
-count needs more than a million live references to one object. The run in which a count overflows
-is not stated: it is a resource limit, which the model treats as it treats allocation failure
-(idealisation I5).
+count needs more than a million live references to one object. Conversely, because libutils
+`RefBase.cpp` terminates whenever a count exceeds `MAX_COUNT` (`0xfffff`), returning `ok d'`
+implies `weak d ≤ 0xfffff`. No converse is stated for `issued`: whether `d` came from a generated
+binder interface is a world-provenance hypothesis rather than a property enforced by every
+returning clone.
 Domain: handles that satisfy `issued`, Binder objects whose native objects (the `AIBinder` and the
 `IBinder` it holds) keep a weak count of at most `0xfffff` during the call; call sites:
 globals.rs:117, 123 (through `StrongCloneSpec`). -/
 def StrongCloneAssumption {H β : Type} (issued : H → Prop) (ident : H → β) (weak : H → Nat)
     (clone : H → Result H) : Prop :=
-  ∀ d, issued d → weak d ≤ 0xfffff → ∃ d', clone d = ok d' ∧ issued d' ∧ ident d' = ident d
+  (∀ d, issued d → weak d ≤ 0xfffff → ∃ d', clone d = ok d' ∧ issued d' ∧ ident d' = ident d) ∧
+  (∀ d d', clone d = ok d' → weak d ≤ 0xfffff)
 
 /-- Assumption about the clone of a binder handle (register record
 `ks2-ext-binder-strong-insts-corecloneclone-clone`): `StrongCloneAssumption` at the extracted

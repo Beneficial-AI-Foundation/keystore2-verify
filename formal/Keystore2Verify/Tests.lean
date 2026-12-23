@@ -38,6 +38,11 @@ import Keystore2Verify.Tests.TokenReceiverMapDefaultUnpoisoned
 import Keystore2Verify.Tests.EnforcementsDefaultUnpoisoned
 import Keystore2Verify.Tests.MetricsStoreDefaultUnpoisoned
 import Keystore2Verify.Tests.ErrorIntoBinderZeroCode
+import Keystore2Verify.Tests.BootLevelKeysLookupConverse
+import Keystore2Verify.Tests.DatabaseQueryRowNoneConverse
+import Keystore2Verify.Tests.DatabaseFindAuthTokenConverse
+import Keystore2Verify.Tests.SqlFieldRowGetDivConverse
+import Keystore2Verify.Tests.GlobalsStrongCloneWeakConverse
 
 /-!
 # Specification-tightening regression tests

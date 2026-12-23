@@ -897,8 +897,9 @@ type `T` whose `column_result` is `cr`, the observation `cell` of the columns, t
 `with_context` and `context` take) and the classifier `rootSql` of the root cause of a
 `rusqlite::Error`. `get row i` reads the column `i` and calls `cr` once on its value:
 * if `i` is not a column of the row, it returns the error `InvalidColumnIndex`;
-* otherwise it returns the value that `cr` returns, fails when `cr` fails, and turns an error of
-  `cr` into a `rusqlite::Error`: for the kind `outOfRange` that error is `IntegralValueOutOfRange`;
+* otherwise it returns the value that `cr` returns, fails when `cr` fails, diverges when `cr`
+  diverges (rusqlite 0.32.1 `src/row.rs:285-302`), and turns an error of `cr` into a
+  `rusqlite::Error`: for the kind `outOfRange` that error is `IntegralValueOutOfRange`;
   for the kind `invalidType` it is `InvalidColumnType`, which copies the column name, for a column
   whose name is valid UTF-8 (`Utf8Ok`); for another name `column_name_unwrap` panics (`expect`)
   and `get` fails with a panic; for the kind `other` (`FromSqlError::Other` and
@@ -928,7 +929,8 @@ def RowGetAssumption {Rw V FE Er T : Type} (cell : Rw → Std.Usize → Option V
       (∀ fe n, cr v = ok (.Err fe) → fsk fe = .outOfRange n →
         ∃ e, get row i = ok (.Err e) ∧ walksSql e ∧ rootSql e = ErrRoot.other) ∧
       (∀ fe, cr v = ok (.Err fe) → fsk fe = .other → ∃ e, get row i = ok (.Err e)) ∧
-      (∀ f, cr v = fail f → get row i = fail f)
+      (∀ f, cr v = fail f → get row i = fail f) ∧
+      (cr v = div → get row i = div)
 
 /-- Assumption about an external function: `rusqlite::Row::get` with a `usize` index (record
 `ks2-ext-rusqlite-row-row-get`), at the seven `FromSql` types that the statements read: `i32`,

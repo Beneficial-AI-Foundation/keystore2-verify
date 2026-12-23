@@ -154,7 +154,7 @@ theorem get_level_zero_key_km_and_strategy_spec (root : anyhow.Error → ErrRoot
           (∃ tee sl2 x, LevelZeroStrongBoxAsked property tee sl2 ∧
             kmGetOrNone sl2 = ok (.Err x) ∧
             WithStringContext (Option raw_device.KeyMintDevice) x e ∧ root e = root x) ⦄ := by
-  obtain ⟨r, hlookup, hr⟩ := hlk property hp
+  obtain ⟨r, hlookup, hr⟩ := hlk.1 property hp
   unfold get_level_zero_key_km_and_strategy
   step with spec_eq_iff_ok.mpr hlookup as ⟨r', hr'⟩
   subst hr'
@@ -325,7 +325,7 @@ theorem get_level_zero_key_km_and_strategy_from_property_get_fails
     (level : SecurityLevel.SecurityLevel) (strategy : boot_level_keys.DenyLaterStrategy)
     (hs : levelStrategyOf p = some (level, strategy)) (x : Error) (hg : kmGet level = fail x) :
     levelZero = fail x := by
-  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  obtain ⟨r, hlookup, rfl⟩ := hlk.1 _ hp
   unfold boot_level_keys.get_level_zero_key_km_and_strategy
   simp [hlookup, hs, hg, core.result.Result.Insts.CoreOpsTry.branch]
 
@@ -344,7 +344,7 @@ theorem get_level_zero_key_km_and_strategy_tee_get_fails
     (sl : SecurityLevel.SecurityLevel) (x : Error) (hT : teeLevel = ok sl)
     (hg : kmGet sl = fail x) :
     levelZero = fail x := by
-  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  obtain ⟨r, hlookup, rfl⟩ := hlk.1 _ hp
   unfold boot_level_keys.get_level_zero_key_km_and_strategy
   simp [hlookup, hn, hT, hg, core.result.Result.Insts.CoreOpsTry.branch]
 
@@ -379,7 +379,7 @@ theorem get_level_zero_key_km_and_strategy_strongbox_get_fails
     (hs : kmGetOrNone sl2 = fail x) :
     levelZero = fail x := by
   let _ := hgon
-  obtain ⟨r, hlookup, rfl⟩ := hlk _ hp
+  obtain ⟨r, hlookup, rfl⟩ := hlk.1 _ hp
   choose fstr hfstr using hArg
   choose ffmt hffmt using hFmt
   have hctx := fun s => hCtx.1 (Or.inl rfl) tee s

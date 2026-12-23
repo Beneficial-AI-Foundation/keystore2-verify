@@ -470,7 +470,7 @@ theorem call_spec (rootSql : rusqlite.error.Error → ErrRoot)
                       | Ok v =>
                         simp [h2] at hr
           exact ⟨.Err x, h, Or.inr ⟨hne, hw x rfl, Or.inl ⟨row, rfl, hr⟩⟩⟩
-      | noRow => exact ⟨.Err noRows, hq'.2.2 .captureless hs, Or.inl ⟨rfl, rfl⟩⟩
+      | noRow => exact ⟨.Err noRows, hq'.2.2.1 .captureless hs, Or.inl ⟨rfl, rfl⟩⟩
       | failed x =>
         obtain ⟨hn, hw⟩ := hfail x hs
         exact ⟨.Err x, hq'.2.1 .captureless x hs, Or.inr ⟨hn, hw, Or.inr rfl⟩⟩

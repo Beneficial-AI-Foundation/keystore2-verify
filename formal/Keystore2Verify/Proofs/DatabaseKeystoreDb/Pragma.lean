@@ -204,10 +204,10 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
     cases hread with
     | i32 =>
       have hh := hq.2.2.2.1 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
-      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
+      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2.1 .captureless⟩
     | string =>
       have hh := hq.2.2.2.2 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
-      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
+      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2.1 .captureless⟩
   have hr :
       ∃ r, query = ok r ∧ match r with
         | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧ read.call_once () row = ok (.Ok v)

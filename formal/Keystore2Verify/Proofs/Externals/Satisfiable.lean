@@ -315,8 +315,13 @@ theorem values_next_satisfiable (V : Type) :
 
 theorem strong_clone_satisfiable (H β : Type) (issued : H → Prop) (ident : H → β)
     (weak : H → Nat) :
-    ∃ clone, Globals.StrongCloneAssumption issued ident weak clone :=
-  ⟨fun d => ok d, fun d hd _ => ⟨d, rfl, hd, rfl⟩⟩
+    ∃ clone, Globals.StrongCloneAssumption issued ident weak clone := by
+  refine ⟨fun d => if weak d ≤ 0xfffff then ok d else fail .panic,
+    fun d hd hw => ⟨d, by simp only [hw, ↓reduceIte], hd, rfl⟩, fun d _ h => ?_⟩
+  by_cases hw : weak d ≤ 0xfffff
+  · exact hw
+  · simp only [hw, ↓reduceIte] at h
+    exact absurd h (by simp)
 
 /-- `any` and `dropWhile` agree for two predicates that agree on the list. -/
 private theorem any_dropWhile_congr {T : Type} (l : List T) (p q : T → Bool)
@@ -615,7 +620,7 @@ theorem sql_column_assumptions_satisfiable :
       fun fe hfe hk hu => ⟨_, by simp_all, trivial, rfl⟩, fun fe hfe hk hu => by simp_all,
       fun fe n hfe hk => ⟨_, by simp_all, trivial, rfl⟩,
       fun fe hfe hk => ⟨.other, by simp only [id] at hk; simp [hv, hfe, hk]⟩,
-      fun f hf => by simp [hv, hf]⟩⟩
+      fun f hf => by simp [hv, hf], fun hdiv => by simp [hv, hdiv]⟩⟩
   · -- `i32`
     refine ⟨fun v => match v with
       | ⟨.integer i, _⟩ =>
@@ -769,14 +774,16 @@ theorem query_row_assumptions_satisfiable :
       fun fe hfe _ hu => ⟨false, by simp [hv, hfe, hu], trivial, rfl⟩,
       fun fe hfe hk hu => by simp [hv, hfe, hk, hu],
       fun fe n hfe hk => ⟨false, by simp [hv, hfe, hk], trivial, rfl⟩,
-      fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf]⟩⟩
+      fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf],
+      fun hdiv => by simp [hv, hdiv]⟩⟩
   · intro C F Rw T P inst dom found
     refine ⟨fun c sql p f => match found c sql p with
       | some (.row r) => inst.call_once f r
       | some (.failed x) => ok (.Err x)
       | some .noRow => ok (.Err true)
       | none => fail .panic, fun c sql p f _ =>
-        ⟨fun r h => by simp [h], fun _ x h => by simp [h], fun _ h => by simp [h]⟩⟩
+        ⟨fun r h => by simp [h], fun _ x h => by simp [h], fun _ h => by simp [h],
+          fun h _ hy => by simp [h] at hy⟩⟩
   · intro T
     refine ⟨fun r => match r with
       | .Ok v => ok (.Ok (some v))
@@ -837,29 +844,35 @@ theorem find_auth_token_entry_satisfiable (P : Type)
     if (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) then
       ok (((tokens pd).filter (fun x => decide (inst.call p x = ok true))).argmax
         (fun x => x.time_received.val)) else fail .panic,
-    fun pd p hall => ⟨_, ite_eq_left hall⟩, ?_⟩
-  intro pd p o h
-  dsimp only at h
-  by_cases hall : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b
-  · rw [ite_eq_left hall, Result.ok.injEq] at h
-    subst h
-    refine ⟨?_, fun x hx => ?_⟩
-    · rw [List.argmax_eq_none, List.filter_eq_nil_iff]
-      constructor
-      · intro hnil x hx
-        obtain ⟨b, hb⟩ := hall x hx
-        cases b
-        · exact hb
-        · exact absurd (by simp [hb]) (hnil x hx)
-      · intro hf x hx
-        simp [hf x hx]
-    · have hm := List.argmax_mem hx
-      obtain ⟨hxt, hxp⟩ := List.mem_filter.mp hm
-      refine ⟨hxt, by simpa using hxp, fun y hy hpy => ?_⟩
-      exact List.le_of_mem_argmax (f := fun x : database.AuthTokenEntry => x.time_received.val)
-        (List.mem_filter.mpr ⟨hy, decide_eq_true hpy⟩) hx
-  · rw [ite_eq_right hall] at h
-    exact absurd h (by simp)
+    fun pd p hall => ⟨_, ite_eq_left hall⟩, ?_, ?_⟩
+  · intro pd p o h
+    dsimp only at h
+    by_cases hall : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b
+    · rw [ite_eq_left hall, Result.ok.injEq] at h
+      subst h
+      refine ⟨?_, fun x hx => ?_⟩
+      · rw [List.argmax_eq_none, List.filter_eq_nil_iff]
+        constructor
+        · intro hnil x hx
+          obtain ⟨b, hb⟩ := hall x hx
+          cases b
+          · exact hb
+          · exact absurd (by simp [hb]) (hnil x hx)
+        · intro hf x hx
+          simp [hf x hx]
+      · have hm := List.argmax_mem hx
+        obtain ⟨hxt, hxp⟩ := List.mem_filter.mp hm
+        refine ⟨hxt, by simpa using hxp, fun y hy hpy => ?_⟩
+        exact List.le_of_mem_argmax (f := fun x : database.AuthTokenEntry => x.time_received.val)
+          (List.mem_filter.mpr ⟨hy, decide_eq_true hpy⟩) hx
+    · rw [ite_eq_right hall] at h
+      exact absurd h (by simp)
+  · intro pd p o h
+    dsimp only at h
+    by_cases hall : ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b
+    · exact hall
+    · rw [ite_eq_right hall] at h
+      exact absurd h (by simp)
 
 /-- The newest row of the type `t` among `rs`, as the model of `load_blob_components` picks it. -/
 private def newest (rs : List BlobEntryRow) (t : database.SubComponentType) :
@@ -2359,9 +2372,14 @@ theorem lookup_level_zero_satisfiable
     let x ← read boot_level_keys.PROPERTY_NAME
     match x with
     | .Ok p => ok (.Ok (p.bind BootLevelKeysMore.levelStrategyOf))
-    | .Err _ => ok (.Err .other), ?_⟩
-  intro x hx
-  cases x <;> simp [hx]
+    | .Err _ => ok (.Err .other), ?_, ?_⟩
+  · intro x hx
+    cases x <;> simp [hx]
+  · intro r hr
+    cases h : read boot_level_keys.PROPERTY_NAME with
+    | ret x => exact ⟨x, rfl⟩
+    | vis _ _ => simp [h] at hr
+    | div => simp [h] at hr
 
 open android_hardware_security_keymint.aidl.android.hardware.security.keymint in
 /-- Model devices by their advertised version. Acquiring one stores that version and
@@ -3854,7 +3872,8 @@ theorem descriptor_row_assumptions_satisfiable :
         fun fe hfe _ hu => ⟨false, by simp [hv, hfe, hu], trivial, rfl⟩,
         fun fe hfe hk hu => by simp [hv, hfe, hk, hu],
         fun fe n hfe hk => ⟨false, by simp [hv, hfe, hk], trivial, rfl⟩,
-        fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf]⟩⟩
+        fun fe hfe hk => ⟨false, by simp [hv, hfe, hk]⟩, fun f hf => by simp [hv, hf],
+        fun hdiv => by simp [hv, hdiv]⟩⟩
     · intro row i x
       cases hc : cell row i with
       | none => simp [hc]
@@ -3872,7 +3891,8 @@ theorem descriptor_row_assumptions_satisfiable :
       | some (.failed x) => ok (.Err x)
       | some .noRow => ok (.Err true)
       | none => fail .panic, fun c sql p f _ =>
-        ⟨fun r h => by simp [h], fun _ x h => by simp [h], fun _ h => by simp [h]⟩⟩
+        ⟨fun r h => by simp [h], fun _ x h => by simp [h], fun _ h => by simp [h],
+          fun h _ hy => by simp [h] at hy⟩⟩
   · intro T
     refine ⟨fun r => match r with
       | .Ok v => ok (.Ok (some v))

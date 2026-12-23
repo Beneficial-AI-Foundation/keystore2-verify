@@ -294,11 +294,14 @@ A run that panics before the reader (a callback that borrows the connection agai
 `rusqlite`'s `RefCell` panics) has no outcome, so its `found` is `none`. A query that runs forever
 (a recursive query, or a table replaced by a recursive view, that never gives a row), and a reset
 that blocks forever after the outcome is known (waiting on a file-system lock request that is never
-answered), have no outcome either: nothing is stated about them (idealisations I3, I7).
+answered), have no outcome either: in all such cases `found c sql p = none` and `query_row` does
+not return `ok y` (rusqlite 0.32.1 `src/lib.rs:696-704`, `src/statement.rs:373-380`; idealisations
+I3, I7).
 Idealisation: allocation never fails; an external read is a function of its arguments.
 Domain: the connections, queries and parameters in `dom` whose work outside the reader returns
-(`found … = some …`), the two cases without a row at reader types in `DropSafe`; call sites:
-database.rs:2525-2529, 3037-3048, 3128 (through `QueryRowSpec`). -/
+(`found … = some …`), the two cases without a row at reader types in `DropSafe`, and non-return
+when `found … = none`; call sites: database.rs:2525-2529, 3037-3048, 3128 (through
+`QueryRowSpec`). -/
 def QueryRowAssumption {C F Rw T Er : Type} {P : Type _}
     (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
     (dom : C → Str → P → Prop)
@@ -309,7 +312,8 @@ def QueryRowAssumption {C F Rw T Er : Type} {P : Type _}
     (ExternalsMore.DropSafe F → ∀ x, found c sql p = some (.failed x) →
       query_row c sql p f = ok (.Err x)) ∧
     (ExternalsMore.DropSafe F → found c sql p = some .noRow →
-      query_row c sql p f = ok (.Err noRows))
+      query_row c sql p f = ok (.Err noRows)) ∧
+    (found c sql p = none → ∀ y, query_row c sql p f ≠ ok y)
 
 open database.KeystoreDB.get_key_km_uuid.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultUuidError → kmUuidRow
@@ -1625,7 +1629,9 @@ entries in the token set when the call reads it, and the function `find`:
   entry on which it returns `true` has a later `time_received` (entries with the same time are
   allowed). The entry returned is a clone of the stored one: the statement holds for predicates
   that give a clone the answer they give the entry.
-Nothing is said about other runs (a panic of the predicate).
+* conversely, `.iter().filter(|e| p(e)).max_by_key(...).cloned()` (database/perboot.rs:90-98)
+  exhausts the iterator and calls `p` on every entry in `tokens pd`, so returning `ok o` implies
+  `p` returned a `Bool` on every entry.
 Intent: the doc comment database/perboot.rs:88-89 ("Locate an auth token entry which matches the
 predicate with the most recent update time"); the comment on the lock, database/perboot.rs:68-70
 (only a panic while the write lock is held poisons it, and the only writer inserts a ready entry,
@@ -1639,10 +1645,11 @@ def FindAuthTokenEntryAssumption {P : Type}
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
     (find : database.perboot.PerbootDB → P → Result (Option database.AuthTokenEntry)) : Prop :=
   (∀ pd p, (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) → ∃ o, find pd p = ok o) ∧
-  ∀ pd p o, find pd p = ok o →
+  (∀ pd p o, find pd p = ok o →
     (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
     ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
-      ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val
+      ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val) ∧
+  (∀ pd p o, find pd p = ok o → ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b)
 
 /-- Unproved assumption about keystore2 code: `PerbootDB::find_auth_token_entry` (record
 `ks2-ext-database-perboot-perbootdb-find-auth-token-entry`), the contract
