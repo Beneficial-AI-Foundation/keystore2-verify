@@ -163,35 +163,120 @@ open core.time
 
 boundary(SystemTime::now): the statement pins the clock reading `st` (one read, idealisation
 I3).
-conditional: if the clock reads a time before the epoch (`nanos st < 0`), `is_given_time_passed`
-returns `false` for every `given_time` and flag `is_given_time_inclusive`: every unsigned 64-bit
-KeyMint `DATE` is at or after 1970-01-01 00:00:00 UTC, so no date has passed. In the Rust source
-this path returns before `as_millis` is called. Hypotheses: the clock returns `st`, with
-`nanos st < 0`; the assumptions about `SystemTime::UNIX_EPOCH` and `duration_since`
-(`Database.UnixEpochSpec`, `Database.DurationSinceSpec`) for the views `nanos` and `dnanos`.
-Clock readings at or after the epoch are covered by `is_given_time_passed_inclusive` and
-`is_given_time_passed_exclusive`.
+conditional: covers both pre-epoch (`nanos st < 0`) and post-epoch (`0 ≤ nanos st`) clock
+readings. If the clock reads a time before the epoch, `is_given_time_passed` returns `false` for
+every `given_time` and flag `is_given_time_inclusive`. If the clock reads a time at or after the
+epoch, `is_given_time_passed` compares the `u128` millisecond count returned by
+`Duration::as_millis` against `given_time as u128` (`given_time.val % 2 ^ 128`), using `≥` when
+`is_given_time_inclusive` is `true` and `>` when `false`; under `Database.DurationAsMillisSpec`
+with `nanos st / 1000000 ≤ Std.U128.max`, this equals comparing `nanos st / 1000000` against
+`given_time.val % 2 ^ 128`. Hypotheses: the clock returns `st`; the assumptions about
+`SystemTime::UNIX_EPOCH` and `duration_since` (`Database.UnixEpochSpec`,
+`Database.DurationSinceSpec`); and that `Duration::as_millis` returns when `duration_since`
+succeeds.
 Intent: the doc comment enforcements.rs:664-665 (whether the time now since the epoch is greater
-than, or equal to when the flag is set, the given time in milliseconds) and the KeyMint `DATE`
+than, or equal to when the flag is set, the given time in milliseconds), the KeyMint `DATE`
 definition (AOSP
-`hardware/interfaces/security/keymint/aidl/android/hardware/security/keymint/TagType.aidl`). -/
+`hardware/interfaces/security/keymint/aidl/android/hardware/security/keymint/TagType.aidl`), and
+the callers enforcements.rs:508-527 (`ACTIVE_DATETIME`, `ORIGINATION_EXPIRE_DATETIME`,
+`USAGE_EXPIRE_DATETIME`). -/
 @[step]
 theorem is_given_time_passed_spec (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos)
     (given_time : Std.I64) (is_given_time_inclusive : Bool) (st : SystemTime)
-    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
+    (hnow : SystemTime.now = ok st)
+    (hasm : ∀ ep d, SystemTime.UNIX_EPOCH = ok ep →
+      SystemTime.duration_since st ep = ok (.Ok d) →
+      ∃ ts, Duration.as_millis d = ok ts) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
-      result = false ⦄ := by
+      if nanos st < 0 then
+        result = false
+      else
+        (∀ ep d ts, SystemTime.UNIX_EPOCH = ok ep →
+          SystemTime.duration_since st ep = ok (.Ok d) →
+          Duration.as_millis d = ok ts →
+          result = if is_given_time_inclusive then
+            decide ((ts.val : Int) ≥ given_time.val % 2 ^ 128)
+          else
+            decide ((ts.val : Int) > given_time.val % 2 ^ 128)) ∧
+        (Database.DurationAsMillisSpec dnanos →
+          nanos st / 1000000 ≤ Std.U128.max →
+          result = if is_given_time_inclusive then
+            decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 128)
+          else
+            decide (nanos st / 1000000 > given_time.val % 2 ^ 128)) ⦄ := by
   obtain ⟨ep, hep_ok, hep0⟩ := hep
-  obtain ⟨e, hds_err⟩ := (hds st ep).2 (by omega)
   unfold is_given_time_passed
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨st', hst'⟩
-  subst hst'
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hep_ok as ⟨ep', hep'⟩
-  subst hep'
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hds_err as ⟨dur, hdur⟩
-  subst hdur
-  step*
+  by_cases hneg : nanos st < 0
+  · obtain ⟨e, hds_err⟩ := (hds st ep).2 (by omega)
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨st', hst'⟩
+    subst hst'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hep_ok as ⟨ep', hep'⟩
+    subst hep'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hds_err as ⟨dur, hdur⟩
+    subst hdur
+    step*
+  · obtain ⟨d, hd_ok, hd_val⟩ := (hds st ep).1 (by omega)
+    obtain ⟨ts, hts_ok⟩ := hasm ep d hep_ok hd_ok
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hnow as ⟨st', hst'⟩
+    subst st'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hep_ok as ⟨ep', hep'⟩
+    subst ep'
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hd_ok as ⟨dur, hdur⟩
+    subst dur
+    step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hts_ok as ⟨ts', hts'⟩
+    subst ts'
+    have hcast : (IScalar.hcast .U128 given_time).val = (given_time.val % 2 ^ 128).toNat := by
+      simp [UScalarTy.U128_numBits_eq]
+    have hmod_nn : 0 ≤ given_time.val % 2 ^ 128 := Int.emod_nonneg _ (by decide)
+    have hbranch : ∀ (r : Bool),
+        (if is_given_time_inclusive then
+          r = decide ((IScalar.hcast .U128 given_time).val ≤ ts.val)
+        else
+          r = decide ((IScalar.hcast .U128 given_time).val < ts.val)) →
+        (if nanos st < 0 then
+          r = false
+        else
+          (∀ ep0 d0 ts0, SystemTime.UNIX_EPOCH = ok ep0 →
+            SystemTime.duration_since st ep0 = ok (.Ok d0) →
+            Duration.as_millis d0 = ok ts0 →
+            r = if is_given_time_inclusive then
+              decide ((ts0.val : Int) ≥ given_time.val % 2 ^ 128)
+            else
+              decide ((ts0.val : Int) > given_time.val % 2 ^ 128)) ∧
+          (Database.DurationAsMillisSpec dnanos →
+            nanos st / 1000000 ≤ Std.U128.max →
+            r = if is_given_time_inclusive then
+              decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 128)
+            else
+              decide (nanos st / 1000000 > given_time.val % 2 ^ 128))) := by
+      intro r hr
+      simp only [hneg, ↓reduceIte]
+      have hr_ts : r = if is_given_time_inclusive then
+          decide ((ts.val : Int) ≥ given_time.val % 2 ^ 128)
+        else
+          decide ((ts.val : Int) > given_time.val % 2 ^ 128) := by
+        cases is_given_time_inclusive <;> simp only [↓reduceIte, Bool.false_eq_true] at hr ⊢ <;>
+          rw [hr, hcast] <;> exact decide_eq_decide.mpr (by omega)
+      refine ⟨?_, ?_⟩
+      · intro ep0 d0 ts0 hep0' hd0' hts0'
+        rw [hep_ok] at hep0'; obtain rfl := Result.ok_injective hep0'
+        rw [hd_ok] at hd0'; obtain rfl := core.result.Result.Ok.inj (Result.ok_injective hd0')
+        rw [hts_ok] at hts0'; obtain rfl := Result.ok_injective hts0'
+        exact hr_ts
+      · intro hms hfit
+        have hms_b : dnanos d / 1000000 ≤ Std.U128.max := by omega
+        obtain ⟨m, hm_ok, hm_val⟩ := hms d hms_b
+        rw [hts_ok] at hm_ok; obtain rfl := Result.ok_injective hm_ok
+        have hts_int : (ts.val : Int) = nanos st / 1000000 := by omega
+        rw [hr_ts, hts_int]
+    cases is_given_time_inclusive
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      step
+      · exact hbranch _ (by simp [i_post])
+    · simp only [↓reduceIte]
+      step
+      · exact hbranch _ (by simp [i_post])
 
 end keystore2.enforcements.Enforcements

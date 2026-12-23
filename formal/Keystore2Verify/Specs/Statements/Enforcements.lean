@@ -1631,9 +1631,27 @@ recall is_given_time_passed_spec (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos)
     (given_time : Std.I64) (is_given_time_inclusive : Bool) (st : SystemTime)
-    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
+    (hnow : SystemTime.now = ok st)
+    (hasm : ∀ ep d, SystemTime.UNIX_EPOCH = ok ep →
+      SystemTime.duration_since st ep = ok (.Ok d) →
+      ∃ ts, Duration.as_millis d = ok ts) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
-      result = false ⦄
+      if nanos st < 0 then
+        result = false
+      else
+        (∀ ep d ts, SystemTime.UNIX_EPOCH = ok ep →
+          SystemTime.duration_since st ep = ok (.Ok d) →
+          Duration.as_millis d = ok ts →
+          result = if is_given_time_inclusive then
+            decide ((ts.val : Int) ≥ given_time.val % 2 ^ 128)
+          else
+            decide ((ts.val : Int) > given_time.val % 2 ^ 128)) ∧
+        (Database.DurationAsMillisSpec dnanos →
+          nanos st / 1000000 ≤ Std.U128.max →
+          result = if is_given_time_inclusive then
+            decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 128)
+          else
+            decide (nanos st / 1000000 > given_time.val % 2 ^ 128)) ⦄
 
 /-- info: 'keystore2.enforcements.Enforcements.is_given_time_passed_spec' depends on axioms: [propext,
  Classical.choice,

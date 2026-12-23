@@ -417,24 +417,78 @@ recall get_storage_stat_spec (root : anyhow.Error → ErrRoot)
     (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
       (toStr "KeystoreDB::get_storage_stat") 500#u64 storage_type = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hdb : storage_type.val ≠ storageDatabase) (htab : storageTableName storage_type.val = none)
+    (hdb : storage_type.val = storageDatabase →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (first : TableSizeFirst),
+        StorageDatabaseSpec ∧ DoTableSizeQueryContract walks code first root ∧
+        database.KeystoreDB.do_table_size_query self 15#i32 (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count('persistent'),\n" ++
+           "                  pragma_page_size('persistent'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str)) ⦃ fun _ => True ⦄)
+    (htab : ∀ t, storageTableName storage_type.val = some t →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (first : TableSizeFirst),
+        DoTableSizeQueryContract walks code first root ∧
+        database.KeystoreDB.do_table_size_query self storage_type (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [toStr "persistent", t])) ⦃ fun _ => True ⦄)
     (hauth : storage_type.val = storageAuthToken → ∃ (pd : database.perboot.PerbootDB)
       (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
       authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
       ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
-    (hother : storage_type.val ≠ storageAuthToken →
+    (hother : storage_type.val ≠ storageDatabase →
+      storageTableName storage_type.val = none →
+      storage_type.val ≠ storageAuthToken →
       AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
     get_storage_stat self storage_type ⦃
         ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
           (db1 : database.KeystoreDB)) =>
-      db1 = self ∧
-      match res with
-      | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
-          (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
-          authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
-          stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
-          stats.size.val = ((n.val * sz.val : Nat) : Int)
-      | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other ⦄
+      (storage_type.val = storageDatabase →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (first : TableSizeFirst),
+          StorageDatabaseSpec → DoTableSizeQueryContract walks code first root →
+          DbFrame self db1 ∧
+          (∀ a b, (first self (toStr
+              ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+               "             FROM pragma_page_count('persistent'),\n" ++
+               "                  pragma_page_size('persistent'),\n" ++
+               "                  persistent.pragma_freelist_count();"))
+              (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b) →
+            res = .Ok { storage_type := 15#i32, size := a, unused_size := b }) ∧
+          (∀ failure, (first self (toStr
+              ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+               "             FROM pragma_page_count('persistent'),\n" ++
+               "                  pragma_page_size('persistent'),\n" ++
+               "                  persistent.pragma_freelist_count();"))
+              (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure →
+            failure.isFinal first walks code →
+            ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
+      (∀ t, storageTableName storage_type.val = some t →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (first : TableSizeFirst),
+          DoTableSizeQueryContract walks code first root →
+          DbFrame self db1 ∧
+          (∀ a b, (first self (toStr
+            "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+              (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Ok (a, b) →
+            res = .Ok { storage_type := storage_type, size := a, unused_size := b }) ∧
+          (∀ failure, (first self (toStr
+            "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+              (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome =
+                .Err failure →
+            failure.isFinal first walks code →
+            ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
+      (storage_type.val ≠ storageDatabase → storageTableName storage_type.val = none →
+        db1 = self ∧
+        match res with
+        | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
+            (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+            authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+            stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
+            stats.size.val = ((n.val * sz.val : Nat) : Int)
+        | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other) ⦄
 
 /-- info: 'keystore2.database.KeystoreDB.get_storage_stat_spec' depends on axioms: [propext,
  Classical.choice,
@@ -449,9 +503,17 @@ recall get_storage_stat_spec (root : anyhow.Error → ErrRoot)
  alloc.sync.Arc,
  core.mem.size_of,
  do_table_size_query,
+ rusqlite.error.Error,
+ rusqlite.row.Row,
+ rusqlite.statement.Statement,
  watchdog_helper.watchdog.watch_millis_with,
+ I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ Usize.Insts.RusqliteRowRowIndex.idx,
  anyhow.error.Error.msg,
  core.sync.atomic.Atomic,
+ rusqlite.row.Row.get,
+ rusqlite.types.from_sql.FromSqlError,
+ rusqlite.types.value_ref.ValueRef,
  std.hash.random.RandomState,
  std.sync.poison.PoisonError,
  core.sync.atomic.private.Align1,
@@ -893,6 +955,9 @@ open Keystore2Verify.Permission (KeyDesc)
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
   renaming INVALID_ARGUMENT → invalidArgument
 
+open database.KeystoreDB.store_new_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
+
 recall store_new_key_spec (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
@@ -901,17 +966,57 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hkey : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
-      key.blob ≠ none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
-    store_new_key self key key_type params blob_info cert_info metadata km_uuid
-        ⦃ ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+    (hrej : (key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none) → KsErrCtxSpec root database.KeyIdGuard)
+    (hacc : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (begin : database.KeystoreDB → database.TransactionBehavior →
+          core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+        (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+        (stock : rusqlite.Connection → Prop)
+        (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+        WithTransactionContract walks code begin commit drops dropsTx stock root ∧
+        KeystoreConn stock self.conn ∧
+        TxFirstAttempt walks code begin commit drops newKeyFn
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+          self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0 ∧
+        database.KeystoreDB.with_transaction newKeyFn self
+          (.Immediate (toStr "TX_store_new_key"))
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+          ⦃ ((r : core.result.Result database.KeyIdGuard anyhow.Error),
+            (_db1 : database.KeystoreDB)) => ∀ e, r = .Err e → walks e ⦄ ∧
+        ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard) :
+    store_new_key self key key_type params blob_info cert_info metadata km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
           (db1 : database.KeystoreDB)) =>
-      db1 = self ∧
-      match res with
-      | .Ok _ => False
-      | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄
+      ((key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none) →
+        db1 = self ∧
+        match res with
+        | .Ok _ => False
+        | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument)) ∧
+      (∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+        key.blob = none →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (begin : database.KeystoreDB → database.TransactionBehavior →
+            core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+          (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+          (stock : rusqlite.Connection → Prop)
+          (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+          WithTransactionContract walks code begin commit drops dropsTx stock root →
+          KeystoreConn stock self.conn →
+          TxFirstAttempt walks code begin commit drops newKeyFn
+            (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+            self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0 →
+          (∀ (e : anyhow.Error) (db' : database.KeystoreDB),
+            database.KeystoreDB.with_transaction newKeyFn self
+              (.Immediate (toStr "TX_store_new_key"))
+              (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+              = ok (.Err e, db') →
+            walks e) →
+          ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard →
+          ContextOutcome root r0 res ∧ DbFrame self db1) ⦄
 
 /-- info: 'keystore2.database.KeystoreDB.store_new_key_spec' depends on axioms: [propext,
  Classical.choice,
@@ -924,21 +1029,52 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
  watchdog_rs.WatchPoint,
  alloc.fmt.format,
  alloc.sync.Arc,
+ core.time.Duration,
+ KeyMetaData.new,
  KeyMetaData.store_in_db,
  create_key_entry_internal,
  insert_keyparameter_internal,
+ load_access_tuple,
+ new,
  rebind_alias,
+ remove_key_rows,
  set_blob_internal,
  with_transaction,
+ gc.Gc.notify_gc,
+ rusqlite.Connection.query_row,
+ rusqlite.error.Error,
+ rusqlite.row.Row,
+ rusqlite.statement.Statement,
  rusqlite.transaction.Transaction,
+ std.path.Path,
+ std.time.SystemTime,
+ std.time.SystemTimeError,
  watchdog_helper.watchdog.watch,
+ I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ I64.Insts.CoreConvertTryFromU128TryFromIntError.try_from,
+ I64.Insts.CoreHashHash.hash,
+ I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ I64.Insts.RusqliteTypesTo_sqlToSql.to_sql,
+ Shared0SliceShared1P.Insts.RusqliteParamsParams.__bind_in,
  Shared0T.Insts.CoreFmtDisplay.fmt,
  Str.Insts.CoreFmtDisplay.fmt,
+ Usize.Insts.RusqliteRowRowIndex.idx,
  core.fmt.Arguments.from_str_nonconst,
  core.sync.atomic.Atomic,
+ core.time.Duration.as_millis,
+ rusqlite.row.Row.get,
+ rusqlite.types.from_sql.FromSqlError,
+ rusqlite.types.value.Value,
+ rusqlite.types.value_ref.ValueRef,
+ std.hash.random.DefaultHasher,
  std.hash.random.RandomState,
+ std.time.SystemTime.UNIX_EPOCH,
+ std.time.SystemTime.duration_since,
+ std.time.SystemTime.now,
  anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
  core.sync.atomic.private.Align1,
+ DateTimeError.Insts.CoreFmtDebug.fmt,
+ DateTimeError.Insts.CoreFmtDisplay.fmt,
  error.Error.Insts.CoreFmtDebug.fmt,
  error.Error.Insts.CoreFmtDisplay.fmt,
  std.collections.hash.map.HashMap,
@@ -948,8 +1084,19 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
  std.sync.poison.rwlock.RwLock,
  alloc.string.String.Insts.CoreFmtDisplay.fmt,
  alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
  anyhow.context.ext.StdError.Blanket.ext_context,
- core.result.Result.Insts.AnyhowContext.context] -/
+ core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.result.ResultTError.Insts.RusqliteOptionalExtension.optional,
+ rusqlite.error.Error.Insts.CoreFmtDebug.fmt,
+ rusqlite.error.Error.Insts.CoreFmtDisplay.fmt,
+ rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref,
+ std.collections.hash.map.HashMap.insert,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.finish,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.write,
+ std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher.build_hasher] -/
 #guard_msgs (whitespace := lax) in
 #print axioms store_new_key_spec
 
@@ -1238,23 +1385,65 @@ open Keystore2Verify.Permission (KeyDesc)
 open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
   renaming INVALID_ARGUMENT → invalidArgument
 
+open database.KeystoreDB.store_new_certificate.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
+
 recall store_new_certificate_spec (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
     (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hkey : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
-      key.blob ≠ none)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
+    (hrej : (key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none) → KsErrCtxSpec root database.KeyIdGuard)
+    (hacc : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (begin : database.KeystoreDB → database.TransactionBehavior →
+          core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+        (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+        (stock : rusqlite.Connection → Prop)
+        (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+        WithTransactionContract walks code begin commit drops dropsTx stock root ∧
+        KeystoreConn stock self.conn ∧
+        TxFirstAttempt walks code begin commit drops newCertFn
+          (key.domain, key.nspace, key_type, km_uuid, cert, a)
+          self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0 ∧
+        database.KeystoreDB.with_transaction newCertFn self
+          (.Immediate (toStr "TX_store_new_certificate"))
+          (key.domain, key.nspace, key_type, km_uuid, cert, a)
+          ⦃ ((r : core.result.Result database.KeyIdGuard anyhow.Error),
+            (_db1 : database.KeystoreDB)) => ∀ e, r = .Err e → walks e ⦄ ∧
+        ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard) :
     store_new_certificate self key key_type cert km_uuid ⦃
         ((res : core.result.Result database.KeyIdGuard anyhow.Error),
           (db1 : database.KeystoreDB)) =>
-      db1 = self ∧
-      match res with
-      | .Ok _ => False
-      | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄
+      ((key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none) →
+        db1 = self ∧
+        match res with
+        | .Ok _ => False
+        | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument)) ∧
+      (∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+        key.blob = none →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (begin : database.KeystoreDB → database.TransactionBehavior →
+            core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+          (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+          (stock : rusqlite.Connection → Prop)
+          (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+          WithTransactionContract walks code begin commit drops dropsTx stock root →
+          KeystoreConn stock self.conn →
+          TxFirstAttempt walks code begin commit drops newCertFn
+            (key.domain, key.nspace, key_type, km_uuid, cert, a)
+            self (database.TransactionBehavior.Immediate (toStr "TX_store_new_certificate")) r0 →
+          (∀ (e : anyhow.Error) (db' : database.KeystoreDB),
+            database.KeystoreDB.with_transaction newCertFn self
+              (.Immediate (toStr "TX_store_new_certificate"))
+              (key.domain, key.nspace, key_type, km_uuid, cert, a) = ok (.Err e, db') →
+            walks e) →
+          ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard →
+          ContextOutcome root r0 res ∧ DbFrame self db1) ⦄
 
 /-- info: 'keystore2.database.KeystoreDB.store_new_certificate_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1271,20 +1460,39 @@ recall store_new_certificate_spec (root : anyhow.Error → ErrRoot)
  KeyMetaData.new,
  KeyMetaData.store_in_db,
  create_key_entry_internal,
+ insert_keyparameter_internal,
+ load_access_tuple,
+ new,
  rebind_alias,
+ remove_key_rows,
  set_blob_internal,
  with_transaction,
+ gc.Gc.notify_gc,
+ rusqlite.Connection.query_row,
+ rusqlite.error.Error,
+ rusqlite.row.Row,
+ rusqlite.statement.Statement,
  rusqlite.transaction.Transaction,
+ std.path.Path,
  std.time.SystemTime,
  std.time.SystemTimeError,
  watchdog_helper.watchdog.watch,
+ I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
  I64.Insts.CoreConvertTryFromU128TryFromIntError.try_from,
  I64.Insts.CoreHashHash.hash,
+ I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ I64.Insts.RusqliteTypesTo_sqlToSql.to_sql,
+ Shared0SliceShared1P.Insts.RusqliteParamsParams.__bind_in,
  Shared0T.Insts.CoreFmtDisplay.fmt,
  Str.Insts.CoreFmtDisplay.fmt,
+ Usize.Insts.RusqliteRowRowIndex.idx,
  core.fmt.Arguments.from_str_nonconst,
  core.sync.atomic.Atomic,
  core.time.Duration.as_millis,
+ rusqlite.row.Row.get,
+ rusqlite.types.from_sql.FromSqlError,
+ rusqlite.types.value.Value,
+ rusqlite.types.value_ref.ValueRef,
  std.hash.random.DefaultHasher,
  std.hash.random.RandomState,
  std.time.SystemTime.UNIX_EPOCH,
@@ -1303,8 +1511,15 @@ recall store_new_certificate_spec (root : anyhow.Error → ErrRoot)
  std.sync.poison.rwlock.RwLock,
  alloc.string.String.Insts.CoreFmtDisplay.fmt,
  alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
  anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
  core.result.Result.Insts.AnyhowContext.context,
+ core.result.ResultTError.Insts.RusqliteOptionalExtension.optional,
+ rusqlite.error.Error.Insts.CoreFmtDebug.fmt,
+ rusqlite.error.Error.Insts.CoreFmtDisplay.fmt,
+ rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref,
  std.collections.hash.map.HashMap.insert,
  std.hash.random.DefaultHasher.Insts.CoreHashHasher.finish,
  std.hash.random.DefaultHasher.Insts.CoreHashHasher.write,

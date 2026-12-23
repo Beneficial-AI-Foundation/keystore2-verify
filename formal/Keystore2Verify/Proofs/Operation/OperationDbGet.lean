@@ -84,11 +84,16 @@ open std.sync.poison.mutex
 
 /-- **Spec theorem for `keystore2::operation::{keystore2::operation::OperationDb}::get`**
 
-conditional: if the index is not less than the length of the operation table, `get` returns
-`None`. Hypotheses: the lock succeeds and gives the guard `mg` (the outcome of `Mutex::lock`), the
-guard dereferences to the vector `v` (the outcome of `deref`), and the assumption about
-`Option::and_then` (`OptionAndThenSpec`). An index inside the table is the statement
-`operation_db_get_slot`, and a poisoned lock is the panic equation `operation_db_get_poisoned`. -/
+boundary(alloc::sync::Weak::upgrade): covers both out-of-range and in-range slots.
+conditional: if `index` is out of range (`v.val[index.val]? = none`), `get` returns `None`. If
+`index` is in range (`v.val[index.val]? = some w`), `get` returns the result of upgrading `w`, and
+under any `WeakUpgradeSpec obs w` within the reference-count bound `(obs.strongCount w : Int) ≤
+Std.Isize.max` (idealisation I5) it returns `None` when `obs.strongCount w = 0` and `Some a` with
+`obs.strongId a = obs.weakId w` when `obs.strongCount w > 0`. Hypotheses: the lock succeeds and
+gives the guard `mg`, the guard dereferences to the vector `v`, `Option::and_then` satisfies
+`OptionAndThenSpec`, and `Weak::upgrade` returns when the slot is occupied. A poisoned lock is the
+panic equation `operation_db_get_poisoned`.
+Intent: operation.rs:595-596 and `OperationDb::prune` at operation.rs:769-778. -/
 @[step]
 theorem get_spec (hand : OptionAndThenSpec)
     (self : operation.OperationDb) (index : Std.Usize)
@@ -96,24 +101,52 @@ theorem get_spec (hand : OptionAndThenSpec)
     (hlock : Mutex.lock self.operations = ok (.Ok mg))
     (v : alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global))
     (hderef : MutexGuard.Insts.CoreOpsDerefDeref.deref mg = ok v)
-    (hw : v.val.length ≤ index.val) :
+    (hup : ∀ w, v.val[index.val]? = some w →
+      ∃ res, alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w = ok res) :
     get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
-      result = none ⦄ := by
+      (v.val[index.val]? = none → result = none) ∧
+      (∀ w, v.val[index.val]? = some w →
+        alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w = ok result ∧
+        ∀ {I : Type}
+          (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
+            (alloc.sync.Arc operation.Operation) I),
+          WeakUpgradeSpec obs w → (obs.strongCount w : Int) ≤ Std.Isize.max →
+          if obs.strongCount w = 0 then result = none
+          else ∃ a, result = some a ∧ obs.strongId a = obs.weakId w) ⦄ := by
   unfold get
-  have hget : core.slice.Slice.get
-      (core.slice.index.SliceIndexUsizeSlice
-        (alloc.sync.Weak operation.Operation alloc.alloc.Global))
-      (alloc.vec.Vec.deref v) index = ok none := by
-    have hnone : v.val[index.val]? = none := List.getElem?_eq_none hw
-    simp [core.slice.Slice.get, alloc.vec.Vec.deref, hnone]
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hlock as ⟨r, hr⟩
-  subst hr
-  unfold core.result.Result.expect
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hderef as ⟨v', hv'⟩
-  subst hv'
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hget as ⟨o, ho⟩
-  subst ho
-  simp only [hand.1 ExternalsMore.DropSafe.captureless]
-  step*
+  cases hslot : v.val[index.val]? with
+  | none =>
+    have hget : core.slice.Slice.get
+        (core.slice.index.SliceIndexUsizeSlice
+          (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+        (alloc.vec.Vec.deref v) index = ok none := by
+      simp [core.slice.Slice.get, alloc.vec.Vec.deref, hslot]
+    simp only [hlock, core.result.Result.expect, bind_ok, hderef, hget,
+      hand.1 ExternalsMore.DropSafe.captureless]
+    rw [WP.spec_ok]
+    exact ⟨fun _ => rfl, fun _ h => nomatch h⟩
+  | some w =>
+    obtain ⟨res, hres⟩ := hup w hslot
+    have hget : core.slice.Slice.get
+        (core.slice.index.SliceIndexUsizeSlice
+          (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+        (alloc.vec.Vec.deref v) index = ok (some w) := by
+      simp [core.slice.Slice.get, alloc.vec.Vec.deref, hslot]
+    open operation.OperationDb.get.closure.Insts in
+    have hcl :
+        CoreOpsFunctionFnOnceTupleShared0WeakOperationGlobalOptionArcOperation.call_once
+          () w = ok res := hres
+    simp only [hlock, core.result.Result.expect, bind_ok, hderef, hget, hand.2, hcl]
+    rw [WP.spec_ok]
+    refine ⟨(fun h => nomatch h), fun w' hw' => ?_⟩
+    obtain rfl := Option.some.inj hw'
+    refine ⟨hres, fun obs hu hb => ?_⟩
+    have hout := hu hb
+    unfold UpgradeObservation.outcome at hout
+    by_cases h0 : obs.strongCount w = 0 <;> simp only [h0, ↓reduceIte] at hout ⊢
+    · rw [hres] at hout; exact Result.ok_injective hout
+    · obtain ⟨a, ha, hid⟩ := hout
+      rw [hres] at ha
+      exact ⟨a, Result.ok_injective ha, hid⟩
 
 end keystore2.operation.OperationDb

@@ -49,8 +49,7 @@ the given alias).
 Intent: the context message database.rs:1949 ("Need alias and domain must be APP or SELINUX.").
 Intent: the check database.rs:1942-1951, whose accepted patterns require `blob: None` (a new key
 is addressed by its alias, not by a blob). -/
-@[step]
-theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
+private theorem store_new_key_spec_rejected (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
@@ -785,3 +784,171 @@ theorem store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
   simp
 
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Permission (KeyDesc)
+open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
+  renaming INVALID_ARGUMENT → invalidArgument
+open database.KeystoreDB.store_new_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::store_new_key`**
+
+conditional: covers both rejected and accepted key descriptors. A descriptor without an alias,
+with an alias and a domain that is neither `APP` (0) nor `SELINUX` (2), or with an alias, the
+domain `APP` or `SELINUX` and a blob, is rejected before any transaction starts (`Err` whose root
+cause is `Rc INVALID_ARGUMENT`, database unchanged). An accepted descriptor (alias `a`, domain
+`APP` or `SELINUX`, no blob) runs the immediate transaction `TX_store_new_key`, producing
+`ContextOutcome root r0 res ∧ DbFrame self db1` for any `WithTransactionContract`, `KeystoreConn`,
+`TxFirstAttempt`, walked error set, and `AnyWalkedCtxSpec`.
+Hypotheses: `watch` returns `w` and its drop returns (`WatchDropReturns drops w`); `format` and
+`from_str_nonconst` do not panic; on rejected descriptors `KsErrCtxSpec`; on accepted descriptors
+a witnessing transaction contract, connection, first-attempt trace, walked error bound, and
+walked context assumption.
+message text not specified (idealisation I6)
+Intent: the check database.rs:1942-1951 and the transaction database.rs:1952-2006. -/
+@[step]
+theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (km_uuid : database.Uuid)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hrej : (key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none) → KsErrCtxSpec root database.KeyIdGuard)
+    (hacc : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (begin : database.KeystoreDB → database.TransactionBehavior →
+          core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+        (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+        (stock : rusqlite.Connection → Prop)
+        (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+        WithTransactionContract walks code begin commit drops dropsTx stock root ∧
+        KeystoreConn stock self.conn ∧
+        TxFirstAttempt walks code begin commit drops newKeyFn
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+          self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0 ∧
+        database.KeystoreDB.with_transaction newKeyFn self
+          (.Immediate (toStr "TX_store_new_key"))
+          (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+          ⦃ ((r : core.result.Result database.KeyIdGuard anyhow.Error),
+            (_db1 : database.KeystoreDB)) => ∀ e, r = .Err e → walks e ⦄ ∧
+        ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard) :
+    store_new_key self key key_type params blob_info cert_info metadata km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      ((key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none) →
+        db1 = self ∧
+        match res with
+        | .Ok _ => False
+        | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument)) ∧
+      (∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+        key.blob = none →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (begin : database.KeystoreDB → database.TransactionBehavior →
+            core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+          (commit : TxCommit) (dropsTx : rusqlite.transaction.Transaction → Prop)
+          (stock : rusqlite.Connection → Prop)
+          (r0 : core.result.Result database.KeyIdGuard anyhow.Error),
+          WithTransactionContract walks code begin commit drops dropsTx stock root →
+          KeystoreConn stock self.conn →
+          TxFirstAttempt walks code begin commit drops newKeyFn
+            (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+            self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) r0 →
+          (∀ (e : anyhow.Error) (db' : database.KeystoreDB),
+            database.KeystoreDB.with_transaction newKeyFn self
+              (.Immediate (toStr "TX_store_new_key"))
+              (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+              = ok (.Err e, db') →
+            walks e) →
+          ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard →
+          ContextOutcome root r0 res ∧ DbFrame self db1) ⦄ := by
+  by_cases hk : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨ key.blob ≠ none
+  · have hstep := store_new_key_spec_rejected root self key key_type params blob_info
+      cert_info metadata km_uuid w hwatch drops hwdrop hk hfmt hargs (hrej hk)
+    obtain ⟨⟨res, db1⟩, hres, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hstep
+    apply Keystore2Verify.SpecStyle.spec_of_ok hres
+    refine ⟨fun _ => hpost, ?_⟩
+    intro a ha hd hb
+    exfalso
+    rcases hk with h | h | h
+    · rw [ha] at h; cases h
+    · rcases hd with hd | hd
+      · exact h.1 hd
+      · exact h.2 hd
+    · exact h hb
+  · push Not at hk
+    obtain ⟨hne_alias, hdom_imp, hblob⟩ := hk
+    cases ha : key.alias with
+    | none => exact False.elim (hne_alias ha)
+    | some a =>
+      have hdom : key.domain = 0#i32 ∨ key.domain = 2#i32 := by
+        by_cases h0 : key.domain = 0#i32
+        · exact Or.inl h0
+        · exact Or.inr (hdom_imp h0)
+      obtain ⟨walks0, code0, begin0, commit0, dropsTx0, stock0, r0,
+        _hwt0, _hconn0, _hfirst0, htx0, hctx0⟩ := hacc a ha hdom hblob
+      obtain ⟨⟨r, db1⟩, hteq, hwalk0⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp htx0
+      obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2006")
+      obtain ⟨msg, hm⟩ := hfmt fmt
+      have hmethod :
+          store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+          (do
+            let (r, db) ← database.KeystoreDB.with_transaction newKeyFn self
+              (.Immediate (toStr "TX_store_new_key"))
+              (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a)
+            let fmt ← core.fmt.Arguments.from_str_nonconst
+              (toStr "keystore2/src/database.rs:2006")
+            let msg ← alloc.fmt.format fmt
+            let msg' ← core.hint.must_use msg
+            let r' ← Keystore2Verify.SpecStyle.stringCtx r msg'
+            ok (r', db)) := by
+        unfold store_new_key
+        simp only [hwatch, bind_ok, ha]
+        split
+        · rw [hblob]
+        · rw [hblob]
+        · rename_i h0 h2
+          rcases hdom with hd | hd
+          · exact False.elim (h0 hd)
+          · exact False.elim (h2 hd)
+      have hret_ex : ∃ res,
+          store_new_key self key key_type params blob_info cert_info metadata km_uuid =
+            ok (res, db1) := by
+        cases r with
+        | Ok v =>
+          refine ⟨.Ok v, ?_⟩
+          rw [hmethod, hteq]
+          simp only [bind_ok, uncurry_apply_pair, hf, hm, core.hint.must_use,
+            Keystore2Verify.SpecStyle.stringCtx, hctx0.1 (Or.inl rfl) v msg]
+        | Err e =>
+          obtain ⟨e', hx, _⟩ := hctx0.2 e msg (hwalk0 e rfl)
+          refine ⟨.Err e', ?_⟩
+          rw [hmethod, hteq]
+          simp only [bind_ok, uncurry_apply_pair, hf, hm, core.hint.must_use,
+            Keystore2Verify.SpecStyle.stringCtx, hx]
+      obtain ⟨res, hret⟩ := hret_ex
+      apply Keystore2Verify.SpecStyle.spec_of_ok hret
+      refine ⟨?_, ?_⟩
+      · intro hbad
+        exfalso
+        rcases hbad with h | h | h
+        · cases h
+        · rcases hdom with hd | hd
+          · exact h.1 hd
+          · exact h.2 hd
+        · exact h hblob
+      · intro a' ha' hdom' hblob' walks code begin commit dropsTx stock r0'
+          hwt hconn hfirst hwalk hctx
+        cases ha'
+        exact store_new_key_transaction root walks code begin commit drops dropsTx
+          stock self key key_type params blob_info cert_info metadata km_uuid a w r0'
+          hwt hwatch hwdrop hconn ha hdom' hblob' hfirst hfmt hargs hctx hwalk res db1 hret
+
+end keystore2.database.KeystoreDB

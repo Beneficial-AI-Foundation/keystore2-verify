@@ -4,6 +4,11 @@ Released under Apache 2.0 license as described in the file NOTICE.
 Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Proofs.Utils.KeyCharacteristicsToInternal
+import Keystore2Verify.Proofs.Enforcements.IsGivenTimePassed
+import Keystore2Verify.Proofs.Operation.OperationDbGet
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewCertificate
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.StoreNewKey
+import Keystore2Verify.Proofs.DatabaseKeystoreDb.GetStorageStat
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -56,5 +61,169 @@ theorem key_characteristics_to_internal_spec_prev
     hmapDef hmapNext hflatDef hflatNext hconv (fun _ => ⟨sz, hsz, hpos, hbound⟩)
 
 end UtilsKeyCharacteristicsToInternal
+
+section EnforcementsIsGivenTimePassed
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify std.time core.time Keystore2Verify.Enforcements
+
+/-- Previous pre-epoch-only statement of `is_given_time_passed_spec`, derived from the
+full-domain replacement. -/
+theorem is_given_time_passed_spec_prev (nanos : SystemTime → Int)
+    (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
+    (hds : Database.DurationSinceSpec nanos dnanos)
+    (given_time : Std.I64) (is_given_time_inclusive : Bool) (st : SystemTime)
+    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
+    enforcements.Enforcements.is_given_time_passed given_time is_given_time_inclusive
+      ⦃ (result : Bool) => result = false ⦄ := by
+  have hasm : ∀ ep d, SystemTime.UNIX_EPOCH = ok ep →
+      SystemTime.duration_since st ep = ok (.Ok d) →
+      ∃ ts, Duration.as_millis d = ok ts := by
+    intro ep d hep' hd'
+    obtain ⟨ep0, hep0_ok, hep0⟩ := hep
+    rw [hep0_ok] at hep'; obtain rfl := Result.ok_injective hep'
+    obtain ⟨e, herr⟩ := (hds st ep0).2 (by omega)
+    rw [herr] at hd'; exact nomatch (Result.ok_injective hd')
+  exact WP.spec_mono
+    (enforcements.Enforcements.is_given_time_passed_spec nanos dnanos hep hds
+      given_time is_given_time_inclusive st hnow hasm)
+    fun r hr => by simpa [hneg] using hr
+
+end EnforcementsIsGivenTimePassed
+
+section OperationDbGet
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Operation std.sync.poison.mutex
+
+/-- Previous out-of-range-only statement of `OperationDb.get_spec`, derived from the
+full-domain replacement. -/
+theorem operation_db_get_spec_prev (hand : OptionAndThenSpec)
+    (self : operation.OperationDb) (index : Std.Usize)
+    (mg : MutexGuard (alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global)))
+    (hlock : Mutex.lock self.operations = ok (.Ok mg))
+    (v : alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global))
+    (hderef : MutexGuard.Insts.CoreOpsDerefDeref.deref mg = ok v)
+    (hw : v.val.length ≤ index.val) :
+    operation.OperationDb.get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
+      result = none ⦄ := by
+  have hnone : v.val[index.val]? = none := List.getElem?_eq_none hw
+  exact WP.spec_mono
+    (operation.OperationDb.get_spec hand self index mg hlock v hderef
+      (fun _ h => by rw [hnone] at h; cases h))
+    fun _ hr => hr.1 hnone
+
+end OperationDbGet
+
+section DatabaseKeystoreDbStepSpecs
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open Keystore2Verify.Permission (KeyDesc)
+open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.ResponseCode
+  renaming INVALID_ARGUMENT → invalidArgument
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
+open android_security_metrics.aidl.android.security.metrics
+
+/-- Previous rejected-descriptor-only statement of `store_new_certificate_spec`, derived from the
+full-domain replacement. -/
+theorem store_new_certificate_spec_prev (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (cert : Slice Std.U8) (km_uuid : database.Uuid)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hkey : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
+    database.KeystoreDB.store_new_certificate self key key_type cert km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      db1 = self ∧
+      match res with
+      | .Ok _ => False
+      | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
+  have hnew := database.KeystoreDB.store_new_certificate_spec root self key key_type cert km_uuid
+    w hwatch drops hwdrop hfmt hargs (fun _ => hctx) ?_
+  · obtain ⟨y, hy, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hnew
+    exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.1 hkey)
+  · intro a ha hd hb
+    exfalso
+    rcases hkey with h | h | h
+    · rw [ha] at h; cases h
+    · rcases hd with hd | hd
+      · exact h.1 hd
+      · exact h.2 hd
+    · exact h hb
+
+/-- Previous rejected-descriptor-only statement of `store_new_key_spec`, derived from the
+full-domain replacement. -/
+theorem store_new_key_spec_prev (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (km_uuid : database.Uuid)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hkey : key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
+      key.blob ≠ none)
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : KsErrCtxSpec root database.KeyIdGuard) :
+    database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
+      km_uuid ⦃
+        ((res : core.result.Result database.KeyIdGuard anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      db1 = self ∧
+      match res with
+      | .Ok _ => False
+      | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
+  have hnew := database.KeystoreDB.store_new_key_spec root self key key_type params blob_info
+    cert_info metadata km_uuid w hwatch drops hwdrop hfmt hargs (fun _ => hctx) ?_
+  · obtain ⟨y, hy, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hnew
+    exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.1 hkey)
+  · intro a ha hd hb
+    exfalso
+    rcases hkey with h | h | h
+    · rw [ha] at h; cases h
+    · rcases hd with hd | hd
+      · exact h.1 hd
+      · exact h.2 hd
+    · exact h hb
+
+/-- Previous non-SQLite-only statement of `get_storage_stat_spec`, derived from the
+full-domain replacement. -/
+theorem get_storage_stat_spec_prev (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (storage_type : Storage.Storage)
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 storage_type = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hdb : storage_type.val ≠ storageDatabase) (htab : storageTableName storage_type.val = none)
+    (hauth : storage_type.val = storageAuthToken → ∃ (pd : database.perboot.PerbootDB)
+      (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+      authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+      ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
+    (hother : storage_type.val ≠ storageAuthToken →
+      AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
+    database.KeystoreDB.get_storage_stat self storage_type ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      db1 = self ∧
+      match res with
+      | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
+          (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+          authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+          stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
+          stats.size.val = ((n.val * sz.val : Nat) : Int)
+      | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other ⦄ := by
+  have hnew := database.KeystoreDB.get_storage_stat_spec root self storage_type w hw drops hwdrop
+    (fun h => False.elim (hdb h))
+    (fun t ht => by rw [htab] at ht; cases ht)
+    hauth
+    (fun _ _ hna => hother hna)
+  obtain ⟨y, hy, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hnew
+  exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.2.2 hdb htab)
+
+end DatabaseKeystoreDbStepSpecs
 
 end Keystore2Verify.Compat.PreviousStatements
