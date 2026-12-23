@@ -36,6 +36,10 @@ import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
 import Keystore2Verify.Proofs.LegacyBlob.RemoveLegacyKeystoreEntry
 import Keystore2Verify.Proofs.LegacyBlob.ReadLegacyKeystoreEntry
 import Keystore2Verify.Proofs.LegacyBlob.LoadSuperKey
+import Keystore2Verify.Proofs.DatabasePerboot.PerbootDB
+import Keystore2Verify.Proofs.Enforcements.TokenReceiverMapDefault
+import Keystore2Verify.Proofs.Enforcements.EnforcementsDefault
+import Keystore2Verify.Proofs.MetricsStore.Default
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1615,5 +1619,116 @@ theorem load_super_key_spec_prev (self : legacy_blob.LegacyBlobLoader) (user : u
     ⟨fun ht => (he ht).1, hp⟩⟩
 
 end LegacyBlobLoadSuperKey
+
+section PerbootDBDefault
+open Aeneas Aeneas.Std Result keystore2
+open keystore2.std.sync.poison.rwlock
+open Keystore2Verify Keystore2Verify.DatabasePerboot
+open database.perboot
+
+/-- Previous statement of `PerbootDB::default_spec` derived from the strengthened spec. -/
+theorem perboot_db_default_spec_prev
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : ExternalsMore.HasherSeeded) :
+    PerbootDB.Insts.CoreDefaultDefault.default ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ :=
+  WP.spec_mono (PerbootDB.Insts.CoreDefaultDefault.default_spec task tokens elems hrw hseed)
+    fun _ ⟨rl, h1, h2, _, _⟩ => ⟨rl, h1, h2⟩
+
+/-- Previous statement of `PerbootDB::new_spec` derived from the strengthened spec. -/
+theorem perboot_db_new_spec_prev
+    (task : RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : RwLock TokenSet → TokenSet) (elems : TokenSet → List AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
+    (hseed : ExternalsMore.HasherSeeded) :
+    PerbootDB.new ⦃ (result : PerbootDB) =>
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ :=
+  WP.spec_mono (PerbootDB.new_spec task tokens elems hrw hseed)
+    fun _ ⟨rl, h1, h2, _, _⟩ => ⟨rl, h1, h2⟩
+
+end PerbootDBDefault
+
+section EnforcementsDefaults
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Enforcements
+open std.sync.poison
+open enforcements
+
+/-- Previous statement of `TokenReceiverMap::default_spec` derived from the strengthened spec. -/
+theorem token_receiver_map_default_spec_prev
+    (ents : ChallengeMap → List (utils.Challenge × TokenReceiver))
+    (hnew : Globals.HashMapNewEmptySpec utils.Challenge TokenReceiver ents)
+    (hseed : ExternalsMore.HasherSeeded)
+    (held : mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
+    TokenReceiverMap.Insts.CoreDefaultDefault.default ⦃ (result : TokenReceiverMap) =>
+      ∃ m, result = { map_and_cleanup_counter := m } ∧
+        ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄ :=
+  WP.spec_mono
+    (TokenReceiverMap.Insts.CoreDefaultDefault.default_spec ents hnew hseed held hheld)
+    fun _ ⟨m, h1, h2, h3, _⟩ => ⟨m, h1, h2, h3⟩
+
+/-- Previous statement of `Enforcements::default_spec` derived from the strengthened spec. -/
+theorem enforcements_default_spec_prev
+    (unlocked : mutex.Mutex UserSet → UserSet) (users : UserSet → List utils.AndroidUserId)
+    (store : mutex.Mutex ExternalsMore.AtomStoreMap → ExternalsMore.AtomStoreMap)
+    (storeEnts : ExternalsMore.AtomStoreMap →
+      List (android_security_metrics.aidl.android.security.metrics.AtomID.AtomID ×
+        ExternalsMore.AtomCountMap))
+    (hmutex : ExternalsMore.MutexDefaultSpec unlocked users store storeEnts)
+    (task : rwlock.RwLock (Option (alloc.sync.Arc async_task.AsyncTask)) →
+      Option (alloc.sync.Arc async_task.AsyncTask))
+    (tokens : rwlock.RwLock ExternalsMore.AuthTokenSet → ExternalsMore.AuthTokenSet)
+    (tokenElems : ExternalsMore.AuthTokenSet → List database.perboot.AuthTokenEntryWrap)
+    (hrw : ExternalsMore.RwLockDefaultSpec task tokens tokenElems)
+    (ents : ChallengeMap → List (utils.Challenge × TokenReceiver))
+    (hnew : Globals.HashMapNewEmptySpec utils.Challenge TokenReceiver ents)
+    (held : mutex.Mutex (ChallengeMap × Std.U8) → ChallengeMap × Std.U8)
+    (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held)
+    (target : alloc.sync.Arc (mutex.Mutex (Option ByteReceiver)) →
+      mutex.Mutex (Option ByteReceiver))
+    (slot : mutex.Mutex (Option ByteReceiver) → Option ByteReceiver)
+    (harc : ExternalsMore.ArcDefaultSpec target slot)
+    (hseed : ExternalsMore.HasherSeeded) :
+    Enforcements.Insts.CoreDefaultDefault.default ⦃ (result : Enforcements) =>
+      ∃ m rl m2 a,
+        result = { device_unlocked_set := m, lock_state_task := rl,
+                   op_auth_map := { map_and_cleanup_counter := m2 },
+                   confirmation_token_receiver := a } ∧
+        users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
+        (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄ :=
+  WP.spec_mono
+    (Enforcements.Insts.CoreDefaultDefault.default_spec unlocked users store storeEnts hmutex
+      task tokens tokenElems hrw ents hnew held hheld target slot harc hseed)
+    fun _ ⟨m, rl, m2, a, h1, h2, _, h3, _, _, h4, h5, _, h6, _⟩ =>
+      ⟨m, rl, m2, a, h1, h2, h3, h4, h5, h6⟩
+
+end EnforcementsDefaults
+
+section MetricsStoreDefault
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.MetricsStore
+open keystore2.std.sync.poison.mutex
+
+/-- Previous statement of `MetricsStore::default_spec` derived from the strengthened spec. -/
+theorem metrics_store_default_spec_prev
+    (users : Mutex ExternalsMore.UserIdSet → ExternalsMore.UserIdSet)
+    (userElems : ExternalsMore.UserIdSet → List utils.AndroidUserId)
+    (held : Mutex AtomStore → AtomStore) (ents : AtomStore → List (Std.I32 × AtomMap))
+    (hheld : ExternalsMore.MutexDefaultSpec users userElems held ents)
+    (hseed : ExternalsMore.HasherSeeded) :
+    metrics_store.MetricsStore.Insts.CoreDefaultDefault.default
+      ⦃ (result : metrics_store.MetricsStore) =>
+        ∃ m, result = { metrics_store := m } ∧ ents (held m) = [] ⦄ :=
+  WP.spec_mono
+    (metrics_store.MetricsStore.Insts.CoreDefaultDefault.default_spec users userElems held ents
+      hheld hseed)
+    fun _ ⟨m, h1, h2, _⟩ => ⟨m, h1, h2⟩
+
+end MetricsStoreDefault
 
 end Keystore2Verify.Compat.PreviousStatements

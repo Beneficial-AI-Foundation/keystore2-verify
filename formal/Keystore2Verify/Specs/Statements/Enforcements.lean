@@ -1065,7 +1065,10 @@ recall op_auth_spec
  Arc,
  Arc.new,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  Mutex,
+ MutexGuard,
+ Mutex.lock,
  Mutex.new] -/
 #guard_msgs (whitespace := lax) in
 #print axioms op_auth_spec
@@ -1096,7 +1099,10 @@ recall timestamp_spec (hat : AuthToken) (receiver : TsReceiver)
  Arc,
  Arc.new,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  Mutex,
+ MutexGuard,
+ Mutex.lock,
  Mutex.new] -/
 #guard_msgs (whitespace := lax) in
 #print axioms timestamp_spec
@@ -1187,7 +1193,8 @@ recall default_spec
     (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
     «default» ⦃ (result : TokenReceiverMap) =>
       ∃ m, result = { map_and_cleanup_counter := m } ∧
-        ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄
+        ents (held m).1 = [] ∧ (held m).2 = 26#u8 ∧
+        ∃ g, Mutex.lock m = ok (.Ok g) ⦄
 
 /-- info: 'keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1197,9 +1204,12 @@ recall default_spec
  alloc.sync.Weak,
  RandomState,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  HashMap,
  Mutex,
+ MutexGuard,
  HashMapKVRandomStateGlobal.new,
+ Mutex.lock,
  Mutex.new,
  RandomState.Insts.CoreDefaultDefault.default] -/
 #guard_msgs (whitespace := lax) in
@@ -1540,8 +1550,15 @@ recall default_spec
         result = { device_unlocked_set := m, lock_state_task := rl,
                    op_auth_map := { map_and_cleanup_counter := m2 },
                    confirmation_token_receiver := a } ∧
-        users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
-        (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄
+        users (unlocked m) = [] ∧
+        (∃ g, mutex.Mutex.lock m = ok (.Ok g)) ∧
+        task rl = none ∧
+        (∃ g, rwlock.RwLock.read rl = ok (.Ok g)) ∧
+        (∃ g, rwlock.RwLock.write rl = ok (.Ok g)) ∧
+        ents (held m2).1 = [] ∧ (held m2).2 = 26#u8 ∧
+        (∃ g, mutex.Mutex.lock m2 = ok (.Ok g)) ∧
+        slot (target a) = none ∧
+        (∃ g, mutex.Mutex.lock (target a) = ok (.Ok g)) ⦄
 
 /-- info: 'keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1553,15 +1570,22 @@ recall default_spec
  alloc.sync.Weak,
  RandomState,
  std.sync.mpsc.Receiver,
+ PoisonError,
  HashMap,
  HashSet,
  condvar.Condvar,
  mutex.Mutex,
+ mutex.MutexGuard,
  rwlock.RwLock,
+ rwlock.RwLockReadGuard,
+ rwlock.RwLockWriteGuard,
  alloc.sync.Arc.Insts.CoreDefaultDefault.default,
  core.option.Option.Insts.CoreDefaultDefault.default,
  HashMapKVRandomStateGlobal.new,
+ mutex.Mutex.lock,
  mutex.Mutex.new,
+ rwlock.RwLock.read,
+ rwlock.RwLock.write,
  RandomState.Insts.CoreDefaultDefault.default,
  HashMapKVSGlobal.Insts.CoreDefaultDefault.default,
  HashSetTSGlobal.Insts.CoreDefaultDefault.default,

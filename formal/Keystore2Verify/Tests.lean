@@ -32,6 +32,11 @@ import Keystore2Verify.Tests.RemoveLegacyEntryPathScope
 import Keystore2Verify.Tests.ReadGenericBlobNoneMapGap
 import Keystore2Verify.Tests.ReadGenericBlobDecryptWithNoneMapGap
 import Keystore2Verify.Tests.LoadSuperKeyEncryptedPath
+import Keystore2Verify.Tests.PerbootDbDefaultUnpoisoned
+import Keystore2Verify.Tests.PerbootDbNewUnpoisoned
+import Keystore2Verify.Tests.TokenReceiverMapDefaultUnpoisoned
+import Keystore2Verify.Tests.EnforcementsDefaultUnpoisoned
+import Keystore2Verify.Tests.MetricsStoreDefaultUnpoisoned
 
 /-!
 # Specification-tightening regression tests

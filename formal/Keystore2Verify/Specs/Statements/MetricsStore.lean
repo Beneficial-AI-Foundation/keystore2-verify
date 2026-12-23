@@ -35,15 +35,19 @@ recall default_spec
     (hheld : ExternalsMore.MutexDefaultSpec users userElems held ents)
     (hseed : ExternalsMore.HasherSeeded) :
     default ⦃ (result : metrics_store.MetricsStore) =>
-      ∃ m, result = { metrics_store := m } ∧ ents (held m) = [] ⦄
+      ∃ m, result = { metrics_store := m } ∧ ents (held m) = [] ∧
+        ∃ g, Mutex.lock m = ok (.Ok g) ⦄
 
 /-- info: 'keystore2.metrics_store.MetricsStore.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  std.hash.random.RandomState,
+ std.sync.poison.PoisonError,
  std.collections.hash.map.HashMap,
  std.collections.hash.set.HashSet,
  Mutex,
+ MutexGuard,
+ Mutex.lock,
  std.hash.random.RandomState.Insts.CoreDefaultDefault.default,
  std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault.default,
  std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault.default,

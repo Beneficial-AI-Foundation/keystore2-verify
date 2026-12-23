@@ -26,11 +26,12 @@ open Keystore2Verify Keystore2Verify.DatabasePerboot
 `keystore2::database::perboot::{impl core::default::Default for
 keystore2::database::perboot::PerbootDB}::default`**
 
-conditional: `default` returns the database whose lock holds an empty token set. `tokens`
-observes the set in a lock and `elems` the entries of a set (`task` is the observation of the other
-value type of the shared assumption). Hypotheses: the assumption about `RwLock::default`, whose
-conjunct at the token set says that the lock holds an empty set when the hasher seed is
-available, and that the hasher seed is available (Rust panics when the OS gives no random seed).
+conditional: `default` returns the database whose lock holds an empty token set and is unpoisoned
+(both `RwLock::read` and `RwLock::write` succeed with `Ok`). `tokens` observes the set in a lock
+and `elems` the entries of a set (`task` is the observation of the other value type of the shared
+assumption). Hypotheses: the assumption about `RwLock::default`, whose conjunct at the token set
+says that the lock holds an empty set and is unpoisoned when the hasher seed is available, and
+that the hasher seed is available (Rust panics when the OS gives no random seed).
 Intent: the test `find_auth_token_entry_returns_latest` (database/tests.rs:2522-2551): a database
 made with `PerbootDB::new()` (database/tests.rs:57) counts exactly the three tokens inserted into
 it. -/
@@ -42,12 +43,14 @@ theorem default_spec
     (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
     (hseed : ExternalsMore.HasherSeeded) :
     «default» ⦃ (result : PerbootDB) =>
-      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
-  obtain ⟨rl, hrl, hempty⟩ := hrw.2 hseed
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ∧
+        (∃ g, RwLock.read rl = ok (.Ok g)) ∧
+        (∃ g, RwLock.write rl = ok (.Ok g)) ⦄ := by
+  obtain ⟨rl, hrl, hempty, hread, hwrite⟩ := hrw.2 hseed
   unfold «default»
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrl as ⟨rl', hrl'⟩
   subst hrl'
-  exact ⟨rl', rfl, hempty⟩
+  exact ⟨rl', rfl, hempty, hread, hwrite⟩
 
 end keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault
 
@@ -139,12 +142,13 @@ theorem auth_tokens_len_spec (self : PerbootDB)
 /-- **Spec theorem for
 `keystore2::database::perboot::{keystore2::database::perboot::PerbootDB}::new`**
 
-boundary(RwLock::default): `RwLock::default` is left opaque by extraction, so the empty-set
-postcondition comes from its contract (`ExternalsMore.RwLockDefaultSpec`), while `PerbootDB::new`
-proves delegation to `PerbootDB::default`.
-conditional: `new` returns a `PerbootDB` whose `auth_tokens` lock holds an empty token set.
-`tokens` observes the set in a lock and `elems` the entries of a set (`task` is the observation of
-the other value type of the shared assumption). Hypotheses: `ExternalsMore.RwLockDefaultSpec` and
+boundary(RwLock::default): `RwLock::default` is left opaque by extraction, so the empty-set and
+unpoisoned-lock postcondition comes from its contract (`ExternalsMore.RwLockDefaultSpec`), while
+`PerbootDB::new` proves delegation to `PerbootDB::default`.
+conditional: `new` returns a `PerbootDB` whose `auth_tokens` lock holds an empty token set and is
+unpoisoned (both `RwLock::read` and `RwLock::write` succeed with `Ok`). `tokens` observes the set
+in a lock and `elems` the entries of a set (`task` is the observation of the other value type of
+the shared assumption). Hypotheses: `ExternalsMore.RwLockDefaultSpec` and
 `ExternalsMore.HasherSeeded` (the OS random hasher seed is available).
 Intent: database/perboot.rs:79-82 (`PerbootDB::new` constructs a new per-boot database via
 `Default::default`) and database/tests.rs:57, 2522-2551 (a fresh `PerbootDB` starts empty). -/
@@ -156,10 +160,11 @@ theorem new_spec
     (hrw : Keystore2Verify.ExternalsMore.RwLockDefaultSpec task tokens elems)
     (hseed : Keystore2Verify.ExternalsMore.HasherSeeded) :
     new ⦃ (result : PerbootDB) =>
-      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄ := by
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ∧
+        (∃ g, RwLock.read rl = ok (ROk g)) ∧
+        (∃ g, RwLock.write rl = ok (ROk g)) ⦄ := by
   unfold new
-  step with Insts.CoreDefaultDefault.default_spec task tokens elems hrw hseed
-  exact ⟨rl, result_post, result_post1⟩
+  exact Insts.CoreDefaultDefault.default_spec task tokens elems hrw hseed
 
 end keystore2.database.perboot.PerbootDB
 

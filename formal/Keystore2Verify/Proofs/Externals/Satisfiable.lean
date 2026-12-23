@@ -522,6 +522,42 @@ theorem container_assumptions_satisfiable (T : Type) :
    fun _ v hv => ⟨id, ok v, ⟨v, rfl, hv⟩⟩,
    ⟨id, ok [], fun _ => ⟨[], rfl, rfl⟩⟩⟩
 
+theorem unpoisoned_lock_assumptions_satisfiable (T : Type) :
+    (∃ (C : Type) (inner : C → T) (lock : C → Result (core.result.Result T Unit))
+        (new : T → Result C),
+      Function.Surjective inner ∧ LockNewAssumption inner lock new) ∧
+    (∀ (P : T → Prop) (v : T), P v →
+      ∃ (C : Type) (inner : C → T) (lock : C → Result (core.result.Result T Unit))
+        (mk : Result C),
+        MutexDefaultAssumption inner P lock mk) ∧
+    (∀ (P : T → Prop) (v : T), P v →
+      ∃ (C : Type) (inner : C → T) (read write : C → Result (core.result.Result T Unit))
+        (mk : Result C),
+        RwLockDefaultAssumption inner P read write mk) ∧
+    (∀ (P : T → Prop) (v : T), P v →
+      ∃ (M A : Type) (target : A → M) (slot : M → T)
+        (lock : M → Result (core.result.Result T Unit)) (mk : Result A),
+        ArcMutexDefaultAssumption target slot P lock mk) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine ⟨Bool × T, Prod.snd,
+      fun c => if c.1 then ok (.Err ()) else ok (.Ok c.2),
+      fun v => ok (false, v), fun v => ⟨(false, v), rfl⟩, ?_⟩
+    intro v
+    exact ⟨(false, v), rfl, rfl, v, rfl⟩
+  · intro P v hv
+    exact ⟨Bool × T, Prod.snd,
+      fun c => if c.1 then ok (.Err ()) else ok (.Ok c.2),
+      ok (false, v), (false, v), rfl, hv, v, rfl⟩
+  · intro P v hv
+    exact ⟨Bool × T, Prod.snd,
+      fun c => if c.1 then ok (.Err ()) else ok (.Ok c.2),
+      fun c => if c.1 then ok (.Err ()) else ok (.Ok c.2),
+      ok (false, v), (false, v), rfl, hv, ⟨v, rfl⟩, ⟨v, rfl⟩⟩
+  · intro P v hv
+    exact ⟨Bool × T, Bool × T, id, Prod.snd,
+      fun c => if c.1 then ok (.Err ()) else ok (.Ok c.2),
+      ok (false, v), (false, v), rfl, hv, v, rfl⟩
+
 theorem aidl_enum_traits_satisfiable :
     (∃ eq, AidlEqAssumption eq) ∧ (∃ clone, AidlCloneAssumption clone) ∧
       ∃ cmp, AidlCmpAssumption cmp :=

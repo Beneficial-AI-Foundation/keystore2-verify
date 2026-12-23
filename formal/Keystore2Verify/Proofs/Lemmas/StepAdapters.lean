@@ -318,7 +318,7 @@ theorem mutex_new_spec {T : Type} {inner : std.sync.poison.mutex.Mutex T → T}
     (h : ExternalsMore.MutexNewSpec T inner) (v : T) :
     std.sync.poison.mutex.Mutex.new v
       ⦃ (m : std.sync.poison.mutex.Mutex T) => inner m = v ⦄ := by
-  obtain ⟨m, hm, hi⟩ := h.2 v
+  obtain ⟨m, hm, hi, _⟩ := h.2 v
   exact Keystore2Verify.SpecStyle.spec_of_ok hm hi
 
 /-- Step adapter for `Arc::new` under `ArcNewSpec`. -/

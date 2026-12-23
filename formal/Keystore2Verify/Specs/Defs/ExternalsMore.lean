@@ -207,15 +207,59 @@ def ContainerDefaultAssumption {T C : Type} (inner : C → T) (P : T → Prop) (
     Prop :=
   ∃ c, mk = ok c ∧ P (inner c)
 
+/-- Assumption about an external function, over a constructor `new` of a lock container, the
+observation `inner` of the value it holds, and a lock-acquisition operation `acquire`: `new v`
+never panics and returns a lock that holds `v` and is not poisoned (`acquire c` returns
+`ok (.Ok g)` for some guard `g`). Idealisation: allocation never fails.
+Domain: each input value lies in the image of the contained-value observer; call sites:
+enforcements.rs:71, 79-80, 164 and globals.rs:157 (through `MutexNewSpec`). -/
+def LockNewAssumption {T C G E : Type} (inner : C → T)
+    (acquire : C → Result (core.result.Result G E)) (new : T → Result C) : Prop :=
+  ∀ v, ∃ c, new v = ok c ∧ inner c = v ∧ ∃ g, acquire c = ok (.Ok g)
+
+/-- The shape of an assumption about the `Default` `mk` of a mutex, with the observation `inner`
+of the value it holds, a property `P` of that value, and `lock`: the call never panics and returns
+an unpoisoned mutex (`lock c = ok (.Ok g)`) holding a value with property `P`.
+Idealisation: allocation never fails.
+Domain: the observed default inner value satisfies the property fixed by each closed instance;
+call sites: those of `MutexDefaultSpec` (through it). -/
+def MutexDefaultAssumption {T C G E : Type} (inner : C → T) (P : T → Prop)
+    (lock : C → Result (core.result.Result G E)) (mk : Result C) : Prop :=
+  ∃ c, mk = ok c ∧ P (inner c) ∧ ∃ g, lock c = ok (.Ok g)
+
+/-- The shape of an assumption about the `Default` `mk` of an `RwLock`, with the observation
+`inner` of the value it holds, a property `P` of that value, and `read`/`write`: the call never
+panics and returns an unpoisoned lock (`read c = ok (.Ok rg)` and `write c = ok (.Ok wg)`)
+holding a value with property `P`. Idealisation: allocation never fails.
+Domain: the observed default inner value satisfies the property fixed by each closed instance;
+call sites: those of `RwLockDefaultSpec` (through it). -/
+def RwLockDefaultAssumption {T C RG RE WG WE : Type} (inner : C → T) (P : T → Prop)
+    (read : C → Result (core.result.Result RG RE))
+    (write : C → Result (core.result.Result WG WE)) (mk : Result C) : Prop :=
+  ∃ c, mk = ok c ∧ P (inner c) ∧
+    (∃ g, read c = ok (.Ok g)) ∧ (∃ g, write c = ok (.Ok g))
+
+/-- The shape of an assumption about the `Default` `mk` of an `Arc<Mutex<T>>`, with observations
+`target` of the mutex behind the `Arc` and `slot` of the value inside the mutex, a property `P` of
+that value, and `lock`: the call never panics and returns an `Arc` whose inner mutex holds a value
+with property `P` and is unpoisoned (`lock (target a) = ok (.Ok g)`).
+Idealisation: allocation never fails.
+Domain: the observed default inner value satisfies the property fixed by `ArcDefaultSpec`;
+call sites: enforcements.rs:368 (through `ArcDefaultSpec`). -/
+def ArcMutexDefaultAssumption {T M A G E : Type} (target : A → M) (slot : M → T) (P : T → Prop)
+    (lock : M → Result (core.result.Result G E)) (mk : Result A) : Prop :=
+  ∃ a, mk = ok a ∧ P (slot (target a)) ∧ ∃ g, lock (target a) = ok (.Ok g)
+
 /-- Assumption about an external function: `Mutex::new` (record
 `ks2-ext-std-sync-poison-mutex-mutex-new`), with the observation `inner` of the value in the
-mutex. It is `ContainerNewAssumption` at the extracted symbol. Source:
+mutex. It is `LockNewAssumption` at the extracted `Mutex::new` and `Mutex::lock` symbols. Source:
 `std/src/sync/poison/mutex.rs`, `Mutex::new` (a new unlocked, unpoisoned mutex that holds `t`).
 Domain: every input value lies in the image of the fresh-mutex observer; call sites:
 enforcements.rs:71, 79-80, 164 and globals.rs:157 (the initializer of `TIME_STAMP_DEVICE`). -/
 def MutexNewSpec (T : Type) (inner : std.sync.poison.mutex.Mutex T → T) : Prop :=
   Function.Surjective inner ∧
-    ContainerNewAssumption inner (std.sync.poison.mutex.Mutex.new (T := T))
+    LockNewAssumption inner (std.sync.poison.mutex.Mutex.lock (T := T))
+      (std.sync.poison.mutex.Mutex.new (T := T))
 
 /-- The set of unlocked users of `Enforcements` (`HashSet<AndroidUserId>`). -/
 abbrev UserIdSet : Type :=
@@ -246,10 +290,11 @@ abbrev TokenBytesReceiver : Type := std.sync.mpsc.Receiver (alloc.vec.Vec Std.U8
 `ks2-ext-std-sync-poison-mutex-mutex-insts-coredefaultdefault-default`) at the two value types that
 keystore2 builds this way, with the observations `users` and `store` of the value in the mutex and
 `userElems` and `storeEnts` of the elements of that value. Each conjunct is
-`ContainerDefaultAssumption` at the extracted symbol and the `Default` instance of the value type:
-* `Mutex<HashSet<AndroidUserId>>`: if the hasher seed is available, the mutex holds an empty set;
+`MutexDefaultAssumption` at the extracted symbol and the `Default` instance of the value type:
+* `Mutex<HashSet<AndroidUserId>>`: if the hasher seed is available, the mutex is unpoisoned and
+  holds an empty set;
 * `Mutex<HashMap<AtomID, HashMap<KeystoreAtomPayload, i32>>>`: if the hasher seed is available,
-  the mutex holds an empty map.
+  the mutex is unpoisoned and holds an empty map.
 Source: `std/src/sync/poison/mutex.rs`, `Default for Mutex` (`Mutex::new(Default::default())`),
 and `Default for HashSet` and `Default for HashMap` (an empty table with `RandomState::default()`).
 The calls are the field `device_unlocked_set` of the derived `Default` of `Enforcements`
@@ -261,11 +306,13 @@ def MutexDefaultSpec (users : std.sync.poison.mutex.Mutex UserIdSet → UserIdSe
     (storeEnts : AtomStoreMap →
       List (android_security_metrics.aidl.android.security.metrics.AtomID.AtomID × AtomCountMap)) :
     Prop :=
-  (HasherSeeded → ContainerDefaultAssumption users (fun s => userElems s = [])
+  (HasherSeeded → MutexDefaultAssumption users (fun s => userElems s = [])
+      (std.sync.poison.mutex.Mutex.lock (T := UserIdSet))
       (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default
         (std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault utils.AndroidUserId
           std.hash.random.RandomState.Insts.CoreDefaultDefault))) ∧
-    (HasherSeeded → ContainerDefaultAssumption store (fun m => storeEnts m = [])
+    (HasherSeeded → MutexDefaultAssumption store (fun m => storeEnts m = [])
+      (std.sync.poison.mutex.Mutex.lock (T := AtomStoreMap))
       (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault.default
         (std.collections.hash.map.HashMapKVSGlobal.Insts.CoreDefaultDefault
           android_security_metrics.aidl.android.security.metrics.AtomID.AtomID AtomCountMap
@@ -274,11 +321,12 @@ def MutexDefaultSpec (users : std.sync.poison.mutex.Mutex UserIdSet → UserIdSe
 /-- Assumption about an external function: `Default` of `RwLock` (record
 `ks2-ext-std-sync-poison-rwlock-rwlock-insts-coredefaultdefault-default`) at the two value types
 that keystore2 builds this way, with the observations `task` and `tokens` of the value in the lock
-and `tokenElems` of the elements of a token set. Each conjunct is `ContainerDefaultAssumption` at
+and `tokenElems` of the elements of a token set. Each conjunct is `RwLockDefaultAssumption` at
 the extracted symbol and the `Default` instance of the value type:
-* `RwLock<Option<Arc<AsyncTask>>>`: the lock holds `None`;
-* `RwLock<HashSet<AuthTokenEntryWrap>>`: if the hasher seed is available, the lock holds an empty
-  set.
+* `RwLock<Option<Arc<AsyncTask>>>`: the lock is unpoisoned (both `read` and `write` succeed with
+  `Ok`) and holds `None`;
+* `RwLock<HashSet<AuthTokenEntryWrap>>`: if the hasher seed is available, the lock is unpoisoned
+  (both `read` and `write` succeed with `Ok`) and holds an empty set.
 Source: `std/src/sync/poison/rwlock.rs`, `Default for RwLock` (`RwLock::new(Default::default())`),
 `core/src/option.rs`, `Default for Option` (`None`), and `Default for HashSet`.
 The calls are the field `lock_state_task` of the derived `Default` of `Enforcements`
@@ -289,10 +337,14 @@ def RwLockDefaultSpec
       Option (alloc.sync.Arc async_task.AsyncTask))
     (tokens : std.sync.poison.rwlock.RwLock AuthTokenSet → AuthTokenSet)
     (tokenElems : AuthTokenSet → List database.perboot.AuthTokenEntryWrap) : Prop :=
-  ContainerDefaultAssumption task (fun o => o = none)
+  RwLockDefaultAssumption task (fun o => o = none)
+      (std.sync.poison.rwlock.RwLock.read (T := Option (alloc.sync.Arc async_task.AsyncTask)))
+      (std.sync.poison.rwlock.RwLock.write (T := Option (alloc.sync.Arc async_task.AsyncTask)))
       (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default
         (core.option.Option.Insts.CoreDefaultDefault (alloc.sync.Arc async_task.AsyncTask))) ∧
-    (HasherSeeded → ContainerDefaultAssumption tokens (fun s => tokenElems s = [])
+    (HasherSeeded → RwLockDefaultAssumption tokens (fun s => tokenElems s = [])
+      (std.sync.poison.rwlock.RwLock.read (T := AuthTokenSet))
+      (std.sync.poison.rwlock.RwLock.write (T := AuthTokenSet))
       (std.sync.poison.rwlock.RwLock.Insts.CoreDefaultDefault.default
         (std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault
           database.perboot.AuthTokenEntryWrap
@@ -309,8 +361,9 @@ def ArcNewSpec (T : Type) (inner : alloc.sync.Arc T → T) : Prop :=
 /-- Assumption about an external function: `Default` of `Arc` (record
 `ks2-ext-alloc-sync-arc-insts-coredefaultdefault-default`) at the one value type that keystore2
 builds this way, `Mutex<Option<Receiver<Vec<u8>>>>`, with the observations `target` of the mutex
-behind the `Arc` and `slot` of the value in the mutex: the call never panics and the mutex holds
-`None`. It is `ContainerDefaultAssumption` at the extracted symbol. Source: `alloc/src/sync.rs`,
+behind the `Arc` and `slot` of the value in the mutex: the call never panics and the mutex behind
+the `Arc` holds `None` and is unpoisoned (`Mutex::lock` succeeds with `Ok`). It is
+`ArcMutexDefaultAssumption` at the extracted symbol. Source: `alloc/src/sync.rs`,
 `Default for Arc` (`Arc::new(Default::default())`), with `Default for Mutex` and `Default for
 Option` inside. Idealisation: allocation never fails.
 The call is the field `confirmation_token_receiver` of the derived `Default` of `Enforcements`
@@ -321,7 +374,8 @@ def ArcDefaultSpec
       std.sync.poison.mutex.Mutex (Option TokenBytesReceiver))
     (slot : std.sync.poison.mutex.Mutex (Option TokenBytesReceiver) → Option TokenBytesReceiver) :
     Prop :=
-  ContainerDefaultAssumption (fun a => slot (target a)) (fun o => o = none)
+  ArcMutexDefaultAssumption target slot (fun o => o = none)
+    (std.sync.poison.mutex.Mutex.lock (T := Option TokenBytesReceiver))
     (alloc.sync.Arc.Insts.CoreDefaultDefault.default
       (std.sync.poison.mutex.Mutex.Insts.CoreDefaultDefault
         (core.option.Option.Insts.CoreDefaultDefault TokenBytesReceiver)))
