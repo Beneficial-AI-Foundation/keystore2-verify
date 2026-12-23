@@ -1733,7 +1733,6 @@ recall load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.A
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
     (h64 : System.Platform.numBits = 64)
     (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
     (fr : FileRead) (hfile : file (superKeyFileBytes (view self.path) user) = some fr)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
     (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
@@ -1746,7 +1745,7 @@ recall load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.A
       KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec))
     (hkey : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
       BlobValueOf bs (.PwEncrypted iv tag data salt n) →
-      LegacySuperKeyLoadContract root kdf pw data salt n bs) :
+      LegacySuperKeyLoadContract root kdf pw iv tag data salt n bs) :
     load_super_key self user pw
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
       (fr = .absent → result = .Ok none) ∧
@@ -1758,7 +1757,7 @@ recall load_super_key_spec (self : legacy_blob.LegacyBlobLoader) (user : utils.A
       (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
         BlobValueOf bs (.PwEncrypted iv tag data salt n) →
         (Nat.testBit (blobByte bs 2) 0 = true →
-          EncryptedLegacySuperKeyOutcome root pw salt n result) ∧
+          EncryptedLegacySuperKeyOutcome root pw iv tag data salt n result) ∧
         (Nat.testBit (blobByte bs 2) 0 = false →
           PlainLegacySuperKeyOutcome root data bs result)) ⦄
 

@@ -35,6 +35,7 @@ import Keystore2Verify.Proofs.LegacyBlob.HasSuperKey
 import Keystore2Verify.Proofs.LegacyBlob.IsEmptyUser
 import Keystore2Verify.Proofs.LegacyBlob.RemoveLegacyKeystoreEntry
 import Keystore2Verify.Proofs.LegacyBlob.ReadLegacyKeystoreEntry
+import Keystore2Verify.Proofs.LegacyBlob.LoadSuperKey
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -1549,5 +1550,70 @@ theorem read_legacy_keystore_entry_spec_prev {F : Type} (inst : DecryptFn F)
     (fun h => (hpath h).2.2.1) (fun h => (hpath h).2.2.2) hread hfile hand hv ha hdec
 
 end LegacyBlobFileMap
+
+section LegacyBlobLoadSuperKey
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
+open Keystore2Verify.ExternalsMore (AnyWalkedCtxSpec)
+
+/-- Previous `load_super_key_spec` (with `hlen` and derive-Err-only encrypted contract/outcome)
+derived from the strengthened `load_super_key_spec`. -/
+theorem load_super_key_spec_prev (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
+    (pw : keystore2_crypto.Password) (root : anyhow.Error → ErrRoot) (hmsg : MessageSpecs)
+    (walks : anyhow.Error → Prop) (hctx : AnyWalkedCtxSpec walks root (Option legacy_blob.Blob))
+    (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : PathSpecs pview view)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv)
+    (h64 : System.Platform.numBits = 64)
+    (hrgb : ReadGenericBlobContract h64 pview file zconv root walks)
+    (_hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
+    (fr : FileRead) (hfile : file (superKeyFileBytes (view self.path) user) = some fr)
+    (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8)
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (hv : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      (∃ iv' tag' data' salt' n', BlobValueOf bs (.PwEncrypted iv' tag' data' salt' n')) →
+      BlobValueOf bs (.PwEncrypted iv tag data salt n))
+    (hvc : ∀ bs, fr = .bytes bs →
+      (BlobCorrupted bs ∨ BlobHeaderOk bs ∧ LegacySuperKeyWrongBlob zconv bs) → ValueCorruptedSpec)
+    (hks : ∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
+      KsErrCtxSpec root (Option keystore2_crypto.zvec.ZVec))
+    (hkey : ∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+      BlobValueOf bs (.PwEncrypted iv tag data salt n) →
+      (Nat.testBit (blobByte bs 2) 0 = true →
+        CryptoCtxSpec root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
+          ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw
+              (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Err e)) ∧
+      (Nat.testBit (blobByte bs 2) 0 = false →
+        ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec ∧
+          ∃ r, keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from data = ok r ∧
+            ∀ z, r = .Ok z → ZVecTryFromVecSpec)) :
+    legacy_blob.LegacyBlobLoader.load_super_key self user pw
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) =>
+      (fr = .absent → result = .Ok none) ∧
+      (LegacyBlobReadFailed zconv fr → ErrWithRoot root result ErrRoot.other) ∧
+      (∀ bs, fr = .bytes bs → BlobCorrupted bs →
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
+      (∀ bs, fr = .bytes bs → BlobHeaderOk bs → LegacySuperKeyWrongBlob zconv bs →
+        ErrWithRoot root result (ErrRoot.ks (error.Error.Rc 8#i32))) ∧
+      (∀ bs, fr = .bytes bs → BlobHeaderOk bs →
+        BlobValueOf bs (.PwEncrypted iv tag data salt n) →
+        (Nat.testBit (blobByte bs 2) 0 = true →
+          ∀ e, keystore2_crypto.Password.derive_key_pbkdf2 pw
+              (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Err e) →
+            ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze) ∧
+        (Nat.testBit (blobByte bs 2) 0 = false →
+          PlainLegacySuperKeyOutcome root data bs result)) ⦄ := by
+  refine WP.spec_mono (legacy_blob.LegacyBlobLoader.load_super_key_spec self user pw root hmsg
+    walks hctx pview view hps file zconv h64 hrgb fr hfile kdf iv tag data salt n hv hvc hks
+    (fun bs hfr hhdr hbv =>
+      let ⟨h1, h2⟩ := hkey bs hfr hhdr hbv
+      ⟨fun ht => let ⟨hcc, hdl, e, hder⟩ := h1 ht; ⟨hcc, hdl, .Err e, hder, fun _ h => by cases h⟩,
+       h2⟩)) ?_
+  intro res ⟨h1, h2, h3, h4, h5⟩
+  exact ⟨h1, h2, h3, h4, fun bs hfr hhdr hbv =>
+    let ⟨he, hp⟩ := h5 bs hfr hhdr hbv
+    ⟨fun ht => (he ht).1, hp⟩⟩
+
+end LegacyBlobLoadSuperKey
 
 end Keystore2Verify.Compat.PreviousStatements

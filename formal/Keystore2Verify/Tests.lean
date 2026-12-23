@@ -31,6 +31,7 @@ import Keystore2Verify.Tests.IsEmptyUserPathScope
 import Keystore2Verify.Tests.RemoveLegacyEntryPathScope
 import Keystore2Verify.Tests.ReadGenericBlobNoneMapGap
 import Keystore2Verify.Tests.ReadGenericBlobDecryptWithNoneMapGap
+import Keystore2Verify.Tests.LoadSuperKeyEncryptedPath
 
 /-!
 # Specification-tightening regression tests

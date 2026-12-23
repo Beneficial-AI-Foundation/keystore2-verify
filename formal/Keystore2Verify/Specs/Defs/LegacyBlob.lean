@@ -2157,23 +2157,39 @@ def LegacySuperKeyWrongBlob (zconv : ZVecConv) (bs : List Std.U8) : Prop :=
 /-- For a super key blob `bs`, the calls of the encrypted or of the plain path return. -/
 def LegacySuperKeyLoadContract (root : anyhow.Error → ErrRoot)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8) (pw : keystore2_crypto.Password)
-    (data salt : alloc.vec.Vec Std.U8) (n : Std.Usize) (bs : List Std.U8) : Prop :=
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize) (bs : List Std.U8) : Prop :=
   (Nat.testBit (blobByte bs 2) 0 = true →
     CryptoCtxSpec root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
-      ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (Aeneas.Std.alloc.vec.Vec.deref salt) n =
-        ok (.Err e)) ∧
+      ∃ r_der, keystore2_crypto.Password.derive_key_pbkdf2 pw
+          (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok r_der ∧
+        ∀ key, r_der = .Ok key → ∀ ks, zvecSlice key = ok ks →
+          ∃ r_dec, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+            (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+            ok r_dec) ∧
   (Nat.testBit (blobByte bs 2) 0 = false →
     ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec ∧
       ∃ r, keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from data = ok r ∧
         ∀ z, r = .Ok z → ZVecTryFromVecSpec)
 
-/-- On the encrypted path, `result` has the root cause of the `ZVec` error of the derivation. -/
+/-- On the encrypted path, `result` matches either the `ZVec` error of derivation, the decrypted
+plaintext `Ok (some plain)`, or the `crypto` root error of `aes_gcm_decrypt`. -/
 def EncryptedLegacySuperKeyOutcome (root : anyhow.Error → ErrRoot)
-    (pw : keystore2_crypto.Password) (salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (pw : keystore2_crypto.Password) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
     (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) : Prop :=
-  ∀ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (Aeneas.Std.alloc.vec.Vec.deref salt) n =
-      ok (.Err e) →
-    ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze
+  (∀ e, keystore2_crypto.Password.derive_key_pbkdf2 pw
+      (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Err e) →
+    ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze) ∧
+  (∀ key ks, keystore2_crypto.Password.derive_key_pbkdf2 pw
+      (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Ok key) →
+    zvecSlice key = ok ks →
+    (∀ plain, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+        (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+        ok (.Ok plain) →
+      result = .Ok (some plain)) ∧
+    (∀ e, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+        (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+        ok (.Err e) →
+      ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e))
 
 /-- On the plain path, `result` is the `ZVec` of the payload, or an error of class `other`. -/
 def PlainLegacySuperKeyOutcome (root : anyhow.Error → ErrRoot) (data : alloc.vec.Vec Std.U8)
