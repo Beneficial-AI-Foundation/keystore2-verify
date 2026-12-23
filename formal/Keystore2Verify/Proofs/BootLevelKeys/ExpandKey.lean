@@ -213,7 +213,16 @@ open Keystore2Verify.StepAdapters
 open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
   deref → zvecDeref
 
-/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::expand_key`**
+private theorem getLast?_of_ne_nil {α : Type} {l : List α} (hne : l ≠ []) :
+    ∃ x, l.getLast? = some x := by
+  cases h : l.getLast? with
+  | some x => exact ⟨x, rfl⟩
+  | none =>
+    simp only [List.getLast?_eq_none_iff] at h
+    exact (hne h).elim
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::expand_key`, without
+`GetHkdfKeyContract`**
 
 Expands the cached HKDF key for `boot_level` to `out_len` bytes with context `info`, leaving the
 cache state equal to the state `self1` returned by untranslated `BootLevelKeyCache::get_hkdf_key`
@@ -223,15 +232,7 @@ and calls external `keystore2_crypto::hkdf_expand` (`h_exp`): on `Ok z`, returns
 exact length `out_len.val` under `KeystoreCryptoHkdfExpandSpec` (`h_hkdf`); on `Err ce`, returns an
 error with `ErrRoot.crypto ce` via `ContextCryptoSpec` (`h_cc`).
 Intent: boot_level_keys.rs:272-283. -/
-private theorem getLast?_of_ne_nil {α : Type} {l : List α} (hne : l ≠ []) :
-    ∃ x, l.getLast? = some x := by
-  cases h : l.getLast? with
-  | some x => exact ⟨x, rfl⟩
-  | none =>
-    simp only [List.getLast?_eq_none_iff] at h
-    exact (hne h).elim
-
-private theorem expand_key_spec_raw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+theorem expand_key_spec_raw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)

@@ -259,7 +259,8 @@ private theorem getLast?_of_ne_nil {α : Type} {l : List α} (hne : l ≠ []) :
     simp only [List.getLast?_eq_none_iff] at h
     exact (hne h).elim
 
-/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::advance_boot_level`**
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::advance_boot_level`,
+without `GetHkdfKeyContract`**
 
 Advances the cache to `new_boot_level` if it is accessible (`self.current.val ≤ new_boot_level.val`
 and `view self.cache ≠ []`). If inaccessible, logs an error and returns `Ok ()` with `self`
@@ -269,7 +270,7 @@ sets `current` to `new_boot_level` and drops the prefix `new_boot_level - self1.
 preserving `root e` via `ContextKeySpec` (`h_ctx`). Logging uses `LogMaxLevelSpec`,
 `LogLevelPartialCmpSpec`, `LogLocSpec`, `LogPrivateApiLogSpec`, and `ZVecQueueLenSpec`.
 Intent: boot_level_keys.rs:241-264. -/
-private theorem advance_boot_level_spec_raw (view : View)
+theorem advance_boot_level_spec_raw (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_empty : ZVecQueueIsEmptySpec view)
     (h_len : ZVecQueueLenSpec view)

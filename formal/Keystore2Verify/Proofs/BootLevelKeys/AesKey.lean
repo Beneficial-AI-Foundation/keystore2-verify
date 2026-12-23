@@ -136,7 +136,8 @@ open Keystore2Verify.StepAdapters
 open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
   deref → zvecDeref
 
-/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`**
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`, without
+`GetHkdfKeyContract`**
 
 Derives the 32-byte AES-256-GCM key for `boot_level` by delegating to `expand_key` with
 `AES_256_KEY_LENGTH` and `HKDF_AES` (`h_exp`), leaving the cache equal to `self1`. On `Ok none`,
@@ -144,7 +145,7 @@ returns `Ok none`; on `Ok (some z)`, returns `Ok (some z)` where `z` has length 
 `KeystoreCryptoHkdfExpandSpec` (`h_hkdf`) and `ContextCryptoSpec` (`h_cc`); on `Err e`, wraps `e`
 preserving `root e` via `ContextKeySpec` (`h_ctx`).
 Intent: boot_level_keys.rs:286-289. -/
-private theorem aes_key_spec_raw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+theorem aes_key_spec_raw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)

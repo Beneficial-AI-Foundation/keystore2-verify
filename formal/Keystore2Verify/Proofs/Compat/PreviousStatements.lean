@@ -48,9 +48,13 @@ import Keystore2Verify.Proofs.MetricsStore.RoundLatency
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
 
-Each theorem in this module restates the previous version of a tightened specification theorem
-and derives it from the updated theorem without unfolding the target function body, establishing
-backward compatibility relative to any updated contract definitions.
+Each theorem in this module restates the previous version of a tightened specification theorem.
+Where the updated theorem implies the previous one, the previous statement is derived from it
+without unfolding the target function body, establishing backward compatibility relative to any
+updated contract definitions. The three boot-level theorems `expand_key_spec_prev`,
+`aes_key_spec_prev` and `advance_boot_level_spec_prev` predate `GetHkdfKeyContract`, so no such
+derivation exists for them; they re-export the direct proofs `expand_key_spec_raw`,
+`aes_key_spec_raw` and `advance_boot_level_spec_raw` under the previous hypotheses.
 -/
 
 namespace Keystore2Verify.Compat.PreviousStatements
@@ -948,26 +952,9 @@ open keystore2.boot_level_keys keystore2.boot_level_keys.BootLevelKeyCache
 open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
   deref → zvecDeref
 
-private theorem bind_ok_inv {α β : Type} {c : Result α} {f : α → Result β} {y : β}
-    (h : (do let a ← c; f a) = ok y) : ∃ a, c = ok a ∧ f a = ok y := by
-  cases c with
-  | ret a => exact ⟨a, rfl, by simpa using h⟩
-  | vis _ _ => simp at h
-  | div => simp at h
-
-private theorem getLast?_of_ne_nil {α : Type} {l : List α} (hne : l ≠ []) :
-    ∃ x, l.getLast? = some x := by
-  cases h : l.getLast? with
-  | some x => exact ⟨x, rfl⟩
-  | none =>
-    simp only [List.getLast?_eq_none_iff] at h
-    exact (hne h).elim
-
-/-- Previous postcondition of `expand_key_spec` derived from the strengthened `expand_key_spec`
-under `GetHkdfKeyContract`. -/
-theorem expand_key_spec_prev (view : View)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (h_get_c : GetHkdfKeyContract view walks root)
+/-- `expand_key_spec` under the hypotheses it had before `GetHkdfKeyContract` existed, proved
+directly by `expand_key_spec_raw`. -/
+theorem expand_key_spec_prev (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)
@@ -977,10 +964,9 @@ theorem expand_key_spec_prev (view : View)
     (boot_level : BootLevel) (out_len : Std.Usize) (info : Slice Std.U8)
     (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
     (h_get : get_hkdf_key self boot_level = ok (r0, self1))
-    (_h_err : ∀ e, r0 = .Err e → walks e)
+    (h_err : ∀ e, r0 = .Err e → walks e)
     (h_exp : ∀ k, r0 = .Ok (some k) →
-      ∃ sl r_exp, zvecDeref k = ok sl ∧
-        keystore2_crypto.hkdf_expand out_len sl info = ok r_exp) :
+      ∃ sl r_exp, zvecDeref k = ok sl ∧ keystore2_crypto.hkdf_expand out_len sl info = ok r_exp) :
     expand_key self boot_level out_len info
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
           BootLevelKeyCache) =>
@@ -997,75 +983,13 @@ theorem expand_key_spec_prev (view : View)
           | .Ok none => False
           | .Err e' =>
             ∃ ce, keystore2_crypto.hkdf_expand out_len sl info = ok (.Err ce) ∧
-              root e' = ErrRoot.crypto ce ⦄ := by
-  refine WP.spec_mono (expand_key_spec view walks root h_get_c h_ctx h_cc h_hkdf h_fmt h_args
-    self boot_level out_len info (fun _ _ => ⟨r0, self1, h_get⟩)
-    (fun k _ hk => by
-      rw [h_get] at hk; have h := Result.ok_injective hk
-      injection h with hr0 _; exact h_exp k hr0)) ?_
-  rintro ⟨r1, s1⟩ ⟨hnacc, hacc⟩
-  by_cases ha : self.current.val ≤ boot_level.val ∧ view self.cache ≠ []
-  · obtain ⟨⟨r0', hget'⟩, _, hbody⟩ := hacc ha
-    rw [h_get] at hget'; have h := Result.ok_injective hget'
-    injection h with _ hs1; subst hs1
-    refine ⟨rfl, ?_⟩
-    obtain ⟨last, hlast⟩ := getLast?_of_ne_nil ha.2
-    obtain ⟨_, hgc⟩ := h_get_c.2 self boot_level r0 self1 h_get ha.1 last hlast
-    cases r0 with
-    | Err e =>
-      obtain ⟨_, _, ce, hfail, _, hre⟩ := hgc
-      cases r1 with
-      | Ok o1 =>
-        cases o1 with
-        | none => exact hbody.elim
-        | some _ =>
-          obtain ⟨last', _, _, _, hl', hch', _⟩ := hbody
-          rw [hlast] at hl'; cases hl'
-          exact (HkdfAdvanceChain_not_fail hch' hfail).elim
-      | Err e' =>
-        rcases hbody with ⟨last', _, ce', hl', hfail', _, hre'⟩ |
-          ⟨last', _, _, _, _, hl', hch', _⟩
-        · rw [hlast] at hl'; cases hl'
-          obtain ⟨_, rfl⟩ := HkdfAdvanceFail_det hfail hfail'
-          exact ⟨e', rfl, hre'.trans hre.symm⟩
-        · rw [hlast] at hl'; cases hl'
-          exact (HkdfAdvanceChain_not_fail hch' hfail).elim
-    | Ok opt =>
-      cases opt with
-      | none => exact hgc.elim
-      | some k =>
-        obtain ⟨_, hch, hv, hk⟩ := hgc
-        cases r1 with
-        | Ok o1 =>
-          cases o1 with
-          | none => exact hbody.elim
-          | some _ =>
-            obtain ⟨last', _, _, sl', hl', hch', hv', hk', hsl', hexp', s', hs', hlen'⟩ := hbody
-            rw [hlast] at hl'; cases hl'
-            have := HkdfAdvanceChain_det hch hch'; subst this
-            rw [hv] at hk; rw [hv'] at hk'; rw [hk] at hk'; cases hk'
-            exact ⟨sl', hsl', hexp', s', hs', hlen'⟩
-        | Err _ =>
-          rcases hbody with ⟨last', _, _, hl', hf', _⟩ |
-            ⟨last', _, _, sl', ce', hl', hch', hv', hk', hsl', hexp', hre'⟩
-          · rw [hlast] at hl'; cases hl'
-            exact (HkdfAdvanceChain_not_fail hch hf').elim
-          · rw [hlast] at hl'; cases hl'
-            have := HkdfAdvanceChain_det hch hch'; subst this
-            rw [hv] at hk; rw [hv'] at hk'; rw [hk] at hk'; cases hk'
-            exact ⟨sl', hsl', ce', hexp', hre'⟩
-  · have h1 := hnacc ha
-    have hg0 := h_get_c.1 self boot_level ha
-    rw [h_get] at hg0; have h := Result.ok_injective hg0
-    injection h with hr0 hs1; subst hr0 hs1
-    injection h1 with hr1 hs1'; subst hr1 hs1'
-    exact ⟨rfl, rfl⟩
+              root e' = ErrRoot.crypto ce ⦄ :=
+  expand_key_spec_raw walks root h_ctx h_cc h_hkdf h_fmt h_args
+    self self1 boot_level out_len info r0 h_get h_err h_exp
 
-/-- Previous postcondition of `aes_key_spec` derived from the strengthened `aes_key_spec`
-under `GetHkdfKeyContract`. -/
-theorem aes_key_spec_prev (view : View)
-    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (h_get_c : GetHkdfKeyContract view walks root)
+/-- `aes_key_spec` under the hypotheses it had before `GetHkdfKeyContract` existed, proved
+directly by `aes_key_spec_raw`. -/
+theorem aes_key_spec_prev (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)
@@ -1087,119 +1011,14 @@ theorem aes_key_spec_prev (view : View)
         result.1 = .Ok (some z) ∧
         ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32
       | .Err e =>
-        ∃ e', result.1 = .Err e' ∧ root e' = root e ⦄ := by
-  have hget_ex : ∃ rg sg, get_hkdf_key self boot_level = ok (rg, sg) := by
-    have h := h_exp; unfold expand_key at h
-    obtain ⟨⟨rg, sg⟩, hget, _⟩ := bind_ok_inv h
-    exact ⟨rg, sg, hget⟩
-  have hexp_ok : ∀ k s1, get_hkdf_key self boot_level = ok (.Ok (some k), s1) →
-      ∃ sl r_exp, zvecDeref k = ok sl ∧
-        keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES =
-          ok r_exp := by
-    intro k s1 hk
-    have h := h_exp; unfold expand_key at h
-    obtain ⟨⟨rg, sg⟩, hget, h⟩ := bind_ok_inv h
-    rw [hk] at hget; have := Result.ok_injective hget
-    injection this with h1 h2; subst h1 h2
-    obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s0, _, h⟩ := bind_ok_inv h; obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
-    rw [h_ctx.1 (Or.inl rfl) (some k) s0] at hr1; have := Result.ok_injective hr1; subst this
-    obtain ⟨cf, hcf, h⟩ := bind_ok_inv h
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf; subst hcf
-    obtain ⟨_, hom, _⟩ := bind_ok_inv h
-    simp only [core.option.Option.map] at hom
-    obtain ⟨r_exp, hcall, _⟩ := bind_ok_inv hom
-    dsimp only [
-      expand_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ZVecResultZVecError.call_once]
-      at hcall
-    obtain ⟨sl, hsl, hr_exp⟩ := bind_ok_inv hcall
-    exact ⟨sl, r_exp, hsl, hr_exp⟩
-  have hexp_post := spec_iff_ok.mp (expand_key_spec view walks root h_get_c h_ctx h_cc h_hkdf
-    h_fmt h_args self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES
-    (fun _ _ => hget_ex) hexp_ok)
-  obtain ⟨⟨r0', self1'⟩, hexp', hpost0⟩ := hexp_post
-  rw [h_exp] at hexp'; have h := Result.ok_injective hexp'
-  injection h with hr0 hs1; subst hr0 hs1
-  refine WP.spec_mono (aes_key_spec view walks root h_get_c h_ctx h_cc h_hkdf h_fmt h_args
-    self boot_level (fun _ _ => hget_ex) hexp_ok
-    (fun e _ he => by
-      rw [h_exp] at he; have := Result.ok_injective he
-      injection this with h1 _; exact h_err e h1)) ?_
-  rintro ⟨r1, s1⟩ ⟨hnacc, hacc⟩
-  by_cases ha : self.current.val ≤ boot_level.val ∧ view self.cache ≠ []
-  · obtain ⟨⟨_, hget1⟩, _, hbody1⟩ := hacc ha
-    obtain ⟨⟨_, hget0⟩, _, hbody0⟩ := hpost0.2 ha
-    rw [hget0] at hget1; have h := Result.ok_injective hget1
-    injection h with _ hs; subst hs
-    refine ⟨rfl, ?_⟩
-    cases r0 with
-    | Ok o0 =>
-      cases o0 with
-      | none => exact hbody0.elim
-      | some _ =>
-        obtain ⟨_, _, _, _, hl0, hc0, hv0, hk0, hd0, he0, _, _, _⟩ := hbody0
-        cases r1 with
-        | Ok o1 =>
-          cases o1 with
-          | none => exact hbody1.elim
-          | some _ =>
-            obtain ⟨_, _, _, _, hl1, hc1, hv1, hk1, hd1, he1, s1', hs1', hlen1⟩ := hbody1
-            rw [hl0] at hl1; cases hl1
-            have := HkdfAdvanceChain_det hc0 hc1; subst this
-            rw [hv0] at hk0; rw [hv1] at hk1; rw [hk0] at hk1; cases hk1
-            rw [hd0] at hd1; have := Result.ok_injective hd1; subst this
-            rw [he0] at he1; cases Result.ok_injective he1
-            exact ⟨rfl, s1', hs1', hlen1⟩
-        | Err _ =>
-          rcases hbody1 with ⟨_, _, _, hl1, hf1, _⟩ |
-            ⟨_, _, _, _, _, hl1, hc1, hv1, hk1, hd1, he1, _⟩
-          · rw [hl0] at hl1; cases hl1; exact (HkdfAdvanceChain_not_fail hc0 hf1).elim
-          · rw [hl0] at hl1; cases hl1
-            have := HkdfAdvanceChain_det hc0 hc1; subst this
-            rw [hv0] at hk0; rw [hv1] at hk1; rw [hk0] at hk1; cases hk1
-            rw [hd0] at hd1; have := Result.ok_injective hd1; subst this
-            rw [he0] at he1; cases Result.ok_injective he1
-    | Err _ =>
-      cases r1 with
-      | Ok o1 =>
-        cases o1 with
-        | none => exact hbody1.elim
-        | some _ =>
-          obtain ⟨_, _, _, _, hl1, hc1, hv1, hk1, hd1, he1, _⟩ := hbody1
-          rcases hbody0 with ⟨_, _, _, hl0, hf0, _⟩ |
-            ⟨_, _, _, _, _, hl0, hc0, hv0, hk0, hd0, he0, _⟩
-          · rw [hl0] at hl1; cases hl1; exact (HkdfAdvanceChain_not_fail hc1 hf0).elim
-          · rw [hl0] at hl1; cases hl1
-            have := HkdfAdvanceChain_det hc0 hc1; subst this
-            rw [hv0] at hk0; rw [hv1] at hk1; rw [hk0] at hk1; cases hk1
-            rw [hd0] at hd1; have := Result.ok_injective hd1; subst this
-            rw [he0] at he1; cases Result.ok_injective he1
-      | Err e1 =>
-        rcases hbody0 with ⟨_, _, _, hl0, hf0, _, hr0⟩ |
-          ⟨_, _, _, _, _, hl0, hc0, hv0, hk0, hd0, he0, hr0⟩ <;>
-        rcases hbody1 with ⟨_, _, _, hl1, hf1, _, hr1⟩ |
-          ⟨_, _, _, _, _, hl1, hc1, hv1, hk1, hd1, he1, hr1⟩
-        · rw [hl0] at hl1; cases hl1
-          obtain ⟨_, rfl⟩ := HkdfAdvanceFail_det hf0 hf1
-          exact ⟨e1, rfl, hr1.trans hr0.symm⟩
-        · rw [hl0] at hl1; cases hl1; exact (HkdfAdvanceChain_not_fail hc1 hf0).elim
-        · rw [hl0] at hl1; cases hl1; exact (HkdfAdvanceChain_not_fail hc0 hf1).elim
-        · rw [hl0] at hl1; cases hl1
-          have := HkdfAdvanceChain_det hc0 hc1; subst this
-          rw [hv0] at hk0; rw [hv1] at hk1; rw [hk0] at hk1; cases hk1
-          rw [hd0] at hd1; have := Result.ok_injective hd1; subst this
-          rw [he0] at he1; cases Result.ok_injective he1
-          exact ⟨e1, rfl, hr1.trans hr0.symm⟩
-  · have h1 := hnacc ha; have h0 := hpost0.1 ha
-    injection h0 with hr0 hs0; subst hr0 hs0
-    injection h1 with hr1 hs1; subst hr1 hs1
-    exact ⟨rfl, rfl⟩
+        ∃ e', result.1 = .Err e' ∧ root e' = root e ⦄ :=
+  aes_key_spec_raw walks root h_ctx h_cc h_hkdf h_fmt h_args
+    self self1 boot_level r0 h_exp h_err
 
-/-- Previous postcondition of `advance_boot_level_spec` derived from the strengthened
-`advance_boot_level_spec` under `GetHkdfKeyContract`. -/
+/-- `advance_boot_level_spec` under the hypotheses it had before `GetHkdfKeyContract` existed,
+proved directly by `advance_boot_level_spec_raw`. -/
 theorem advance_boot_level_spec_prev (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
-    (h_get_c : GetHkdfKeyContract view walks root)
     (h_empty : ZVecQueueIsEmptySpec view)
     (h_len : ZVecQueueLenSpec view)
     (h_split : ZVecQueueSplitOffSpec view)
@@ -1213,11 +1032,11 @@ theorem advance_boot_level_spec_prev (view : View)
     (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
     (h_get : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
       get_hkdf_key self new_boot_level = ok (r0, self1))
-    (_h_ok : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+    (h_ok : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
       ∀ o, r0 = .Ok o →
         self1.current.val ≤ new_boot_level.val ∧
         new_boot_level.val - self1.current.val ≤ (view self1.cache).length)
-    (_h_err : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
+    (h_err : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
       ∀ e, r0 = .Err e → walks e) :
     advance_boot_level self new_boot_level
       ⦃ (result : core.result.Result Unit anyhow.Error × BootLevelKeyCache) =>
@@ -1231,50 +1050,9 @@ theorem advance_boot_level_spec_prev (view : View)
           view result.2.cache = (view self1.cache).drop (new_boot_level.val - self1.current.val)
         | .Err e =>
           result.2 = self1 ∧
-          ∃ e', result.1 = .Err e' ∧ root e' = root e) ⦄ := by
-  refine WP.spec_mono (advance_boot_level_spec view walks root h_get_c h_empty h_len h_split
-    h_max h_cmp h_loc h_log h_ctx h_fmt h_args self new_boot_level
-    (fun hle hne => ⟨r0, self1, h_get hle hne⟩)) ?_
-  rintro ⟨r1, s1⟩ ⟨hnacc, hacc⟩
-  refine ⟨hnacc, fun ha => ?_⟩
-  have hbody := hacc ha
-  obtain ⟨last, hlast⟩ := getLast?_of_ne_nil ha.2
-  have hg := h_get ha.1 ha.2
-  obtain ⟨hcur1, hgc⟩ := h_get_c.2 self new_boot_level r0 self1 hg ha.1 last hlast
-  cases r0 with
-  | Ok o =>
-    cases o with
-    | none => exact hgc.elim
-    | some _ =>
-      obtain ⟨_, hch, hv1, _⟩ := hgc
-      cases r1 with
-      | Ok u =>
-        cases u
-        obtain ⟨hcur', _, _, hl', hch', hv'⟩ := hbody
-        rw [hlast] at hl'; cases hl'
-        have := HkdfAdvanceChain_det hch hch'; subst this
-        dsimp only
-        rw [hcur1, hv1]
-        exact ⟨rfl, hcur', hv'⟩
-      | Err _ =>
-        obtain ⟨_, _, _, _, _, hl', hf', _⟩ := hbody
-        rw [hlast] at hl'; cases hl'
-        exact (HkdfAdvanceChain_not_fail hch hf').elim
-  | Err _ =>
-    obtain ⟨_, _, _, hf, _, hre⟩ := hgc
-    cases r1 with
-    | Ok u =>
-      cases u
-      obtain ⟨_, _, _, hl', hch', _⟩ := hbody
-      rw [hlast] at hl'; cases hl'
-      exact (HkdfAdvanceChain_not_fail hch' hf).elim
-    | Err e' =>
-      obtain ⟨⟨_, hg'⟩, _, _, _, _, hl', hf', _, hre'⟩ := hbody
-      rw [hg] at hg'; have h := Result.ok_injective hg'
-      injection h with _ hs; subst hs
-      rw [hlast] at hl'; cases hl'
-      obtain ⟨_, rfl⟩ := HkdfAdvanceFail_det hf hf'
-      exact ⟨rfl, e', rfl, hre'.trans hre.symm⟩
+          ∃ e', result.1 = .Err e' ∧ root e' = root e) ⦄ :=
+  advance_boot_level_spec_raw view walks root h_empty h_len h_split
+    h_max h_cmp h_loc h_log h_ctx h_fmt h_args self self1 new_boot_level r0 h_get h_ok h_err
 
 end BootLevelKeys
 
