@@ -20,6 +20,8 @@ import Keystore2Verify.Proofs.SuperKey.PopulateCacheFromSuperKeyBlob
 import Keystore2Verify.Proofs.AuditLog.LogKeyGenerated
 import Keystore2Verify.Proofs.AuditLog.LogKeyImported
 import Keystore2Verify.Proofs.AuditLog.LogKeyDeleted
+import Keystore2Verify.Proofs.Service.ListEntries
+import Keystore2Verify.Proofs.Service.CountNumEntries
 
 /-!
 # Backward-compatibility derivations for strengthened specification theorems
@@ -729,5 +731,134 @@ theorem log_key_deleted_spec_prev (key : KeyDescriptor.KeyDescriptor)
     (fun _ ⟨hu, o, h0, h2, _, hfr⟩ => ⟨hu, o, h0, h2, hfr⟩)
 
 end AuditLogEvents
+
+section ServiceListEntriesClosure
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.Service
+open android_system_keystore2.aidl.android.system.keystore2
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open service.KeystoreService.list_entries.closure.Insts
+  renaming
+    CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError → listClosure
+
+/-- Derives the previous error-only statement of the `list_entries` closure from the unified
+`call_once_spec`. -/
+theorem list_entries_closure_call_once_spec_prev
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
+    (domain : Domain.Domain) (nspace : Std.I64)
+    (db : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut db = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
+    (kd' : database.KeystoreDB)
+    (hcall : utils.list_key_entries kd domain nspace none = ok (r, kd'))
+    (e : anyhow.Error)
+    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace none) e)
+    (hwe : walks e) :
+    listClosure.call_once (domain, nspace) db
+      ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ :=
+  WP.spec_mono
+    (listClosure.call_once_spec walks root legacy dbList entries hlist domain nspace db rm back kd
+      f1 f2 hb hd r kd' hcall)
+    (fun _ h => h.2.2.1 e herr hwe)
+
+end ServiceListEntriesClosure
+
+section ServiceListEntriesBatchedClosure
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.Service
+open android_system_keystore2.aidl.android.system.keystore2
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open service.KeystoreService.list_entries_batched.closure.Insts
+  renaming
+    CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError → batchClosure
+
+/-- Derives the previous error-only statement of the `list_entries_batched` closure from the
+unified `call_once_spec`. -/
+theorem list_entries_batched_closure_call_once_spec_prev
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbList : database.KeystoreDB → Domain.Domain → Std.I64 → Option Str →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hlist : ListKeyEntriesContract walks root legacy dbList entries)
+    (domain : Domain.Domain) (nspace : Std.I64) (start_past_alias : Option Str)
+    (db : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut db = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
+    (kd' : database.KeystoreDB)
+    (hcall : utils.list_key_entries kd domain nspace start_past_alias = ok (r, kd'))
+    (e : anyhow.Error)
+    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace start_past_alias) e)
+    (hwe : walks e) :
+    batchClosure.call_once (domain, nspace, start_past_alias) db
+      ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ :=
+  WP.spec_mono
+    (batchClosure.call_once_spec walks root legacy dbList entries hlist domain nspace
+      start_past_alias db rm back kd f1 f2 hb hd r kd' hcall)
+    (fun _ h => h.2.2.1 e herr hwe)
+
+end ServiceListEntriesBatchedClosure
+
+section ServiceCountNumEntriesClosure
+open Aeneas Aeneas.Std Result keystore2
+open Keystore2Verify.Externals Keystore2Verify.Service
+open android_system_keystore2.aidl.android.system.keystore2
+open core.cell.RefMut.Insts.CoreOpsDerefDerefMut renaming deref_mut → refMutDerefMut
+open service.KeystoreService.count_num_entries.closure.Insts
+  renaming CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error → countClosure
+
+/-- Derives the previous error-only statement of the `count_num_entries` closure from the unified
+`call_once_spec`. -/
+theorem count_num_entries_closure_call_once_spec_prev
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (legacy : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (dbCount : database.KeystoreDB → Domain.Domain → Std.I64 →
+      Option (core.result.Result Unit anyhow.Error))
+    (entries : database.KeystoreDB → Domain.Domain → Std.I64 → List String)
+    (hcount : CountKeyEntriesContract walks root legacy dbCount entries)
+    (domain : Domain.Domain) (nspace : Std.I64)
+    (db : core.cell.RefCell database.KeystoreDB)
+    (rm : core.cell.RefMut database.KeystoreDB)
+    (back : core.cell.RefMut database.KeystoreDB → Unit)
+    (kd : database.KeystoreDB)
+    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
+    (hb : core.cell.RefCell.borrow_mut db = ok (rm, back))
+    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (r : core.result.Result Std.I32 anyhow.Error) (kd' : database.KeystoreDB)
+    (hcall : utils.count_key_entries kd domain nspace = ok (r, kd'))
+    (e : anyhow.Error) (herr : PhaseErr (legacy kd domain nspace) (dbCount kd domain nspace) e)
+    (hwe : walks e) :
+    countClosure.call_once (domain, nspace) db
+      ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
+      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ :=
+  WP.spec_mono
+    (countClosure.call_once_spec walks root legacy dbCount entries hcount domain nspace db rm back
+      kd f1 f2 hb hd r kd' hcall)
+    (fun _ h => h.2.2.1 e herr hwe)
+
+end ServiceCountNumEntriesClosure
 
 end Keystore2Verify.Compat.PreviousStatements

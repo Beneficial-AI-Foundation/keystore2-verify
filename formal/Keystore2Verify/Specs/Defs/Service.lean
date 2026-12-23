@@ -224,7 +224,11 @@ cursor `cursor`:
   `e` (`PhaseErr`), and the cause chain of `e` can be walked, `r` is an error whose cause chain can
   be walked and whose root cause is that of `e`: the function adds a context to the error of each
   phase (utils.rs:641, 646), and an `anyhow` context keeps the cause chain of the error it wraps
-  (anyhow 1.0.102 `src/context.rs` 32-39, 152-158). That is the error that the caller reports.
+  (anyhow 1.0.102 `src/context.rs` 32-39, 152-158). That is the error that the caller reports;
+* if both the legacy read and `list_past_alias` succeed (`some (.Ok ())`), `r` is `Ok v` for an
+  intended page `v` (`IntendedPage`), because `utils::list_key_entries` merges, deduplicates, sorts
+  and trims the collected aliases in memory without introducing any further error return
+  (utils.rs:648-661).
 Panics are not stated.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comments utils.rs:555-561 and 631-632; the test
@@ -248,7 +252,10 @@ def ListKeyEntriesAssumption (walks : anyhow.Error → Prop) (root : anyhow.Erro
     IntendedPage (entries db d ns) d ns cursor v.val) ∧
   (∀ db d ns cursor r db' e, f db d ns cursor = ok (r, db') →
     PhaseErr (legacy db d ns) (dbList db d ns cursor) e → walks e →
-    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e)
+    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+  (∀ db d ns cursor r db', f db d ns cursor = ok (r, db') →
+    legacy db d ns = some (.Ok ()) → dbList db d ns cursor = some (.Ok ()) →
+    ∃ v, r = .Ok v ∧ IntendedPage (entries db d ns) d ns cursor v.val)
 
 /-- Unproved assumption about keystore2 code: `utils::list_key_entries` (record
 `ks2-ext-utils-list-key-entries`), the contract `ListKeyEntriesAssumption` at the opaque function.
@@ -275,7 +282,11 @@ partial observations `legacy` and `dbCount` of the outcomes of its two phases, t
   (`PhaseErr`), and the cause chain of `e` can be walked, `r` is an error whose cause chain can be
   walked and whose root cause is that of `e`: the function adds a context to the error of the
   legacy read (utils.rs:668), which keeps its cause chain (anyhow 1.0.102 `src/context.rs` 32-39,
-  152-158), and returns the error of `count_keys` as it is (utils.rs:670).
+  152-158), and returns the error of `count_keys` as it is (utils.rs:670);
+* if both the legacy read and `count_keys` succeed (`some (.Ok ())`), `r` is `Ok n`, and when that
+  namespace has at most `i32::MAX` distinct aliases, `n` is `(entries db d ns).dedup.length`,
+  because `utils::count_key_entries` returns `Ok` immediately after both phases succeed
+  (utils.rs:670-672).
 Panics are not stated.
 open: verification of this intended behaviour is incomplete
 Intent: the doc comment utils.rs:664; the test
@@ -297,7 +308,12 @@ def CountKeyEntriesAssumption (walks : anyhow.Error → Prop) (root : anyhow.Err
     n.val = (entries db d ns).dedup.length) ∧
   (∀ db d ns r db' e, f db d ns = ok (r, db') →
     PhaseErr (legacy db d ns) (dbCount db d ns) e → walks e →
-    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e)
+    ∃ e', r = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+  (∀ db d ns r db', f db d ns = ok (r, db') →
+    legacy db d ns = some (.Ok ()) → dbCount db d ns = some (.Ok ()) →
+    ∃ n, r = .Ok n ∧
+      (((entries db d ns).dedup.length : Int) ≤ Std.I32.max →
+        n.val = (entries db d ns).dedup.length))
 
 /-- Unproved assumption about keystore2 code: `utils::count_key_entries` (record
 `ks2-ext-utils-count-key-entries`), the contract `CountKeyEntriesAssumption` at the opaque

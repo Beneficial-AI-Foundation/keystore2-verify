@@ -4646,6 +4646,32 @@ theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
     ∃ f, Service.ListKeyEntriesAssumption walks root legacy dbList entries f ∧
       ∀ db d ns cursor, ∃ r db', f db d ns cursor = ok (r, db') := by
   classical
+  have hokPage : ∀ db d ns cursor,
+      let all := (Service.pageAliases (entries db d ns) cursor).map (Service.descOf d ns)
+      let res :=
+        if h : Service.pageBytes all ≤ Service.responseSizeLimit ∧ all.length ≤ Std.Usize.max then
+          alloc.vec.Vec.from all h.2
+        else
+          alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
+            (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)
+      Service.IntendedPage (entries db d ns) d ns cursor res.val := by
+    intro db d ns cursor
+    dsimp only
+    split
+    · rename_i hfit
+      rw [alloc.vec.Vec.from_val]
+      refine ⟨(Service.pageAliases (entries db d ns) cursor).length, by rw [List.take_length],
+        fun hne => by simpa using hne, Or.inr hfit.1, fun _ _ => rfl⟩
+    · rename_i hfit
+      rw [alloc.vec.Vec.from_val]
+      refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp), fun hn hb => ?_⟩
+      · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
+        simp [hl]
+      · exfalso
+        apply hfit
+        refine ⟨hb, ?_⟩
+        simp only [List.length_map]
+        exact hn.trans (by unfold Service.pastAliasRowLimit; scalar_tac)
   refine ⟨fun db d ns cursor =>
     if he : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e then
       ok (.Err (Classical.choose he), db)
@@ -4656,35 +4682,44 @@ theorem list_key_entries_satisfiable (walks : anyhow.Error → Prop)
     else
       ok (.Ok (alloc.vec.Vec.from (((Service.pageAliases (entries db d ns) cursor).take 1).map
         (Service.descOf d ns)) (by simp only [List.length_map, List.length_take]; scalar_tac)), db),
-    ⟨?_, ?_⟩, ?_⟩
+    ⟨?_, ?_, ?_⟩, ?_⟩
   · intro db d ns cursor v db' h
     simp only at h
     split at h
     · simp at h
+    have hp := hokPage db d ns cursor
+    dsimp only at hp
     split at h
     · rename_i hfit
+      simp only [hfit] at hp
       simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      rw [alloc.vec.Vec.from_val]
-      refine ⟨(Service.pageAliases (entries db d ns) cursor).length, by rw [List.take_length],
-        fun hne => by simpa using hne, Or.inr hfit.1, fun _ _ => rfl⟩
+      exact hp
     · rename_i hfit
+      simp only [hfit] at hp
       simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      rw [alloc.vec.Vec.from_val]
-      refine ⟨1, rfl, fun hne => ?_, Or.inl (by simp), fun hn hb => ?_⟩
-      · obtain ⟨a, l, hl⟩ := List.exists_cons_of_ne_nil hne
-        simp [hl]
-      · exfalso
-        apply hfit
-        refine ⟨hb, ?_⟩
-        simp only [List.length_map]
-        exact hn.trans (by unfold Service.pastAliasRowLimit; scalar_tac)
+      exact hp
   · intro db d ns cursor r db' e h he hw
     have hex : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e := ⟨e, he⟩
     simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
     rw [phaseErr_unique (Classical.choose_spec hex) he] at h
     exact ⟨e, h.1.symm, hw, rfl⟩
+  · intro db d ns cursor r db' h hleg hdb
+    have hno : ¬ ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e := by
+      rintro ⟨e, he | ⟨_, he⟩⟩ <;> simp_all
+    simp only [hno, ↓reduceDIte] at h
+    have hp := hokPage db d ns cursor
+    dsimp only at hp
+    split at h
+    · rename_i hfit
+      simp only [hfit] at hp
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      exact ⟨_, h.1.symm, hp⟩
+    · rename_i hfit
+      simp only [hfit] at hp
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      exact ⟨_, h.1.symm, hp⟩
   · intro db d ns cursor
     dsimp only
     by_cases he : ∃ e, Service.PhaseErr (legacy db d ns) (dbList db d ns cursor) e
@@ -4717,7 +4752,7 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     else if h : ((entries db d ns).dedup.length : Int) ≤ Std.I32.max then
       ok (.Ok (Std.I32.ofIntCore ((entries db d ns).dedup.length : Int)
         (by constructor <;> scalar_tac)), db)
-    else ok (.Ok 0#i32, db), ⟨?_, ?_⟩, ?_⟩
+    else ok (.Ok 0#i32, db), ⟨?_, ?_, ?_⟩, ?_⟩
   · intro db d ns n db' hf hle
     simp only at hf
     split at hf
@@ -4729,6 +4764,18 @@ theorem count_key_entries_satisfiable (walks : anyhow.Error → Prop)
     simp only [hex, _root_.dite_true, Result.ok.injEq, Prod.mk.injEq] at h
     rw [phaseErr_unique (Classical.choose_spec hex) he] at h
     exact ⟨e, h.1.symm, hw, rfl⟩
+  · intro db d ns r db' hf hleg hdb
+    have hno : ¬ ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e := by
+      rintro ⟨e, he | ⟨_, he⟩⟩ <;> simp_all
+    simp only [hno, ↓reduceDIte] at hf
+    split at hf
+    · rename_i hle
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hf
+      refine ⟨_, hf.1.symm, fun _ => ?_⟩
+      rw [Std.I32.ofInt_val_eq]
+    · rename_i hle
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hf
+      exact ⟨0#i32, hf.1.symm, fun h => (hle h).elim⟩
   · intro db d ns
     dsimp only
     by_cases he : ∃ e, Service.PhaseErr (legacy db d ns) (dbCount db d ns) e

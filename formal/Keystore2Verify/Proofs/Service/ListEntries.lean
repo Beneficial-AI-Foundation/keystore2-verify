@@ -49,22 +49,22 @@ keystore2::service::{keystore2::service::KeystoreService}::list_entries::
 
 boundary(RefMut::deref_mut, utils::list_key_entries): the statement pins the database `kd` behind
 the borrow of the thread's database cell (one access). `utils::list_key_entries` is left opaque by
-extraction, so the `PhaseErr` error-propagation postcondition comes directly from its contract
-(`ListKeyEntriesContract`), while the extracted closure proves only the `RefCell::borrow_mut` and
-`RefMut::deref_mut` plumbing.
-dropped write: if `list_key_entries` returns on the database `kd` behind the borrow of `db` for the
-namespace `(domain, nspace)`, and its legacy read returns an error `e`, or that read succeeds and
-`list_past_alias` returns an error `e` (`PhaseErr`), whose cause chain can be walked, the closure of
-`list_entries` returns an error whose cause chain can be walked and whose root cause is that of
-`e`: the first phase that fails decides the error, and the closure passes it on. With
-`list_entries_spec` and `DbWithSpec` the method returns this error as it is. The database that the
-listing returns and the write-back of the borrow are discarded (idealisation I2).
+extraction, so the `IntendedPage`, `PhaseErr`, and dual-`Ok` postconditions come directly from its
+contract (`ListKeyEntriesContract`), while the extracted closure proves only the
+`RefCell::borrow_mut` and `RefMut::deref_mut` plumbing.
+dropped write: if `list_key_entries` returns `(r, kd')` on the database `kd` behind the borrow of
+`db` for the namespace `(domain, nspace)`, the closure of `list_entries` returns `r`: when `r` is
+`Ok v`, `v` is an `IntendedPage`; when a phase returns a walkable error `e` (`PhaseErr`), `r` is a
+walkable error with the same root cause; and when both the legacy and database phases succeed, `r`
+is `Ok v` for an `IntendedPage` `v`. With `list_entries_spec` and `DbWithSpec` the method returns
+this outcome as it is. The database that the listing returns and the write-back of the borrow are
+discarded (idealisation I2).
 Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`); that
-`list_key_entries` returns; the contract for opaque `utils::list_key_entries`
+`list_key_entries` returns `(r, kd')`; the contract for opaque `utils::list_key_entries`
 (`ListKeyEntriesContract`, with the observations `walks`, `root`, `legacy`, `dbList` and
-`entries`); the phase error `e` and `walks e`.
-Intent: utils.rs:639-646 (the error of each phase is passed on with `?`); service.rs:313 (the
-closure returns the result of `list_key_entries`). -/
+`entries`).
+Intent: utils.rs:639-661 (each phase error is passed on with `?`, and dual-`Ok` returns an intended
+page); service.rs:313 (the closure returns the result of `list_key_entries`). -/
 @[step]
 theorem call_once_spec
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -85,18 +85,22 @@ theorem call_once_spec
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
     (kd' : database.KeystoreDB)
-    (hcall : utils.list_key_entries kd domain nspace none = ok (r, kd'))
-    (e : anyhow.Error)
-    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace none) e)
-    (hwe : walks e) :
+    (hcall : utils.list_key_entries kd domain nspace none = ok (r, kd')) :
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hwe', hre'⟩ := hlist.2 kd domain nspace none r kd' e hcall herr hwe
-  subst he'
+      result = r ∧
+      (∀ v, result = .Ok v → IntendedPage (entries kd domain nspace) domain nspace none v.val) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbList kd domain nspace none) e → walks e →
+        ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) → dbList kd domain nspace none = some (.Ok ()) →
+        ∃ v, result = .Ok v ∧
+          IntendedPage (entries kd domain nspace) domain nspace none v.val) ⦄ := by
   unfold call_once
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
-  step*
+  exact (WP.spec_ok r).2 ⟨rfl,
+    fun v hok => by subst hok; exact hlist.1 kd domain nspace none v kd' hcall,
+    fun e herr hwe => hlist.2.1 kd domain nspace none r kd' e hcall herr hwe,
+    fun hleg hdb => hlist.2.2 kd domain nspace none r kd' hcall hleg hdb⟩
 
 end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError
 end keystore2.service.KeystoreService.list_entries.closure.Insts
@@ -116,21 +120,24 @@ KeyDescriptor::KeyDescriptor>, anyhow::Error>> for
 keystore2::service::{keystore2::service::KeystoreService}::list_entries_batched::
 {closure}<'_0, '_1, '_2, '_3>}::call_once`**
 
-boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
-thread's database cell (one access).
-dropped write: if `list_key_entries` returns on the database `kd` behind the borrow of `db` for the
-namespace `(domain, nspace)`, from the cursor `start_past_alias`, and its legacy read returns an
-error `e`, or that read succeeds and `list_past_alias` returns an error `e` (`PhaseErr`), whose
-cause chain can be walked, the closure of `list_entries_batched` returns an error whose cause chain
-can be walked and whose root cause is that of `e`: the first phase that fails decides the error,
-and the closure passes it on. With `list_entries_batched_spec` and `DbWithSpec` the method returns
-this error as it is. The database that the listing returns and the write-back of the borrow are
-discarded (idealisation I2).
+boundary(RefMut::deref_mut, utils::list_key_entries): the statement pins the database `kd` behind
+the borrow of the thread's database cell (one access). `utils::list_key_entries` is left opaque by
+extraction, so the `IntendedPage`, `PhaseErr`, and dual-`Ok` postconditions come directly from its
+contract (`ListKeyEntriesContract`), while the extracted closure proves only the
+`RefCell::borrow_mut` and `RefMut::deref_mut` plumbing.
+dropped write: if `list_key_entries` returns `(r, kd')` on the database `kd` behind the borrow of
+`db` for the namespace `(domain, nspace)` and cursor `start_past_alias`, the closure of
+`list_entries_batched` returns `r`: when `r` is `Ok v`, `v` is an `IntendedPage`; when a phase
+returns a walkable error `e` (`PhaseErr`), `r` is a walkable error with the same root cause; and
+when both the legacy and database phases succeed, `r` is `Ok v` for an `IntendedPage` `v`. With
+`list_entries_batched_spec` and `DbWithSpec` the method returns this outcome as it is. The database
+that the listing returns and the write-back of the borrow are discarded (idealisation I2).
 Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`); that
-`list_key_entries` returns; the contract for `list_key_entries` (`ListKeyEntriesContract`, with the
-observations `walks`, `root`, `legacy`, `dbList` and `entries`); the phase error `e` and `walks e`.
-Intent: utils.rs:639-646 (the error of each phase is passed on with `?`); service.rs:343 (the
-closure returns the result of `list_key_entries`). -/
+`list_key_entries` returns `(r, kd')`; the contract for opaque `utils::list_key_entries`
+(`ListKeyEntriesContract`, with the observations `walks`, `root`, `legacy`, `dbList` and
+`entries`).
+Intent: utils.rs:639-661 (each phase error is passed on with `?`, and dual-`Ok` returns an intended
+page); service.rs:343 (the closure returns the result of `list_key_entries`). -/
 @[step]
 theorem call_once_spec
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -151,18 +158,24 @@ theorem call_once_spec
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
     (kd' : database.KeystoreDB)
-    (hcall : utils.list_key_entries kd domain nspace start_past_alias = ok (r, kd'))
-    (e : anyhow.Error)
-    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace start_past_alias) e)
-    (hwe : walks e) :
+    (hcall : utils.list_key_entries kd domain nspace start_past_alias = ok (r, kd')) :
     call_once (domain, nspace, start_past_alias) db
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hwe', hre'⟩ := hlist.2 kd domain nspace start_past_alias r kd' e hcall herr hwe
-  subst he'
+      result = r ∧
+      (∀ v, result = .Ok v →
+        IntendedPage (entries kd domain nspace) domain nspace start_past_alias v.val) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbList kd domain nspace start_past_alias) e →
+        walks e → ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) →
+        dbList kd domain nspace start_past_alias = some (.Ok ()) →
+        ∃ v, result = .Ok v ∧
+          IntendedPage (entries kd domain nspace) domain nspace start_past_alias v.val) ⦄ := by
   unfold call_once
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
-  step*
+  exact (WP.spec_ok r).2 ⟨rfl,
+    fun v hok => by subst hok; exact hlist.1 kd domain nspace start_past_alias v kd' hcall,
+    fun e herr hwe => hlist.2.1 kd domain nspace start_past_alias r kd' e hcall herr hwe,
+    fun hleg hdb => hlist.2.2 kd domain nspace start_past_alias r kd' hcall hleg hdb⟩
 
 end CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError
 end keystore2.service.KeystoreService.list_entries_batched.closure.Insts
