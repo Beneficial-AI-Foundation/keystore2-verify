@@ -391,27 +391,16 @@ theorem augment_legacy_characteristics_spec_prev
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
-    (sz : Std.Usize) (_hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
+    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
     (hpos : 0 < sz.val)
     (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
       Std.Isize.max) :
     legacy_importer.augment_legacy_characteristics_file_with_key_characteristics
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
       ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
-      result.val = augmentList eqv from_km.val legacy.val ⦄ := by
-  have hL : (augmentList eqv from_km.val legacy.val).length ≤ Std.Usize.max := by
-    have h1 : (augmentList eqv from_km.val legacy.val).length ≤
-        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) := by omega
-    have h2 : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) ≤
-        max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val :=
-      Nat.le_mul_of_pos_right _ hpos
-    have h3 : Std.Isize.max < (Std.Usize.max : Int) := by
-      simp only [Std.Isize.max, Std.Usize.max, Std.Isize.numBits, Std.Usize.numBits,
-        IScalarTy.Isize_numBits_eq, UScalarTy.Usize_numBits_eq]
-      rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> norm_num
-    omega
-  exact legacy_importer.augment_legacy_characteristics_file_with_key_characteristics_spec
-    eqv hany from_km legacy (fun y x _ => heq y.value x.value) hL
+      result.val = augmentList eqv from_km.val legacy.val ⦄ :=
+  legacy_importer.augment_legacy_characteristics_file_with_key_characteristics_spec
+    eqv hany from_km legacy (fun _ _ y _ => heq y.value _) (fun _ => ⟨sz, hsz, hpos, hcap⟩)
 
 end LegacyKeyCharacteristicsAndAugment
 

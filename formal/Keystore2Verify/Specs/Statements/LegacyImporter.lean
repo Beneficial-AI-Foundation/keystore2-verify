@@ -136,12 +136,16 @@ recall augment_legacy_characteristics_file_with_key_characteristics_spec
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
-    (heq : ∀ y x,
-      (y ∈ from_km.val ∧ x ∈ legacy.val ∨
-       ∃ (i j : Nat) (hi : i < legacy.val.length) (hj : j < legacy.val.length),
-         i < j ∧ y = legacy.val[i] ∧ x = legacy.val[j]) →
-      valueEqInst.eq y.value x.value = ok (eqv y.value x.value))
-    (hcap : (augmentList eqv from_km.val legacy.val).length ≤ Std.Usize.max) :
+    (heq : ∀ (j : Nat) (hj : j < legacy.val.length),
+      ∀ y ∈ augmentList eqv from_km.val (legacy.val.take j),
+        valueEqInst.eq y.value legacy.val[j].value = ok (eqv y.value legacy.val[j].value))
+    (hcap :
+      from_km.val.length < (augmentList eqv from_km.val legacy.val).length →
+        ∃ sz : Std.Usize,
+          core.mem.size_of key_parameter.KeyParameter = ok sz ∧
+          0 < sz.val ∧
+          max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
+            Std.Isize.max) :
     augment_legacy_characteristics_file_with_key_characteristics
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
       ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>
@@ -150,6 +154,7 @@ recall augment_legacy_characteristics_file_with_key_characteristics_spec
 /-- info: 'keystore2.legacy_importer.augment_legacy_characteristics_file_with_key_characteristics_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ core.mem.size_of,
  std.path.PathBuf,
  std.time.SystemTime,
  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any,

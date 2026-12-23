@@ -58,12 +58,12 @@ the source to the destination, which the retry loop makes; the `context` assumpt
 `io::Error`; and the message assumptions. Only on the error path: the kind `k`
 (`k ≠ ioInterrupted`), the assumption about the comparison of kinds (`IoKindEqSpec`), and for kinds
 other than `NotFound` the premise `IoRootSpec rootIo`: the `io::Error` `e` is returned by a
-so it has no source and its root cause is itself, of class `other`.
+`std::fs` call (`IoFromFs`), so it has no source and its root cause is itself, of class `other`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:1170.
 Intent: the doc comment of `move_keystore_file_if_exists` (legacy_blob.rs:1153-1156): the file is
 moved from the source name to the destination name, which is overwritten silently, and `NotFound`
-succeeds with no side effect; the test `test_move_keystore_entry` (legacy_blob/tests.rs:639-690).
+returns `Ok ()`; the test `test_move_keystore_entry` (legacy_blob/tests.rs:639-690).
 Intent: the Binder conversion at error.rs:277-288: an I/O failure from the OS is not a keystore2
 error and reaches the caller as `SYSTEM_ERROR`. -/
 @[step]
