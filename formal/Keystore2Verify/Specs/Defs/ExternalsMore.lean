@@ -222,22 +222,25 @@ of the value it holds, a property `P` of that value, and `lock`: the call never 
 an unpoisoned mutex (`lock c = ok (.Ok g)`) holding a value with property `P`.
 Idealisation: allocation never fails.
 Domain: the observed default inner value satisfies the property fixed by each closed instance;
-call sites: those of `MutexDefaultSpec` (through it). -/
+call sites: those of `MutexDefaultSpec` (through it).
+It is `ContainerDefaultAssumption` with the unpoisoned `lock` clause added to the property. -/
 def MutexDefaultAssumption {T C G E : Type} (inner : C → T) (P : T → Prop)
     (lock : C → Result (core.result.Result G E)) (mk : Result C) : Prop :=
-  ∃ c, mk = ok c ∧ P (inner c) ∧ ∃ g, lock c = ok (.Ok g)
+  ContainerDefaultAssumption id (fun c => P (inner c) ∧ ∃ g, lock c = ok (.Ok g)) mk
 
 /-- The shape of an assumption about the `Default` `mk` of an `RwLock`, with the observation
 `inner` of the value it holds, a property `P` of that value, and `read`/`write`: the call never
 panics and returns an unpoisoned lock (`read c = ok (.Ok rg)` and `write c = ok (.Ok wg)`)
 holding a value with property `P`. Idealisation: allocation never fails.
 Domain: the observed default inner value satisfies the property fixed by each closed instance;
-call sites: those of `RwLockDefaultSpec` (through it). -/
+call sites: those of `RwLockDefaultSpec` (through it).
+It is `ContainerDefaultAssumption` with the unpoisoned `read` and `write` clauses added to the
+property. -/
 def RwLockDefaultAssumption {T C RG RE WG WE : Type} (inner : C → T) (P : T → Prop)
     (read : C → Result (core.result.Result RG RE))
     (write : C → Result (core.result.Result WG WE)) (mk : Result C) : Prop :=
-  ∃ c, mk = ok c ∧ P (inner c) ∧
-    (∃ g, read c = ok (.Ok g)) ∧ (∃ g, write c = ok (.Ok g))
+  ContainerDefaultAssumption id
+    (fun c => P (inner c) ∧ (∃ g, read c = ok (.Ok g)) ∧ (∃ g, write c = ok (.Ok g))) mk
 
 /-- The shape of an assumption about the `Default` `mk` of an `Arc<Mutex<T>>`, with observations
 `target` of the mutex behind the `Arc` and `slot` of the value inside the mutex, a property `P` of
@@ -245,10 +248,11 @@ that value, and `lock`: the call never panics and returns an `Arc` whose inner m
 with property `P` and is unpoisoned (`lock (target a) = ok (.Ok g)`).
 Idealisation: allocation never fails.
 Domain: the observed default inner value satisfies the property fixed by `ArcDefaultSpec`;
-call sites: enforcements.rs:368 (through `ArcDefaultSpec`). -/
+call sites: enforcements.rs:368 (through `ArcDefaultSpec`).
+It is `MutexDefaultAssumption` applied to the composed observations. -/
 def ArcMutexDefaultAssumption {T M A G E : Type} (target : A → M) (slot : M → T) (P : T → Prop)
     (lock : M → Result (core.result.Result G E)) (mk : Result A) : Prop :=
-  ∃ a, mk = ok a ∧ P (slot (target a)) ∧ ∃ g, lock (target a) = ok (.Ok g)
+  MutexDefaultAssumption (fun a => slot (target a)) P (fun a => lock (target a)) mk
 
 /-- Assumption about an external function: `Mutex::new` (record
 `ks2-ext-std-sync-poison-mutex-mutex-new`), with the observation `inner` of the value in the
