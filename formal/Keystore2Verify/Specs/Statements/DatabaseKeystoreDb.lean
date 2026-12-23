@@ -969,8 +969,10 @@ recall store_new_key_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hrej : (key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
       key.blob ≠ none) → KsErrCtxSpec root database.KeyIdGuard)
+    (hdistinct : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none → StoreNewKeyDistinctSupersededBlob blob_info)
     (hacc : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
-      key.blob = none →
+      key.blob = none → StoreNewKeyDistinctSupersededBlob blob_info →
       ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
         (begin : database.KeystoreDB → database.TransactionBehavior →
           core.result.Result rusqlite.transaction.Transaction anyhow.Error)
@@ -1371,6 +1373,130 @@ recall store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
  std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher.build_hasher] -/
 #guard_msgs (whitespace := lax) in
 #print axioms store_new_key_transaction_fails
+
+example : store_new_key_same_superseded_blob_intent =
+  (∀ (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (key : KeyDesc) (key_type : database.KeyType)
+    (params : Slice key_parameter.KeyParameter) (blob_info : database.BlobInfo)
+    (cert_info : database.CertificateInfo) (metadata : database.KeyMetaData)
+    (km_uuid : database.Uuid) (a : String) (w : Option watchdog_rs.WatchPoint)
+    (tx : rusqlite.transaction.Transaction) (g : database.KeyIdGuard)
+    (firstWrite secondWrite : core.result.Result Unit anyhow.Error) (e : anyhow.Error)
+    (dropsGuard : database.KeyIdGuard → Prop)
+    (_hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (_hwdrop : WatchDropReturns drops w)
+    (_hfmt : AllocFmtFormatSpec) (_hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (_ha : key.alias = some a) (_hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (_hblob : key.blob = none)
+    (_hsame : blob_info.superseded_blob = some (blob_info.blob, blob_info.metadata))
+    (_hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (_hconn : KeystoreConn stock self.conn)
+    (_hbegin : begin self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) =
+      .Ok tx)
+    (_hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (_htw : TxWatchReturns drops
+      (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")))
+    (_hcreate : database.KeystoreDB.create_key_entry_internal tx key.domain key.nspace key_type
+      km_uuid = ok (.Ok g))
+    (_hdropsGuard : dropsGuard g)
+    (_hfirstWrite : firstWrite = .Ok ())
+    (_hsecondWrite : secondWrite = .Err e)
+    (_hfinal : FinalError walks code e)
+    (_hctxGuard : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (_hctxUnit : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
+    (_hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard),
+    ∀ (res : core.result.Result database.KeyIdGuard anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
+        km_uuid = ok (res, db1) →
+      (∃ e', res = .Err e' ∧ root e' = root e) ∧ DbFrame self db1) := rfl
+
+/-- info: 'Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob_intent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ anyhow.Error,
+ async_task.AsyncTaskState,
+ binder.ExceptionCode,
+ binder.StatusCode,
+ rusqlite.Connection,
+ watchdog_rs.WatchPoint,
+ alloc.fmt.format,
+ alloc.sync.Arc,
+ core.time.Duration,
+ database.KeyMetaData.new,
+ database.KeyMetaData.store_in_db,
+ database.KeystoreDB.create_key_entry_internal,
+ database.KeystoreDB.insert_keyparameter_internal,
+ database.KeystoreDB.load_access_tuple,
+ database.KeystoreDB.new,
+ database.KeystoreDB.rebind_alias,
+ database.KeystoreDB.remove_key_rows,
+ database.KeystoreDB.set_blob_internal,
+ database.KeystoreDB.with_transaction,
+ gc.Gc.notify_gc,
+ rusqlite.Connection.query_row,
+ rusqlite.error.Error,
+ rusqlite.row.Row,
+ rusqlite.statement.Statement,
+ rusqlite.transaction.Transaction,
+ std.path.Path,
+ std.time.SystemTime,
+ std.time.SystemTimeError,
+ watchdog_helper.watchdog.watch,
+ I32.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ I64.Insts.CoreConvertTryFromU128TryFromIntError.try_from,
+ I64.Insts.CoreHashHash.hash,
+ I64.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ I64.Insts.RusqliteTypesTo_sqlToSql.to_sql,
+ Shared0SliceShared1P.Insts.RusqliteParamsParams.__bind_in,
+ Shared0T.Insts.CoreFmtDisplay.fmt,
+ Str.Insts.CoreFmtDisplay.fmt,
+ Usize.Insts.RusqliteRowRowIndex.idx,
+ core.fmt.Arguments.from_str_nonconst,
+ core.sync.atomic.Atomic,
+ core.time.Duration.as_millis,
+ rusqlite.row.Row.get,
+ rusqlite.types.from_sql.FromSqlError,
+ rusqlite.types.value.Value,
+ rusqlite.types.value_ref.ValueRef,
+ std.hash.random.DefaultHasher,
+ std.hash.random.RandomState,
+ std.time.SystemTime.UNIX_EPOCH,
+ std.time.SystemTime.duration_since,
+ std.time.SystemTime.now,
+ anyhow.Error.Insts.AnyhowContextExtStdError.ext_context,
+ core.sync.atomic.private.Align1,
+ database.DateTimeError.Insts.CoreFmtDebug.fmt,
+ database.DateTimeError.Insts.CoreFmtDisplay.fmt,
+ error.Error.Insts.CoreFmtDebug.fmt,
+ error.Error.Insts.CoreFmtDisplay.fmt,
+ std.collections.hash.map.HashMap,
+ std.collections.hash.set.HashSet,
+ std.sync.poison.condvar.Condvar,
+ std.sync.poison.mutex.Mutex,
+ std.sync.poison.rwlock.RwLock,
+ alloc.string.String.Insts.CoreFmtDisplay.fmt,
+ alloc.string.String.Insts.CoreOpsDerefDerefStr.deref,
+ alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ alloc.sync.Arc.Insts.CoreOpsDerefDeref.deref,
+ anyhow.context.ext.StdError.Blanket.ext_context,
+ core.option.Option.Insts.RusqliteTypesFrom_sqlFromSql.column_result,
+ core.result.Result.Insts.AnyhowContext.context,
+ core.result.ResultTError.Insts.RusqliteOptionalExtension.optional,
+ rusqlite.error.Error.Insts.CoreFmtDebug.fmt,
+ rusqlite.error.Error.Insts.CoreFmtDisplay.fmt,
+ rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref,
+ std.collections.hash.map.HashMap.insert,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.finish,
+ std.hash.random.DefaultHasher.Insts.CoreHashHasher.write,
+ std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher.build_hasher] -/
+#guard_msgs (whitespace := lax) in
+#print axioms store_new_key_same_superseded_blob_intent
 
 end Keystore2Verify.DatabaseKeystoreDb
 

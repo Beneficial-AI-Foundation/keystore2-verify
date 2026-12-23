@@ -1681,6 +1681,15 @@ def StoreNewKeySupersededStored (tx : rusqlite.transaction.Transaction)
     database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
       (some smd) = ok (.Ok ())
 
+/-- The superseded blob (if any) does not carry identical `(blob, metadata)` arguments to the
+current key blob. When `bi.superseded_blob = some (bi.blob, bi.metadata)`, the two successive
+`set_blob_internal` calls of `store_new_key` (database.rs:1962-1983) share one Lean term under
+idealisation I3, so the model cannot represent a run where the first write succeeds and the
+second fails; that case is recorded as `store_new_key_same_superseded_blob_intent` in
+`Specs/OpenIntent/DatabaseKeystoreDb.lean`. -/
+def StoreNewKeyDistinctSupersededBlob (bi : database.BlobInfo) : Prop :=
+  bi.superseded_blob ≠ some (bi.blob, bi.metadata)
+
 /-- `store_new_key` stores the certificate of `ci` (if any) for the entry `g` as `CERT`. -/
 def StoreNewKeyCertStored (tx : rusqlite.transaction.Transaction)
     (g : database.KeyIdGuard) (ci : database.CertificateInfo) : Prop :=

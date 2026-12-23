@@ -36,8 +36,8 @@
 #   - `Keystore2Verify.AuditLog.AuditInvocation.calling_app` in
 #     `formal/Keystore2Verify/Specs/Defs/AuditLog.lean` (`defsWithUnderscore`):
 #     Rust field name preserved in the frozen specification definitions.
-#   - The 11 `*_intent` definitions in `formal/Keystore2Verify/Specs/OpenIntent/`
-#     (`defsWithUnderscore`): migrated from the 11 kept-sorry statements, keeping
+#   - The 12 `*_intent` definitions in `formal/Keystore2Verify/Specs/OpenIntent/`
+#     (`defsWithUnderscore`): migrated from the kept-sorry statements, keeping
 #     their snake_case names with the `_intent` suffix.
 
 set -euo pipefail
@@ -123,7 +123,7 @@ NAMESPACE_RE = re.compile(r"^[ \t]*namespace[ \t]+([^\s]+)")
 SECTION_RE = re.compile(r"^[ \t]*section(?:[ \t]+([^\s]+))?[ \t]*$")
 END_RE = re.compile(r"^[ \t]*end(?:[ \t]+([^\s]+))?[ \t]*$")
 
-# No kept-sorry statements: the gate demands zero `sorry`. The 11 open statements are
+# No kept-sorry statements: the gate demands zero `sorry`. The 12 open statements are
 # `def <name>_intent : Prop` in `Keystore2Verify.Specs.OpenIntent` and have no proof.
 KEPT_SORRY_ALLOWLIST = frozenset()
 

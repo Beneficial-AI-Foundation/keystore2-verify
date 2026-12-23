@@ -56,6 +56,7 @@ theorem store_new_key_accepted_descriptor_from_spec
     (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blobInfo : database.BlobInfo) (certInfo : database.CertificateInfo)
     (metadata : database.KeyMetaData) (kmUuid : database.Uuid)
+    (hdistinct : StoreNewKeyDistinctSupersededBlob blobInfo)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (hwdrop : WatchDropReturns drops w)
@@ -79,7 +80,8 @@ theorem store_new_key_accepted_descriptor_from_spec
   have hspec := database.KeystoreDB.store_new_key_spec root self acceptedAppDescriptor
     keyType params blobInfo certInfo metadata kmUuid w hwatch drops hwdrop hfmt hargs
     (fun h => (store_new_key_accepted_descriptor_old_gap h).elim)
-    (fun a ha _ _ => by
+    (fun _ _ _ _ => hdistinct)
+    (fun a ha _ _ _ => by
       cases ha
       exact ⟨walks, code, begin, commit, dropsTx, stock, r0, hwt, hconn, hfirst, hwalk, hctx⟩)
   refine WP.spec_mono hspec ?_
@@ -126,6 +128,7 @@ theorem store_new_key_caller_ok_from_spec
     (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
     (blobInfo : database.BlobInfo) (certInfo : database.CertificateInfo)
     (metadata : database.KeyMetaData) (kmUuid : database.Uuid)
+    (hdistinct : StoreNewKeyDistinctSupersededBlob blobInfo)
     (w : Option watchdog_rs.WatchPoint)
     (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
     (hwdrop : WatchDropReturns drops w)
@@ -155,7 +158,8 @@ theorem store_new_key_caller_ok_from_spec
     · exact h hb
   have hspec := database.KeystoreDB.store_new_key_spec root self key keyType params blobInfo
     certInfo metadata kmUuid w hwatch drops hwdrop hfmt hargs (fun h => (hnotRej h).elim)
-    (fun a' ha' _ _ => by
+    (fun _ _ _ _ => hdistinct)
+    (fun a' ha' _ _ _ => by
       rw [ha] at ha'; cases ha'
       exact ⟨walks, code, begin, commit, dropsTx, stock, .Ok g, hwt, hconn, hfirst, hwalk, hctx⟩)
   refine WP.spec_mono hspec ?_
@@ -239,5 +243,57 @@ theorem store_new_key_premises_satisfiable
       (fun _ a ha => by rw [hgc] at ha; cases ha) hcall e0 root
   exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
     hwt, hconn, hfirst, hret, hframe, hwatch, hdrop w, hfmt, hfrom, hctx⟩
+
+/-- Blob information whose superseded blob is the key blob with its metadata: the case that
+`store_new_key_spec` excludes (`StoreNewKeyDistinctSupersededBlob`). -/
+private def identicalSupersededBlobInfo (b : Slice Std.U8) (md : database.BlobMetaData) :
+    database.BlobInfo :=
+  { blob := b, metadata := md, superseded_blob := some (b, md) }
+
+/-- The accepted descriptor with identical superseded blob information is outside the proved
+accepted branch of `store_new_key_spec`: its premise `hdistinct` fails there. -/
+theorem store_new_key_identical_superseded_outside_domain (b : Slice Std.U8)
+    (md : database.BlobMetaData) :
+    ¬ (∀ a, acceptedAppDescriptor.alias = some a →
+      (acceptedAppDescriptor.domain = 0#i32 ∨ acceptedAppDescriptor.domain = 2#i32) →
+      acceptedAppDescriptor.blob = none →
+      StoreNewKeyDistinctSupersededBlob (identicalSupersededBlobInfo b md)) := by
+  intro h
+  exact h "demo" rfl (Or.inl rfl) rfl rfl
+
+/-- With identical superseded blob information the closure case "the first write succeeds and the
+second fails" is empty in every model of the translation: both writes are one Lean term, whose
+outcome cannot be `Ok ()` and `Err e` at once. -/
+theorem store_new_key_identical_superseded_key_blob_err_guard_false
+    (tx : rusqlite.transaction.Transaction)
+    (d : android_system_keystore2.aidl.android.system.keystore2.Domain.Domain) (ns : Std.I64)
+    (kt : database.KeyType) (u : database.Uuid) (b : Slice Std.U8) (md : database.BlobMetaData)
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop) (g : database.KeyIdGuard)
+    (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop) :
+    ¬ StoreNewKeyClosureKeyBlobErrGuard tx d ns kt u (identicalSupersededBlobInfo b md)
+      root walks g e dropsGuard := by
+  rintro ⟨-, -, hsup, herr, -⟩
+  have h1 := hsup b md rfl
+  have herr' : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some b) (some md) = ok (.Err e) := herr
+  rw [h1] at herr'
+  simp only [Result.ok.injEq, reduceCtorEq] at herr'
+
+/-- Blob information without a superseded blob is distinct, so it is in the domain of
+`store_new_key_spec`. -/
+theorem store_new_key_no_superseded_distinct (bi : database.BlobInfo)
+    (h : bi.superseded_blob = none) : StoreNewKeyDistinctSupersededBlob bi := by
+  unfold StoreNewKeyDistinctSupersededBlob
+  rw [h]
+  exact fun h => by cases h
+
+/-- On the accepted descriptor, blob information without a superseded blob meets the premise
+`hdistinct` of `store_new_key_spec`. -/
+theorem store_new_key_no_superseded_in_domain (bi : database.BlobInfo)
+    (h : bi.superseded_blob = none) :
+    ∀ a, acceptedAppDescriptor.alias = some a →
+      (acceptedAppDescriptor.domain = 0#i32 ∨ acceptedAppDescriptor.domain = 2#i32) →
+      acceptedAppDescriptor.blob = none → StoreNewKeyDistinctSupersededBlob bi :=
+  fun _ _ _ _ => store_new_key_no_superseded_distinct bi h
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey

@@ -792,7 +792,7 @@ an effect the translation does not show, are listed in
 Every `recall` across all 34 `Specs/Statements/*.lean` files is followed by a
 `#guard_msgs (whitespace := lax) in #print axioms` guard pinning the axioms its proof rests on.
 Building the recalls checks that each restatement matches its theorem origin. There are 747
-recalled theorems, and all are proved without `sorry`. The 11 open statements are not theorems:
+recalled theorems, and all are proved without `sorry`. The 12 open statements are not theorems:
 each is a `def <name>_intent : Prop` in `Specs/OpenIntent/`, with no proof. Its entry in
 `Specs/Statements/` is `example : <name>_intent = (…) := rfl` against the stated text, followed by
 the same kind of guard (without `sorryAx`). No theorem takes an `*_intent` as a hypothesis, and

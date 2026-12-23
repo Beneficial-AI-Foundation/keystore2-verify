@@ -211,18 +211,20 @@ theorem store_new_key_spec_prev (root : anyhow.Error → ErrRoot)
       match res with
       | .Ok _ => False
       | .Err e => root e = ErrRoot.ks (error.Error.Rc invalidArgument) ⦄ := by
-  have hnew := database.KeystoreDB.store_new_key_spec root self key key_type params blob_info
-    cert_info metadata km_uuid w hwatch drops hwdrop hfmt hargs (fun _ => hctx) ?_
-  · obtain ⟨y, hy, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hnew
-    exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.1 hkey)
-  · intro a ha hd hb
-    exfalso
+  have hnot : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none → False := by
+    intro a ha hd hb
     rcases hkey with h | h | h
     · rw [ha] at h; cases h
     · rcases hd with hd | hd
       · exact h.1 hd
       · exact h.2 hd
     · exact h hb
+  have hnew := database.KeystoreDB.store_new_key_spec root self key key_type params blob_info
+    cert_info metadata km_uuid w hwatch drops hwdrop hfmt hargs (fun _ => hctx)
+    (fun a ha hd hb => (hnot a ha hd hb).elim) (fun a ha hd hb _ => (hnot a ha hd hb).elim)
+  obtain ⟨y, hy, hp⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hnew
+  exact Keystore2Verify.SpecStyle.spec_of_ok hy (hp.1 hkey)
 
 /-- Previous non-SQLite-only statement of `get_storage_stat_spec`, derived from the
 full-domain replacement. -/

@@ -121,7 +121,10 @@ arguments. When the superseded blob and its metadata equal the key blob and its 
 (`BlobInfo::new_with_superseded(b, m, Some((b, m)))`, database.rs:667), the two successive writes
 of database.rs:1962-1983 are one Lean term, so the model gives both calls the same outcome. SQLite
 can accept the first write and return an error (for example `SQLITE_FULL`) on the second. No
-statement about the translation can describe that run, in this form or in any other. -/
+statement about the translation can describe that run, in this form or in any other.
+`store_new_key_spec` therefore excludes this case (`StoreNewKeyDistinctSupersededBlob`), and that
+identical-arguments error run is recorded as the open intent
+`store_new_key_same_superseded_blob_intent` in `Specs/OpenIntent/DatabaseKeystoreDb.lean`. -/
 
 namespace keystore2.database.KeystoreDB.store_new_key.closure.Insts
 namespace CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError
@@ -807,6 +810,13 @@ Hypotheses: `watch` returns `w` and its drop returns (`WatchDropReturns drops w`
 `from_str_nonconst` do not panic; on rejected descriptors `KsErrCtxSpec`; on accepted descriptors
 a witnessing transaction contract, connection, first-attempt trace, walked error bound, and
 walked context assumption.
+Excluded: `blob_info.superseded_blob = some (blob_info.blob, blob_info.metadata)`
+(`StoreNewKeyDistinctSupersededBlob`, premise `hdistinct`). The two writes of database.rs:1962-1983
+then share one Lean term (idealisation I3), so the model cannot represent a run in which the first
+write succeeds and the second fails. That identical-arguments error run is recorded as the open
+intent `Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob_intent` in
+`Specs/OpenIntent/DatabaseKeystoreDb.lean`, which has no proof. A rejected descriptor needs no
+such premise: `hdistinct` holds there vacuously.
 message text not specified (idealisation I6)
 Intent: the check database.rs:1942-1951 and the transaction database.rs:1952-2006. -/
 @[step]
@@ -821,8 +831,10 @@ theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
     (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
     (hrej : (key.alias = none ∨ (key.domain ≠ 0#i32 ∧ key.domain ≠ 2#i32) ∨
       key.blob ≠ none) → KsErrCtxSpec root database.KeyIdGuard)
+    (hdistinct : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
+      key.blob = none → StoreNewKeyDistinctSupersededBlob blob_info)
     (hacc : ∀ a, key.alias = some a → (key.domain = 0#i32 ∨ key.domain = 2#i32) →
-      key.blob = none →
+      key.blob = none → StoreNewKeyDistinctSupersededBlob blob_info →
       ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
         (begin : database.KeystoreDB → database.TransactionBehavior →
           core.result.Result rusqlite.transaction.Transaction anyhow.Error)
@@ -893,7 +905,7 @@ theorem store_new_key_spec (root : anyhow.Error → ErrRoot)
         · exact Or.inl h0
         · exact Or.inr (hdom_imp h0)
       obtain ⟨walks0, code0, begin0, commit0, dropsTx0, stock0, r0,
-        _hwt0, _hconn0, _hfirst0, htx0, hctx0⟩ := hacc a ha hdom hblob
+        _hwt0, _hconn0, _hfirst0, htx0, hctx0⟩ := hacc a ha hdom hblob (hdistinct a ha hdom hblob)
       obtain ⟨⟨r, db1⟩, hteq, hwalk0⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp htx0
       obtain ⟨fmt, hf⟩ := hargs (toStr "keystore2/src/database.rs:2006")
       obtain ⟨msg, hm⟩ := hfmt fmt

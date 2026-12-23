@@ -287,10 +287,10 @@ Immediately after **every** `recall`, add an axiom guard recording only the depe
   (`_native.bv_decide.ax_*`) where `bv_decide` is used, and the extraction axioms (opaque Rust
   items declared in `Keystore2Verify.Extraction`) that the proof reaches; external behaviour enters
   only as named contract hypotheses.
-- The 11 open statements have no proof. Each is a `def <name>_intent : Prop` in
+- The 12 open statements have no proof. Each is a `def <name>_intent : Prop` in
   `formal/Keystore2Verify/Specs/OpenIntent/`, and its entry in `Specs/Statements/` is
   `example : <name>_intent = (…) := rfl` followed by an axiom guard (which does not show
-  `sorryAx`). That makes 747 recalled theorems, all proved, and 11 open intents. No theorem,
+  `sorryAx`). That makes 747 recalled theorems, all proved, and 12 open intents. No theorem,
   lemma or definition outside `Specs/OpenIntent/` mentions an `*_intent`, and no `sorry` or new
   `axiom` is allowed in hand-written files; `formal/scripts/check-lint.sh` checks all three.
 
