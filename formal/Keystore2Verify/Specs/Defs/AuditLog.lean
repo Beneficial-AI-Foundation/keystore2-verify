@@ -129,13 +129,22 @@ def FreshAuditEnqueue (obs : AuditEnqueueObs) (occ : Nat)
 
 /-- The shape of the contract of `log_key_event`, over an occurrence observation `obs` of the calls
 on `LOGS_HANDLER`'s low-priority queue, a call `occ` of `obs` and the function `log_key_event`:
-* every observed call `i` of `obs` that returns enqueues a fresh low-priority audit job for its own
-  arguments (`FreshAuditEnqueue obs i`) carrying the exact `keyEvent` (with owner from `key_owner`
-  for `calling_app` read as an `i32`), whose execution invokes `structured_log!` once with
-  `LOG_ID_SECURITY` and those arguments and discards the macro's result; a failure of the call `i`
-  is a panic;
+* every observed call `i` of `obs` that returns, for which `audit_log.key_owner` at the key domain
+  and namespace gives `ok o` for `calling_app` read as an `i32` (`c.bv = inv.calling_app.bv`),
+  enqueues a fresh low-priority audit job for its own arguments (`FreshAuditEnqueue obs i`)
+  carrying the exact `keyEvent` (with owner `o`), whose execution invokes `structured_log!` once
+  with `LOG_ID_SECURITY` and those arguments and discards the macro's result; on an observed call
+  where `key_owner` has no `ok o` result the clause imposes no enqueue requirement; a failure of
+  the call `i` is a panic;
 * the outcome of the call `occ` is `log_key_event` at the arguments of that call;
 * a failure of `log_key_event` is a panic.
+The primary wrapper theorems `log_key_generated_spec`, `log_key_imported_spec` and
+`log_key_deleted_spec` obtain the `key_owner` return at the selected call `occ` from their
+hypotheses: `key_owner_spec` proves that `key_owner` returns for domain `APP` (`0#i32`) and
+`SELINUX` (`2#i32`) unconditionally, and for the other domains the domain-guarded hypotheses
+`hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec`, `hmax : ... →
+LogMaxLevelSpec`, `hloc : ... → LogLocSpec` and `hlog : ... → LogPrivateApiLogSpec` supply it.
+Those hypotheses give the owner result at `occ`, not for other observations `i ≠ occ` of `obs`.
 Each call constrains only its own arguments and outcome, so a trace may mix tags, and two calls
 with the same arguments may have different outcomes. Whether a call returns, the rest of the queue
 state, and whether or when the worker runs the job are not stated (idealisations I7, I9). Whether
@@ -163,10 +172,18 @@ def LogKeyEventAssumption (obs : AuditEnqueueObs) (occ : Nat)
 /-- Unproved assumption about keystore2 code: `log_key_event` (audit_log.rs:70-77, record
 `ks2-ext-audit-log-log-key-event`; opaque in the translation, which cannot translate the
 `structured_log!` closure). It is `LogKeyEventAssumption` at the opaque function and the call
-`occ` of the occurrence observation `obs`: every returning observed call enqueues a fresh occurrence
-on the low-priority queue of `LOGS_HANDLER` whose job invokes `structured_log!` once with
+`occ` of the occurrence observation `obs`: every returning observed call `i` whose owner computation
+`audit_log.key_owner` succeeds (`= ok o`, for `c.bv = inv.calling_app.bv`) enqueues a fresh
+occurrence on the low-priority queue of `LOGS_HANDLER` whose job invokes `structured_log!` once with
 `LOG_ID_SECURITY` and the exact event fields of that call (tag, success 0 or 1, alias or `"none"`,
-owner from `key_owner`) and discards the macro's result; the call `occ` has the outcome of
+owner `o`) and discards the macro's result; on an observed call with no `key_owner` result `ok o`
+the clause imposes no enqueue requirement. At the selected call `occ`, the hypotheses of the primary
+wrapper theorems `log_key_generated_spec`, `log_key_imported_spec` and `log_key_deleted_spec` supply
+that return: `key_owner_spec` proves it for `APP` (`0#i32`) and `SELINUX` (`2#i32`) unconditionally,
+and the domain-guarded `hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec`,
+`hmax : ... → LogMaxLevelSpec`, `hloc : ... → LogLocSpec` and `hlog : ... → LogPrivateApiLogSpec`
+supply it for the other domains; they do not supply it for observations `i ≠ occ`. The call `occ`
+has the outcome of
 `log_key_event` at its arguments; a failure is a panic (the lock of the queue, or the start of its
 worker, `AsyncTask::queue_if`). Distinct calls push jobs with distinct identifiers, also when their
 arguments are the same. No concrete queue post-state or delivery guarantee is stated, and nothing is
