@@ -315,13 +315,8 @@ theorem values_next_satisfiable (V : Type) :
 
 theorem strong_clone_satisfiable (H β : Type) (issued : H → Prop) (ident : H → β)
     (weak : H → Nat) :
-    ∃ clone, Globals.StrongCloneAssumption issued ident weak clone := by
-  refine ⟨fun d => if weak d ≤ 0xfffff then ok d else fail .panic,
-    fun d hd hw => ⟨d, by simp only [hw, ↓reduceIte], hd, rfl⟩, fun d _ h => ?_⟩
-  by_cases hw : weak d ≤ 0xfffff
-  · exact hw
-  · simp only [hw, ↓reduceIte] at h
-    exact absurd h (by simp)
+    ∃ clone, Globals.StrongCloneAssumption issued ident weak clone :=
+  ⟨fun d => ok d, fun d hd _ => ⟨d, rfl, hd, rfl⟩⟩
 
 /-- `any` and `dropWhile` agree for two predicates that agree on the list. -/
 private theorem any_dropWhile_congr {T : Type} (l : List T) (p q : T → Bool)

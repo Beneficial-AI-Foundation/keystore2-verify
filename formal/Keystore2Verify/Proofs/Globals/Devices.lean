@@ -60,7 +60,7 @@ private lemma devices_iterToList {T : Type _} {β : Type} (inst : binder.FromIBi
     obtain ⟨v', hv', hrest⟩ := (hnext v).2 (dev, hw) xs hl
     have hstrong := hdev (by simp)
     obtain ⟨dev', hclone, hiss', hident'⟩ :=
-      hstrong.1 dev (hp (dev, hw) (by simp)) (hweak (dev, hw) (by simp))
+      hstrong dev (hp (dev, hw) (by simp)) (hweak (dev, hw) (by simp))
     obtain ⟨out', hout', hlen', hiss_out', hmap_out'⟩ :=
       ih v' ((dev', hw.securityLevel) :: acc) hrest
         (fun _ => hstrong)
@@ -207,7 +207,7 @@ theorem call_mut_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
         issued dev' ∧ ident dev' = ident dev ⦄ := by
   have hdev_spec : binder.Strong.Insts.CoreCloneClone.clone inst dev
       ⦃ (dev' : binder.Strong T) => issued dev' ∧ ident dev' = ident dev ⦄ :=
-    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hdev.1 dev hp hweak)
+    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hdev dev hp hweak)
   unfold call_mut
   step*
 

@@ -72,7 +72,7 @@ theorem dev_by_uuid_spec {T : Type _} {β : Type} (inst : binder.FromIBinder T)
     obtain ⟨hstrong, hhw, hiss, hweak⟩ := h_clone dev hw hin
     have hdev_spec : binder.Strong.Insts.CoreCloneClone.clone inst dev
         ⦃ (dev' : binder.Strong T) => issued dev' ∧ ident dev' = ident dev ⦄ :=
-      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hstrong.1 dev hiss hweak)
+      Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hstrong dev hiss hweak)
     have hhw_spec : _ ⦃ (hw' : KmHwInfo) => hw' = hw ⦄ :=
       Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hhw hw)
     open dev_by_uuid.closure.Insts renaming
