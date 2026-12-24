@@ -708,13 +708,13 @@ dropped effect: the rollback of the transaction when it is dropped, after a clos
 a panic of the closure and after a failed commit (`commit` consumes the transaction, and its drop
 rolls back what is not committed: rusqlite 0.32.1 `src/transaction.rs:186-194, 219-229, 242-246`);
 the translation runs no destructor (idealisation I1), so the rollback and the drop of the closure's
-value that a failed commit discards are not represented. The first clause is stated on the
-returning path: a run in which one of these drops does not return (the rollback waits forever on a
-file-system lock request that is never answered, or a discarded value's destructor panics) has no
-result `r`, and nothing is stated about it (idealisations I1, I7). The second clause states a
-failure, so the drop of `tx` while the panic unwinds is a premise (`dropsTx`), as the drop of the
-watch point is (`TxWatchReturns`); the closure itself is dropped too, which is stated at the closure
-instances of `WithTransactionContract`, whose drops run no code.
+value that a failed commit discards are not represented. The second and third clauses are stated
+on the returning path: a run in which one of these drops does not return (the rollback waits
+forever on a file-system lock request that is never answered, or a discarded value's destructor
+panics) has no result `r`, and nothing is stated about it (idealisations I1, I7). The fourth clause
+states a failure, so the drop of `tx` while the panic unwinds is a premise (`dropsTx`), as the drop
+of the watch point is (`TxWatchReturns`); the closure itself is dropped too, which is stated at the
+closure instances of `WithTransactionContract`, whose drops run no code.
 The commit is observed after the closure (`commit inst f tx`): what the closure wrote decides
 whether it succeeds. The connection is one that keystore2 opened, with no callback registered on it
 or in the process other than its error log (`stock`): a callback could make the commit or the start
