@@ -233,7 +233,7 @@ theorem get_key_km_uuid_spec (rootSql : rusqlite.error.Error → ErrRoot)
           exact ⟨.Ok u, h, row, v, bs, rfl, hv, hb, hl, hu⟩
         | Err x =>
           exact ⟨.Err x, h, hp.2.2, Or.inr (Or.inr ⟨row, rfl, hp.1, hp.2.1⟩)⟩
-      | noRow => exact ⟨.Err noRows, hq'.2.2 .captureless hs, hnorow hs, Or.inl ⟨rfl, hq.1⟩⟩
+      | noRow => exact ⟨.Err noRows, hq'.2.2.1 .captureless hs, hnorow hs, Or.inl ⟨rfl, hq.1⟩⟩
       | failed x =>
         exact ⟨.Err x, hq'.2.1 .captureless x hs, hfail x hs, Or.inr (Or.inl ⟨x, rfl, rfl⟩)⟩
   obtain ⟨r, hr, hp⟩ := hr

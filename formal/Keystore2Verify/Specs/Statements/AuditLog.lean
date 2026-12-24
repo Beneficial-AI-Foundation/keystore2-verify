@@ -56,7 +56,10 @@ recall log_key_generated_spec (key : KeyDescriptor.KeyDescriptor)
     (obs : AuditEnqueueObs) (occ : Nat)
     (hc : LogKeyEventContract obs occ)
     (hocc : HasCallArgs obs occ 210024#u32 key calling_app success)
-    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec)
+    (hmax : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogMaxLevelSpec)
+    (hloc : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLocSpec)
+    (hlog : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogPrivateApiLogSpec)
     (hret : log_key_event 210024#u32 key calling_app success ⦃ fun _ => True ⦄) :
     log_key_generated key calling_app success ⦃ (result : Unit) =>
       result = () ∧
@@ -64,6 +67,7 @@ recall log_key_generated_spec (key : KeyDescriptor.KeyDescriptor)
         (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
         (key.domain = 2#i32 →
           o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        (key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → o = 0#i32) ∧
         FreshAuditEnqueue obs occ 210024#u32 key calling_app success o ⦄
 
 /-- info: 'keystore2.audit_log.log_key_generated_spec' depends on axioms: [propext,
@@ -93,7 +97,10 @@ recall log_key_imported_spec (key : KeyDescriptor.KeyDescriptor)
     (obs : AuditEnqueueObs) (occ : Nat)
     (hc : LogKeyEventContract obs occ)
     (hocc : HasCallArgs obs occ 210025#u32 key calling_app success)
-    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec)
+    (hmax : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogMaxLevelSpec)
+    (hloc : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLocSpec)
+    (hlog : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogPrivateApiLogSpec)
     (hret : log_key_event 210025#u32 key calling_app success ⦃ fun _ => True ⦄) :
     log_key_imported key calling_app success ⦃ (result : Unit) =>
       result = () ∧
@@ -101,6 +108,7 @@ recall log_key_imported_spec (key : KeyDescriptor.KeyDescriptor)
         (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
         (key.domain = 2#i32 →
           o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        (key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → o = 0#i32) ∧
         FreshAuditEnqueue obs occ 210025#u32 key calling_app success o ⦄
 
 /-- info: 'keystore2.audit_log.log_key_imported_spec' depends on axioms: [propext,
@@ -130,7 +138,10 @@ recall log_key_deleted_spec (key : KeyDescriptor.KeyDescriptor)
     (obs : AuditEnqueueObs) (occ : Nat)
     (hc : LogKeyEventContract obs occ)
     (hocc : HasCallArgs obs occ 210026#u32 key calling_app success)
-    (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec)
+    (hmax : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogMaxLevelSpec)
+    (hloc : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLocSpec)
+    (hlog : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogPrivateApiLogSpec)
     (hret : log_key_event 210026#u32 key calling_app success ⦃ fun _ => True ⦄) :
     log_key_deleted key calling_app success ⦃ (result : Unit) =>
       result = () ∧
@@ -138,6 +149,7 @@ recall log_key_deleted_spec (key : KeyDescriptor.KeyDescriptor)
         (key.domain = 0#i32 → o.bv = calling_app.bv) ∧
         (key.domain = 2#i32 →
           o.bv = key.nspace.bv.setWidth 32 ||| 0x80000000#32 ∧ o.val < 0) ∧
+        (key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → o = 0#i32) ∧
         FreshAuditEnqueue obs occ 210026#u32 key calling_app success o ⦄
 
 /-- info: 'keystore2.audit_log.log_key_deleted_spec' depends on axioms: [propext,

@@ -37,17 +37,14 @@ view `m` of the same bytes (observations `sBytes` and `cBytes`). The text of `ms
 Hypotheses: `anyhow_error_to_serialized_error` and `binder::Status::new_service_specific_error`
 are left opaque by extraction, so the wire-code mapping comes from
 `AnyhowErrorToSerializedErrorContract` (with `walks e`) and the Binder status code comes from
-`ExternalsMore.StatusServiceSpecificSpec`; the assumption about `Option::as_deref`
-(`CStringAsDerefSpec`); a wire code other than 0; the call
-`anyhow_error_to_cstring e` returns (under its contract `AnyhowErrorToCstringContract formats` this
-holds when the logging calls return and the formatting of `e` returns, `formats e`; a formatting
-that panics is the panic equation `into_binder_message_fails`). Only when that call gives a message:
-the assumption about the dereference of a `CString` (`CStringDerefSpec`).
-Domain: the drop of the owned error returns at error.rs:245-248 and the wire code is nonzero
-(`hnz`). Code zero is excluded. A `Km` error
-comes from `map_km_error` only for a negative service-specific code (error.rs:183-186) or from a
-named `ErrorCode` constant other than `OK` (ErrorCode.aidl:38), and an `Rc` error from a
-`ResponseCode` constant, none of which is 0 (ResponseCode.aidl:38-60).
+`ExternalsMore.StatusServiceSpecificSpec` (for every `i32` wire code, including `0`); the
+assumption about `Option::as_deref` (`CStringAsDerefSpec`); the call `anyhow_error_to_cstring e`
+returns (under its contract `AnyhowErrorToCstringContract formats` this holds when the logging
+calls return and the formatting of `e` returns, `formats e`; a formatting that panics is the panic
+equation `into_binder_message_fails`). Only when that call gives a message: the assumption about
+the dereference of a `CString` (`CStringDerefSpec`).
+Domain: the drop of the owned error returns at error.rs:245-248. Note that `code result = 0` alone
+does not distinguish a success status from `EX_SERVICE_SPECIFIC(0)`.
 Intent: doc comments error.rs:244 and error.rs:250-260; the body error.rs:245-247: the Binder status
 carries the error message whenever `anyhow_error_to_cstring` gives one, with the wire code of
 error.rs:250-260; test `keystore_error_test` (error/tests.rs:78-154), whose nested `Rc`, `Km` and
@@ -59,7 +56,7 @@ theorem into_binder_spec (walks : anyhow.Error → Prop) (root : anyhow.Error �
     (hser : AnyhowErrorToSerializedErrorContract walks root)
     (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
     (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
-    (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (hw : walks e)
     (h_cstring : anyhow_error_to_cstring e ⦃ fun _ => True ⦄)
     (hcd : ∀ msg, anyhow_error_to_cstring e = ok (some msg) → CStringDerefSpec sBytes cBytes) :
     into_binder e ⦃ (result : binder.Status) =>
@@ -73,7 +70,7 @@ theorem into_binder_spec (walks : anyhow.Error → Prop) (root : anyhow.Error �
   unfold into_binder
   have h1 := Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hser e hw)
   have hn := fun m => Keystore2Verify.StepAdapters.spec_with_eq
-    (Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hnew (wireCode (root e)) m hnz))
+    (Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hnew (wireCode (root e)) m))
   step as ⟨c, hc⟩
   subst hc
   step with Keystore2Verify.StepAdapters.spec_with_eq h_cstring as ⟨o, ho⟩

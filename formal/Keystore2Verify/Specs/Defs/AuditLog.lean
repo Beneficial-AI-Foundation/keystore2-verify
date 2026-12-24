@@ -129,28 +129,36 @@ def FreshAuditEnqueue (obs : AuditEnqueueObs) (occ : Nat)
 
 /-- The shape of the contract of `log_key_event`, over an occurrence observation `obs` of the calls
 on `LOGS_HANDLER`'s low-priority queue, a call `occ` of `obs` and the function `log_key_event`:
-* every observed call `i` of `obs` on a key of the domain `APP` (0) or `SELINUX` (2) that returns
+* every observed call `i` of `obs` that returns, for which `audit_log.key_owner` at the key domain
+  and namespace gives `ok o` for `calling_app` read as an `i32` (`c.bv = inv.calling_app.bv`),
   enqueues a fresh low-priority audit job for its own arguments (`FreshAuditEnqueue obs i`)
-  carrying the exact `keyEvent` (with owner from `key_owner` for `calling_app` read as an `i32`),
-  whose execution invokes `structured_log!` once with `LOG_ID_SECURITY` and those arguments and
-  discards the macro's result; a failure of the call `i` is a panic;
+  carrying the exact `keyEvent` (with owner `o`), whose execution invokes `structured_log!` once
+  with `LOG_ID_SECURITY` and those arguments and discards the macro's result; on an observed call
+  where `key_owner` has no `ok o` result the clause imposes no enqueue requirement; a failure of
+  the call `i` is a panic;
 * the outcome of the call `occ` is `log_key_event` at the arguments of that call;
-* a failure of `log_key_event` for a key of the domain `APP` or `SELINUX` is a panic.
+* a failure of `log_key_event` is a panic.
+The primary wrapper theorems `log_key_generated_spec`, `log_key_imported_spec` and
+`log_key_deleted_spec` obtain the `key_owner` return at the selected call `occ` from their
+hypotheses: `key_owner_spec` proves that `key_owner` returns for domain `APP` (`0#i32`) and
+`SELINUX` (`2#i32`) unconditionally, and for the other domains the domain-guarded hypotheses
+`hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec`, `hmax : ... →
+LogMaxLevelSpec`, `hloc : ... → LogLocSpec` and `hlog : ... → LogPrivateApiLogSpec` supply it.
+Those hypotheses give the owner result at `occ`, not for other observations `i ≠ occ` of `obs`.
 Each call constrains only its own arguments and outcome, so a trace may mix tags, and two calls
 with the same arguments may have different outcomes. Whether a call returns, the rest of the queue
 state, and whether or when the worker runs the job are not stated (idealisations I7, I9). Whether
 the Android logging backend below the macro creates a log context, reaches `LogContext::write` or
-delivers the event is not stated. The case of another domain is not stated.
+delivers the event is not stated.
 The function `key_owner` that it names is called only inside the opaque `log_key_event`
 (audit_log.rs:71) and the opaque `log_key_integrity_violation` (audit_log.rs:62), so the translation
 has no call of it.
-Domain: keys of the domains `APP` and `SELINUX`, every tag, uid, flag and call occurrence;
+Domain: every key descriptor, tag, uid, flag and call occurrence;
 call sites: all translated uses (not restricted). -/
 def LogKeyEventAssumption (obs : AuditEnqueueObs) (occ : Nat)
     (log_key_event : Std.U32 → KeyDescriptor.KeyDescriptor → Std.U32 → Bool → Result Unit) :
     Prop :=
   (∀ i inv, obs.invocation i = some inv →
-    (inv.key.domain = 0#i32 ∨ inv.key.domain = 2#i32) →
     (∀ (c o : Std.I32), c.bv = inv.calling_app.bv →
       audit_log.key_owner inv.key.domain inv.key.nspace c = ok o →
       inv.outcome = ok () →
@@ -158,25 +166,33 @@ def LogKeyEventAssumption (obs : AuditEnqueueObs) (occ : Nat)
     (∀ e, inv.outcome = fail e → e = Error.panic)) ∧
   (∃ inv, obs.invocation occ = some inv ∧
     inv.outcome = log_key_event inv.tag inv.key inv.calling_app inv.success) ∧
-  (∀ tag key calling_app success, (key.domain = 0#i32 ∨ key.domain = 2#i32) →
-    ∀ e, log_key_event tag key calling_app success = fail e → e = Error.panic)
+  (∀ tag key calling_app success e,
+    log_key_event tag key calling_app success = fail e → e = Error.panic)
 
 /-- Unproved assumption about keystore2 code: `log_key_event` (audit_log.rs:70-77, record
 `ks2-ext-audit-log-log-key-event`; opaque in the translation, which cannot translate the
 `structured_log!` closure). It is `LogKeyEventAssumption` at the opaque function and the call
-`occ` of the occurrence observation `obs`: for a key of the domain `APP` or `SELINUX`, every
-returning observed call enqueues a fresh occurrence on the low-priority queue of `LOGS_HANDLER`
-whose job invokes `structured_log!` once with `LOG_ID_SECURITY` and the exact event fields of that
-call (tag, success 0 or 1, alias or `"none"`, owner) and discards the macro's result; the call `occ`
-has the outcome of `log_key_event` at its arguments; a failure is a panic (the lock of the queue, or
-the start of its worker, `AsyncTask::queue_if`). Distinct calls push jobs with distinct
-identifiers, also when their arguments are the same. No concrete queue post-state or delivery
-guarantee is stated, and nothing is stated about the Android logging backend below the macro (log
-context creation, `LogContext::write`, delivery). The case of another domain is not stated.
+`occ` of the occurrence observation `obs`: every returning observed call `i` whose owner computation
+`audit_log.key_owner` succeeds (`= ok o`, for `c.bv = inv.calling_app.bv`) enqueues a fresh
+occurrence on the low-priority queue of `LOGS_HANDLER` whose job invokes `structured_log!` once with
+`LOG_ID_SECURITY` and the exact event fields of that call (tag, success 0 or 1, alias or `"none"`,
+owner `o`) and discards the macro's result; on an observed call with no `key_owner` result `ok o`
+the clause imposes no enqueue requirement. At the selected call `occ`, the hypotheses of the primary
+wrapper theorems `log_key_generated_spec`, `log_key_imported_spec` and `log_key_deleted_spec` supply
+that return: `key_owner_spec` proves it for `APP` (`0#i32`) and `SELINUX` (`2#i32`) unconditionally,
+and the domain-guarded `hcmp : key.domain ≠ 0#i32 → key.domain ≠ 2#i32 → LogLevelPartialCmpSpec`,
+`hmax : ... → LogMaxLevelSpec`, `hloc : ... → LogLocSpec` and `hlog : ... → LogPrivateApiLogSpec`
+supply it for the other domains; they do not supply it for observations `i ≠ occ`. The call `occ`
+has the outcome of
+`log_key_event` at its arguments; a failure is a panic (the lock of the queue, or the start of its
+worker, `AsyncTask::queue_if`). Distinct calls push jobs with distinct identifiers, also when their
+arguments are the same. No concrete queue post-state or delivery guarantee is stated, and nothing is
+stated about the Android logging backend below the macro (log context creation, `LogContext::write`,
+delivery).
 Intent: the module doc comment audit_log.rs:15-16 (audit events for NIAP compliance) and the doc
 comments of `log_key_generated`, `log_key_imported` and `log_key_deleted` (audit_log.rs:45, 50,
 55); the callers in security_level.rs pass the outcome of the operation as `success`.
-Domain: keys of the domains `APP` and `SELINUX`, every tag, uid, flag and call occurrence;
+Domain: every key descriptor, tag, uid, flag and call occurrence;
 call sites: audit_log.rs:47, 52, 57. -/
 def LogKeyEventContract (obs : AuditEnqueueObs) (occ : Nat) : Prop :=
   LogKeyEventAssumption obs occ audit_log.log_key_event

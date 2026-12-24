@@ -285,7 +285,7 @@ error `noRows` (`QueryReturnedNoRows`). `found c sql p` is `some o` when the wor
 outside the row reader returns normally (preparing the text, binding the parameters, the first step
 of the query, and the reset and finalization of the statement when the rows are dropped), with the
 outcome `o`; it is `none` when one of these steps does not return normally (it panics, or it never
-ends), and then nothing is stated. For `c`, `sql` and `p` in `dom`:
+ends), and then `query_row` does not return `ok y`. For `c`, `sql` and `p` in `dom`:
 * for a first row `r`, the call runs the reader once on `r` and returns what it returns: its value,
   its error, or its failure;
 * for an error `x` the call returns `Err x`, and for no row it returns `Err noRows`. The reader is
@@ -294,11 +294,14 @@ A run that panics before the reader (a callback that borrows the connection agai
 `rusqlite`'s `RefCell` panics) has no outcome, so its `found` is `none`. A query that runs forever
 (a recursive query, or a table replaced by a recursive view, that never gives a row), and a reset
 that blocks forever after the outcome is known (waiting on a file-system lock request that is never
-answered), have no outcome either: nothing is stated about them (idealisations I3, I7).
+answered), have no outcome either: in all such cases `found c sql p = none` and `query_row` does
+not return `ok y` (rusqlite 0.32.1 `src/lib.rs:696-704`, `src/statement.rs:373-380`; idealisations
+I3, I7).
 Idealisation: allocation never fails; an external read is a function of its arguments.
 Domain: the connections, queries and parameters in `dom` whose work outside the reader returns
-(`found … = some …`), the two cases without a row at reader types in `DropSafe`; call sites:
-database.rs:2525-2529, 3037-3048, 3128 (through `QueryRowSpec`). -/
+(`found … = some …`), the two cases without a row at reader types in `DropSafe`, and non-return
+when `found … = none`; call sites: database.rs:2525-2529, 3037-3048, 3128 (through
+`QueryRowSpec`). -/
 def QueryRowAssumption {C F Rw T Er : Type} {P : Type _}
     (inst : core.ops.function.FnOnce F Rw (core.result.Result T Er))
     (dom : C → Str → P → Prop)
@@ -309,7 +312,8 @@ def QueryRowAssumption {C F Rw T Er : Type} {P : Type _}
     (ExternalsMore.DropSafe F → ∀ x, found c sql p = some (.failed x) →
       query_row c sql p f = ok (.Err x)) ∧
     (ExternalsMore.DropSafe F → found c sql p = some .noRow →
-      query_row c sql p f = ok (.Err noRows))
+      query_row c sql p f = ok (.Err noRows)) ∧
+    (found c sql p = none → ∀ y, query_row c sql p f ≠ ok y)
 
 open database.KeystoreDB.get_key_km_uuid.closure.Insts renaming
   CoreOpsFunctionFnOnceTupleShared0RowResultUuidError → kmUuidRow
@@ -339,39 +343,39 @@ def pragmaI32Names : List String :=
 def pragmaStringNames : List String := ["journal_mode"]
 
 /-- Assumption about an external function: `rusqlite::Connection::query_row` (record
-`ks2-ext-rusqlite-connection-query-row`) at the four row readers that keystore2 passes to it, with
-the observations `stock` (see `KeystoreConn`), `foundS` (queries with a slice of parameters) and
+`ks2-ext-rusqlite-connection-query-row`) at the row readers that keystore2 passes to it, with the
+observations `stock` (see `KeystoreConn`), `foundS` (queries with a slice of parameters) and
 `foundU` (queries with no parameters), each `none` when the work of the call outside the row reader
 does not return normally (see `QueryRowAssumption`), and the error `noRows`. The conjuncts are
 `QueryRowAssumption` at the extracted symbol and the reader of `get_key_km_uuid` (a `Uuid` from
-column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and of `pragma` at
-`i32` and at `String` (column 0), the two types that the callers of `pragma` read
-(maintenance.rs:486, 492). Each is stated only for what keystore2 passes at its call site:
+column 0), of `load_key_descriptor` (a `KeyDescriptor` from columns 0 to 2) and of `pragma` for any
+`T` and `FromSql` instance `inst` (column 0, database.rs:3125-3130). Each is stated only for what
+keystore2 passes at its call site:
 * a connection of keystore2 (`KeystoreConn stock`): a callback registered on the connection or in
   the process can change what the query computes, wait, or call back into the connection while
   `rusqlite` holds it borrowed (a busy handler that runs `query_row` makes it panic before the
   reader runs); keystore2 registers none of these (its error log only writes to the system log);
 * the literal query text of the call site (`kmUuidSql`, `descriptorSql`), or for `pragma` the text
-  `PRAGMA persistent.{name}` for a name that its callers pass at that type (`pragmaI32Names`,
-  `pragmaStringNames`): these queries read one row of a table by its key, or the value of a PRAGMA,
-  and end; a query of another text can run forever (a recursive query that never gives a row), and
-  then the call gives none of the three outcomes (its observation is `none`);
+  `PRAGMA persistent.{nm}` for any `nm : String` (database.rs:3126-3128): `foundU` observes that
+  call's outcome (`row`, `noRow` for a mutating pragma such as `user_version = 11`, `failed` for a
+  parse or SQLite error, or `none` if the query does not return), without asserting SQLite
+  post-state on mutating pragmas;
 * for the first two, the parameters `params![key_id]` with one `i64` (`i64Params`): a parameter of
   another type, whose `to_sql` can fail or panic while the query binds it, is outside the domain.
 The error `noRows` has no source, so it is its own root cause, of class `other` for `rootSql`.
 A call that blocks forever (the end of the implicit read transaction when the rows are dropped,
 waiting on a file-system lock request that is never answered) does not return: its observation is
-`none`, and nothing is stated about it (idealisations I3, I7).
+`none`, and `QueryRowAssumption` states that `query_row` does not return `ok y` (idealisations
+I3, I7).
 Source: rusqlite 0.32.1, `src/lib.rs:696-704` (`prepare`, `check_no_tail`, then
 `Statement::query_row`), `src/statement.rs:373-380` (`query`, then
 `get_expected_row().and_then(f)`: the reader runs once, on the first row, and its result is
 returned), `src/row.rs:101-106` (`QueryReturnedNoRows` when the query gives no row), and
 `src/error.rs`, `Error::source` (`None` for `QueryReturnedNoRows`).
 Idealisation: allocation never fails; an external read is a function of its arguments.
-Domain: those four readers, each a closure that captures nothing, on a connection of keystore2,
-with the query text of the call site, the first two with one `i64` parameter, runs whose work
-outside the reader returns; call sites: database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048
-(`load_key_descriptor`), 3128 (`pragma`). -/
+Domain: those readers, each a closure that captures nothing, on a connection of keystore2, with the
+query text of the call site, the first two with one `i64` parameter; call sites:
+database.rs:2525-2529 (`get_key_km_uuid`), 3037-3048 (`load_key_descriptor`), 3128 (`pragma`). -/
 def QueryRowSpec (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
     (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
@@ -386,18 +390,12 @@ def QueryRowSpec (stock : rusqlite.Connection → Prop)
     (fun c sql k => foundS c sql (i64Params k)) noRows
     (fun c sql k => rusqlite.Connection.query_row Shared0SliceShared1P.Insts.RusqliteParamsParams
       descriptorRow c sql (i64Params k)) ∧
-  QueryRowAssumption (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)
-    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
-      ∃ nm ∈ pragmaI32Names, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
-    (fun c sql (_ : Unit) => foundU c sql) noRows
-    (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
-      (pragmaRow I32.Insts.RusqliteTypesFrom_sqlFromSql)) ∧
-  QueryRowAssumption (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
-    (fun c sql (_ : Unit) => KeystoreConn stock c ∧
-      ∃ nm ∈ pragmaStringNames, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
-    (fun c sql (_ : Unit) => foundU c sql) noRows
-    (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams
-      (pragmaRow alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql))
+  ∀ {T : Type} (inst : rusqlite.types.from_sql.FromSql T),
+    QueryRowAssumption (pragmaRow inst)
+      (fun c sql (_ : Unit) => KeystoreConn stock c ∧
+        ∃ nm : String, sql.val = ExternalsMore.utf8Bytes (pragmaSql nm))
+      (fun c sql (_ : Unit) => foundU c sql) noRows
+      (rusqlite.Connection.query_row Tuple.Insts.RusqliteParamsParams (pragmaRow inst))
 
 /-- The shape of an assumption about `OptionalExtension::optional`, over the error `noRows`: `Ok v`
 becomes `Ok (Some v)`, the error `noRows` becomes `Ok None`, and any other error stays the same
@@ -527,9 +525,9 @@ def RowGetStringSpec (cell : ExternalsMore.RowCells) (colName : ExternalsMore.Co
     (rusqlite.row.Row.get Usize.Insts.RusqliteRowRowIndex
       alloc.string.String.Insts.RusqliteTypesFrom_sqlFromSql)
 
-/-- The two `FromSql` instances at which keystore2 reads a PRAGMA with `pragma`, each with the names
-that its callers pass at that type (maintenance.rs:483-503): `i32` with `pragmaI32Names`, and
-`String` with `pragmaStringNames`. These are the instances of `QueryRowSpec` for `pragma`. -/
+/-- The two `FromSql` instances and name lists that `maintenance.rs:483-503` passes to `pragma`:
+`i32` with `pragmaI32Names`, and `String` with `pragmaStringNames`. Retained for compatibility;
+`QueryRowSpec` and `pragma_spec` apply to any `FromSql` type `T` and PRAGMA name. -/
 inductive PragmaRead : {T : Type} → rusqlite.types.from_sql.FromSql T → List String → Prop where
   /-- `pragma_i32` (maintenance.rs:490-497). -/
   | i32 : PragmaRead I32.Insts.RusqliteTypesFrom_sqlFromSql pragmaI32Names
@@ -660,8 +658,10 @@ the transaction with `transaction_with_behavior`, with its context), `commit` (t
 `f` is the closure, with the instance `inst`. The cases:
 * starting the transaction fails with a final error `e`: `r0 = Err e`, and the closure is not
   called;
-* it starts the transaction `tx`, the watch point and its drop return, and the closure, called once
-  on `tx`, returns a final error `e`: `r0 = Err e` (the transaction is dropped and rolled back);
+* it starts the transaction `tx` on the connection of `self` (`deref tx = ok self.conn`:
+  `transaction_with_behavior` is called on `self.conn`, database.rs:1584-1586), the watch point
+  and its drop return, and the closure, called once on `tx`, returns a final error `e`:
+  `r0 = Err e` (the transaction is dropped and rolled back);
 * the closure returns `Ok (g, v)` and the commit fails with a final error `e`: `r0 = Err e` (the
   `?` after the commit discards `v`, database.rs:1594);
 * the closure returns `Ok (g, v)`, the commit succeeds and the notification of the garbage
@@ -679,7 +679,9 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
     (self : database.KeystoreDB) (b : database.TransactionBehavior)
     (r0 : core.result.Result T anyhow.Error) : Prop :=
   (∃ e, begin self b = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
-  (∃ tx, begin self b = .Ok tx ∧ TxWatchReturns drops b ∧
+  (∃ tx, begin self b = .Ok tx ∧
+    rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx = ok self.conn ∧
+    TxWatchReturns drops b ∧
     ((∃ e, inst.call f tx = ok (.Err e) ∧ FinalError walks code e ∧ r0 = .Err e) ∨
      (∃ g v, inst.call f tx = ok (.Ok (g, v)) ∧
        ((∃ e, commit inst f tx = .Err e ∧ FinalError walks code e ∧ r0 = .Err e) ∨
@@ -689,6 +691,10 @@ def TxFirstAttempt {F T : Type} (walks : anyhow.Error → Prop)
 (database.rs:1576-1617), the invocation contract over the closure instance `inst`, the observations
 `walks`, `code`, `begin`, `commit`, `drops`, `dropsTx` and `stock`, the root classifier `root` and
 the function `wt`. For a database whose connection is one of keystore2 (`KeystoreConn stock`):
+* every transaction that `begin` returns is on the connection of `self`: its dereference to a
+  connection is `self.conn` (`with_transaction` starts it with
+  `self.conn.transaction_with_behavior`, database.rs:1584-1586), so a transaction of another
+  connection is excluded;
 * when the first attempt returns and is final with the result `r0` (`TxFirstAttempt`) and the call
   returns `r`, `r` is `r0` with a context added to an error (`ContextOutcome`): the closure ran at
   most once, only after the transaction started, an error of the closure or of the commit is
@@ -702,13 +708,13 @@ dropped effect: the rollback of the transaction when it is dropped, after a clos
 a panic of the closure and after a failed commit (`commit` consumes the transaction, and its drop
 rolls back what is not committed: rusqlite 0.32.1 `src/transaction.rs:186-194, 219-229, 242-246`);
 the translation runs no destructor (idealisation I1), so the rollback and the drop of the closure's
-value that a failed commit discards are not represented. The first clause is stated on the
-returning path: a run in which one of these drops does not return (the rollback waits forever on a
-file-system lock request that is never answered, or a discarded value's destructor panics) has no
-result `r`, and nothing is stated about it (idealisations I1, I7). The second clause states a
-failure, so the drop of `tx` while the panic unwinds is a premise (`dropsTx`), as the drop of the
-watch point is (`TxWatchReturns`); the closure itself is dropped too, which is stated at the closure
-instances of `WithTransactionContract`, whose drops run no code.
+value that a failed commit discards are not represented. The second and third clauses are stated
+on the returning path: a run in which one of these drops does not return (the rollback waits
+forever on a file-system lock request that is never answered, or a discarded value's destructor
+panics) has no result `r`, and nothing is stated about it (idealisations I1, I7). The fourth clause
+states a failure, so the drop of `tx` while the panic unwinds is a premise (`dropsTx`), as the drop
+of the watch point is (`TxWatchReturns`); the closure itself is dropped too, which is stated at the
+closure instances of `WithTransactionContract`, whose drops run no code.
 The commit is observed after the closure (`commit inst f tx`): what the closure wrote decides
 whether it succeeds. The connection is one that keystore2 opened, with no callback registered on it
 or in the process other than its error log (`stock`): a callback could make the commit or the start
@@ -740,6 +746,9 @@ def WithTransactionAssumption {T F : Type}
     (wt : database.KeystoreDB → database.TransactionBehavior → F →
       Result ((core.result.Result T anyhow.Error) × database.KeystoreDB)) : Prop :=
   ∀ self b f, KeystoreConn stock self.conn →
+    (∀ tx, begin self b = .Ok tx →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+        ok self.conn) ∧
     (∀ r0, TxFirstAttempt walks code begin commit drops inst f self b r0 →
       ∀ r self1, wt self b f = ok (r, self1) → ContextOutcome root r0 r) ∧
     (∀ r self1, wt self b f = ok (r, self1) → DbFrame self self1) ∧
@@ -762,6 +771,8 @@ open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
 opaque function and the five transaction closures that keystore2 passes to it: those of
 `set_deleted_blob`, `store_new_key`, `store_new_certificate`, `load_key_descriptor`, and
 `unbind_key` at a permission callback that captures nothing (type `Unit`, as at service.rs:355).
+It includes the connection-identity clause of `WithTransactionAssumption`: a transaction that
+`begin` returns dereferences to `self.conn` (database.rs:1584-1586).
 Rust: a `loop` that starts a transaction, arms the watch point, calls `f(&tx)`, commits, and on an
 error asks `is_locked_error`, then sleeps and retries or returns the error with a context; on
 success it notifies the collector when the flag is `true` and returns the value.
@@ -1625,7 +1636,9 @@ entries in the token set when the call reads it, and the function `find`:
   entry on which it returns `true` has a later `time_received` (entries with the same time are
   allowed). The entry returned is a clone of the stored one: the statement holds for predicates
   that give a clone the answer they give the entry.
-Nothing is said about other runs (a panic of the predicate).
+* conversely, `reader.iter().filter(|x| p(&x.0)).collect()` followed by `sort_by_key` and
+  `last().map(...)` (database/perboot.rs:95-97) exhausts the iterator and calls `p` on every entry
+  in `tokens pd`, so returning `ok o` implies `p` returned a `Bool` on every entry.
 Intent: the doc comment database/perboot.rs:88-89 ("Locate an auth token entry which matches the
 predicate with the most recent update time"); the comment on the lock, database/perboot.rs:68-70
 (only a panic while the write lock is held poisons it, and the only writer inserts a ready entry,
@@ -1639,10 +1652,11 @@ def FindAuthTokenEntryAssumption {P : Type}
     (tokens : database.perboot.PerbootDB → List database.AuthTokenEntry)
     (find : database.perboot.PerbootDB → P → Result (Option database.AuthTokenEntry)) : Prop :=
   (∀ pd p, (∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b) → ∃ o, find pd p = ok o) ∧
-  ∀ pd p o, find pd p = ok o →
+  (∀ pd p o, find pd p = ok o →
     (o = none ↔ ∀ x ∈ tokens pd, inst.call p x = ok false) ∧
     ∀ x, o = some x → x ∈ tokens pd ∧ inst.call p x = ok true ∧
-      ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val
+      ∀ y ∈ tokens pd, inst.call p y = ok true → y.time_received.val ≤ x.time_received.val) ∧
+  (∀ pd p o, find pd p = ok o → ∀ x ∈ tokens pd, ∃ b, inst.call p x = ok b)
 
 /-- Unproved assumption about keystore2 code: `PerbootDB::find_auth_token_entry` (record
 `ks2-ext-database-perboot-perbootdb-find-auth-token-entry`), the contract
@@ -1666,6 +1680,16 @@ def StoreNewKeySupersededStored (tx : rusqlite.transaction.Transaction)
   ∀ sb smd, bi.superseded_blob = some (sb, smd) →
     database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB (some sb)
       (some smd) = ok (.Ok ())
+
+/-- The superseded blob (if any) does not carry identical `(blob, metadata)` arguments to the
+current key blob. When `bi.superseded_blob = some (bi.blob, bi.metadata)`, the two successive
+`set_blob_internal` calls of `store_new_key` (database.rs:1962-1983) share one Lean term under
+idealisation I3, so the translation cannot represent the split outcome in which the first write
+returns `Ok ()` and the second returns `Err`. `hdistinct` (this predicate) keeps that domain out of
+`store_new_key_spec`, and `Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob`
+proves the single-term behaviour on it. -/
+def StoreNewKeyDistinctSupersededBlob (bi : database.BlobInfo) : Prop :=
+  bi.superseded_blob ≠ some (bi.blob, bi.metadata)
 
 /-- `store_new_key` stores the certificate of `ci` (if any) for the entry `g` as `CERT`. -/
 def StoreNewKeyCertStored (tx : rusqlite.transaction.Transaction)

@@ -39,13 +39,16 @@ recall call_once_spec
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
     (kd' : database.KeystoreDB)
-    (hcall : utils.list_key_entries kd domain nspace none = ok (r, kd'))
-    (e : anyhow.Error)
-    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace none) e)
-    (hwe : walks e) :
+    (hcall : utils.list_key_entries kd domain nspace none = ok (r, kd')) :
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
+      result = r ∧
+      (∀ v, result = .Ok v → IntendedPage (entries kd domain nspace) domain nspace none v.val) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbList kd domain nspace none) e → walks e →
+        ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) → dbList kd domain nspace none = some (.Ok ()) →
+        ∃ v, result = .Ok v ∧
+          IntendedPage (entries kd domain nspace) domain nspace none v.val) ⦄
 
 /-- info: 'keystore2.service.KeystoreService.list_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultVecKeyDescriptorError.call_once_spec' depends on axioms: [propext,
  Classical.choice,
@@ -100,13 +103,18 @@ recall call_once_spec
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error)
     (kd' : database.KeystoreDB)
-    (hcall : utils.list_key_entries kd domain nspace start_past_alias = ok (r, kd'))
-    (e : anyhow.Error)
-    (herr : PhaseErr (legacy kd domain nspace) (dbList kd domain nspace start_past_alias) e)
-    (hwe : walks e) :
+    (hcall : utils.list_key_entries kd domain nspace start_past_alias = ok (r, kd')) :
     call_once (domain, nspace, start_past_alias) db
       ⦃ (result : core.result.Result (alloc.vec.Vec KeyDescriptor.KeyDescriptor) anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
+      result = r ∧
+      (∀ v, result = .Ok v →
+        IntendedPage (entries kd domain nspace) domain nspace start_past_alias v.val) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbList kd domain nspace start_past_alias) e →
+        walks e → ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) →
+        dbList kd domain nspace start_past_alias = some (.Ok ()) →
+        ∃ v, result = .Ok v ∧
+          IntendedPage (entries kd domain nspace) domain nspace start_past_alias v.val) ⦄
 
 /-- info: 'keystore2.service.KeystoreService.list_entries_batched.closure.Insts.CoreOpsFunctionFnOnceTupleShared4RefCellKeystoreDBResultVecKeyDescriptorError.call_once_spec' depends on axioms: [propext,
  Classical.choice,
@@ -160,12 +168,18 @@ recall call_once_spec
     (hb : core.cell.RefCell.borrow_mut db = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Std.I32 anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : utils.count_key_entries kd domain nspace = ok (r, kd'))
-    (e : anyhow.Error) (herr : PhaseErr (legacy kd domain nspace) (dbCount kd domain nspace) e)
-    (hwe : walks e) :
+    (hcall : utils.count_key_entries kd domain nspace = ok (r, kd')) :
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄
+      result = r ∧
+      (∀ n, result = .Ok n → ((entries kd domain nspace).dedup.length : Int) ≤ Std.I32.max →
+        n.val = (entries kd domain nspace).dedup.length) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbCount kd domain nspace) e → walks e →
+        ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) → dbCount kd domain nspace = some (.Ok ()) →
+        ∃ n, result = .Ok n ∧
+          (((entries kd domain nspace).dedup.length : Int) ≤ Std.I32.max →
+            n.val = (entries kd domain nspace).dedup.length)) ⦄
 
 /-- info: 'keystore2.service.KeystoreService.count_num_entries.closure.Insts.CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error.call_once_spec' depends on axioms: [propext,
  Classical.choice,

@@ -261,7 +261,7 @@ recall into_binder_spec (walks : anyhow.Error → Prop) (root : anyhow.Error →
     (hser : AnyhowErrorToSerializedErrorContract walks root)
     (hder : CStringAsDerefSpec) (hnew : ExternalsMore.StatusServiceSpecificSpec code)
     (e : anyhow.Error) (hdrop : OwnedErrorDropReturns e)
-    (hw : walks e) (hnz : wireCode (root e) ≠ 0#i32)
+    (hw : walks e)
     (h_cstring : anyhow_error_to_cstring e ⦃ fun _ => True ⦄)
     (hcd : ∀ msg, anyhow_error_to_cstring e = ok (some msg) → CStringDerefSpec sBytes cBytes) :
     into_binder e ⦃ (result : binder.Status) =>

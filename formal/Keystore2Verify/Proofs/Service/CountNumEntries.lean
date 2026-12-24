@@ -42,22 +42,23 @@ keystore2::service::{keystore2::service::KeystoreService}::count_num_entries::
 
 boundary(RefMut::deref_mut, utils::count_key_entries): the statement pins the database `kd` behind
 the borrow of the thread's database cell (one access). `utils::count_key_entries` is left opaque by
-extraction, so the `PhaseErr` error-propagation postcondition comes directly from its contract
+extraction, so the count, `PhaseErr`, and dual-`Ok` postconditions come directly from its contract
 (`CountKeyEntriesContract`), while the extracted closure proves only the `RefCell::borrow_mut` and
 `RefMut::deref_mut` plumbing.
-dropped write: if `count_key_entries` returns on the database `kd` behind the borrow of `db` for the
-namespace `(domain, nspace)`, and its legacy read returns an error `e`, or that read succeeds and
-`count_keys` returns an error `e` (`PhaseErr`), whose cause chain can be walked, the closure of
-`count_num_entries` returns an error whose cause chain can be walked and whose root cause is that of
-`e`: the first phase that fails decides the error, and the closure passes it on. With
-`count_num_entries_spec` and `DbWithSpec` the method returns this error as it is. The database that
-the count returns and the write-back of the borrow are discarded (idealisation I2).
+dropped write: if `count_key_entries` returns `(r, kd')` on the database `kd` behind the borrow of
+`db` for the namespace `(domain, nspace)`, the closure of `count_num_entries` returns `r`: when `r`
+is `Ok n` and at most `i32::MAX` distinct aliases exist, `n` equals
+`(entries kd domain nspace).dedup.length`; when a phase returns a walkable error `e` (`PhaseErr`),
+`r` is a walkable error with the same root cause; and when both phases succeed, `r` is `Ok n` with
+the same count property. With `count_num_entries_spec` and `DbWithSpec` the method returns this
+outcome as it is. The database that the count returns and the write-back of the borrow are
+discarded (idealisation I2).
 Hypotheses: the outcomes of `borrow_mut` on `db` and of `deref_mut` of the borrow (`kd`); that
-`count_key_entries` returns; the contract for opaque `utils::count_key_entries`
+`count_key_entries` returns `(r, kd')`; the contract for opaque `utils::count_key_entries`
 (`CountKeyEntriesContract`, with the observations `walks`, `root`, `legacy`, `dbCount` and
-`entries`); the phase error `e` and `walks e`.
-Intent: utils.rs:666-670 (the error of each phase is passed on with `?`); service.rs:319 (the
-closure returns the result of `count_key_entries`). -/
+`entries`).
+Intent: utils.rs:666-672 (each phase error is passed on with `?`, and dual-`Ok` returns the count);
+service.rs:319 (the closure returns the result of `count_key_entries`). -/
 @[step]
 theorem call_once_spec
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
@@ -77,17 +78,24 @@ theorem call_once_spec
     (hb : core.cell.RefCell.borrow_mut db = ok (rm, back))
     (hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Std.I32 anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : utils.count_key_entries kd domain nspace = ok (r, kd'))
-    (e : anyhow.Error) (herr : PhaseErr (legacy kd domain nspace) (dbCount kd domain nspace) e)
-    (hwe : walks e) :
+    (hcall : utils.count_key_entries kd domain nspace = ok (r, kd')) :
     call_once (domain, nspace) db
       ⦃ (result : core.result.Result Std.I32 anyhow.Error) =>
-      ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e ⦄ := by
-  obtain ⟨e', he', hwe', hre'⟩ := hcount.2 kd domain nspace r kd' e hcall herr hwe
-  subst he'
+      result = r ∧
+      (∀ n, result = .Ok n → ((entries kd domain nspace).dedup.length : Int) ≤ Std.I32.max →
+        n.val = (entries kd domain nspace).dedup.length) ∧
+      (∀ e, PhaseErr (legacy kd domain nspace) (dbCount kd domain nspace) e → walks e →
+        ∃ e', result = .Err e' ∧ walks e' ∧ root e' = root e) ∧
+      (legacy kd domain nspace = some (.Ok ()) → dbCount kd domain nspace = some (.Ok ()) →
+        ∃ n, result = .Ok n ∧
+          (((entries kd domain nspace).dedup.length : Int) ≤ Std.I32.max →
+            n.val = (entries kd domain nspace).dedup.length)) ⦄ := by
   unfold call_once
   simp only [hb, bind_ok, uncurry_apply_pair, hd, hcall]
-  step*
+  exact (WP.spec_ok r).2 ⟨rfl,
+    fun n hok hmax => by subst hok; exact hcount.1 kd domain nspace n kd' hcall hmax,
+    fun e herr hwe => hcount.2.1 kd domain nspace r kd' e hcall herr hwe,
+    fun hleg hdb => hcount.2.2 kd domain nspace r kd' hcall hleg hdb⟩
 
 end CoreOpsFunctionFnOnceTupleShared2RefCellKeystoreDBResultI32Error
 end keystore2.service.KeystoreService.count_num_entries.closure.Insts

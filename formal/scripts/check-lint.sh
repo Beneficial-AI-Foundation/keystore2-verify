@@ -11,19 +11,19 @@
 #      `LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}` and verifies exit code 0.
 #   2. Parses the `lake build` log (Layer 2) and fails on ANY error or ANY
 #      warning outside the documented allowlist:
-#        - 11 kept-sorry statements (by file and exact header declaration name;
-#          every entry must be hit exactly once and total sorry count must equal 11),
+#        - no `sorry` at all (the kept-sorry list is empty),
 #        -  4 frozen-signature `(result : Unit)` `linter.unusedVariables` warnings,
 #        -  7 unbreakable >100-char Aeneas-identifier `linter.style.longLine` warnings.
 #   3. Scans every hand-written `Keystore2Verify` Lean file (comments and string
-#      literals stripped) and fails if any file sets `warn.sorry` (printing file
-#      and line), then walks the compiled Lean environment of all hand-written
-#      `Keystore2Verify` modules (Layer 1, deciding sorry gate), computes
-#      `Lean.collectAxioms` for every declaration (public, private, and generated
-#      auxiliary declarations), and fails unless the raw set of declaration names
-#      depending on `sorryAx` equals the 11 kept names plus the exact checked-in
-#      list of generated auxiliary names they need at this head (printing every
-#      extra or missing raw name in full).
+#      literals stripped) and fails if any file sets `warn.sorry` or uses an `*_intent`
+#      outside `Specs/OpenIntent/` (printing file and line); then walks the compiled
+#      Lean environment of all hand-written `Keystore2Verify` modules (Layer 1,
+#      deciding gate) and fails unless: no declaration (public, private or generated)
+#      depends on `sorryAx`; every axiom lives in `Extraction/Keystore2.lean` and is a
+#      type or a function or constant whose type ends in `Result _` (the two pinned
+#      `bv_decide` axioms excepted), so the project has no other Prop axiom; every
+#      declaration depends only on the standard axioms and these; and no declaration
+#      mentions an `*_intent` definition of `Specs/OpenIntent/`.
 #   4. Runs Batteries' `runLinter --no-build` from `formal/` (so its CWD-relative
 #      `scripts/nolints.json` resolves to `formal/scripts/nolints.json`) over all
 #      `Keystore2Verify.Specs.Statements.*` root modules.
@@ -36,6 +36,9 @@
 #   - `Keystore2Verify.AuditLog.AuditInvocation.calling_app` in
 #     `formal/Keystore2Verify/Specs/Defs/AuditLog.lean` (`defsWithUnderscore`):
 #     Rust field name preserved in the frozen specification definitions.
+#   - The 11 `*_intent` definitions in `formal/Keystore2Verify/Specs/OpenIntent/`
+#     (`defsWithUnderscore`): migrated from the 11 kept-sorry statements, sharing
+#     their snake_case naming with the `_intent` suffix.
 
 set -euo pipefail
 
@@ -120,59 +123,14 @@ NAMESPACE_RE = re.compile(r"^[ \t]*namespace[ \t]+([^\s]+)")
 SECTION_RE = re.compile(r"^[ \t]*section(?:[ \t]+([^\s]+))?[ \t]*$")
 END_RE = re.compile(r"^[ \t]*end(?:[ \t]+([^\s]+))?[ \t]*$")
 
-# 11 kept-sorry statements (by file and declaration name).
-KEPT_SORRY_ALLOWLIST = frozenset({
-    (
-        "formal/Keystore2Verify/Proofs/LegacyBlob/LoadSuperKey.lean",
-        "Keystore2Verify.LegacyBlob.load_super_key_decrypt_err",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/MetricsStore/RoundLogarithmic.lean",
-        "Keystore2Verify.MetricsStore.round_logarithmic_high_bucket",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/MetricsStore/InsertAtom.lean",
-        "Keystore2Verify.MetricsStore.insert_atom_full_existing_ok",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/MetricsStore/InsertAtom.lean",
-        "Keystore2Verify.MetricsStore.insert_atom_full_existing_count_overflow",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/MetricsStore/InsertAtom.lean",
-        "Keystore2Verify.MetricsStore.insert_atom_full_overflow_existing_count_overflow",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/DatabaseKeystoreDb/GetStorageStat.lean",
-        "Keystore2Verify.DatabaseKeystoreDb.get_storage_stat_auth_token_large",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/Enforcements/AuthInfoAfterFinish.lean",
-        "Keystore2Verify.Enforcements.usage_count_commit_accounted",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/Enforcements/AuthInfoAfterFinish.lean",
-        "Keystore2Verify.Enforcements.after_finish_closure_used",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/Database/BootTime.lean",
-        "Keystore2Verify.Database.boot_time_now_clock",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/Maintenance/GetAppUidsAffectedBySid.lean",
-        "Keystore2Verify.Maintenance.get_app_uids_affected_by_sid_ok",
-    ),
-    (
-        "formal/Keystore2Verify/Proofs/Maintenance/GetAppUidsAffectedBySid.lean",
-        "Keystore2Verify.Maintenance.get_app_uids_closure_ok",
-    ),
-})
+# No kept-sorry statements: the gate demands zero `sorry`. The 11 open statements are
+# `def <name>_intent : Prop` in `Keystore2Verify.Specs.OpenIntent` and have no proof.
+KEPT_SORRY_ALLOWLIST = frozenset()
 
 KEPT_SORRY_NAMES = sorted(decl for _, decl in KEPT_SORRY_ALLOWLIST)
 
-# Exact checked-in list of compiler-generated auxiliary declaration names that
-# the 11 kept-sorry declarations depend on at this head (e.g. `...mvcgen_spec`).
-# Empty at this head: all 11 kept declarations emit zero sorryAx auxiliaries.
+# Exact checked-in list of compiler-generated auxiliary declaration names that a kept
+# declaration depends on. Empty, like the kept list.
 KEPT_SORRY_AUX_NAMES = []
 
 KEPT_SORRY_RAW_NAMES = sorted(KEPT_SORRY_NAMES + KEPT_SORRY_AUX_NAMES)
@@ -441,47 +399,228 @@ def check_warn_sorry_in_files(root: Path, files=None):
     return violations, len(files)
 
 
-def build_sorry_axiom_checker_lean(modules, kept_raw_names):
-    """Generate the Lean source that walks every declaration in the hand-written
-    `Keystore2Verify` modules (public, private, and generated auxiliaries),
-    computes `Lean.collectAxioms`, and compares raw declaration names directly
-    against `kept_raw_names` (no reduction by name spelling)."""
-    lines = ["import Lean"]
-    for mod in modules:
-        lines.append(f"import {mod}")
-    kept_lit = ", ".join(f'"{name}"' for name in sorted(kept_raw_names))
-    lines.append(f"""
-open Lean Elab Command
+INTENT_TOKEN_RE = re.compile(r"[\w.'«»]*_intent\b")
+INTENT_EXAMPLE_RE = re.compile(r"^example : [\w.«»]+_intent =(?:\s|$)")
+INTENT_PRINT_RE = re.compile(r"^#print axioms [\w.«»]+_intent\s*$")
 
-run_cmd do
+
+def check_intent_text(rel_path: str, text: str):
+    """Source-level open-intent lint (comments and strings stripped).
+
+    `Specs/OpenIntent/` may mention intents freely. In `Specs/Statements/` an `*_intent`
+    appears only as the one name of an `example : <name>_intent = (...) := rfl` recall or of
+    its `#print axioms <name>_intent` guard. No other file may mention one, so no theorem,
+    recall, lemma or definition can take an intent as a hypothesis."""
+    parts = Path(rel_path).parts
+    if "OpenIntent" in parts:
+        return []
+    clean = strip_lean_comments_keep_lines(text)
+    hits = []
+    in_statements = "Statements" in parts
+    for line_no, line in enumerate(clean.splitlines(), start=1):
+        tokens = INTENT_TOKEN_RE.findall(line)
+        if not tokens:
+            continue
+        allowed = (
+            in_statements
+            and len(tokens) == 1
+            and (INTENT_EXAMPLE_RE.match(line) or INTENT_PRINT_RE.match(line))
+        )
+        if not allowed:
+            hits.append(
+                f"{rel_path}:{line_no}: `{tokens[0]}` is used outside Specs/OpenIntent/ "
+                f"(only `example : <name>_intent = ...` and `#print axioms <name>_intent` "
+                f"are allowed in Specs/Statements/)"
+            )
+    return hits
+
+
+def check_intent_in_files(root: Path, files=None):
+    if files is None:
+        files = discover_handwritten_files(root)
+    violations = []
+    for p in files:
+        try:
+            rel = str(p.relative_to(root))
+        except ValueError:
+            rel = str(p)
+        violations.extend(check_intent_text(rel, p.read_text(encoding="utf-8")))
+    return violations, len(files)
+
+
+# Trust base of the compiled environment: every axiom that a Keystore2Verify module declares.
+EXTRACTION_MODULE = "Keystore2Verify.Extraction.Keystore2"
+EXTRACTION_AXIOM_COUNT = 932  # 93 types and 839 functions or constants that end in `Result _`
+BV_DECIDE_MODULE = "Keystore2Verify.Proofs.AuditLog.KeyOwner"
+# The two reflection axioms that `bv_decide` generated in `key_owner_spec`, pinned by full name.
+BV_DECIDE_AXIOMS = (
+    "keystore2.audit_log.key_owner_spec._native.bv_decide.ax_1_13",
+    "keystore2.audit_log.key_owner_spec._native.bv_decide.ax_1_18",
+)
+OPEN_INTENT_MODULE = "Keystore2Verify.Specs.OpenIntent"
+
+
+def real_trust():
+    return dict(
+        ext_mod=EXTRACTION_MODULE,
+        ext_count=EXTRACTION_AXIOM_COUNT,
+        bv_mod=BV_DECIDE_MODULE,
+        bv_names=list(BV_DECIDE_AXIOMS),
+        intent_root=OPEN_INTENT_MODULE,
+    )
+
+
+GATE_LEAN_TEMPLATE = r"""
+open Lean Elab Command Term Meta
+
+run_cmd liftTermElabM do
   let env ← getEnv
-  let keptList : List String := [{kept_lit}]
+  let keptList : List String := [@@KEPT@@]
+  let extMod : Name := `@@EXTMOD@@
+  let extExpected : Int := @@EXTCOUNT@@
+  let bvMod : Name := `@@BVMOD@@
+  let bvNames : List String := [@@BVNAMES@@]
+  let intentRoot : Name := `@@INTENTROOT@@
+  let resultName : Name := `Aeneas.Std.Result
+  let standard : List Name := [`propext, `Classical.choice, `Quot.sound, `sorryAx]
+  let mut errs : Array String := #[]
+  -- Every constant of every project module (read from the module data, not by a scan of the
+  -- whole environment).
+  let mut proj : Array (Name × ConstantInfo × Name) := #[]
+  for i in [0:env.header.moduleNames.size] do
+    let mod := env.header.moduleNames[i]!
+    unless (`Keystore2Verify).isPrefixOf mod do continue
+    let md := env.header.moduleData[i]!
+    for j in [0:md.constNames.size] do
+      proj := proj.push (md.constNames[j]!, md.constants[j]!, mod)
+  -- Walk 1: every axiom that a project module declares, and every open intent.
+  let mut projAxioms : NameSet := {}
+  let mut intentSet : NameSet := {}
+  let mut extTotal : Nat := 0
+  let mut extTypes : Nat := 0
+  let mut extFuns : Nat := 0
+  let mut bvSeen : List String := []
+  for (n, ci, mod) in proj do
+    if intentRoot.isPrefixOf mod then
+      intentSet := intentSet.insert n
+      -- An intent is a safe `def` of type `Prop` named `*_intent`. The only other declarations
+      -- allowed are the theorems `<intent>._proof_<k>` that Lean extracts from a proof term
+      -- inside the statement of an intent.
+      let isAux := match n with
+        | .str p s => s.startsWith "_proof_" && (match p with
+            | .str _ s' => s'.endsWith "_intent"
+            | _ => false)
+        | _ => false
+      let okShape := match ci with
+        | .defnInfo d => d.safety == DefinitionSafety.safe && d.type == mkSort Level.zero
+        | .thmInfo _ => isAux
+        | _ => false
+      let okName := isAux || (match n with
+        | .str _ s => s.endsWith "_intent"
+        | _ => false)
+      unless okShape && okName do
+        errs := errs.push s!"[FAIL] open-intent walk: `{n}` (module {mod}) must be a safe `def` of type `Prop` named `*_intent` (or a `_proof_<k>` theorem of one)"
+    if let .axiomInfo ai := ci then
+      projAxioms := projAxioms.insert n
+      if bvNames.contains n.toString then
+        bvSeen := n.toString :: bvSeen
+        if mod != bvMod then
+          errs := errs.push s!"[FAIL] axiom walk: pinned bv_decide axiom `{n}` is declared in {mod}, expected {bvMod}"
+      else if mod != extMod then
+        errs := errs.push s!"[FAIL] axiom walk: axiom `{n}` is declared in {mod}; every axiom must be declared in {extMod}"
+      else
+        extTotal := extTotal + 1
+        let isP ← isProp ai.type
+        let kind ← forallTelescope ai.type fun _ body => do
+          match body.getAppFn with
+          | .const c _ => pure (if c == resultName then (1 : Nat) else 0)
+          | .sort l => pure (if l.normalize != Level.zero then (2 : Nat) else 0)
+          | _ => pure 0
+        if isP then
+          errs := errs.push s!"[FAIL] axiom walk: `{n}` is a Prop axiom (its type is a proposition)"
+        else if kind == 1 then
+          extFuns := extFuns + 1
+        else if kind == 2 then
+          extTypes := extTypes + 1
+        else
+          errs := errs.push s!"[FAIL] axiom walk: axiom `{n}` is neither a type (`Sort u`, not `Prop`) nor a function or constant whose type ends in `Result _`"
+  if extExpected ≥ 0 && extTotal != extExpected.toNat then
+    errs := errs.push s!"[FAIL] axiom walk: found {extTotal} axioms in {extMod}, expected {extExpected}"
+  let bvSorted := bvSeen.mergeSort (· < ·)
+  let bvWanted := bvNames.mergeSort (· < ·)
+  if bvSorted != bvWanted then
+    errs := errs.push s!"[FAIL] axiom walk: pinned bv_decide axioms found [{String.intercalate ", " bvSorted}], expected [{String.intercalate ", " bvWanted}]"
+  -- Walk 2: every hand-written declaration (public, private and generated auxiliary):
+  -- `sorryAx`, axioms outside the standard three and the project axioms, and mentions of intents.
   let mut checkedCount : Nat := 0
   let mut foundList : List String := []
-  for (n, _) in env.constants.map₁.toList do
-    let some idx := env.getModuleIdxFor? n | continue
-    let mod := env.header.moduleNames[idx.toNat]!
-    unless (`Keystore2Verify).isPrefixOf mod do continue
+  let mut badAx : NameSet := {}
+  let mut badAxUsers : List String := []
+  for (n, ci, mod) in proj do
     if (`Keystore2Verify.Extraction).isPrefixOf mod then continue
     checkedCount := checkedCount + 1
+    unless intentRoot.isPrefixOf mod do
+      match n with
+      | .str _ s =>
+        if s.endsWith "_intent" then
+          errs := errs.push s!"[FAIL] open-intent walk: `{n}` (module {mod}) is named `*_intent` but is not in {intentRoot}"
+      | _ => pure ()
+      let used := ci.getUsedConstantsAsSet
+      for c in intentSet.toList do
+        if used.contains c then
+          errs := errs.push s!"[FAIL] open-intent walk: `{n}` (module {mod}) mentions the open intent `{c}`"
     let axs ← collectAxioms n
     if axs.contains ``sorryAx then
       foundList := n.toString :: foundList
+    for a in axs do
+      unless standard.contains a || projAxioms.contains a || badAx.contains a do
+        badAx := badAx.insert a
+        badAxUsers := s!"`{a}` (used by `{n}`)" :: badAxUsers
+  unless badAxUsers.isEmpty do
+    errs := errs.push s!"[FAIL] axiom walk: declarations depend on axioms that are neither standard nor declared in the project: {String.intercalate ", " badAxUsers.reverse}"
   let foundSorted := foundList.mergeSort (· < ·)
   let extra := foundSorted.filter (fun s => !keptList.contains s)
   let missing := keptList.filter (fun s => !foundSorted.contains s)
   if !extra.isEmpty || !missing.isEmpty then
     let extraStr := if extra.isEmpty then "(none)" else String.intercalate ", " extra
     let missingStr := if missing.isEmpty then "(none)" else String.intercalate ", " missing
-    throwError m!"[FAIL] sorryAx axiom gate mismatch (checked {{checkedCount}} declarations, found {{foundSorted.length}} raw sorry-dependent, expected {{keptList.length}})\n  extra (in env, not in kept list): {{extraStr}}\n  missing (in kept list, not in env): {{missingStr}}"
-  logInfo m!"[OK] sorryAx axiom gate passed (checked {{checkedCount}} declarations across hand-written Keystore2Verify modules; exact raw-name match on {{foundSorted.length}} allowed declarations)"
-""")
-    return "\n".join(lines)
+    errs := errs.push s!"[FAIL] sorryAx axiom gate mismatch (checked {checkedCount} declarations, found {foundSorted.length} raw sorry-dependent, expected {keptList.length})\n  extra (in env, not in kept list): {extraStr}\n  missing (in kept list, not in env): {missingStr}"
+  unless errs.isEmpty do
+    throwError "{String.intercalate "\n" errs.toList}"
+  logInfo m!"[OK] sorryAx axiom gate passed (checked {checkedCount} declarations across hand-written Keystore2Verify modules; exact raw-name match on {foundSorted.length} allowed declarations)"
+  logInfo m!"[OK] axiom walk passed ({extTotal} axioms in {extMod}: {extTypes} types, {extFuns} functions or constants ending in `Result _`; {bvSorted.length} pinned bv_decide axioms; 0 other project axioms; 0 Prop axioms outside the pinned bv_decide ones; every declaration depends only on the standard axioms and these)"
+  logInfo m!"[OK] open-intent walk passed ({intentSet.size} declarations in {intentRoot}: the safe `*_intent` defs of type `Prop` and the `_proof_<k>` theorems of their statements; none mentioned by any other declaration)"
+"""
 
 
-def run_axiom_sorry_check(root: Path, modules, kept_names, extra_lean_path=None):
+def build_sorry_axiom_checker_lean(modules, kept_raw_names, trust=None):
+    """Generate the Lean source that walks every declaration in the hand-written
+    `Keystore2Verify` modules (public, private, and generated auxiliaries) and every
+    axiom of the compiled environment.  It computes `Lean.collectAxioms`, compares raw
+    declaration names directly against `kept_raw_names` (no reduction by name spelling),
+    checks the axioms against `trust`, and checks that no declaration mentions an
+    `*_intent` of `Specs/OpenIntent/`."""
+    trust = real_trust() if trust is None else trust
+    lines = ["import Lean"]
+    for mod in modules:
+        lines.append(f"import {mod}")
+    kept_lit = ", ".join(f'"{name}"' for name in sorted(kept_raw_names))
+    bv_lit = ", ".join(f'"{name}"' for name in sorted(trust["bv_names"]))
+    body = (
+        GATE_LEAN_TEMPLATE
+        .replace("@@KEPT@@", kept_lit)
+        .replace("@@EXTMOD@@", trust["ext_mod"])
+        .replace("@@EXTCOUNT@@", str(trust["ext_count"]))
+        .replace("@@BVMOD@@", trust["bv_mod"])
+        .replace("@@BVNAMES@@", bv_lit)
+        .replace("@@INTENTROOT@@", trust["intent_root"])
+    )
+    return "\n".join(lines) + "\n" + body
+
+
+def run_axiom_sorry_check(root: Path, modules, kept_names, extra_lean_path=None, trust=None):
     t0 = time.monotonic()
-    lean_src = build_sorry_axiom_checker_lean(modules, kept_names)
+    lean_src = build_sorry_axiom_checker_lean(modules, kept_names, trust)
     with tempfile.TemporaryDirectory(prefix="k2-sorry-ax-") as td:
         driver = Path(td) / "CheckSorryAxioms.lean"
         driver.write_text(lean_src, encoding="utf-8")
@@ -504,160 +643,123 @@ def run_axiom_sorry_check(root: Path, modules, kept_names, extra_lean_path=None)
     return proc.returncode, output, elapsed
 
 
-def run_log_self_tests() -> list:
-    """Layer-2 self-test: DECL_START_RE, comment stripping, exact header-line
-    matching, and immediately-preceding kept-sorry swap checks."""
+def run_log_self_tests() -> tuple:
+    """Layer-2 self-test: with an empty kept list the log gate demands zero `sorry`
+    warnings. Covers DECL_START_RE, comment stripping, exact header-line matching, a single
+    leak, and a leak right after a proved declaration."""
     failures = []
+    cases = []
+
+    def case(label, ok, detail=""):
+        cases.append(label)
+        if not ok:
+            failures.append(f"log/{label}: {detail}")
+
+    case("allowlist_is_empty", not KEPT_SORRY_ALLOWLIST and not KEPT_SORRY_RAW_NAMES,
+         f"kept sorry list must be empty, got {sorted(KEPT_SORRY_ALLOWLIST)}")
+
     with tempfile.TemporaryDirectory(prefix="k2-check-lint-selftest-") as td:
         root = Path(td)
-        by_file = {}
-        for rel_path, full_decl in sorted(KEPT_SORRY_ALLOWLIST):
-            by_file.setdefault(rel_path, []).append(full_decl)
+        rel = "formal/Keystore2Verify/Proofs/Database/BootTime.lean"
+        ns = "Keystore2Verify.Database"
+        head = [f"namespace {ns}", "theorem boot_time_now_clock : True := trivial"]
+        tail = [f"end {ns}"]
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
 
-        base_lines = {}
-        base_log_lines = []
-        base_log_by_file = {}
-        for rel_path, full_decls in sorted(by_file.items()):
-            ns, _ = full_decls[0].rsplit(".", 1)
-            lines = [f"namespace {ns}"]
-            for fd in full_decls:
-                short = fd.rsplit(".", 1)[1]
-                decl_line = len(lines) + 1
-                lines.append(f"theorem {short} : True := by sorry")
-                warn_line = f"warning: {rel_path}:{decl_line}:8: declaration uses `sorry`"
-                base_log_lines.append(warn_line)
-                base_log_by_file.setdefault(rel_path, []).append(warn_line)
-            lines.append(f"end {ns}")
-            dst = root / rel_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            base_lines[rel_path] = (ns, lines)
+        def write(extra_lines):
+            lines = head + extra_lines + tail
+            (root / rel).write_text("\n".join(lines) + "\n", encoding="utf-8")
+            return len(head) + 1  # 1-based line of the first extra line
 
-        # 1. Exact baseline: all 11 kept entries hit once -> must pass.
-        errs, sc, _, _ = check_log_text(root, "\n".join(base_log_lines))
-        if errs or sc != len(KEPT_SORRY_ALLOWLIST):
-            failures.append(f"log/baseline should pass, got errs={errs}, sc={sc}")
+        def warn(lineno):
+            return f"warning: {rel}:{lineno}:8: declaration uses `sorry`"
 
-        # 2. Extra declarations immediately after a kept declaration -> must fail
-        #    both when added (12 total) AND when swapping the immediately preceding
-        #    kept declaration (boot_time_now_clock, count stays 11).
-        target_file = "formal/Keystore2Verify/Proofs/Database/BootTime.lean"
-        ns, orig_lines = base_lines[target_file]
-        non_boot_log_lines = [l for l in base_log_lines if not l.startswith(f"warning: {target_file}:")]
+        # 1. Empty baseline: no warning at all -> must pass.
+        write([])
+        errs, sc, _, _ = check_log_text(root, "")
+        case("empty_baseline", not errs and sc == 0, f"expected pass, got errs={errs}, sc={sc}")
 
+        # 2. A leak of every declaration kind -> must fail naming the leaking declaration
+        #    and not the proved declaration right before it.
         for label, extra_decl, expected_name in [
-            (
-                "attributed_after_kept",
-                "@[local step] private theorem extra_after_kept : True := by sorry",
-                f"{ns}.extra_after_kept",
-            ),
-            (
-                "multi_attr_after_kept",
-                "@[simp] @[local step] theorem multi_attr_extra : True := by sorry",
-                f"{ns}.multi_attr_extra",
-            ),
-            (
-                "public_after_kept",
-                "public theorem public_after_kept : True := by sorry",
-                f"{ns}.public_after_kept",
-            ),
-            (
-                "meta_after_kept",
-                "meta def meta_after_kept : Nat := sorry",
-                f"{ns}.meta_after_kept",
-            ),
-            (
-                "comment_split_after_kept",
-                "theorem/- auxiliary -/extra_after_kept : True := by sorry",
-                f"{ns}.extra_after_kept",
-            ),
-            (
-                "nonrec_after_kept",
-                "nonrec theorem nonrec_extra : True := by sorry",
-                f"{ns}.nonrec_extra",
-            ),
-            (
-                "structure_after_kept",
-                "structure ExtraStruct where x : Nat := sorry",
-                f"{ns}.ExtraStruct",
-            ),
-            (
-                "inductive_after_kept",
-                "inductive ExtraInd : Type | mk : ExtraInd",
-                f"{ns}.ExtraInd",
-            ),
-            (
-                "class_after_kept",
-                "class ExtraClass where p : Prop := sorry",
-                f"{ns}.ExtraClass",
-            ),
-            (
-                "opaque_after_kept",
-                "opaque extraOpaque : Nat := sorry",
-                f"{ns}.extraOpaque",
-            ),
-            (
-                "axiom_after_kept",
-                "axiom extraAxiom : False",
-                f"{ns}.extraAxiom",
-            ),
-            (
-                "unrecognized_header_after_kept",
-                "unknown_decl_kw sneaky_extra : True := by sorry",
-                "<unresolved>",
-            ),
+            ("single_leak", "theorem extra_after_proved : True := by sorry",
+             f"{ns}.extra_after_proved"),
+            ("attributed_leak", "@[local step] private theorem extra_after_proved : True := by sorry",
+             f"{ns}.extra_after_proved"),
+            ("multi_attr_leak", "@[simp] @[local step] theorem multi_attr_extra : True := by sorry",
+             f"{ns}.multi_attr_extra"),
+            ("public_leak", "public theorem public_extra : True := by sorry", f"{ns}.public_extra"),
+            ("meta_leak", "meta def meta_extra : Nat := sorry", f"{ns}.meta_extra"),
+            ("comment_split_leak", "theorem/- auxiliary -/extra_after_proved : True := by sorry",
+             f"{ns}.extra_after_proved"),
+            ("nonrec_leak", "nonrec theorem nonrec_extra : True := by sorry", f"{ns}.nonrec_extra"),
+            ("structure_leak", "structure ExtraStruct where x : Nat := sorry", f"{ns}.ExtraStruct"),
+            ("class_leak", "class ExtraClass where p : Prop := sorry", f"{ns}.ExtraClass"),
+            ("opaque_leak", "opaque extraOpaque : Nat := sorry", f"{ns}.extraOpaque"),
+            ("axiom_leak", "axiom extraAxiom : False", f"{ns}.extraAxiom"),
+            ("unrecognized_header_leak", "unknown_decl_kw sneaky_extra : True := by sorry",
+             "<unresolved>"),
         ]:
-            # Place extra_decl right after boot_time_now_clock (proved as trivial in swap).
-            mod_lines = orig_lines[:-1] + [extra_decl, orig_lines[-1]]
-            extra_lineno = len(mod_lines) - 1
-            (root / target_file).write_text("\n".join(mod_lines) + "\n", encoding="utf-8")
-
-            # (a) Added (12 warnings total)
-            log_with_extra = "\n".join(
-                base_log_lines
-                + [f"warning: {target_file}:{extra_lineno}:8: declaration uses `sorry`"]
+            lineno = write([extra_decl])
+            errs, sc, _, _ = check_log_text(root, warn(lineno))
+            case(
+                label,
+                bool(errs) and sc == 1
+                and any("unlisted sorry warning" in e and expected_name in e for e in errs)
+                and any("sorry warning count is 1, expected 0" in e for e in errs)
+                and not any("boot_time_now_clock" in e for e in errs),
+                f"expected failure naming `{expected_name}`, got errs={errs}, sc={sc}",
             )
-            errs_e, _, _, _ = check_log_text(root, log_with_extra)
-            if not errs_e or not any(expected_name in e for e in errs_e):
-                failures.append(
-                    f"log/{label}: expected failure naming `{expected_name}`, got {errs_e}"
-                )
 
-            # (b) Swapped immediately preceding kept declaration (boot_time_now_clock proved,
-            #     warning moved down one line; total count stays 11).
-            swapped_lines = [
-                orig_lines[0],
-                "theorem boot_time_now_clock : True := trivial",
-                extra_decl,
-                orig_lines[-1],
-            ]
-            (root / target_file).write_text("\n".join(swapped_lines) + "\n", encoding="utf-8")
-            log_swapped = "\n".join(
-                non_boot_log_lines
-                + [f"warning: {target_file}:{extra_lineno}:8: declaration uses `sorry`"]
-            )
-            errs_s, _, _, _ = check_log_text(root, log_swapped)
-            if not errs_s or not any(expected_name in e for e in errs_s) or not any("boot_time_now_clock" in e for e in errs_s):
-                failures.append(
-                    f"log/{label}_swap_prev: expected failure naming `{expected_name}` and missing `boot_time_now_clock`, got {errs_s}"
-                )
+        # 3. Two leaks -> one error per leak.
+        lineno = write(["theorem leak_one : True := by sorry", "theorem leak_two : True := by sorry"])
+        errs, sc, _, _ = check_log_text(root, "\n".join([warn(lineno), warn(lineno + 1)]))
+        case("two_leaks",
+             sc == 2 and any(f"{ns}.leak_one" in e for e in errs) and any(f"{ns}.leak_two" in e for e in errs),
+             f"expected both leaks named, got errs={errs}, sc={sc}")
 
-        # Restore target_file for count/duplicate checks.
-        (root / target_file).write_text("\n".join(orig_lines) + "\n", encoding="utf-8")
+        # 4. Any other warning is still disallowed.
+        lineno = write([])
+        errs, _, _, _ = check_log_text(root, f"warning: {rel}:{lineno}:8: unused variable `x`")
+        case("other_warning", any("disallowed warning" in e for e in errs),
+             f"expected a disallowed warning, got {errs}")
 
-        # 3. Missing kept sorry (10 instead of 11) -> must fail.
-        errs_miss, _, _, _ = check_log_text(root, "\n".join(base_log_lines[:-1]))
-        if not errs_miss:
-            failures.append("log/missing_kept: expected failure when a kept entry is missing")
+        # 5. Any error is a failure.
+        errs, _, _, _ = check_log_text(root, f"error: {rel}:{lineno}:8: unknown identifier")
+        case("build_error", any("build error" in e for e in errs), f"expected a build error, got {errs}")
 
-        # 4. Duplicate kept sorry (11 total by dropping another) -> must fail.
-        errs_dup, _, _, _ = check_log_text(
-            root, "\n".join([base_log_lines[0]] + base_log_lines[:-1])
-        )
-        if not errs_dup or not any("duplicate kept sorry" in e for e in errs_dup):
-            failures.append(f"log/duplicate_kept: expected duplicate error, got {errs_dup}")
+    # 6. Source-level open-intent lint.
+    def hits(path, text):
+        return check_intent_text(path, text)
 
-    return failures
+    case("intent_hypothesis_in_proofs",
+         len(hits("formal/Keystore2Verify/Proofs/A.lean",
+                  "theorem t (h : foo_intent) : True := trivial\n")) == 1, "hypothesis not flagged")
+    case("intent_hypothesis_in_statements_recall",
+         len(hits("formal/Keystore2Verify/Specs/Statements/A.lean",
+                  "recall t (h : foo_intent) : True\n")) == 1, "recall hypothesis not flagged")
+    case("intent_in_defs",
+         len(hits("formal/Keystore2Verify/Specs/Defs/A.lean", "def Assump := foo_intent\n")) == 1,
+         "definition alias not flagged")
+    case("intent_example_allowed",
+         not hits("formal/Keystore2Verify/Specs/Statements/A.lean",
+                  "set_option linter.unusedVariables false in\n"
+                  "example : Keystore2Verify.A.foo_intent =\n    (∀ n : Nat, n = n) := rfl\n"
+                  "#print axioms foo_intent\n"
+                  "/-- info: 'Keystore2Verify.A.foo_intent' depends on axioms: [] -/\n"),
+         "recall form flagged")
+    case("intent_example_with_second_intent",
+         len(hits("formal/Keystore2Verify/Specs/Statements/A.lean",
+                  "example : foo_intent = (bar_intent → True) := rfl\n")) == 1,
+         "second intent in a recall not flagged")
+    case("intent_in_comments_and_strings_allowed",
+         not hits("formal/Keystore2Verify/Proofs/A.lean",
+                  "-- foo_intent\n/- foo_intent -/\ndef s := \"foo_intent\"\n"),
+         "comment or string flagged")
+    case("intent_open_intent_module_allowed",
+         not hits("formal/Keystore2Verify/Specs/OpenIntent/A.lean",
+                  "def foo_intent : Prop := bar_intent\n"), "OpenIntent file flagged")
+    return failures, cases
 
 
 def compile_scratch_module(root: Path, td: Path, mod_name: str, src: str):
@@ -667,7 +769,11 @@ def compile_scratch_module(root: Path, td: Path, mod_name: str, src: str):
     lean_file.parent.mkdir(parents=True, exist_ok=True)
     lean_file.write_text(src, encoding="utf-8")
     proc = subprocess.run(
-        ["lake", "--quiet", "env", "lean", "-R", str(td), "-o", str(olean_file), str(lean_file)],
+        [
+            "lake", "--quiet", "env", "bash", "-c",
+            'LEAN_PATH="$1:$LEAN_PATH" exec lean -R "$1" -o "$2" "$3"',
+            "_", str(td), str(olean_file), str(lean_file),
+        ],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -679,133 +785,125 @@ def compile_scratch_module(root: Path, td: Path, mod_name: str, src: str):
     return (proc.stdout + proc.stderr).strip()
 
 
+def scratch_trust(ext_mod="Keystore2Verify.SelfTest.FakeExtraction", ext_count=-1,
+                  bv_mod="Keystore2Verify.SelfTest.FakeBv", bv_names=()):
+    """Trust-base configuration of the scratch self-test modules."""
+    return dict(ext_mod=ext_mod, ext_count=ext_count, bv_mod=bv_mod,
+                bv_names=list(bv_names), intent_root=OPEN_INTENT_MODULE)
+
+
+RESULT_PRELUDE = (
+    "universe u\n"
+    "namespace Aeneas.Std\n"
+    "inductive Result (α : Type u) where\n"
+    "  | ok (v : α)\n"
+    "  | fail\n"
+    "  | div\n"
+    "end Aeneas.Std\n"
+    "open Aeneas.Std\n"
+)
+
+FAKE_EXTRACTION_OK = RESULT_PRELUDE + (
+    "axiom ext_t : Type\n"
+    "axiom ext_t2.{v} (α : Type v) : Type v\n"
+    "axiom ext_sort.{v} : Sort v\n"
+    "axiom ext_f1 (n : Nat) : Result Nat\n"
+    "axiom ext_f2 (n : Nat) (v : Fin n → Nat) : Result (Fin (n + 1))\n"
+    "axiom ext_f3 : Nat → Nat → Result Unit\n"
+    "axiom ext_f4 {α : Type} [Inhabited α] (a : α) : Result α\n"
+    "axiom ext_c : Result Nat\n"
+)
+
+
 def run_axiom_self_tests(root: Path) -> tuple:
-    """Layer-1 compiled self-tests for the axiom-based sorryAx gate."""
+    """Layer-1 compiled self-tests: the `sorryAx` gate with an empty kept list, the axiom walk
+    and the open-intent walk."""
     failures = []
     details = []
     with tempfile.TemporaryDirectory(prefix="k2-ax-selftest-") as td_s:
         td = Path(td_s)
 
-        # Case 1: Baseline scratch module with 1 kept declaration -> must PASS.
-        m1 = "Keystore2Verify.SelfTest.Baseline"
-        compile_scratch_module(
-            root, td, m1,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "end Keystore2Verify.Database\n",
-        )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m1], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
-        details.append(f"  [scratch/baseline] rc={rc} ({dt:.2f}s): {out}")
-        if rc != 0:
-            failures.append(f"ax/baseline: expected PASS (rc=0), got rc={rc}: {out}")
+        def scratch(name, src):
+            mod = f"Keystore2Verify.SelfTest.{name}"
+            return mod, compile_scratch_module(root, td, mod, src)
 
-        # Case 2: Extra `public theorem` placed right after kept declaration -> must FAIL.
-        m2 = "Keystore2Verify.SelfTest.ExtraPublic"
-        compile_scratch_module(
-            root, td, m2,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "public theorem extra_after_kept : True := by sorry\n"
-            "end Keystore2Verify.Database\n",
-        )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m2], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
-        details.append(f"  [scratch/extra_public_after_kept] rc={rc} ({dt:.2f}s): {out}")
-        if rc == 0 or "Keystore2Verify.Database.extra_after_kept" not in out:
-            failures.append(
-                f"ax/extra_public_after_kept: expected FAIL naming extra_after_kept, got rc={rc}: {out}"
+        def gate(label, mods, trust=None, kept=()):
+            trust = scratch_trust() if trust is None else trust
+            rc, out, dt = run_axiom_sorry_check(
+                root, mods, list(kept), extra_lean_path=td, trust=trust
             )
+            details.append(f"  [scratch/{label}] rc={rc} ({dt:.2f}s): {out}")
+            return rc, out
 
-        # Case 3: Swapped kept declaration (proved `trivial`) + extra `public theorem` -> must FAIL
-        #         reporting BOTH extra and missing.
-        m3 = "Keystore2Verify.SelfTest.SwapPrev"
-        compile_scratch_module(
-            root, td, m3,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := trivial\n"
-            "public theorem/- auxiliary -/extra_after_kept : True := by sorry\n"
-            "end Keystore2Verify.Database\n",
-        )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m3], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
-        details.append(f"  [scratch/swap_prev_comment_split] rc={rc} ({dt:.2f}s): {out}")
-        if (
-            rc == 0
-            or "Keystore2Verify.Database.extra_after_kept" not in out
-            or "Keystore2Verify.Database.boot_time_now_clock" not in out
-        ):
-            failures.append(
-                f"ax/swap_prev_comment_split: expected FAIL naming extra and missing, got rc={rc}: {out}"
-            )
+        def expect_pass(label, rc, out, needles=()):
+            if rc != 0 or any(n not in out for n in needles):
+                failures.append(f"ax/{label}: expected PASS containing {list(needles)}, got rc={rc}: {out}")
 
-        # Case 4: Suppressed sorry warning (`set_option warn.sorry false`) + private helper -> must FAIL.
-        m4 = "Keystore2Verify.SelfTest.SuppressedAndPrivate"
-        warn_out = compile_scratch_module(
-            root, td, m4,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "set_option warn.sorry false in\n"
+        def expect_fail(label, rc, out, needles):
+            if rc == 0 or any(n not in out for n in needles):
+                failures.append(f"ax/{label}: expected FAIL naming {list(needles)}, got rc={rc}: {out}")
+
+        db = "module\nnamespace Keystore2Verify.Database\n"
+        db_end = "end Keystore2Verify.Database\n"
+        proved = "public theorem boot_time_now_clock : True := trivial\n"
+
+        # Case 1: no `sorry`, empty kept list -> must PASS all three walks.
+        m1, _ = scratch("Baseline", db + proved + db_end)
+        rc, out = gate("baseline", [m1])
+        expect_pass("baseline", rc, out,
+                    ["sorryAx axiom gate passed", "axiom walk passed", "open-intent walk passed"])
+
+        # Case 2: a single `public theorem` with `sorry` -> must FAIL naming it.
+        m2, _ = scratch("SingleLeak", db + proved + "public theorem leaked : True := by sorry\n" + db_end)
+        rc, out = gate("single_leak", [m2])
+        expect_fail("single_leak", rc, out, ["Keystore2Verify.Database.leaked"])
+        if "boot_time_now_clock" in out:
+            failures.append(f"ax/single_leak: the proved declaration was reported: {out}")
+
+        # Case 3: two leaks, one written with a comment between keyword and name -> must FAIL
+        #         naming both.
+        m3, _ = scratch(
+            "TwoLeaks",
+            db + proved + "public theorem leaked : True := by sorry\n"
+            "public theorem/- auxiliary -/extra_after_proved : True := by sorry\n" + db_end,
+        )
+        rc, out = gate("two_leaks_comment_split", [m3])
+        expect_fail("two_leaks_comment_split", rc, out,
+                    ["Keystore2Verify.Database.leaked", "Keystore2Verify.Database.extra_after_proved"])
+
+        # Case 4: suppressed sorry warning (`set_option warn.sorry false`) + private helper
+        #         -> must FAIL (the compile prints no warning, the environment walk finds both).
+        m4, warn_out = scratch(
+            "SuppressedAndPrivate",
+            db + proved + "set_option warn.sorry false in\n"
             "public theorem suppressed_sorry : True := by sorry\n"
-            "private theorem priv_sorry_helper : True := by sorry\n"
-            "end Keystore2Verify.Database\n",
+            "private theorem priv_sorry_helper : True := by sorry\n" + db_end,
         )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m4], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
-        details.append(
-            f"  [scratch/suppressed_and_private] rc={rc} ({dt:.2f}s) (compile_warns={warn_out.count('sorry')}): {out}"
-        )
-        if (
-            rc == 0
-            or "Keystore2Verify.Database.suppressed_sorry" not in out
-            or "priv_sorry_helper" not in out
-        ):
-            failures.append(
-                f"ax/suppressed_and_private: expected FAIL naming suppressed_sorry and priv_sorry_helper, got rc={rc}: {out}"
-            )
+        rc, out = gate("suppressed_and_private", [m4])
+        details.append(f"  [scratch/suppressed_and_private] compile_warns={warn_out.count('sorry')}")
+        expect_fail("suppressed_and_private", rc, out,
+                    ["Keystore2Verify.Database.suppressed_sorry", "priv_sorry_helper"])
 
-        # Case 5: Kept list with one name removed -> must FAIL.
-        m5 = "Keystore2Verify.SelfTest.TwoKept"
-        compile_scratch_module(
-            root, td, m5,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem kept_one : True := by sorry\n"
-            "public theorem kept_two : True := by sorry\n"
-            "end Keystore2Verify.Database\n",
-        )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m5], ["Keystore2Verify.Database.kept_one"], extra_lean_path=td
-        )
-        details.append(f"  [scratch/kept_list_minus_one] rc={rc} ({dt:.2f}s): {out}")
-        if rc == 0 or "Keystore2Verify.Database.kept_two" not in out:
-            failures.append(
-                f"ax/kept_list_minus_one: expected FAIL naming kept_two as extra, got rc={rc}: {out}"
-            )
+        # Case 5: a kept list that names a declaration without `sorry` -> must FAIL as missing.
+        rc, out = gate("kept_name_missing", [m1], kept=["Keystore2Verify.Database.boot_time_now_clock"])
+        expect_fail("kept_name_missing", rc, out,
+                    ["missing (in kept list, not in env): Keystore2Verify.Database.boot_time_now_clock"])
 
-        # Case 5b: Suppressed child theorem named like a generated auxiliary of a kept
+        # Case 5b: suppressed child theorem named like a generated auxiliary of a proved
         #          declaration (`boot_time_now_clock.proof_37`) -> must FAIL in BOTH the
         #          raw-name axiom gate (printing its full name) AND the `warn.sorry` scan.
         m5b = "Keystore2Verify.SelfTest.SuppressedChildAuxName"
-        m5b_src = (
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "set_option warn.sorry false in\n"
-            "public theorem boot_time_now_clock.proof_37 : False := by sorry\n"
-            "end Keystore2Verify.Database\n"
+        warn_m5b = compile_scratch_module(
+            root, td, m5b,
+            db + proved + "set_option warn.sorry false in\n"
+            "public theorem boot_time_now_clock.proof_37 : False := by sorry\n" + db_end,
         )
-        warn_m5b = compile_scratch_module(root, td, m5b, m5b_src)
         m5b_file = td.joinpath("Keystore2Verify", "SelfTest", "SuppressedChildAuxName.lean")
         ws_m5b, _ = check_warn_sorry_in_files(td, [m5b_file])
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m5b], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
+        rc, out = gate("suppressed_child_proof_37", [m5b])
         details.append(
-            f"  [scratch/suppressed_child_proof_37] rc={rc} ({dt:.2f}s) "
-            f"(compile_warns={warn_m5b.count('sorry')}, warn_sorry_hits={ws_m5b}): {out}"
+            f"  [scratch/suppressed_child_proof_37] compile_warns={warn_m5b.count('sorry')}, "
+            f"warn_sorry_hits={ws_m5b}"
         )
         if (
             rc == 0
@@ -818,44 +916,27 @@ def run_axiom_self_tests(root: Path) -> tuple:
                 f"and warn.sorry at line 4, got rc={rc}, ws={ws_m5b}, out={out}"
             )
 
-        # Case 5c: Ordinary consumer of `boot_time_now_clock.proof_37` -> raw-name axiom gate
-        #          must FAIL reporting BOTH the child and its consumer as extra.
-        m5c = "Keystore2Verify.SelfTest.SuppressedChildConsumer"
-        compile_scratch_module(
-            root, td, m5c,
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "set_option warn.sorry false in\n"
+        # Case 5c: ordinary consumer of the suppressed child -> the raw-name axiom gate must
+        #          FAIL reporting BOTH the child and its consumer.
+        m5c, _ = scratch(
+            "SuppressedChildConsumer",
+            db + proved + "set_option warn.sorry false in\n"
             "public theorem boot_time_now_clock.proof_37 : False := by sorry\n"
-            "public theorem consumer_of_child : False := boot_time_now_clock.proof_37\n"
-            "end Keystore2Verify.Database\n",
+            "public theorem consumer_of_child : False := boot_time_now_clock.proof_37\n" + db_end,
         )
-        rc, out, dt = run_axiom_sorry_check(
-            root, [m5c], ["Keystore2Verify.Database.boot_time_now_clock"], extra_lean_path=td
-        )
-        details.append(f"  [scratch/suppressed_child_consumer] rc={rc} ({dt:.2f}s): {out}")
-        if (
-            rc == 0
-            or "Keystore2Verify.Database.boot_time_now_clock.proof_37" not in out
-            or "Keystore2Verify.Database.consumer_of_child" not in out
-        ):
-            failures.append(
-                f"ax/suppressed_child_consumer: expected FAIL naming both child and consumer, "
-                f"got rc={rc}: {out}"
-            )
+        rc, out = gate("suppressed_child_consumer", [m5c])
+        expect_fail("suppressed_child_consumer", rc, out,
+                    ["Keystore2Verify.Database.boot_time_now_clock.proof_37",
+                     "Keystore2Verify.Database.consumer_of_child"])
 
-        # Case 5d: Suppressed anonymous `example : False := by sorry` -> leaves no constant
-        #          in the `.olean`, so the `warn.sorry` source gate must catch it (printing file
+        # Case 5d: suppressed anonymous `example : False := by sorry` -> leaves no constant in
+        #          the `.olean`, so the `warn.sorry` source gate must catch it (printing file
         #          and line) while comments/strings mentioning `warn.sorry` do NOT false-positive.
         m5d = "Keystore2Verify.SelfTest.SuppressedExample"
-        m5d_src = (
-            "module\nnamespace Keystore2Verify.Database\n"
-            "public theorem boot_time_now_clock : True := by sorry\n"
-            "set_option warn.sorry false in\n"
-            "example : False := by sorry\n"
-            "end Keystore2Verify.Database\n"
+        warn_m5d = compile_scratch_module(
+            root, td, m5d,
+            db + proved + "set_option warn.sorry false in\nexample : False := by sorry\n" + db_end,
         )
-        warn_m5d = compile_scratch_module(root, td, m5d, m5d_src)
         m5d_file = td.joinpath("Keystore2Verify", "SelfTest", "SuppressedExample.lean")
         ws_m5d, _ = check_warn_sorry_in_files(td, [m5d_file])
         ws_split = check_warn_sorry_text(
@@ -895,6 +976,102 @@ def run_axiom_self_tests(root: Path) -> tuple:
                 f"ws_guil={ws_guil}, ws_interp={ws_interp}"
             )
 
+        # Case 7: the axiom walk. A fake extraction module with types, universe-polymorphic
+        #         types, dependent binders, an instance binder and a constant -> must PASS.
+        fake_ext, _ = scratch("FakeExtraction", FAKE_EXTRACTION_OK)
+        rc, out = gate("axiom_walk_ok", [fake_ext])
+        expect_pass("axiom_walk_ok", rc, out,
+                    ["axiom walk passed (8 axioms", "3 types, 5 functions or constants"])
+        rc, out = gate("axiom_walk_count_pin", [fake_ext], scratch_trust(ext_count=9))
+        expect_fail("axiom_walk_count_pin", rc, out, ["found 8 axioms", "expected 9"])
+        rc, out = gate("axiom_walk_count_pin_ok", [fake_ext], scratch_trust(ext_count=8))
+        expect_pass("axiom_walk_count_pin_ok", rc, out, ["axiom walk passed"])
+
+        # A Prop axiom in the extraction module, a function that does not end in `Result _`,
+        # a predicate, and a bare `Prop` -> each must FAIL naming the axiom.
+        for label, ax_src, needle in [
+            ("prop_axiom", "axiom bad_prop : (1 : Nat) = 2\n", "`bad_prop` is a Prop axiom"),
+            ("nat_function", "axiom bad_fn (n : Nat) : Nat\n", "axiom `bad_fn` is neither"),
+            ("predicate", "axiom bad_pred : Nat → Prop\n", "axiom `bad_pred` is neither"),
+            ("bare_prop", "axiom bad_sort : Prop\n", "axiom `bad_sort` is neither"),
+            ("dependent_nat_function", "axiom bad_dep (n : Nat) : Fin n → Nat\n",
+             "axiom `bad_dep` is neither"),
+        ]:
+            mname = "Walk" + "".join(w.capitalize() for w in label.split("_"))
+            mod, _ = scratch(mname, RESULT_PRELUDE + ax_src)
+            rc, out = gate(f"axiom_walk_{label}", [mod], scratch_trust(ext_mod=mod))
+            expect_fail(f"axiom_walk_{label}", rc, out, [needle])
+
+        # An axiom (even of type `Type`) outside the extraction module -> must FAIL.
+        mod_out, _ = scratch("OutsideAxiom", "axiom outside_type : Type\n")
+        rc, out = gate("axiom_outside_extraction", [mod_out])
+        expect_fail("axiom_outside_extraction", rc, out,
+                    ["axiom `outside_type` is declared in Keystore2Verify.SelfTest.OutsideAxiom"])
+
+        # `native_decide` adds an axiom outside the extraction module -> must FAIL.
+        mod_nd, _ = scratch("NativeDecide", "theorem uses_native : (10 : Nat) + 10 = 20 := by native_decide\n")
+        rc, out = gate("axiom_native_decide", [mod_nd])
+        expect_fail("axiom_native_decide", rc, out, ["declared in Keystore2Verify.SelfTest.NativeDecide"])
+
+        # The pinned `bv_decide` axioms: a pinned name in the pinned module passes; the same
+        # name in another module, an unpinned sibling, and a missing pinned name all fail.
+        bv_name = "pinned._native.bv_decide.ax_1_1"
+        mod_bv, _ = scratch("FakeBv", f"axiom {bv_name} : (1 : Nat) = 1\n")
+        rc, out = gate("bv_pinned_ok", [mod_bv], scratch_trust(bv_names=[bv_name]))
+        expect_pass("bv_pinned_ok", rc, out, ["1 pinned bv_decide axioms"])
+        rc, out = gate("bv_pinned_wrong_module", [mod_bv],
+                       scratch_trust(bv_mod="Keystore2Verify.SelfTest.Elsewhere", bv_names=[bv_name]))
+        expect_fail("bv_pinned_wrong_module", rc, out, ["is declared in Keystore2Verify.SelfTest.FakeBv, expected"])
+        rc, out = gate("bv_unpinned", [mod_bv], scratch_trust())
+        expect_fail("bv_unpinned", rc, out, [f"axiom `{bv_name}` is declared in Keystore2Verify.SelfTest.FakeBv"])
+        rc, out = gate("bv_pinned_missing", [m1], scratch_trust(bv_names=[bv_name]))
+        expect_fail("bv_pinned_missing", rc, out, ["pinned bv_decide axioms found []"])
+
+        # Case 8: the open-intent walk.
+        intent_mod = "Keystore2Verify.Specs.OpenIntent.SelfTestGood"
+        compile_scratch_module(root, td, intent_mod, "def good_intent : Prop := ∀ n : Nat, n + 0 = n\n")
+        mod_i, _ = scratch("UnrelatedTheorem", "theorem fine : True := trivial\n")
+        rc, out = gate("intent_clean", [intent_mod, mod_i])
+        expect_pass("intent_clean", rc, out, ["open-intent walk passed (1 declarations"])
+        aux_mod = "Keystore2Verify.Specs.OpenIntent.SelfTestAux"
+        compile_scratch_module(
+            root, td, aux_mod,
+            "def aux_intent : Prop := ((by decide : (2 : Nat) < 3) = (by decide : (2 : Nat) < 3))\n",
+        )
+        rc, out = gate("intent_aux_proof", [aux_mod])
+        expect_pass("intent_aux_proof", rc, out, ["open-intent walk passed"])
+        aux_bad = "Keystore2Verify.Specs.OpenIntent.SelfTestAuxBad"
+        compile_scratch_module(root, td, aux_bad, "theorem sneaky._proof_1 : True := trivial\n")
+        rc, out = gate("intent_aux_bad", [aux_bad])
+        expect_fail("intent_aux_bad", rc, out, ["`sneaky._proof_1`", "must be a safe `def`"])
+        mod_h, _ = scratch(
+            "TakesIntent",
+            f"import {intent_mod}\ntheorem takes_good (h : good_intent) : True := trivial\n",
+        )
+        rc, out = gate("intent_hypothesis", [mod_h])
+        expect_fail("intent_hypothesis", rc, out,
+                    ["`takes_good` (module Keystore2Verify.SelfTest.TakesIntent) mentions the open intent `good_intent`"])
+        mod_a, _ = scratch(
+            "AliasIntent",
+            f"import {intent_mod}\nabbrev Alias : Prop := good_intent\n"
+            "theorem takes_alias (h : Alias) : True := trivial\n",
+        )
+        rc, out = gate("intent_alias", [mod_a])
+        expect_fail("intent_alias", rc, out, ["`Alias` (module Keystore2Verify.SelfTest.AliasIntent) mentions the open intent"])
+        mod_s, _ = scratch("SneakyName", "def sneaky_intent : Prop := True\n")
+        rc, out = gate("intent_outside_module", [mod_s])
+        expect_fail("intent_outside_module", rc, out, ["`sneaky_intent`", "is named `*_intent` but is not in"])
+        for label, src, needle in [
+            ("theorem", "theorem proved_intent : True := trivial\n", "`proved_intent`"),
+            ("not_prop", "def not_prop_intent : Nat := 0\n", "`not_prop_intent`"),
+            ("bad_name", "def plain_name : Prop := True\n", "`plain_name`"),
+            ("axiom", "axiom open_axiom_intent : Prop\n", "`open_axiom_intent`"),
+        ]:
+            mod_b = f"Keystore2Verify.Specs.OpenIntent.SelfTestBad{label.capitalize()}"
+            compile_scratch_module(root, td, mod_b, src)
+            rc, out = gate(f"intent_bad_{label}", [mod_b])
+            expect_fail(f"intent_bad_{label}", rc, out, [needle, "must be"] if label != "axiom" else [needle])
+
         # Case 6: Full built package negative tests (when built `.olean`s exist).
         built_marker = root / ".lake/build/lib/lean/Keystore2Verify/Proofs/Database/BootTime.olean"
         if built_marker.is_file():
@@ -925,28 +1102,39 @@ def run_axiom_self_tests(root: Path) -> tuple:
                     f"ax/pkg_extra_public_module: expected FAIL naming extra_after_kept, got rc={rc}: {out}"
                 )
 
-            # 6b. Real package with one name removed from the 11-name kept list -> must FAIL.
-            removed = KEPT_SORRY_RAW_NAMES[0]
-            rc, out, dt = run_axiom_sorry_check(
-                root, all_mods, KEPT_SORRY_RAW_NAMES[1:]
-            )
-            details.append(f"  [pkg/kept_list_minus_one] rc={rc} ({dt:.2f}s): {out}")
-            if rc == 0 or removed not in out:
+            # 6b. Real package with the extraction count off by one and one pinned `bv_decide`
+            #     axiom unpinned -> must FAIL naming both.
+            bad = real_trust()
+            bad["ext_count"] = EXTRACTION_AXIOM_COUNT - 1
+            bad["bv_names"] = bad["bv_names"][1:]
+            rc, out, dt = run_axiom_sorry_check(root, all_mods, KEPT_SORRY_RAW_NAMES, trust=bad)
+            details.append(f"  [pkg/trust_pins_mutated] rc={rc} ({dt:.2f}s): {out}")
+            if (
+                rc == 0
+                or f"expected {EXTRACTION_AXIOM_COUNT - 1}" not in out
+                or f"axiom `{BV_DECIDE_AXIOMS[0]}` is declared in {BV_DECIDE_MODULE}" not in out
+            ):
                 failures.append(
-                    f"ax/pkg_kept_list_minus_one: expected FAIL naming `{removed}`, got rc={rc}: {out}"
+                    f"ax/pkg_trust_pins_mutated: expected FAIL on the count and the unpinned "
+                    f"bv_decide axiom, got rc={rc}: {out}"
                 )
 
-            # 6c. Real package `warn.sorry` source scan -> must PASS (0 hits).
+            # 6c. Real package `warn.sorry` source scan and open-intent source scan -> must
+            #     PASS (0 hits).
             ws_pkg, ws_count = check_warn_sorry_in_files(root)
             details.append(f"  [pkg/warn_sorry_clean] checked={ws_count}, hits={len(ws_pkg)}")
             if ws_pkg:
                 failures.append(f"ax/pkg_warn_sorry_clean: unexpected warn.sorry hits: {ws_pkg}")
+            in_pkg, in_count = check_intent_in_files(root)
+            details.append(f"  [pkg/intent_source_clean] checked={in_count}, hits={len(in_pkg)}")
+            if in_pkg:
+                failures.append(f"ax/pkg_intent_source_clean: unexpected intent uses: {in_pkg}")
 
     return failures, details
 
 
 if mode == "self-test":
-    log_failures = run_log_self_tests()
+    log_failures, log_cases = run_log_self_tests()
     ax_failures, ax_details = run_axiom_self_tests(repo_root)
     print("Compiled axiom-gate self-test results:")
     for line in ax_details:
@@ -959,7 +1147,7 @@ if mode == "self-test":
         sys.exit(1)
     print(
         f"[OK] check-lint.sh self-test passed "
-        f"(27 log-gate cases + {len(ax_details)} compiled axiom-gate cases)."
+        f"({len(log_cases)} log-gate and source-gate cases + {len(ax_details)} compiled gate cases)."
     )
     sys.exit(0)
 
@@ -978,12 +1166,27 @@ if mode == "axiom-check":
         f"[OK] warn.sorry source check passed "
         f"(checked {ws_checked} hand-written Keystore2Verify files; 0 hits)"
     )
+    in_violations, in_checked = check_intent_in_files(repo_root)
+    if in_violations:
+        print(
+            f"[FAIL] open-intent source check found {len(in_violations)} violation(s) "
+            f"across {in_checked} hand-written Keystore2Verify files:",
+            file=sys.stderr,
+        )
+        for v in in_violations:
+            print(f"  - {v}", file=sys.stderr)
+        sys.exit(1)
+    print(
+        f"[OK] open-intent source check passed "
+        f"(checked {in_checked} hand-written Keystore2Verify files; no use outside Specs/OpenIntent/ "
+        f"except `example : <name>_intent = ...` recalls and their guards)"
+    )
     mods = discover_handwritten_modules(repo_root)
     rc, out, elapsed = run_axiom_sorry_check(repo_root, mods, KEPT_SORRY_RAW_NAMES)
     if out:
         stream = sys.stdout if rc == 0 else sys.stderr
         print(out, file=stream)
-    print(f"sorryAx axiom gate wall time: {elapsed:.2f}s (modules={len(mods)})")
+    print(f"sorryAx, axiom and open-intent walks wall time: {elapsed:.2f}s (modules={len(mods)})")
     sys.exit(rc)
 
 log_text = log_path.read_text(encoding="utf-8", errors="replace")

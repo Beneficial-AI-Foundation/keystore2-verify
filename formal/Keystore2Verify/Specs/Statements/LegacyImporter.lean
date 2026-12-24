@@ -133,14 +133,19 @@ open augment_legacy_characteristics_file_with_key_characteristics.closure.Insts
 
 recall augment_legacy_characteristics_file_with_key_characteristics_spec
     (eqv : key_parameter.KeyParameterValue → key_parameter.KeyParameterValue → Bool)
-    (heq : ∀ a b, valueEqInst.eq a b = ok (eqv a b))
     (hany : CoreSliceIterAnySpec
       (augClosure (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter)))
     (from_km legacy : alloc.vec.Vec key_parameter.KeyParameter)
-    (sz : Std.Usize) (hsz : core.mem.size_of key_parameter.KeyParameter = ok sz)
-    (hpos : 0 < sz.val)
-    (hcap : max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
-      Std.Isize.max) :
+    (heq : ∀ (j : Nat) (hj : j < legacy.val.length),
+      ∀ y ∈ augmentList eqv from_km.val (legacy.val.take j),
+        valueEqInst.eq y.value legacy.val[j].value = ok (eqv y.value legacy.val[j].value))
+    (hcap :
+      from_km.val.length < (augmentList eqv from_km.val legacy.val).length →
+        ∃ sz : Std.Usize,
+          core.mem.size_of key_parameter.KeyParameter = ok sz ∧
+          0 < sz.val ∧
+          max 4 (2 * (augmentList eqv from_km.val legacy.val).length) * sz.val ≤
+            Std.Isize.max) :
     augment_legacy_characteristics_file_with_key_characteristics
         (core.iter.traits.collect.IntoIteratorVec key_parameter.KeyParameter) from_km legacy
       ⦃ (result : alloc.vec.Vec key_parameter.KeyParameter) =>

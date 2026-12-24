@@ -100,7 +100,7 @@ theorem find_auth_token_closure_search {F : Type}
       ∀ x, o = some x → x ∈ tokens pd ∧ hfn.call p x = ok true ∧
         ∀ y ∈ tokens pd, hfn.call p y = ok true →
           y.time_received.val ≤ x.time_received.val := by
-  have ⟨htot_find, hspec_find⟩ := hfind F hfn hp
+  have ⟨htot_find, hspec_find, _⟩ := hfind F hfn hp
   obtain ⟨o, ho⟩ := htot_find pd p htot
   refine ⟨o, ?_, hspec_find pd p o ho⟩
   open enforcements.Enforcements.find_auth_token.closure.Insts in
@@ -252,7 +252,7 @@ theorem find_auth_token_spec {F : Type}
   unfold database.KeystoreDB.find_auth_token_entry
   step with Keystore2Verify.SpecStyle.spec_of_ok hpd rfl as ⟨pd', hpd'⟩
   subst hpd'
-  have ⟨htot_find, hspec_find⟩ := hfind F hfn hp
+  have ⟨htot_find, hspec_find, _⟩ := hfind F hfn hp
   obtain ⟨o, ho⟩ := htot_find pd p htot
   exact Keystore2Verify.SpecStyle.spec_of_ok ho (hspec_find pd p o ho)
 

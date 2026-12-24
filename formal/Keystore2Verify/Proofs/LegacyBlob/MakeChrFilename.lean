@@ -32,12 +32,6 @@ private lemma pathPush_len (base s : List Std.U8) : s.length ≤ (pathPush base 
   split_ifs <;> simp
   omega
 
-private lemma pathPush_len' (base s : List Std.U8) (h : s.head? ≠ some 47#u8) :
-    base.length ≤ (pathPush base s).length := by
-  unfold pathPush
-  simp only [h, ↓reduceIte]
-  split_ifs <;> simp
-
 private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
   rcases System.Platform.numBits_eq with h | h <;>
     simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
@@ -84,10 +78,6 @@ theorem make_chr_filename_spec (pview : std.path.Path → List Std.U8)
     make_chr_filename self uid al pre ⦃ (result : std.path.PathBuf) =>
       view result = chrFileBytes (view self.path) user uid pre.val al.val ⦄ := by
   have hsz := hszM
-  have hs : (utf8Bytes ("." ++ Keystore2Verify.ExternalsMore.decimal uid.val ++ "_chr_") ++
-      encodeAlias (pre.val ++ utf8Bytes "_" ++ al.val)).head? ≠ some 47#u8 := by
-    rw [String.append_assoc]
-    exact dot_head _ _
   have hlenD : (Keystore2Verify.ExternalsMore.utf8Bytes
       (Keystore2Verify.ExternalsMore.decimal uid.val)).length ≤
       (chrFileBytes (view self.path) user uid pre.val al.val).length := by
@@ -105,10 +95,6 @@ theorem make_chr_filename_spec (pview : std.path.Path → List Std.U8)
       (congrArg List.length (utf8Bytes_append' _ _)).trans List.length_append
     simp only [List.length_append] at this
     unfold chrFileBytes
-    omega
-  have hlenU : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max := by
-    have := pathPush_len' (userDirBytes (view self.path) user) _ hs
-    unfold chrFileBytes at hlen
     omega
   have hlenE : (encodeAlias (pre.val ++ utf8Bytes "_" ++ al.val)).length ≤
       (chrFileBytes (view self.path) user uid pre.val al.val).length := by
@@ -148,7 +134,7 @@ theorem make_chr_filename_spec (pview : std.path.Path → List Std.U8)
   step with henc_spec s (by rw [hsv']; omega) as ⟨enc, hencv⟩
   have hencv' : Keystore2Verify.ExternalsMore.utf8Bytes enc =
       encodeAlias (pre.val ++ utf8Bytes "_" ++ al.val) := hencv.trans (by rw [hsv'])
-  step with make_user_path_name_spec pview view hps self user hlenU as ⟨path, hvpath⟩
+  step with make_user_path_name_spec pview view hps self user as ⟨path, hvpath⟩
   step as ⟨nm, hnm⟩
   subst nm
   step as ⟨s1, hs1⟩

@@ -136,8 +136,11 @@ IMPLIED_GUARDS = (
     # round_logarithmic calls 10u64.pow(val.ilog10() + 1) for val above the threshold
     # (metrics_store.rs:777-781); for 10^19 ≤ val, U64Ilog10Spec gives the exponent 20, and
     # 2^64 ≤ 10^20 selects the overflow branch of U64PowSpec.
+    # The bound is written in both directions: `10 ^ 19 ≤ v.val` and `v.val ≥ 10 ^ 19`.
     ("Keystore2Verify.MetricsStore.U64PowSpec", "core.num.U64.pow",
      ("Keystore2Verify.MetricsStore.U64Ilog10Spec", "?t.val < ?v.val", "10 ^ 19 ≤ ?v.val")),
+    ("Keystore2Verify.MetricsStore.U64PowSpec", "core.num.U64.pow",
+     ("Keystore2Verify.MetricsStore.U64Ilog10Spec", "?t.val < ?v.val", "?v.val ≥ 10 ^ 19")),
     # The contract constrains a closure only under EntryDecryptClosure for the same root, detail
     # and walks.  The entry path is the path of the read (PathSpecs for the contract's path view)
     # in the contract's file, and CallbackArgs holds only for the encrypted values, so a failing
@@ -1070,7 +1073,7 @@ def self_test():
                 "rusqlite.row.Row.get": {"sql_field_get_invalid_type_panics", "sql_field_get_conversion_fails"},
                 "database.KeystoreDB.with_transaction": {"store_new_key_transaction_fails",
                                                          "store_new_certificate_transaction_fails"},
-                "core.num.U64.pow": {"round_logarithmic_high_bucket"},
+                "core.num.U64.pow": {"round_logarithmic_high_bucket_overflows"},
                 "legacy_blob.LegacyBlobLoader.read_generic_blob_decrypt_with":
                     {"read_legacy_keystore_entry_decrypt_fails"}}
     real, real_self = scan()
@@ -1196,9 +1199,13 @@ def self_test():
           f"    (val no_round_threshold : Std.U64) {gt}{hv} :\n    g = ok 0"
           for n, il, gt, hv in (
               ("pow_high", ilog, above, "(hval : 10 ^ 19 ≤ val.val)"),
+              ("pow_high_ge", ilog, above, "(hval : val.val ≥ 10 ^ 19)"),
               ("pow_low", ilog, above, "(hval : val.val < 10 ^ 19)"),
+              ("pow_low_ge", ilog, above, "(hval : val.val ≥ 10 ^ 18)"),
               ("pow_no_threshold", ilog, "", "(hval : 10 ^ 19 ≤ val.val)"),
-              ("pow_no_ilog", "", above, "(hval : 10 ^ 19 ≤ val.val)"))),
+              ("pow_no_threshold_ge", ilog, "", "(hval : val.val ≥ 10 ^ 19)"),
+              ("pow_no_ilog", "", above, "(hval : 10 ^ 19 ≤ val.val)"),
+              ("pow_no_ilog_ge", "", above, "(hval : val.val ≥ 10 ^ 19)"))),
         "end Keystore2Verify.SelfTest", ""])
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "SelfTest.lean"
@@ -1210,7 +1217,7 @@ def self_test():
     assert {"tls_some", "row_utf8"} <= {s["statement"] for s in syn_self}
     keyed = by_instance(syn, classes)
     perm_key = "keystore2_selinux.check_permission[permission.{}.Insts.Keystore2_selinuxClassPermission]"
-    assert attributed("core.num.U64.pow") == {"pow_high"}
+    assert attributed("core.num.U64.pow") == {"pow_high", "pow_high_ge"}
     for stmt, key, status in (("perm_key", perm_key.format("KeyPerm"), 1),
                               ("perm_keystore", perm_key.format("KeystorePerm"), 1),
                               ("perm_any", "keystore2_selinux.check_permission", 0),

@@ -310,44 +310,6 @@ and the result that the AIDL method intends (`get_app_uids_affected_by_sid_ok`
 and `get_app_uids_closure_ok`, open). The closure discards the database that the query returns and
 the write-back of its `RefCell` borrow (a dropped write, idealisation I2). -/
 
-/-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
-dropped write: the closure discards database write-back (I2).
-conditional: a successful list contains each client app that continuously owns a live SID-bound
-key with stable domain and namespace. Keys may rotate. Every returned app owned such a bound key at
-some instant during the call. The result has no duplicates. The app belongs to the requested user
-and excludes the keystore daemon. The call history includes the legacy store (I3).
-open: verification of this intended behaviour is incomplete
-The separate database-result statement characterizes enumeration and per-key reads
-(database.rs:3067-3118). The source also omits legacy keys and ignores failed parameter reads.
-A genuine legacy binding counts on success even while the user is locked. When eligibility
-cannot be determined, the call may return an error (legacy_importer.rs:609-627).
-Hypotheses: the cell and borrow identify the database used during the successful call.
-One read supplies the history of the database and legacy store for that invocation.
-Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
-security_level.rs:696-701, 829-834).
-Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
-theorem get_app_uids_affected_by_sid_ok
-    (cell : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB) →
-      Option (core.cell.RefCell database.KeystoreDB))
-    (hwith : DbWithSpec cell)
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
-    (hperm : utils.check_get_app_uids_affected_by_sid_permissions = ok (.Ok ()))
-    (lk : std.thread.local.LocalKey (core.cell.RefCell database.KeystoreDB))
-    (c : core.cell.RefCell database.KeystoreDB)
-    (hdb : globals.DB = ok lk) (hcell : cell lk = some c)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (history : SidCallInterval)
-    (hread : sidCallHistory .service c kd user sid = history)
-    (uids : alloc.vec.Vec utils.AppUid) (hsuccess : getAppUids user sid = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .service history user sid uids.val := by
-  sorry
-
 /-- conditional: if the permission check passes and the access to the thread's database panics
 (`cell lk = none`: its initialiser panics because the database cannot be opened or cleaned up,
 globals.rs:68-91), `get_app_uids_affected_by_sid` panics, before the query. Hypotheses: the
@@ -405,38 +367,5 @@ theorem get_app_uids_affected_by_sid_closure_fails (walks : anyhow.Error → Pro
   unfold getAppUids
   simp [hperm, ha, hs, core.hint.must_use, hctx, core.result.Result.Insts.CoreOpsTry.branch,
     hdb, hw, hcl]
-
-/-- boundary(RefMut::deref_mut): the borrow identifies the database used by the query.
-dropped write: the closure discards database write-back (I2).
-conditional: a successful list contains each client app that continuously owns a live SID-bound
-key with stable domain and namespace. Keys may rotate. Every returned app owned such a bound key at
-some instant during the call. The result has no duplicates. The app belongs to the requested user
-and excludes the keystore daemon. The call history includes the legacy store (I3).
-open: verification of this intended behaviour is incomplete
-The separate database-result statement characterizes enumeration and per-key reads
-(database.rs:3067-3118). The source also omits legacy keys and ignores failed parameter reads.
-A genuine legacy binding counts on success even while the user is locked. When eligibility
-cannot be determined, the call may return an error (legacy_importer.rs:609-627).
-Hypotheses: the cell and borrow identify the database used during the successful call.
-One read supplies the history of the database and legacy store for that invocation.
-Domain: nonnegative APP namespaces, derived from the caller UID (utils.rs:87-89,
-security_level.rs:696-701, 829-834).
-Intent: IKeystoreMaintenance.aidl:122-138 and maintenance.rs:147-157, 391-401. -/
-theorem get_app_uids_closure_ok
-    (user : utils.AndroidUserId) (sid : utils.SecureUserId)
-    (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (history : SidCallInterval)
-    (hread : sidCallHistory .closure c kd user sid = history)
-    (uids : alloc.vec.Vec utils.AppUid)
-    (hsuccess : uidsClosure.call_once (user, sid) c = ok (.Ok uids)) :
-    uids.val.Nodup ∧ AffectedApp .closure history user sid uids.val := by
-  sorry
 
 end Keystore2Verify.Maintenance

@@ -88,63 +88,6 @@ theorem after_finish_closure_borrow_panics (key_id : Std.I64)
   open enforcements.AuthInfo.after_finish.closure.Insts in
   simp [CoreOpsFunctionFnOnceTupleShared1RefCellKeystoreDBResultTupleError.call_once, hb]
 
-/-- boundary(KeystoreDB::check_and_update_key_usage_count): the result of a committed use
-reflects unsigned consumption of one unit of the KeyMint allowance on the database returned by the
-transaction, together with last-use key removal and GC notification, without imposing the signed
-SQL update rule. The hypothesis `hobs : run = usageCountObservation` binds `run` to the actual
-input and returned database independently of the signed SQL update rule.
-Intent: database.rs:2299-2302, Tag.aidl:61, database/tests.rs:736.
-open: verification of this intended behaviour is incomplete
--/
-theorem usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
-    (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
-    (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit)
-    (domain : UsageStore stock tables db)
-    (observed : run.first db key = .committed input)
-    (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
-    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key) := by
-  sorry
-
-/-- **Spec theorem for
-`keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{impl
-core::ops::function::FnOnce<(&'_1 core::cell::RefCell<keystore2::database::KeystoreDB>,),
-core::result::Result<(), anyhow::Error>> for
-keystore2::enforcements::{keystore2::enforcements::AuthInfo}::after_finish::{closure}<'_0>}::
-call_once`**
-
-boundary(RefMut::deref_mut): the guard supplies the database for the successful use.
-dropped write: the transaction returns the updated database. The translation discards the guard's
-write-back into the borrowed `RefCell`, so the postcondition observes that returned database.
-The returned database records coherent unsigned consumption of one unit of the key's usage allowance
-without imposing the signed SQL update rule; `hobs : run = usageCountObservation` binds `run` to
-the actual input and returned database independently of the signed SQL update rule.
-The final use also removes the key and signals an installed collector after deletion.
-Intent: enforcements.rs:316-329, database.rs:2299-2302, database/tests.rs:736.
-open: verification of this intended behaviour is incomplete
--/
-theorem after_finish_closure_used (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
-    (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
-    (stock tables : rusqlite.Connection → Prop)
-    (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
-    (rm : core.cell.RefMut database.KeystoreDB)
-    (back : core.cell.RefMut database.KeystoreDB → Unit)
-    (kd : database.KeystoreDB)
-    (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
-    (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (input : UsageCountCommit) (standard : UsageStore stock tables kd)
-    (hrun : run.first kd key_id = .committed input) :
-    afterFinishOnce.call_once key_id c ⦃ (result : core.result.Result Unit anyhow.Error) =>
-      result = .Ok () ∧
-      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄ := by
-  sorry
-
 /-- boundary(RefMut::deref_mut): the statement pins the database `kd` behind the borrow of the
 thread's database cell (one access).
 dropped write: if `check_and_update_key_usage_count` fails with `er` on the database `kd` behind

@@ -17,9 +17,9 @@ import Keystore2Verify.Proofs.Lemmas.StepAdapters
 patch `05`), passes it to `query_row` with no parameters and the row reader of column 0, and adds a
 context to an error. `name` holds the text `pname`, and `sv` is the query text `pragmaSql pname`.
 The statements observe what SQLite gives for the query through `foundU` (one read; `some` of the
-outcome, as the work of `query_row` outside the row reader returns), at the names and types that
-keystore2 reads (`PragmaRead`), and the column of the row through `cell` and `vref`. The value of a
-PRAGMA is SQLite state that the model does not represent.
+outcome, as the work of `query_row` outside the row reader returns), at any `FromSql` type `T` and
+PRAGMA name, and the column of the row through `cell` and `vref`. The value of a PRAGMA (and any
+SQLite post-state of a mutating PRAGMA) is SQLite state that the model does not represent.
 
 Source: "keystore2/src/database.rs"
 -/
@@ -135,9 +135,8 @@ cause of `x` (`rootSql x`). If the query gives no row, the result is an `Err e` 
 of class `other` (`QueryReturnedNoRows`, which has no source). If SQLite gives an error `x` before a
 row is read (the text does not prepare, or the first step fails), the result is an `Err e` whose
 root cause is the root cause of `x`.
-Hypotheses: the PRAGMA is one that keystore2 reads at `T` (`PragmaRead`: `i32` for `auto_vacuum`,
-`journal_size_limit`, `synchronous`, `schema_version` and `user_version`, `String` for
-`journal_mode`); `to_owned` and `push_str` build the text (`StrToOwnedSpec`, `StringPushStrSpec`)
+Hypotheses: `to_owned` and `push_str` build `PRAGMA persistent.<pname>` for any `pname : String`
+and `FromSql` instance `inst` (`StrToOwnedSpec`, `StringPushStrSpec`)
 and `deref` views it (`StringDerefSpec`); `format` of the context message does not panic;
 `QueryRowSpec`, and the connection of `self` is one of keystore2 (`KeystoreConn stock`); the work of
 `query_row` outside the row reader returns (`foundU` is not `none`); the `context` assumption for a
@@ -157,12 +156,11 @@ Intent: the callers in maintenance.rs:483-497 print "unknown value" when the rea
 database.rs:3129 adds the context "failed to read pragma". -/
 @[step]
 theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
-    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T) (names : List String)
+    (root : anyhow.Error → ErrRoot) {T : Type} (inst : FromSqlTrait T)
     (self : database.KeystoreDB) («name» : Str) (pname : String) (sv : Str)
     (stock : rusqlite.Connection → Prop)
     (foundS : rusqlite.Connection → Str → SqlParams → Option RowOutcome)
     (foundU : rusqlite.Connection → Str → Option RowOutcome) (noRows : rusqlite.error.Error)
-    (hread : PragmaRead inst names) (hpn : pname ∈ names)
     (hto : StrToOwnedSpec) (hpush : StringPushStrSpec) (hsd : ExternalsMore.StringDerefSpec)
     (hfmt : AllocFmtFormatSpec)
     (hnm : ExternalsMore.utf8Bytes pname = «name».val)
@@ -201,13 +199,8 @@ theorem pragma_spec (rootSql : rusqlite.error.Error → ErrRoot)
       (∀ row, foundU self.conn sv = some (.row row) → query = read.call_once () row) ∧
       (∀ x, foundU self.conn sv = some (.failed x) → query = ok (.Err x)) ∧
       (foundU self.conn sv = some .noRow → query = ok (.Err noRows)) := by
-    cases hread with
-    | i32 =>
-      have hh := hq.2.2.2.1 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
-      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
-    | string =>
-      have hh := hq.2.2.2.2 self.conn sv () () ⟨hconn, pname, hpn, hsv⟩
-      exact ⟨hh.1, hh.2.1 .captureless, hh.2.2 .captureless⟩
+    have hh := hq.2.2.2 inst self.conn sv () () ⟨hconn, pname, hsv⟩
+    exact ⟨hh.1, hh.2.1 .captureless, hh.2.2.1 .captureless⟩
   have hr :
       ∃ r, query = ok r ∧ match r with
         | .Ok v => ∃ row, foundU self.conn sv = some (.row row) ∧ read.call_once () row = ok (.Ok v)

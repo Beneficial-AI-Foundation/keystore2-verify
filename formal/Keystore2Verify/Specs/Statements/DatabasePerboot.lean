@@ -162,7 +162,9 @@ recall default_spec
     (hrw : ExternalsMore.RwLockDefaultSpec task tokens elems)
     (hseed : ExternalsMore.HasherSeeded) :
     «default» ⦃ (result : PerbootDB) =>
-      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ∧
+        (∃ g, RwLock.read rl = ok (.Ok g)) ∧
+        (∃ g, RwLock.write rl = ok (.Ok g)) ⦄
 
 /-- info: 'keystore2.database.perboot.PerbootDB.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
@@ -170,11 +172,16 @@ recall default_spec
  async_task.AsyncTaskState,
  alloc.sync.Arc,
  std.hash.random.RandomState,
+ std.sync.poison.PoisonError,
  std.collections.hash.set.HashSet,
  std.sync.poison.condvar.Condvar,
  std.sync.poison.mutex.Mutex,
  RwLock,
+ RwLockReadGuard,
+ RwLockWriteGuard,
  core.option.Option.Insts.CoreDefaultDefault.default,
+ RwLock.read,
+ RwLock.write,
  std.hash.random.RandomState.Insts.CoreDefaultDefault.default,
  std.collections.hash.set.HashSetTSGlobal.Insts.CoreDefaultDefault.default,
  RwLock.Insts.CoreDefaultDefault.default] -/
@@ -255,7 +262,9 @@ recall new_spec
     (hrw : Keystore2Verify.ExternalsMore.RwLockDefaultSpec task tokens elems)
     (hseed : Keystore2Verify.ExternalsMore.HasherSeeded) :
     new ⦃ (result : PerbootDB) =>
-      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ⦄
+      ∃ rl, result = { auth_tokens := rl } ∧ elems (tokens rl) = [] ∧
+        (∃ g, RwLock.read rl = ok (ROk g)) ∧
+        (∃ g, RwLock.write rl = ok (ROk g)) ⦄
 
 /-- info: 'keystore2.database.perboot.PerbootDB.new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -263,11 +272,16 @@ recall new_spec
  async_task.AsyncTaskState,
  alloc.sync.Arc,
  std.hash.random.RandomState,
+ std.sync.poison.PoisonError,
  HashSet,
  std.sync.poison.condvar.Condvar,
  std.sync.poison.mutex.Mutex,
  RwLock,
+ RwLockReadGuard,
+ RwLockWriteGuard,
  core.option.Option.Insts.CoreDefaultDefault.default,
+ RwLock.read,
+ RwLock.write,
  CoreDefaultDefault.default,
  HashSetTSGlobal.Insts.CoreDefaultDefault.default,
  RwLock.Insts.CoreDefaultDefault.default] -/

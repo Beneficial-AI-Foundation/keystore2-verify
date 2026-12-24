@@ -1202,6 +1202,30 @@ def BlobBytesRead {Err : Type} (_h64 : System.Platform.numBits = 64) (zconv : ZV
   (BlobCorrupted bs → ∀ rc, VALUE_CORRUPTED = ok rc →
     ∃ e, r = ok (.Err e) ∧ root e = ErrRoot.ks (error.Error.Rc rc) ∧ walks e)
 
+/-- The forward clauses of `ReadGenericBlobAssumption`, without the return converse: for every
+path `p`, an absent file (`file (pview p) = some .absent`) gives `Ok None`, a file that cannot be
+opened or read gives an error of class `other` whose cause chain can be walked, and a file with the
+bytes `bs` gives the outcome `BlobBytesRead` on `bs`. It says nothing about a path with
+`file (pview p) = none`. Arguments as in `ReadGenericBlobAssumption`. -/
+def ReadGenericBlobForwardAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
+    (walks : Err → Prop)
+    (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
+  ∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
+    (file (pview p) = some .failed →
+      ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
+    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))
+
+/-- The forward-only clauses `ReadGenericBlobForwardAssumption` at the function
+`LegacyBlobLoader::read_generic_blob`, without the return converse of `ReadGenericBlobContract`. -/
+def ReadGenericBlobForwardContract (h64 : System.Platform.numBits = 64)
+    (pview : std.path.Path → List Std.U8)
+    (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) : Prop :=
+  ReadGenericBlobForwardAssumption h64 pview file zconv root walks
+    legacy_blob.LegacyBlobLoader.read_generic_blob
+
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob`
 (legacy_blob.rs:778-788), over the observation `pview` of the bytes of a path, the partial
 observation `file` of the file at a path (by its bytes), the observation `zconv` of the conversion
@@ -1211,8 +1235,10 @@ final `File::open`, after the retries on `Interrupted`, idealisation I4), the ca
 an absent file gives `Ok None`; a file that cannot be opened or read gives an error of class
 `other` (an `io::Error` from the OS, with a context) whose cause chain can be walked; a file with
 the bytes `bs` gives the outcome `BlobBytesRead` of `new_from_stream` on `bs`, with a context added
-to an error. Nothing is stated for a path whose opening or reading has no outcome (`file` gives
-`none`, I7).
+to an error. Conversely, `read_generic_blob` opens and reads `p` before returning
+(legacy_blob.rs:778-788), so a path whose opening or reading has no outcome (`file` gives `none`,
+idealisation I7) never returns: every returning call `rgb p = ok y` has `file (pview p) = some fr`
+for some `fr`.
 Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the header layout at
 268-279) and `read_generic_blob` (778-788: `NotFound` gives `Ok(None)`); the tests
 `read_golden_key_blob_test`, `read_golden_key_blob_too_short_test` and `test_legacy_blobs`
@@ -1220,17 +1246,15 @@ Intent: the code and comments of `new_from_stream` (legacy_blob.rs:366-471, the 
 `Decrypted` of its value, 255-262), whose files are the vectors of
 legacy_blob/test_utils/legacy_blob_test_vectors.rs.
 Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return (`file` gives
-`some`), the final outcome of `File::open`; call sites: legacy_blob.rs:698
+`some`) and runs that return, the final outcome of `File::open`; call sites: legacy_blob.rs:698
 (`read_characteristics_file`), 1316 (`load_super_key`) (through `ReadGenericBlobContract`). -/
 def ReadGenericBlobAssumption {Err : Type} (h64 : System.Platform.numBits = 64)
     (pview : std.path.Path → List Std.U8)
     (file : List Std.U8 → Option FileRead) (zconv : ZVecConv) (root : Err → ErrRoot)
     (walks : Err → Prop)
     (rgb : std.path.Path → Result (core.result.Result (Option legacy_blob.Blob) Err)) : Prop :=
-  ∀ p, (file (pview p) = some .absent → rgb p = ok (.Ok none)) ∧
-    (file (pview p) = some .failed →
-      ∃ e, rgb p = ok (.Err e) ∧ root e = ErrRoot.other ∧ walks e) ∧
-    (∀ bs, file (pview p) = some (.bytes bs) → BlobBytesRead h64 zconv root walks bs (rgb p))
+  ReadGenericBlobForwardAssumption h64 pview file zconv root walks rgb ∧
+  (∀ p y, rgb p = ok y → ∃ fr, file (pview p) = some fr)
 
 /-- Unproved assumption about keystore2 code: `LegacyBlobLoader::read_generic_blob` (record
 `ks2-ext-legacy-blob-legacyblobloader-read-generic-blob`), the contract
@@ -1306,8 +1330,10 @@ observes that dropping the closure value `f` returns: the translation runs no de
 (idealisation I1), and a closure that owns a value whose drop panics (a `KeyIdGuard` when the key
 id lock is poisoned, database.rs:629-635) panics when it is dropped. `file` observes the outcome of
 the final `File::open`, after the retries that `with_retry_interrupted` makes on `Interrupted`
-(legacy_blob.rs:1084-1096; idealisation I4); nothing is stated for a path whose opening or reading
-has no outcome (`file` gives `none`, I7). For a path `p` and a closure `f`:
+(legacy_blob.rs:1084-1096; idealisation I4). Conversely, `read_generic_blob_decrypt_with` opens
+and reads `p` before returning (legacy_blob.rs:790-803), so a path whose opening or reading has no
+outcome (`file` gives `none`, idealisation I7) never returns: every returning call `rgbd p f = ok y`
+has `file (pview p) = some fr` for some `fr`. For a path `p` and a closure `f`:
 * when the closure is not called (the file is absent or unreadable, its header is bad, or its
   value is `Generic`, `Characteristics`, `EncryptedCharacteristics` or `CharacteristicsCache`,
   which are returned as they are read), it is dropped unused, which is stated only for a closure
@@ -1328,7 +1354,8 @@ is only called if the to-be-read blob is encrypted", and the arguments of the ca
 (485-511), and the tests `read_golden_key_blob_test` (legacy_blob/tests.rs:80-102: a callback that
 must not be called) and `read_aes_gcm_encrypted_key_blob_test` (105-135: the arguments of the
 callback for an `Encrypted` blob, and its plaintext as `Decrypted`).
-Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return, closures
+Domain: the 64-bit AArch64 extraction target, paths whose opening and reading return and runs that
+return, closures
 whose drop returns (`drops`) where the closure is dropped unused, closure errors whose cause chain
 can be walked, the final outcome of `File::open`; call sites: legacy_blob.rs:820
 (`read_legacy_keystore_entry`, through `ReadGenericBlobDecryptWithContract`). -/
@@ -1341,7 +1368,7 @@ def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.
     (drops : F → Prop) (zconv : ZVecConv) (called : std.path.Path → F → Bool)
     (rgbd : std.path.Path → F → Result (core.result.Result (Option legacy_blob.Blob) Err)) :
     Prop :=
-  ∀ p f,
+  (∀ p f,
     (∀ observed, file (pview p) = some observed → (called p f = true ↔
       match observed with
       | .bytes bs => BlobHeaderOk bs ∧ ∃ v a, BlobValueOf bs v ∧ CallbackArgs v a
@@ -1380,7 +1407,8 @@ def ReadGenericBlobDecryptWithAssumption {F Err : Type} (_h64 : System.Platform.
       called p f = true ∧ DecryptOutcome root detail walks
         (inst.call_once f (alloc.vec.Vec.deref d, alloc.vec.Vec.deref iv, alloc.vec.Vec.deref tag,
           some (alloc.vec.Vec.deref salt), some n))
-        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f))
+        (bs.getD 2 0#u8) (fun z _ v => v = .Decrypted z) some (rgbd p f))) ∧
+  (∀ p f y, rgbd p f = ok y → ∃ fr, file (pview p) = some fr)
 
 /-- The error `x` is the one that the decryption closure of `import_one_legacy_entry` returns when
 the user has no super key: `Err(Error::sys()).context("No key found for user. Device may be
@@ -2155,23 +2183,39 @@ def LegacySuperKeyWrongBlob (zconv : ZVecConv) (bs : List Std.U8) : Prop :=
 /-- For a super key blob `bs`, the calls of the encrypted or of the plain path return. -/
 def LegacySuperKeyLoadContract (root : anyhow.Error → ErrRoot)
     (kdf : List Std.U8 → List Std.U8 → Nat → List Std.U8) (pw : keystore2_crypto.Password)
-    (data salt : alloc.vec.Vec Std.U8) (n : Std.Usize) (bs : List Std.U8) : Prop :=
+    (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize) (bs : List Std.U8) : Prop :=
   (Nat.testBit (blobByte bs 2) 0 = true →
     CryptoCtxSpec root keystore2_crypto.zvec.ZVec ∧ DeriveKeyPbkdf2Spec kdf ∧
-      ∃ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (Aeneas.Std.alloc.vec.Vec.deref salt) n =
-        ok (.Err e)) ∧
+      ∃ r_der, keystore2_crypto.Password.derive_key_pbkdf2 pw
+          (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok r_der ∧
+        ∀ key, r_der = .Ok key → ∀ ks, zvecSlice key = ok ks →
+          ∃ r_dec, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+            (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+            ok r_dec) ∧
   (Nat.testBit (blobByte bs 2) 0 = false →
     ZVecErrCtxSpec root keystore2_crypto.zvec.ZVec ∧
       ∃ r, keystore2_crypto.zvec.ZVec.Insts.CoreConvertTryFromVecU8Error.try_from data = ok r ∧
         ∀ z, r = .Ok z → ZVecTryFromVecSpec)
 
-/-- On the encrypted path, `result` has the root cause of the `ZVec` error of the derivation. -/
+/-- On the encrypted path, `result` matches either the `ZVec` error of derivation, the decrypted
+plaintext `Ok (some plain)`, or the `crypto` root error of `aes_gcm_decrypt`. -/
 def EncryptedLegacySuperKeyOutcome (root : anyhow.Error → ErrRoot)
-    (pw : keystore2_crypto.Password) (salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
+    (pw : keystore2_crypto.Password) (iv tag data salt : alloc.vec.Vec Std.U8) (n : Std.Usize)
     (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error) : Prop :=
-  ∀ e, keystore2_crypto.Password.derive_key_pbkdf2 pw (Aeneas.Std.alloc.vec.Vec.deref salt) n =
-      ok (.Err e) →
-    ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze
+  (∀ e, keystore2_crypto.Password.derive_key_pbkdf2 pw
+      (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Err e) →
+    ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e ∧ ∃ ze, e = .ZVec ze) ∧
+  (∀ key ks, keystore2_crypto.Password.derive_key_pbkdf2 pw
+      (Aeneas.Std.alloc.vec.Vec.deref salt) n = ok (.Ok key) →
+    zvecSlice key = ok ks →
+    (∀ plain, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+        (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+        ok (.Ok plain) →
+      result = .Ok (some plain)) ∧
+    (∀ e, keystore2_crypto.aes_gcm_decrypt (Aeneas.Std.alloc.vec.Vec.deref data)
+        (Aeneas.Std.alloc.vec.Vec.deref iv) (Aeneas.Std.alloc.vec.Vec.deref tag) ks =
+        ok (.Err e) →
+      ∃ e', result = .Err e' ∧ root e' = ErrRoot.crypto e))
 
 /-- On the plain path, `result` is the `ZVec` of the payload, or an error of class `other`. -/
 def PlainLegacySuperKeyOutcome (root : anyhow.Error → ErrRoot) (data : alloc.vec.Vec Std.U8)

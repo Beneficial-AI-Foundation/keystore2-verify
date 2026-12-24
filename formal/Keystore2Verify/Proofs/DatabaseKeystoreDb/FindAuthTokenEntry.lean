@@ -64,6 +64,6 @@ theorem find_auth_token_entry_spec {F : Type}
   subst pd'
   step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr ho as ⟨o', ho'⟩
   subst o'
-  exact hc.2 pd p o ho
+  exact hc.2.1 pd p o ho
 
 end keystore2.database.KeystoreDB

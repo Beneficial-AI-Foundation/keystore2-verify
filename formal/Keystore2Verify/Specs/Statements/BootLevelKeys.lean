@@ -950,6 +950,7 @@ recall level_accessible_spec (view : View)
 
 recall advance_boot_level_spec (view : View)
     (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_get_c : GetHkdfKeyContract view walks root)
     (h_empty : ZVecQueueIsEmptySpec view)
     (h_len : ZVecQueueLenSpec view)
     (h_split : ZVecQueueSplitOffSpec view)
@@ -958,30 +959,31 @@ recall advance_boot_level_spec (view : View)
     (h_ctx : ContextKeySpec walks root)
     (h_fmt : AllocFmtFormatSpec)
     (h_args : CoreFmtArgumentsFromStrNonconstSpec)
-    (self self1 : BootLevelKeyCache)
+    (self : BootLevelKeyCache)
     (new_boot_level : BootLevel)
-    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
     (h_get : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
-      get_hkdf_key self new_boot_level = ok (r0, self1))
-    (h_ok : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
-      ∀ o, r0 = .Ok o →
-        self1.current.val ≤ new_boot_level.val ∧
-        new_boot_level.val - self1.current.val ≤ (view self1.cache).length)
-    (h_err : self.current.val ≤ new_boot_level.val → view self.cache ≠ [] →
-      ∀ e, r0 = .Err e → walks e) :
+      ∃ r0 self1, get_hkdf_key self new_boot_level = ok (r0, self1)) :
     advance_boot_level self new_boot_level
       ⦃ (result : core.result.Result Unit anyhow.Error × BootLevelKeyCache) =>
       (¬ (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ []) →
         result = (.Ok (), self)) ∧
       (self.current.val ≤ new_boot_level.val ∧ view self.cache ≠ [] →
-        match r0 with
-        | .Ok _ =>
-          result.1 = .Ok () ∧
+        match result.1 with
+        | .Ok () =>
           result.2.current = new_boot_level ∧
-          view result.2.cache = (view self1.cache).drop (new_boot_level.val - self1.current.val)
-        | .Err e =>
-          result.2 = self1 ∧
-          ∃ e', result.1 = .Err e' ∧ root e' = root e) ⦄
+          ∃ last extra, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (new_boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache =
+              (view self.cache ++ extra).drop (new_boot_level.val - self.current.val)
+        | .Err e' =>
+          (∃ r0, get_hkdf_key self new_boot_level = ok (r0, result.2)) ∧
+          result.2.current = self.current ∧
+          ∃ last extra ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceFail zvecDeref keystore2_crypto.hkdf_expand last
+              (new_boot_level.val + 1 - self.current.val - (view self.cache).length) extra ce ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            root e' = ErrRoot.crypto ce) ⦄
 
 /-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.advance_boot_level_spec' depends on axioms:
 [propext,
@@ -990,6 +992,7 @@ recall advance_boot_level_spec (view : View)
  anyhow.Error,
  binder.ExceptionCode,
  binder.StatusCode,
+ keystore2_crypto.hkdf_expand,
  log.Metadata,
  log.Record,
  log.max_level,
@@ -1010,6 +1013,7 @@ recall advance_boot_level_spec (view : View)
  log.Level.Insts.CoreCmpPartialOrdLevelFilter.partial_cmp,
  alloc.string.String.Insts.CoreFmtDisplay.fmt,
  core.result.Result.Insts.AnyhowContext.context,
+ keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8.deref,
  log.__private_api.GlobalLogger.Insts.LogLog.enabled,
  log.__private_api.GlobalLogger.Insts.LogLog.flush,
  log.__private_api.GlobalLogger.Insts.LogLog.log] -/
@@ -1033,36 +1037,53 @@ recall finish_spec (view : View)
 #guard_msgs (whitespace := lax) in
 #print axioms finish_spec
 
-recall expand_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+recall expand_key_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_get_c : GetHkdfKeyContract view walks root)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)
     (h_fmt : AllocFmtFormatSpec)
     (h_args : CoreFmtArgumentsFromStrNonconstSpec)
-    (self self1 : BootLevelKeyCache)
+    (self : BootLevelKeyCache)
     (boot_level : BootLevel) (out_len : Std.Usize) (info : Slice Std.U8)
-    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
-    (h_get : get_hkdf_key self boot_level = ok (r0, self1))
-    (h_err : ∀ e, r0 = .Err e → walks e)
-    (h_exp : ∀ k, r0 = .Ok (some k) →
+    (h_get : self.current.val ≤ boot_level.val → view self.cache ≠ [] →
+      ∃ r0 self1, get_hkdf_key self boot_level = ok (r0, self1))
+    (h_exp : ∀ k self1, get_hkdf_key self boot_level = ok (.Ok (some k), self1) →
       ∃ sl r_exp, zvecDeref k = ok sl ∧ keystore2_crypto.hkdf_expand out_len sl info = ok r_exp) :
     expand_key self boot_level out_len info
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
           BootLevelKeyCache) =>
-      result.2 = self1 ∧
-      match r0 with
-      | .Err e => ∃ e', result.1 = .Err e' ∧ root e' = root e
-      | .Ok none => result.1 = .Ok none
-      | .Ok (some k) =>
-        ∃ sl, zvecDeref k = ok sl ∧
-          match result.1 with
-          | .Ok (some z) =>
+      (¬ (self.current.val ≤ boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok none, self)) ∧
+      (self.current.val ≤ boot_level.val ∧ view self.cache ≠ [] →
+        (∃ r0, get_hkdf_key self boot_level = ok (r0, result.2)) ∧
+        result.2.current = self.current ∧
+        match result.1 with
+        | .Ok none => False
+        | .Ok (some z) =>
+          ∃ last extra k sl, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
             keystore2_crypto.hkdf_expand out_len sl info = ok (.Ok z) ∧
             ∃ s, zvecDeref z = ok s ∧ s.length = out_len.val
-          | .Ok none => False
-          | .Err e' =>
-            ∃ ce, keystore2_crypto.hkdf_expand out_len sl info = ok (.Err ce) ∧
-              root e' = ErrRoot.crypto ce ⦄
+        | .Err e' =>
+          (∃ last extra ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceFail zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ce ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            root e' = ErrRoot.crypto ce) ∨
+          (∃ last extra k sl ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
+            keystore2_crypto.hkdf_expand out_len sl info = ok (.Err ce) ∧
+            root e' = ErrRoot.crypto ce)) ⦄
 
 /-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.expand_key_spec' depends on axioms:
 [propext,
@@ -1087,29 +1108,59 @@ recall expand_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → 
 #guard_msgs (whitespace := lax) in
 #print axioms expand_key_spec
 
-recall aes_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+recall aes_key_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_get_c : GetHkdfKeyContract view walks root)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)
     (h_fmt : AllocFmtFormatSpec)
     (h_args : CoreFmtArgumentsFromStrNonconstSpec)
-    (self self1 : BootLevelKeyCache)
+    (self : BootLevelKeyCache)
     (boot_level : BootLevel)
-    (r0 : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error)
-    (h_exp : expand_key self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES =
-      ok (r0, self1))
-    (h_err : ∀ e, r0 = .Err e → walks e) :
+    (h_get : self.current.val ≤ boot_level.val → view self.cache ≠ [] →
+      ∃ r0 self1, get_hkdf_key self boot_level = ok (r0, self1))
+    (h_exp : ∀ k self1, get_hkdf_key self boot_level = ok (.Ok (some k), self1) →
+      ∃ sl r_exp, zvecDeref k = ok sl ∧
+        keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES = ok r_exp)
+    (h_walk_exp : ∀ e self1,
+      expand_key self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES =
+        ok (.Err e, self1) → walks e) :
     aes_key self boot_level
       ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
           BootLevelKeyCache) =>
-      result.2 = self1 ∧
-      match r0 with
-      | .Ok none => result.1 = .Ok none
-      | .Ok (some z) =>
-        result.1 = .Ok (some z) ∧
-        ∃ sl, zvecDeref z = ok sl ∧ sl.length = 32
-      | .Err e =>
-        ∃ e', result.1 = .Err e' ∧ root e' = root e ⦄
+      (¬ (self.current.val ≤ boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok none, self)) ∧
+      (self.current.val ≤ boot_level.val ∧ view self.cache ≠ [] →
+        (∃ r0, get_hkdf_key self boot_level = ok (r0, result.2)) ∧
+        result.2.current = self.current ∧
+        match result.1 with
+        | .Ok none => False
+        | .Ok (some z) =>
+          ∃ last extra k sl, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
+            keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES =
+              ok (.Ok z) ∧
+            ∃ s, zvecDeref z = ok s ∧ s.length = 32
+        | .Err e' =>
+          (∃ last extra ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceFail zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ce ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            root e' = ErrRoot.crypto ce) ∨
+          (∃ last extra k sl ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
+            keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES =
+              ok (.Err ce) ∧
+            root e' = ErrRoot.crypto ce)) ⦄
 
 /-- info: 'keystore2.boot_level_keys.BootLevelKeyCache.aes_key_spec' depends on axioms:
 [propext,

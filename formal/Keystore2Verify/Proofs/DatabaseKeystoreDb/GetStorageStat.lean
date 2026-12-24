@@ -65,8 +65,7 @@ Intent: database.rs:1290-1299 (the size of the in-memory token set, no unused si
 `pull_storage_stats` (metrics_store.rs:627) and the test `test_verify_auth_table_size_reporting`
 (database/tests.rs:2481-2493: the reported size grows when a token is added).
 Intent: database.rs:1307 (any other storage type is an error, "Unsupported storage type"). -/
-@[step]
-theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
+private theorem get_storage_stat_spec_other (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (storage_type : Storage.Storage)
     (w : Option watchdog_rs.WatchPoint)
     (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
@@ -185,51 +184,149 @@ theorem get_storage_stat_table (self : database.KeystoreDB) (st : Storage.Storag
   unfold storageTableName at h
   split at h <;> simp_all
 
-/-- boundary(PerbootDB::auth_tokens_len, core::mem::size_of): the statement pins the number `n` of
-token entries that the read of the per-boot token set gives (one read, idealisation I3) and the
-size `sz` of an entry; the token set is ambient state that the model does not represent.
-dropped effect: the watch point is disarmed when it drops at the end of the call; the model
-does not represent the disarm (idealisation I1).
-conditional: for `Storage::AUTH_TOKEN` (11), if the number of token entries `n` times the size
-`sz` of an entry is above `i32::MAX` and fits in a `usize`, every `Ok stats` result, with the
-database `db'`, has the database unchanged (`db' = self`), this storage type, `unused_size` zero
-and a size of at least `(i32::MAX / sz) * sz`, the largest multiple of `sz` that is at most
-`i32::MAX`. The statement does not say that the call returns `Ok`: a result that is an error, or a
-run that does not return, is not constrained.
-open: verification of this intended behaviour is incomplete
-Why this size: the tests ask `size >= unused_size` for every storage type, an unused size of zero
-for this table (database.rs:1297), and a size that does not decrease when a token is inserted
-(`test_verify_auth_table_size_reporting`, database/tests.rs:2481-2493, through
-`assert_storage_increased`, database/tests.rs:2385-2392). While the product fits in an `i32`, the
-size is `n * sz` (`get_storage_stat_auth_token`), so the largest size reported there is
-`(i32::MAX / sz) * sz`, for the largest `n` whose product fits; a size that does not decrease from
-there when more entries make the product pass `i32::MAX` is at least that multiple (and so not
-negative).
-Hypotheses: those of `get_storage_stat_auth_token`, with the product above `i32::MAX` and at most
-`usize::MAX`, and an entry size `sz` with `0 < sz ≤ i32::MAX`.
-Domain: entry sizes `sz` with `0 < sz ≤ i32::MAX` (`sz` is `size_of::<AuthTokenEntry>()`, 72 bytes
-on a 64-bit build); call sites: database.rs:1296.
-Intent: `test_query_all_valid_table_sizes` (database/tests.rs:2363: `stat.size >=
-stat.unused_size` for every storage type, `AUTH_TOKEN` included), database.rs:1297 (`unused_size:
-0`), and `test_verify_auth_table_size_reporting` with `assert_storage_increased`
-(database/tests.rs:2385-2392, 2481-2493: the size of the token set does not decrease when a token is
-added). -/
-theorem get_storage_stat_auth_token_large (self : database.KeystoreDB) (st : Storage.Storage)
-    (pd : database.perboot.PerbootDB) (n sz : Std.Usize)
-    (h : st.val = storageAuthToken) (w : Option watchdog_rs.WatchPoint)
-    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
-      (toStr "KeystoreDB::get_storage_stat") 500#u64 st = ok w)
-    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
-    (hderef : arcDeref alloc.alloc.Global self.perboot = ok pd)
-    (hlen : authTokensLen pd = ok n)
-    (hsz : core.mem.size_of database.AuthTokenEntry = ok sz)
-    (hsz0 : 0 < sz.val) (hszmax : (sz.val : Int) ≤ Std.I32.max)
-    (hbig : Std.I32.max < ((n.val * sz.val : Nat) : Int))
-    (hfit : n.val * sz.val ≤ Std.Usize.max) :
-    ∀ (stats : StorageStats.StorageStats) (db' : database.KeystoreDB),
-      database.KeystoreDB.get_storage_stat self st = ok (.Ok stats, db') →
-      db' = self ∧ stats.storage_type = st ∧ stats.unused_size.val = 0 ∧
-      (Std.I32.max / (sz.val : Int)) * (sz.val : Int) ≤ stats.size.val := by
-  sorry
-
 end Keystore2Verify.DatabaseKeystoreDb
+
+namespace keystore2.database.KeystoreDB
+open Aeneas Aeneas.Std Result
+open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
+open alloc.sync.Arc.Insts.CoreOpsDerefDeref renaming deref → arcDeref
+open database.perboot.PerbootDB renaming auth_tokens_len → authTokensLen
+open android_security_metrics.aidl.android.security.metrics
+
+/-- **Spec theorem for `keystore2::database::{keystore2::database::KeystoreDB}::get_storage_stat`**
+
+boundary(PerbootDB::auth_tokens_len, core::mem::size_of): pins the count `n` read from the
+per-boot token set (one read, idealisation I3) and entry size `sz`.
+dropped effect: the watch point is disarmed on drop (idealisation I1).
+conditional: covers all storage categories: `Storage::DATABASE` (15, delegating to
+`get_total_size`), all twelve table/index categories (`1..10, 12, 13`, delegating to
+`get_table_size` on schema `persistent`), `Storage::AUTH_TOKEN` (11, returning `size = n * sz`
+and `unused_size = 0` when the product fits in `i32`), and all other storage types (`Err` with
+`ErrRoot.other`, database unchanged).
+message text not specified (idealisation I6)
+Intent: database.rs:1253-1308 and `pull_storage_stats` (metrics_store.rs:616-629). -/
+@[step]
+theorem get_storage_stat_spec (root : anyhow.Error → ErrRoot)
+    (self : database.KeystoreDB) (storage_type : Storage.Storage)
+    (w : Option watchdog_rs.WatchPoint)
+    (hw : watchdog_helper.watchdog.watch_millis_with Storage.Storage.Insts.CoreFmtDebug
+      (toStr "KeystoreDB::get_storage_stat") 500#u64 storage_type = ok w)
+    (drops : watchdog_rs.WatchPoint → Prop) (hwdrop : WatchDropReturns drops w)
+    (hdb : storage_type.val = storageDatabase →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (first : TableSizeFirst),
+        StorageDatabaseSpec ∧ DoTableSizeQueryContract walks code first root ∧
+        database.KeystoreDB.do_table_size_query self 15#i32 (toStr
+          ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+           "             FROM pragma_page_count('persistent'),\n" ++
+           "                  pragma_page_size('persistent'),\n" ++
+           "                  persistent.pragma_freelist_count();"))
+          (Array.to_slice (Std.Array.empty Str)) ⦃ fun _ => True ⦄)
+    (htab : ∀ t, storageTableName storage_type.val = some t →
+      ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+        (first : TableSizeFirst),
+        DoTableSizeQueryContract walks code first root ∧
+        database.KeystoreDB.do_table_size_query self storage_type (toStr
+          "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+          (Array.to_slice (Array.make 2#usize [toStr "persistent", t])) ⦃ fun _ => True ⦄)
+    (hauth : storage_type.val = storageAuthToken → ∃ (pd : database.perboot.PerbootDB)
+      (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+      authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+      ((n.val * sz.val : Nat) : Int) ≤ Std.I32.max)
+    (hother : storage_type.val ≠ storageDatabase →
+      storageTableName storage_type.val = none →
+      storage_type.val ≠ storageAuthToken →
+      AllocFmtFormatSpec ∧ AnyhowErrorMsgSpec root) :
+    get_storage_stat self storage_type ⦃
+        ((res : core.result.Result StorageStats.StorageStats anyhow.Error),
+          (db1 : database.KeystoreDB)) =>
+      (storage_type.val = storageDatabase →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (first : TableSizeFirst),
+          StorageDatabaseSpec → DoTableSizeQueryContract walks code first root →
+          DbFrame self db1 ∧
+          (∀ a b, (first self (toStr
+              ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+               "             FROM pragma_page_count('persistent'),\n" ++
+               "                  pragma_page_size('persistent'),\n" ++
+               "                  persistent.pragma_freelist_count();"))
+              (Array.to_slice (Std.Array.empty Str))).outcome = .Ok (a, b) →
+            res = .Ok { storage_type := 15#i32, size := a, unused_size := b }) ∧
+          (∀ failure, (first self (toStr
+              ("SELECT page_count * page_size, freelist_count * page_size\n" ++
+               "             FROM pragma_page_count('persistent'),\n" ++
+               "                  pragma_page_size('persistent'),\n" ++
+               "                  persistent.pragma_freelist_count();"))
+              (Array.to_slice (Std.Array.empty Str))).outcome = .Err failure →
+            failure.isFinal first walks code →
+            ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
+      (∀ t, storageTableName storage_type.val = some t →
+        ∀ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+          (first : TableSizeFirst),
+          DoTableSizeQueryContract walks code first root →
+          DbFrame self db1 ∧
+          (∀ a b, (first self (toStr
+            "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+              (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome = .Ok (a, b) →
+            res = .Ok { storage_type := storage_type, size := a, unused_size := b }) ∧
+          (∀ failure, (first self (toStr
+            "SELECT pgsize,unused FROM dbstat(?1)\n             WHERE name=?2 AND aggregate=TRUE;")
+              (Array.to_slice (Array.make 2#usize [toStr "persistent", t]))).outcome =
+                .Err failure →
+            failure.isFinal first walks code →
+            ∃ e, res = .Err e ∧ failure.returnedAs first walks code root e)) ∧
+      (storage_type.val ≠ storageDatabase → storageTableName storage_type.val = none →
+        db1 = self ∧
+        match res with
+        | .Ok stats => storage_type.val = storageAuthToken ∧ ∃ (pd : database.perboot.PerbootDB)
+            (n sz : Std.Usize), arcDeref alloc.alloc.Global self.perboot = ok pd ∧
+            authTokensLen pd = ok n ∧ core.mem.size_of database.AuthTokenEntry = ok sz ∧
+            stats.storage_type = storage_type ∧ stats.unused_size = 0#i32 ∧
+            stats.size.val = ((n.val * sz.val : Nat) : Int)
+        | .Err e => storage_type.val ≠ storageAuthToken ∧ root e = ErrRoot.other) ⦄ := by
+  by_cases h15 : storage_type.val = storageDatabase
+  · rw [get_storage_stat_database self storage_type h15 w hw drops hwdrop]
+    obtain ⟨walks0, code0, first0, hsd0, hc0, hret0⟩ := hdb h15
+    have hstep := get_total_size_spec self walks0 code0 first0 root hsd0 hc0 hret0
+    obtain ⟨⟨res, db1⟩, hres, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hstep
+    apply Keystore2Verify.SpecStyle.spec_of_ok hres
+    refine ⟨?_, ?_, ?_⟩
+    · intro _ walks code first hsd hc
+      have hstep' := get_total_size_spec self walks code first root hsd hc hret0
+      rw [hres] at hstep'
+      exact (WP.spec_ok (res, db1)).mp hstep'
+    · intro t ht
+      rw [h15] at ht
+      change none = some t at ht
+      cases ht
+    · intro hne _
+      exact False.elim (hne h15)
+  · cases htn : storageTableName storage_type.val with
+    | some t =>
+      rw [get_storage_stat_table self storage_type t htn w hw drops hwdrop]
+      obtain ⟨walks0, code0, first0, hc0, hret0⟩ := htab t htn
+      have hstep := get_table_size_spec self storage_type
+        (toStr "persistent") t walks0 code0 first0 root hc0 hret0
+      obtain ⟨⟨res, db1⟩, hres, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hstep
+      apply Keystore2Verify.SpecStyle.spec_of_ok hres
+      refine ⟨?_, ?_, ?_⟩
+      · intro hbad
+        exact False.elim (h15 hbad)
+      · intro t' ht' walks code first hc
+        cases ht'
+        have hstep' := get_table_size_spec self storage_type
+          (toStr "persistent") t walks code first root hc hret0
+        rw [hres] at hstep'
+        exact (WP.spec_ok (res, db1)).mp hstep'
+      · intro _ hnone
+        cases hnone
+    | none =>
+      have hstep := get_storage_stat_spec_other root self storage_type w hw
+        drops hwdrop h15 htn hauth (hother h15 htn)
+      obtain ⟨⟨res, db1⟩, hres, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp hstep
+      apply Keystore2Verify.SpecStyle.spec_of_ok hres
+      refine ⟨fun hbad => False.elim (h15 hbad), ?_, fun _ _ => hpost⟩
+      intro t ht
+      cases ht
+
+end keystore2.database.KeystoreDB

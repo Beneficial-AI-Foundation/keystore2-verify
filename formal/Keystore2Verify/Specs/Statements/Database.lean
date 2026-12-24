@@ -23,6 +23,7 @@ import Keystore2Verify.Proofs.Database.SubComponentType
 import Keystore2Verify.Proofs.Database.DoGc
 import Keystore2Verify.Proofs.Database.BootTime
 import Keystore2Verify.Proofs.Database.AuthTokenEntry
+import Keystore2Verify.Specs.OpenIntent.Database
 
 /-!
 # Exported statements for `Database`
@@ -1077,9 +1078,7 @@ recall now_spec (nanos : SystemTime → Int) (dnanos : core.time.Duration → Na
     (t : SystemTime) (hnow : SystemTime.now = ok t)
     (hep : UnixEpochSpec nanos) (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     now ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
@@ -1114,9 +1113,7 @@ recall try_from_spec (t : SystemTime) (nanos : SystemTime → Int)
     (dnanos : core.time.Duration → Nat) (hep : UnixEpochSpec nanos)
     (hds : DurationSinceSpec nanos dnanos)
     (hms : 0 ≤ nanos t → DurationAsMillisSpec dnanos)
-    (hc : 0 ≤ nanos t → I64TryFromU128Spec)
-    (hmsfit : 0 ≤ nanos t → Std.I64.max < nanos t / 1000000 →
-      nanos t / 1000000 ≤ Std.U128.max) :
+    (hc : 0 ≤ nanos t → I64TryFromU128Spec) :
     try_from t ⦃ (result : core.result.Result database.DateTime database.DateTimeError) =>
       match result with
       | .Ok v => 0 ≤ nanos t ∧ nanos t / 1000000 ≤ Std.I64.max ∧ v.val = nanos t / 1000000
@@ -2166,19 +2163,19 @@ open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify.Externals
 open database.BootTime renaming now → bootTimeNow
 
-recall boot_time_now_clock (t : Std.I64) (clock : BootClockRead)
-    (hsample : bootClockObservation = clock)
-    (h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
-    (returned : bootTimeNow = ok t) :
-    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t
+example : boot_time_now_clock_intent =
+    (∀ (t : Std.I64) (clock : BootClockRead)
+    (_hsample : bootClockObservation = clock)
+    (_h : BootClockAssumption clock utils.get_current_time_in_milliseconds)
+    (_returned : bootTimeNow = ok t),
+    ∃ success : clock.status.val = 0, bootClockMillis clock success = ok t) := rfl
 
-/-- info: 'Keystore2Verify.Database.boot_time_now_clock' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Database.boot_time_now_clock_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  utils.get_current_time_in_milliseconds] -/
 #guard_msgs (whitespace := lax) in
-#print axioms boot_time_now_clock
+#print axioms boot_time_now_clock_intent
 
 end Keystore2Verify.Database
 

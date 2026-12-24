@@ -74,7 +74,7 @@ theorem sql_field_get_conversion_fails {T : Type} (cell : ExternalsMore.RowCells
     (hconv : inst.column_result v = fail f) :
     SqlField.get inst (index, row) = fail f := by
   unfold SqlField.get
-  exact ((hget row index).2 v hcell).2.2.2.2.2 f hconv
+  exact ((hget row index).2 v hcell).2.2.2.2.2.1 f hconv
 
 end Keystore2Verify.DatabaseUtils
 

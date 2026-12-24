@@ -43,20 +43,24 @@ classifier `root`, the property read `read` and the result `f`. When the read of
   (`BadNameError` holds a `NulError`, `BadCString` a `Utf8Error`, both `#[from]`), none of which
   is a classified type.
 After the read the call splits and compares the text, logs (idealisation I6) and adds a context
-message; none of these panics. Idealisation: allocation never fails.
+message; none of these panics. Conversely, `system_properties::read(PROPERTY_NAME)` is the first
+step of `lookup_level_zero_km_and_strategy` (boot_level_keys.rs:56-57), so returning `ok r` implies
+the property read returned some `x`. Idealisation: allocation never fails.
 Intent: the doc comment of `PROPERTY_NAME` (boot_level_keys.rs:48-52: the property, set at build
 time, fixes the KeyMint device and the strategy; without it they are inferred by probing the
 versions) and the log messages of the function (boot_level_keys.rs:62, 68, 75, 83: an absent or
 malformed property is reported and the caller falls back to probing).
-Domain: runs in which the property read returns; call sites: boot_level_keys.rs:92. -/
+Domain: runs in which the property read returns and runs that return; call sites:
+boot_level_keys.rs:92. -/
 def LookupLevelZeroAssumption {Err : Type} (root : Err → ErrRoot)
     (read : Str → Result (core.result.Result (Option String) PropWatchErr))
     (f : Result (core.result.Result
       (Option (SecurityLevel.SecurityLevel × boot_level_keys.DenyLaterStrategy)) Err)) : Prop :=
-  ∀ x, read boot_level_keys.PROPERTY_NAME = ok x → ∃ r, f = ok r ∧
+  (∀ x, read boot_level_keys.PROPERTY_NAME = ok x → ∃ r, f = ok r ∧
     match x with
     | .Ok p => r = .Ok (p.bind levelStrategyOf)
-    | .Err _ => ∃ e, r = .Err e ∧ root e = ErrRoot.other
+    | .Err _ => ∃ e, r = .Err e ∧ root e = ErrRoot.other) ∧
+  (∀ r, f = ok r → ∃ x, read boot_level_keys.PROPERTY_NAME = ok x)
 
 /-- Unproved assumption about keystore2 code: `lookup_level_zero_km_and_strategy` (record
 `ks2-ext-boot-level-keys-lookup-level-zero-km-and-strategy`), the contract

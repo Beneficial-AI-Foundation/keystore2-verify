@@ -32,22 +32,21 @@ conditional: `round_latency` never fails and returns `roundLatencyNat n`, where 
 number of whole milliseconds of the duration (`millis`): `n` is capped at `i32::MAX`, then rounded
 to the nearest multiple of 5 (up to 10 ms), 10 (up to 100 ms) or half the largest power of ten at
 most the capped value (above that), halves rounding up. The result fits in an `i32`. Hypotheses: the
-assumption about `Duration::as_millis` (for the observation `millis`); the millisecond count of
-`latency` fits in a `u128`, the result type of `as_millis` (every `Duration` has fewer than `2^75`
-milliseconds); only when the capped value is above 100 ms, the only case that calls them: the
-assumptions about `u32::ilog10` and `u32::pow` (up to 100 ms the step is the literal 5 or 10).
+assumption about `Duration::as_millis` (for the observation `millis`); only when the capped value
+is above 100 ms, the only case that calls them: the assumptions about `u32::ilog10` and `u32::pow`
+(up to 100 ms the step is the literal 5 or 10).
 Intent: the doc comment metrics_store.rs:787-792 (latency is rounded to a value that keeps useful
 precision, following OperationLatency.aidl) and the code metrics_store.rs:794-801. -/
 @[step]
 theorem round_latency_spec (latency : core.time.Duration) (millis : core.time.Duration → Nat)
-    (hms : DurationAsMillisSpec millis) (hmsfit : millis latency ≤ Std.U128.max)
+    (hms : DurationAsMillisSpec millis)
     (hil : 100 < min (millis latency) (2 ^ 31 - 1) → U32Ilog10Spec)
     (hpow : 100 < min (millis latency) (2 ^ 31 - 1) → U32PowSpec) :
     round_latency latency ⦃ (result : Std.I32) =>
       result.val = (roundLatencyNat (millis latency) : Int) ⦄ := by
-  have h_ms : ∀ d, millis d ≤ Std.U128.max →
+  have h_ms : ∀ d,
       core.time.Duration.as_millis d ⦃ (m : Std.U128) => m.val = millis d ⦄ :=
-    fun d hd => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hms d hd)
+    fun d => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hms d)
   unfold round_latency
   step as ⟨i, hiv⟩
   step as ⟨i1, hi1v⟩

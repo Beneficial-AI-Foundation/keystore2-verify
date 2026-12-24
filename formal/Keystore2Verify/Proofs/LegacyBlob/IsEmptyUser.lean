@@ -5,6 +5,7 @@ Authors: Keystore2 Verify Contributors
 -/
 import Keystore2Verify.Specs.Defs.LegacyBlob
 import Keystore2Verify.Proofs.Lemmas.StepAdapters
+import Keystore2Verify.Proofs.LegacyBlob.MakeUserPathName
 import Keystore2Verify.Proofs.LegacyBlob.WithRetryInterrupted
 
 /-!
@@ -23,22 +24,43 @@ open std.fs.ReadDir.Insts.CoreIterTraitsIteratorIteratorResultDirEntryError rena
   next → readDirNextFn
 open std.path.Path renaming is_dir → pathIsDir
 
-private lemma utf8Bytes_append' (a b : String) :
-    Keystore2Verify.ExternalsMore.utf8Bytes (a ++ b) =
-      Keystore2Verify.ExternalsMore.utf8Bytes a ++ Keystore2Verify.ExternalsMore.utf8Bytes b := by
-  unfold Keystore2Verify.ExternalsMore.utf8Bytes
-  simp [String.toByteArray_append]
-
-private lemma hszM : Std.Isize.max ≤ Std.Usize.max := by
-  rcases System.Platform.numBits_eq with h | h <;>
-    simp [Isize.max, Usize.max, Isize.numBits, Usize.numBits, h]
+private lemma is_empty_user_eq_make (self : legacy_blob.LegacyBlobLoader)
+    (user : utils.AndroidUserId) :
+    is_empty_user self user =
+      (do
+        let user_path1 ← make_user_path_name self user
+        let p ← std.path.PathBuf.as_path user_path1
+        let b ← std.path.Path.is_dir p
+        if b then
+          let r ← with_retry_interrupted
+            is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError user_path1
+          let a ← core.fmt.Arguments.from_str_nonconst
+            (toStr "keystore2/src/legacy_blob.rs:995: Failed to open legacy user dir.")
+          let s2 ← alloc.fmt.format a
+          let s3 ← core.hint.must_use s2
+          let r1 ← core.result.Result.Insts.AnyhowContext.context
+            (anyhow.context.ext.StdError.Blanket core.io.error.Error.Insts.CoreErrorError)
+            alloc.string.String.Insts.CoreFmtDisplay r s3
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf with
+          | .Continue dir =>
+            let (o, _) ← readDirNextFn dir
+            ok (core.result.Result.Ok (core.option.Option.is_none o))
+          | .Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Bool (core.convert.FromSame anyhow.Error) residual
+        else ok (core.result.Result.Ok true)) := by
+  unfold is_empty_user make_user_path_name
+  simp only [Std.bind_assoc]
+  congr 1
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::is_empty_user`**
 
 boundary(std::path::Path::is_dir, std::path::Path::read_dir): `is_empty_user` tests and reads the
-directory `<root>/user_<user>`, the user in decimal (`userDirBytes`). Its bytes are pinned: a
-hypothesis about a file system call holds for every path with those bytes. The statement pins the
+directory `<root>/user_<user>`, the user in decimal (`userDirBytes`). Its bytes are pinned, and
+the file system call hypotheses apply to the path constructed by `make_user_path_name` and
+`PathBuf::as_path` / `deref`. The statement pins the
 outcome `b` of `is_dir`, the outcome `rd` of `read_dir` and the first result of `next`; whether a
 directory exists and its entries are file system state that the model does not represent.
 dropped effect: the directory handle `dir'` and the entry read from it are dropped, which closes
@@ -53,8 +75,8 @@ reading it returns `dir`, `is_empty_user` returns `Ok true` exactly when the fir
 on `dir` returns `none`; an entry that is an `Err` counts as an entry. If reading it returns the
 error `e`, whose kind is not `Interrupted`, `is_empty_user` returns an error whose root cause is an
 `io::Error` (class `other`); no call of `next` is made.
-Hypotheses: the outcome of `is_dir`; the paths are built by the external functions of `PathSpecs`,
-and twice the bytes of the directory are at most `isize::MAX` bytes (idealisation I5). Only when
+Hypotheses: the outcome of `is_dir` on the constructed directory path; the paths are built by the
+external functions of `PathSpecs`. Only when
 the path is a directory: the message assumptions, the `context` assumption for an `io::Error`,
 and the outcome `rd` of `read_dir` (`hrd`), with, when `rd` is `Ok dir`, the first result of
 `next` and the drop of the handle, and, when `rd` is `Err e`, the kind of `e` and the premise
@@ -72,15 +94,17 @@ error and reaches the caller as `SYSTEM_ERROR`. -/
 @[step]
 theorem is_empty_user_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
-    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
-    (b : Bool) (hdir : ∀ p, pview p = userDirBytes (view self.path) user → pathIsDir p = ok b)
+    (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
+    (hdir : ∀ pb p, make_user_path_name self user = ok pb →
+      std.path.PathBuf.as_path pb = ok p → pathIsDir p = ok b)
     (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (dropsDir : std.fs.ReadDir → Prop)
     (hmsg : b = true → MessageSpecs)
     (hctx : b = true → IoErrCtxSpec rootIo root std.fs.ReadDir)
     (hrd : b = true → ∃ rd,
-      (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) ∧
+      (∀ pb p, make_user_path_name self user = ok pb →
+        std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+        pathReadDirCall p = ok rd) ∧
       (∀ dir, rd = .Ok dir → ∃ o dir', readDirNextFn dir = ok (o, dir') ∧ dropsDir dir') ∧
       (∀ e, rd = .Err e →
         (∃ k, ioErrorKind e = ok k ∧ k ≠ ioInterrupted) ∧ ExternalsMore.IoRootSpec rootIo)) :
@@ -88,61 +112,31 @@ theorem is_empty_user_spec (pview : std.path.Path → List Std.U8)
       match result with
       | .Ok v => (b = false ∧ v = true) ∨
           (b = true ∧ ∀ rd,
-            (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+            (∀ pb p, make_user_path_name self user = ok pb →
+              std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+              pathReadDirCall p = ok rd) →
             ∃ dir, rd = .Ok dir ∧ ∀ o dir', readDirNextFn dir = ok (o, dir') → v = o.isNone)
       | .Err e' => b = true ∧ root e' = ErrRoot.other ∧ ∀ rd,
-          (∀ p, pview p = userDirBytes (view self.path) user → pathReadDirCall p = ok rd) →
+          (∀ pb p, make_user_path_name self user = ok pb →
+            std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p →
+            pathReadDirCall p = ok rd) →
           ∃ e, rd = .Err e ⦄ := by
-  obtain ⟨hclone, hpushS, -, hderef, has, hto, hpstr, hsderef, hts⟩ := hps
-  have hsz := hszM
-  have hl : (Keystore2Verify.ExternalsMore.utf8Bytes
-      (Keystore2Verify.ExternalsMore.decimal user.val)).length ≤ Std.Usize.max := by
-    have h1 : (utf8Bytes ("user_" ++ Keystore2Verify.ExternalsMore.decimal user.val)).length ≤
-        (userDirBytes (view self.path) user).length := by
-      unfold userDirBytes pathPush
-      split_ifs <;> first
-        | exact le_rfl
-        | (simp only [List.length_append, List.length_cons, List.length_nil]; omega)
-    have h2 := congrArg List.length
-      (utf8Bytes_append' "user_" (Keystore2Verify.ExternalsMore.decimal user.val))
-    simp only [List.length_append] at h2
-    change (Keystore2Verify.ExternalsMore.utf8Bytes _).length ≤ _ at h1
-    omega
-  have hclone_spec : std.path.PathBuf.Insts.CoreCloneClone.clone self.path
-      ⦃ (q : std.path.PathBuf) => view q = view self.path ⦄ :=
-    Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hclone self.path)
-  have hpush_spec : ∀ q s,
-      std.path.PathBuf.push alloc.string.String.Insts.CoreConvertAsRefPath q s
-        ⦃ (r : std.path.PathBuf) => view r = pathPush (view q) (utf8Bytes s) ⦄ :=
-    fun q s => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hpushS q s)
-  have has_spec : ∀ r, std.path.PathBuf.as_path r ⦃ (p : std.path.Path) => pview p = view r ⦄ :=
-    fun r => Keystore2Verify.SpecStyle.spec_iff_ok.mpr (has r)
-  unfold is_empty_user
-  step with hclone_spec as ⟨q, hvq⟩
-  step as ⟨dir, hdir⟩
-  subst dir
-  step as ⟨s, hs⟩
-  subst s
-  step with StepAdapters.string_deref_spec hsderef _ hl as ⟨s1, hs1v⟩
-  step with StepAdapters.string_push_str_spec hpstr "user_"
-    (Keystore2Verify.ExternalsMore.decimal user.val) s1 hs1v.symm as ⟨dir1, hdir1⟩
-  subst dir1
-  step with hpush_spec q _ as ⟨r, hvr⟩
-  have hvr' : view r = userDirBytes (view self.path) user := by
-    rw [hvr, hvq]; rfl
-  step with has_spec r as ⟨p, hvpp⟩
-  have hb0 : std.path.Path.is_dir p = ok b := hdir p (by rw [hvpp, hvr'])
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hb0 as ⟨b', hb'⟩
-  subst b'
+  have hderef := hps.2.2.2.1
+  have has := hps.2.2.2.2.1
+  obtain ⟨r, hr, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (make_user_path_name_spec pview view hps self user)
+  obtain ⟨p, hp, _⟩ := has r
+  have hb0 : std.path.Path.is_dir p = ok b := hdir r p hr hp
+  rw [is_empty_user_eq_make, hr, bind_ok, hp, bind_ok, hb0, bind_ok]
   cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    step*
+  · simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.WP.spec_ok]
+    exact Or.inl ⟨trivial, trivial⟩
   · simp only [↓reduceIte]
     obtain ⟨rd, hrd1, hrd2, hrd3⟩ := hrd rfl
     obtain ⟨hfmt, hfrom⟩ := hmsg rfl
     have hctx' := hctx rfl
-    obtain ⟨pp2, hpp2, hvpp2⟩ := hderef r
-    have hrc := hrd1 pp2 (by rw [hvpp2, hvr'])
+    obtain ⟨pp2, hpp2, _⟩ := hderef r
+    have hrc : pathReadDirCall pp2 = ok rd := hrd1 r pp2 hr hpp2
     have hcall : is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call r ()
         = ok rd := by
       unfold is_empty_user.closure.Insts.CoreOpsFunctionFnTupleResultReadDirError.call
@@ -164,7 +158,7 @@ theorem is_empty_user_spec (pview : std.path.Path → List Std.U8)
       step with hnext_spec as ⟨o1, dir1, hnext1⟩
       subst o1
       refine Or.inr fun rd' hrd' => ⟨dir, ?_, ?_⟩
-      · have h2 := hrd' pp2 (by rw [hvpp2, hvr'])
+      · have h2 := hrd' r pp2 rfl hpp2
         rw [hrc] at h2
         simpa only [Std.Result.ok.injEq] using h2.symm
       · intro o' dir'' hn
@@ -187,7 +181,7 @@ theorem is_empty_user_spec (pview : std.path.Path → List Std.U8)
       cases residual_post
       subst e_post
       refine ⟨hrootO, fun rd' hrd' => ⟨eio, ?_⟩⟩
-      have h2 := hrd' pp2 (by rw [hvpp2, hvr'])
+      have h2 := hrd' r pp2 rfl hpp2
       rw [hrc] at h2
       simpa only [Std.Result.ok.injEq] using h2.symm
 

@@ -21,6 +21,7 @@ import Keystore2Verify.Proofs.Enforcements.RegisterOpAuthReceiver
 import Keystore2Verify.Proofs.Enforcements.SuperEncryptionRequired
 import Keystore2Verify.Proofs.Enforcements.EnforcementsGetAuthTokens
 import Keystore2Verify.Proofs.Enforcements.GetLastAuthTime
+import Keystore2Verify.Specs.OpenIntent.Enforcements
 
 /-!
 # Exported statements for `Enforcements`
@@ -385,17 +386,17 @@ recall after_finish_closure_borrow_panics (key_id : Std.I64)
 #guard_msgs (whitespace := lax) in
 #print axioms after_finish_closure_borrow_panics
 
-recall usage_count_commit_accounted (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
+example : usage_count_commit_accounted_intent =
+    (∀ (run : UsageCountObservation database.KeystoreDB)
+    (_hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop) (db db' : database.KeystoreDB) (key : Std.I64)
     (r : core.result.Result Unit anyhow.Error) (input : UsageCountCommit)
-    (domain : UsageStore stock tables db)
-    (observed : run.first db key = .committed input)
-    (ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')) :
-    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)
+    (_domain : UsageStore stock tables db)
+    (_observed : run.first db key = .committed input)
+    (_ret : database.KeystoreDB.check_and_update_key_usage_count db key = ok (r, db')),
+    r = .Ok () ∧ UsageCommitAccounted input db.gc.isSome (run.effects db' key)) := rfl
 
-/-- info: 'Keystore2Verify.Enforcements.usage_count_commit_accounted' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Enforcements.usage_count_commit_accounted_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -415,12 +416,13 @@ recall usage_count_commit_accounted (run : UsageCountObservation database.Keysto
  std.sync.poison.mutex.Mutex,
  std.sync.poison.rwlock.RwLock] -/
 #guard_msgs (whitespace := lax) in
-#print axioms usage_count_commit_accounted
+#print axioms usage_count_commit_accounted_intent
 
-recall after_finish_closure_used (walks : anyhow.Error → Prop)
-    (root : anyhow.Error → ErrRoot) (hctx : AnyWalkedStrCtxSpec walks root Unit)
+example : after_finish_closure_used_intent =
+    (∀ (walks : anyhow.Error → Prop)
+    (root : anyhow.Error → ErrRoot) (_hctx : AnyWalkedStrCtxSpec walks root Unit)
     (run : UsageCountObservation database.KeystoreDB)
-    (hobs : run = usageCountObservation)
+    (_hobs : run = usageCountObservation)
     (stock tables : rusqlite.Connection → Prop)
     (key_id : Std.I64) (c : core.cell.RefCell database.KeystoreDB)
     (rm : core.cell.RefMut database.KeystoreDB)
@@ -428,18 +430,17 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
     (kd : database.KeystoreDB)
     (f1 : database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
     (f2 : core.cell.RefMut database.KeystoreDB → core.cell.RefMut database.KeystoreDB)
-    (hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
-    (hd : refMutDerefMut rm = ok (kd, f1, f2))
+    (_hb : core.cell.RefCell.borrow_mut c = ok (rm, back))
+    (_hd : refMutDerefMut rm = ok (kd, f1, f2))
     (r : core.result.Result Unit anyhow.Error) (kd' : database.KeystoreDB)
-    (hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
-    (input : UsageCountCommit) (standard : UsageStore stock tables kd)
-    (hrun : run.first kd key_id = .committed input) :
+    (_hcall : database.KeystoreDB.check_and_update_key_usage_count kd key_id = ok (r, kd'))
+    (input : UsageCountCommit) (_standard : UsageStore stock tables kd)
+    (_hrun : run.first kd key_id = .committed input),
     afterFinishOnce.call_once key_id c ⦃ (result : core.result.Result Unit anyhow.Error) =>
       result = .Ok () ∧
-      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄
+      UsageCommitAccounted input kd.gc.isSome (run.effects kd' key_id) ⦄) := rfl
 
-/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_used' depends on axioms: [propext,
- sorryAx,
+/-- info: 'Keystore2Verify.Enforcements.after_finish_closure_used_intent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -467,7 +468,7 @@ recall after_finish_closure_used (walks : anyhow.Error → Prop)
  core.cell.RefMut.Insts.CoreOpsDerefDerefMut.deref_mut,
  core.result.Result.Insts.AnyhowContext.context] -/
 #guard_msgs (whitespace := lax) in
-#print axioms after_finish_closure_used
+#print axioms after_finish_closure_used_intent
 
 recall after_finish_closure_update_fails (key_id : Std.I64)
     (c : core.cell.RefCell database.KeystoreDB)
@@ -1064,7 +1065,10 @@ recall op_auth_spec
  Arc,
  Arc.new,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  Mutex,
+ MutexGuard,
+ Mutex.lock,
  Mutex.new] -/
 #guard_msgs (whitespace := lax) in
 #print axioms op_auth_spec
@@ -1095,7 +1099,10 @@ recall timestamp_spec (hat : AuthToken) (receiver : TsReceiver)
  Arc,
  Arc.new,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  Mutex,
+ MutexGuard,
+ Mutex.lock,
  Mutex.new] -/
 #guard_msgs (whitespace := lax) in
 #print axioms timestamp_spec
@@ -1186,7 +1193,8 @@ recall default_spec
     (hheld : ExternalsMore.MutexNewSpec (ChallengeMap × Std.U8) held) :
     «default» ⦃ (result : TokenReceiverMap) =>
       ∃ m, result = { map_and_cleanup_counter := m } ∧
-        ents (held m).1 = [] ∧ (held m).2 = 26#u8 ⦄
+        ents (held m).1 = [] ∧ (held m).2 = 26#u8 ∧
+        ∃ g, Mutex.lock m = ok (.Ok g) ⦄
 
 /-- info: 'keystore2.enforcements.TokenReceiverMap.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1196,9 +1204,12 @@ recall default_spec
  alloc.sync.Weak,
  RandomState,
  std.sync.mpsc.Receiver,
+ std.sync.poison.PoisonError,
  HashMap,
  Mutex,
+ MutexGuard,
  HashMapKVRandomStateGlobal.new,
+ Mutex.lock,
  Mutex.new,
  RandomState.Insts.CoreDefaultDefault.default] -/
 #guard_msgs (whitespace := lax) in
@@ -1539,8 +1550,15 @@ recall default_spec
         result = { device_unlocked_set := m, lock_state_task := rl,
                    op_auth_map := { map_and_cleanup_counter := m2 },
                    confirmation_token_receiver := a } ∧
-        users (unlocked m) = [] ∧ task rl = none ∧ ents (held m2).1 = [] ∧
-        (held m2).2 = 26#u8 ∧ slot (target a) = none ⦄
+        users (unlocked m) = [] ∧
+        (∃ g, mutex.Mutex.lock m = ok (.Ok g)) ∧
+        task rl = none ∧
+        (∃ g, rwlock.RwLock.read rl = ok (.Ok g)) ∧
+        (∃ g, rwlock.RwLock.write rl = ok (.Ok g)) ∧
+        ents (held m2).1 = [] ∧ (held m2).2 = 26#u8 ∧
+        (∃ g, mutex.Mutex.lock m2 = ok (.Ok g)) ∧
+        slot (target a) = none ∧
+        (∃ g, mutex.Mutex.lock (target a) = ok (.Ok g)) ⦄
 
 /-- info: 'keystore2.enforcements.Enforcements.Insts.CoreDefaultDefault.default_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1552,15 +1570,22 @@ recall default_spec
  alloc.sync.Weak,
  RandomState,
  std.sync.mpsc.Receiver,
+ PoisonError,
  HashMap,
  HashSet,
  condvar.Condvar,
  mutex.Mutex,
+ mutex.MutexGuard,
  rwlock.RwLock,
+ rwlock.RwLockReadGuard,
+ rwlock.RwLockWriteGuard,
  alloc.sync.Arc.Insts.CoreDefaultDefault.default,
  core.option.Option.Insts.CoreDefaultDefault.default,
  HashMapKVRandomStateGlobal.new,
+ mutex.Mutex.lock,
  mutex.Mutex.new,
+ rwlock.RwLock.read,
+ rwlock.RwLock.write,
  RandomState.Insts.CoreDefaultDefault.default,
  HashMapKVSGlobal.Insts.CoreDefaultDefault.default,
  HashSetTSGlobal.Insts.CoreDefaultDefault.default,
@@ -1630,9 +1655,27 @@ recall is_given_time_passed_spec (nanos : SystemTime → Int)
     (dnanos : Duration → Nat) (hep : Database.UnixEpochSpec nanos)
     (hds : Database.DurationSinceSpec nanos dnanos)
     (given_time : Std.I64) (is_given_time_inclusive : Bool) (st : SystemTime)
-    (hnow : SystemTime.now = ok st) (hneg : nanos st < 0) :
+    (hnow : SystemTime.now = ok st)
+    (hasm : ∀ ep d, SystemTime.UNIX_EPOCH = ok ep →
+      SystemTime.duration_since st ep = ok (.Ok d) →
+      ∃ ts, Duration.as_millis d = ok ts) :
     is_given_time_passed given_time is_given_time_inclusive ⦃ (result : Bool) =>
-      result = false ⦄
+      if nanos st < 0 then
+        result = false
+      else
+        (∀ ep d ts, SystemTime.UNIX_EPOCH = ok ep →
+          SystemTime.duration_since st ep = ok (.Ok d) →
+          Duration.as_millis d = ok ts →
+          result = if is_given_time_inclusive then
+            decide ((ts.val : Int) ≥ given_time.val % 2 ^ 128)
+          else
+            decide ((ts.val : Int) > given_time.val % 2 ^ 128)) ∧
+        (Database.DurationAsMillisSpec dnanos →
+          nanos st / 1000000 ≤ Std.U128.max →
+          result = if is_given_time_inclusive then
+            decide (nanos st / 1000000 ≥ given_time.val % 2 ^ 128)
+          else
+            decide (nanos st / 1000000 > given_time.val % 2 ^ 128)) ⦄
 
 /-- info: 'keystore2.enforcements.Enforcements.is_given_time_passed_spec' depends on axioms: [propext,
  Classical.choice,

@@ -19,22 +19,66 @@ Source: "keystore2/src/legacy_blob.rs"
 
 namespace keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 open Aeneas Aeneas.Std Result
+open Keystore2Verify.LegacyBlob
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{impl core::cmp::PartialEq<keystore2::legacy_blob::Blob>
 for keystore2::legacy_blob::Blob}::eq`**
 
-exact: two blobs with different flags are not equal. The comparison returns `false` and
-looks at no value. Two blobs with the same flags compare as their values
-(`blob_eq_flags_eq`). -/
+exact: two blobs with different flags are not equal (`false`, looking at no value). Two blobs with
+the same flags compare as their `BlobValue` payloads: different variants return `false`, and equal
+non-`Decrypted` variants compare their fields for equality.
+conditional: when both blobs have equal flags and `Decrypted` payloads, the comparison agrees with
+`ZVecEqSpec view`. Hypothesis: `ZVecEqSpec view`, taken only when flags match and both payloads
+are `Decrypted`. -/
 @[step]
-theorem eq_spec (self other : legacy_blob.Blob) (h : self.flags ≠ other.flags) :
+theorem eq_spec {α : Type} (self other : legacy_blob.Blob)
+    (view : keystore2_crypto.zvec.ZVec → α)
+    (h : self.flags = other.flags →
+      ∀ a b, self.value = .Decrypted a → other.value = .Decrypted b → ZVecEqSpec view) :
     eq self other ⦃ (result : Bool) =>
-      result = false ⦄ := by
+      (self.flags ≠ other.flags → result = false) ∧
+      (self.flags = other.flags →
+        (blobValueIndex self.value ≠ blobValueIndex other.value → result = false) ∧
+        (∀ a b, self.value = .Generic a → other.value = .Generic b →
+          result = decide (a.val = b.val)) ∧
+        (∀ a b, self.value = .Characteristics a → other.value = .Characteristics b →
+          result = decide (a.val = b.val)) ∧
+        (∀ iv tag data iv' tag' data', self.value = .EncryptedCharacteristics iv tag data →
+          other.value = .EncryptedCharacteristics iv' tag' data' →
+          result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val)) ∧
+        (∀ a b, self.value = .CharacteristicsCache a → other.value = .CharacteristicsCache b →
+          result = decide (a.val = b.val)) ∧
+        (∀ iv tag data salt n iv' tag' data' salt' n',
+          self.value = .PwEncrypted iv tag data salt n →
+          other.value = .PwEncrypted iv' tag' data' salt' n' →
+          result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val ∧
+            salt.val = salt'.val ∧ n.val = n'.val)) ∧
+        (∀ iv tag data iv' tag' data', self.value = .Encrypted iv tag data →
+          other.value = .Encrypted iv' tag' data' →
+          result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val)) ∧
+        (∀ iv tag data iv' tag' data', self.value = .EncryptedGeneric iv tag data →
+          other.value = .EncryptedGeneric iv' tag' data' →
+          result = decide (iv.val = iv'.val ∧ tag.val = tag'.val ∧ data.val = data'.val)) ∧
+        (∀ a b, self.value = .Decrypted a → other.value = .Decrypted b →
+          (result = true ↔ view a = view b))) ⦄ := by
   unfold eq
-  split
-  · contradiction
-  · step*
+  by_cases hf : self.flags = other.flags
+  · have hite : (if self.flags = other.flags then
+        legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue.eq self.value other.value
+      else ok false) =
+      legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue.eq self.value other.value :=
+      by simp only [hf, ↓reduceIte]
+    rw [hite]
+    exact WP.spec_mono
+      (legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue.eq_spec
+        self.value other.value view (h hf))
+      fun _ hr => ⟨fun hne => absurd hf hne, fun _ => hr⟩
+  · have hite : (if self.flags = other.flags then
+        legacy_blob.BlobValue.Insts.CoreCmpPartialEqBlobValue.eq self.value other.value
+      else ok false) = ok false := by simp only [hf, ↓reduceIte]
+    rw [hite, WP.spec_ok]
+    exact ⟨fun _ => rfl, fun heq => absurd heq hf⟩
 
 end keystore2.legacy_blob.Blob.Insts.CoreCmpPartialEqBlob
 

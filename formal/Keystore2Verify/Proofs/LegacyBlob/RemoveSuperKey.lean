@@ -24,24 +24,18 @@ open Aeneas Aeneas.Std Result
 open Keystore2Verify Keystore2Verify.LegacyBlob
 
 /-! `remove_super_key` removes the file `<root>/user_<user>/.masterkey` (`superKeyFileBytes`)
-and may remove the directory `<root>/user_<user>` (`userDirBytes`). The paths are pinned: a
-hypothesis about a file system call holds for every path with those bytes. They are built by the
-external functions of `PathSpecs`, and twice the bytes of the longer path are at most `isize::MAX`
-bytes (idealisation I5). Whether the file and the directory are removed is file system state that
-the model does not represent. -/
-
-private lemma pathPush_len' (base s : List Std.U8) (h : s.head? ≠ some 47#u8) :
-    base.length ≤ (pathPush base s).length := by
-  unfold pathPush
-  simp only [h, ↓reduceIte]
-  split_ifs <;> simp
+and may remove the directory `<root>/user_<user>` (`userDirBytes`). The paths are built by the
+external functions of `PathSpecs` and scoped to the paths returned by `make_super_key_filename`
+and `make_user_path_name`. Whether the file and the directory are removed is file system state
+that the model does not represent. -/
 
 
 /-- **Spec theorem for
 `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_super_key`**
 
-boundary(std::fs::remove_file): the statement pins the paths of the super key file and of the
-directory of the user, and requires only that the removals return (`CallReturns`).
+boundary(std::fs::remove_file, std::fs::remove_dir): the statement pins the paths of the super
+key file and of the directory of the user, and requires only that the removals return
+(`CallReturns`).
 conditional: after the attempt to remove the super key file returns, `is_empty_user` returns `r`.
 If the user directory is empty (`r` is `Ok true`), the Rust source also attempts to remove the
 directory. If it is not empty (`Ok false`), or `is_empty_user` returns an error (treated as "not
@@ -61,27 +55,24 @@ check the directory is not reported) and its doc comment 1344-1346. -/
 theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hr1 : ∀ q, pview q = superKeyFileBytes (view self.path) user →
-      CallReturns (removeFileCall q))
+    (hr1 : ∀ pb q, make_super_key_filename self user = ok pb →
+      std.path.PathBuf.as_path pb = ok q → CallReturns (removeFileCall q))
     (r : core.result.Result Bool anyhow.Error) (his : is_empty_user self user = ok r)
     (hr2 : r = .Ok true →
-      ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
+      ∀ pb q, make_user_path_name self user = ok pb →
+        std.path.PathBuf.as_path pb = ok q → CallReturns (removeDirCall q)) :
     remove_super_key self user ⦃ (result : Unit) =>
       result = () ⦄ := by
-  have hne : (utf8Bytes ".masterkey").head? ≠ some 47#u8 := by decide +kernel
-  have hlenU : 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max := by
-    have := pathPush_len' (userDirBytes (view self.path) user) _ hne
-    unfold superKeyFileBytes at hlen
-    omega
-  unfold remove_super_key
-  step with make_super_key_filename_spec pview view hps self user hlen as ⟨p, hvp⟩
-  obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.2.1 p
+  obtain ⟨p, hp, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (make_super_key_filename_spec pview view hps self user)
+  obtain ⟨pp, hpp, _⟩ := hps.2.2.2.2.1 p
   have hcr1 : CallReturns
       (remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call p ()) := by
     unfold remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
     simp only [hpp, bind_ok]
-    exact hr1 pp (by rw [hvpp, hvp])
+    exact hr1 p pp hp hpp
+  unfold remove_super_key
+  rw [hp, bind_ok]
   step with Keystore2Verify.StepAdapters.retry_callReturns_spec
     remove_super_key.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
     Keystore2Verify.ExternalsMore.DropSafe.pathBuf p hcr1
@@ -94,14 +85,16 @@ theorem remove_super_key_spec (pview : std.path.Path → List Std.U8)
     · simp only [Bool.false_eq_true, ↓reduceIte]
       step*
     · simp only [↓reduceIte, bind_ok]
-      step with make_user_path_name_spec pview view hps self user hlenU as ⟨path1, hvpath1⟩
-      obtain ⟨pp2, hpp2, hvpp2⟩ := hps.2.2.2.2.1 path1
+      obtain ⟨path1, hpath1, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+        (make_user_path_name_spec pview view hps self user)
+      obtain ⟨pp2, hpp2, _⟩ := hps.2.2.2.2.1 path1
       have hcr2 : CallReturns
           (remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError.call
             path1 ()) := by
         unfold remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError.call
         simp only [hpp2, bind_ok]
-        exact hr2 rfl pp2 (by rw [hvpp2, hvpath1])
+        exact hr2 rfl path1 pp2 hpath1 hpp2
+      rw [hpath1, bind_ok]
       step with Keystore2Verify.StepAdapters.retry_callReturns_spec
         remove_super_key.closure_1.Insts.CoreOpsFunctionFnTupleResultTupleError
         Keystore2Verify.ExternalsMore.DropSafe.pathBuf path1 hcr2

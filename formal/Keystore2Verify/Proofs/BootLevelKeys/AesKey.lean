@@ -136,7 +136,8 @@ open Keystore2Verify.StepAdapters
 open keystore2.keystore2_crypto.zvec.ZVec.Insts.CoreOpsDerefDerefSliceU8 renaming
   deref → zvecDeref
 
-/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`**
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`, without
+`GetHkdfKeyContract`**
 
 Derives the 32-byte AES-256-GCM key for `boot_level` by delegating to `expand_key` with
 `AES_256_KEY_LENGTH` and `HKDF_AES` (`h_exp`), leaving the cache equal to `self1`. On `Ok none`,
@@ -144,8 +145,7 @@ returns `Ok none`; on `Ok (some z)`, returns `Ok (some z)` where `z` has length 
 `KeystoreCryptoHkdfExpandSpec` (`h_hkdf`) and `ContextCryptoSpec` (`h_cc`); on `Err e`, wraps `e`
 preserving `root e` via `ContextKeySpec` (`h_ctx`).
 Intent: boot_level_keys.rs:286-289. -/
-@[step]
-theorem aes_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+theorem aes_key_spec_raw (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
     (h_ctx : ContextKeySpec walks root)
     (h_cc : ContextCryptoSpec root)
     (h_hkdf : KeystoreCryptoHkdfExpandSpec)
@@ -192,5 +192,99 @@ theorem aes_key_spec (walks : anyhow.Error → Prop) (root : anyhow.Error → Er
     step with of_eq_ok he' as ⟨r1, hr1⟩
     subst hr1
     step*
+
+/-- **Spec theorem for `keystore2::boot_level_keys::BootLevelKeyCache::aes_key`**
+
+Derives the 32-byte AES-256-GCM key for `boot_level` under `GetHkdfKeyContract` by delegating to
+`expand_key` with `AES_256_KEY_LENGTH` and `HKDF_AES`. When `boot_level` is inaccessible, returns
+`(Ok none, self)`. When accessible, grows the cache deterministically via `HkdfAdvanceChain` and
+returns `Ok (some z)` of length 32 pinned to `hkdf_expand`, or `Err e'` with
+`root e' = ErrRoot.crypto ce`.
+Intent: boot_level_keys.rs:286-289. -/
+@[step]
+theorem aes_key_spec (view : View)
+    (walks : anyhow.Error → Prop) (root : anyhow.Error → ErrRoot)
+    (h_get_c : GetHkdfKeyContract view walks root)
+    (h_ctx : ContextKeySpec walks root)
+    (h_cc : ContextCryptoSpec root)
+    (h_hkdf : KeystoreCryptoHkdfExpandSpec)
+    (h_fmt : AllocFmtFormatSpec)
+    (h_args : CoreFmtArgumentsFromStrNonconstSpec)
+    (self : BootLevelKeyCache)
+    (boot_level : BootLevel)
+    (h_get : self.current.val ≤ boot_level.val → view self.cache ≠ [] →
+      ∃ r0 self1, get_hkdf_key self boot_level = ok (r0, self1))
+    (h_exp : ∀ k self1, get_hkdf_key self boot_level = ok (.Ok (some k), self1) →
+      ∃ sl r_exp, zvecDeref k = ok sl ∧
+        keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES = ok r_exp)
+    (h_walk_exp : ∀ e self1,
+      expand_key self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES =
+        ok (.Err e, self1) → walks e) :
+    aes_key self boot_level
+      ⦃ (result : core.result.Result (Option keystore2_crypto.zvec.ZVec) anyhow.Error ×
+          BootLevelKeyCache) =>
+      (¬ (self.current.val ≤ boot_level.val ∧ view self.cache ≠ []) →
+        result = (.Ok none, self)) ∧
+      (self.current.val ≤ boot_level.val ∧ view self.cache ≠ [] →
+        (∃ r0, get_hkdf_key self boot_level = ok (r0, result.2)) ∧
+        result.2.current = self.current ∧
+        match result.1 with
+        | .Ok none => False
+        | .Ok (some z) =>
+          ∃ last extra k sl, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
+            keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES =
+              ok (.Ok z) ∧
+            ∃ s, zvecDeref z = ok s ∧ s.length = 32
+        | .Err e' =>
+          (∃ last extra ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceFail zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ce ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            root e' = ErrRoot.crypto ce) ∨
+          (∃ last extra k sl ce, (view self.cache).getLast? = some last ∧
+            HkdfAdvanceChain zvecDeref keystore2_crypto.hkdf_expand last
+              (boot_level.val + 1 - self.current.val - (view self.cache).length) extra ∧
+            view result.2.cache = view self.cache ++ extra ∧
+            (view result.2.cache)[boot_level.val - self.current.val]? = some k ∧
+            zvecDeref k = ok sl ∧
+            keystore2_crypto.hkdf_expand keystore2_crypto.AES_256_KEY_LENGTH sl HKDF_AES =
+              ok (.Err ce) ∧
+            root e' = ErrRoot.crypto ce)) ⦄ := by
+  have hexp_spec := expand_key_spec view walks root h_get_c h_ctx h_cc h_hkdf h_fmt h_args
+    self boot_level keystore2_crypto.AES_256_KEY_LENGTH HKDF_AES h_get h_exp
+  obtain ⟨⟨r0, self1⟩, hexp_eq, hpost⟩ := spec_iff_ok.mp hexp_spec
+  refine WP.spec_mono (aes_key_spec_raw walks root h_ctx h_cc h_hkdf h_fmt h_args
+    self self1 boot_level r0 hexp_eq (fun e he => h_walk_exp e self1 (he ▸ hexp_eq))) ?_
+  rintro ⟨r1, s1⟩ ⟨hs1, hr1⟩
+  subst hs1
+  by_cases ha : self.current.val ≤ boot_level.val ∧ view self.cache ≠ []
+  · obtain ⟨hg, hcur, hbody⟩ := hpost.2 ha
+    refine ⟨fun h => (h ha).elim, fun _ => ⟨hg, hcur, ?_⟩⟩
+    cases r0 with
+    | Ok o0 =>
+      cases o0 with
+      | none => exact hbody.elim
+      | some z =>
+        obtain ⟨hr1', _⟩ := hr1
+        subst hr1'
+        obtain ⟨last, extra, k, sl, hl, hch, hv, hk, hsl, hexp, s, hs, hlen⟩ := hbody
+        rw [keystore2_crypto.AES_256_KEY_LENGTH] at hlen
+        exact ⟨last, extra, k, sl, hl, hch, hv, hk, hsl, hexp, s, hs, hlen⟩
+    | Err e =>
+      obtain ⟨e', hr1', hroot'⟩ := hr1
+      subst hr1'
+      rcases hbody with ⟨last, extra, ce, hl, hf, hv, hre⟩ |
+        ⟨last, extra, k, sl, ce, hl, hch, hv, hk, hsl, hexp, hre⟩
+      · exact Or.inl ⟨last, extra, ce, hl, hf, hv, hroot'.trans hre⟩
+      · exact Or.inr ⟨last, extra, k, sl, ce, hl, hch, hv, hk, hsl, hexp, hroot'.trans hre⟩
+  · have h1 := hpost.1 ha
+    injection h1 with hr0 hs1'; subst hr0 hs1'
+    subst hr1
+    exact ⟨fun _ => rfl, fun h => (ha h).elim⟩
 
 end keystore2.boot_level_keys.BootLevelKeyCache

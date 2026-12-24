@@ -167,9 +167,18 @@ recall get_spec (hand : OptionAndThenSpec)
     (hlock : Mutex.lock self.operations = ok (.Ok mg))
     (v : alloc.vec.Vec (alloc.sync.Weak operation.Operation alloc.alloc.Global))
     (hderef : MutexGuard.Insts.CoreOpsDerefDeref.deref mg = ok v)
-    (hw : v.val.length ≤ index.val) :
+    (hup : ∀ w, v.val[index.val]? = some w →
+      ∃ res, alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w = ok res) :
     get self index ⦃ (result : Option (alloc.sync.Arc operation.Operation)) =>
-      result = none ⦄
+      (v.val[index.val]? = none → result = none) ∧
+      (∀ w, v.val[index.val]? = some w →
+        alloc.sync.Weak.upgrade alloc.alloc.Global.Insts.CoreAllocAllocatorClone w = ok result ∧
+        ∀ {I : Type}
+          (obs : UpgradeObservation (alloc.sync.Weak operation.Operation alloc.alloc.Global)
+            (alloc.sync.Arc operation.Operation) I),
+          WeakUpgradeSpec obs w → (obs.strongCount w : Int) ≤ Std.Isize.max →
+          if obs.strongCount w = 0 then result = none
+          else ∃ a, result = some a ∧ obs.strongId a = obs.weakId w) ⦄
 
 /-- info: 'keystore2.operation.OperationDb.get_spec' depends on axioms: [propext,
  Classical.choice,

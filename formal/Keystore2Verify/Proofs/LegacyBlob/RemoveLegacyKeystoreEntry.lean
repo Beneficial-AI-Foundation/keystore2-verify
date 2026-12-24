@@ -27,12 +27,12 @@ open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.LegacyBlob
 /-- **Spec theorem for
 `keystore2::legacy_blob::{keystore2::legacy_blob::LegacyBlobLoader}::remove_legacy_keystore_entry`**
 
-boundary(std::fs::remove_file): when the alias does not start with one of the four prefixes of
-Keystore 1.0, `owning_user` returns `user` for `uid` and `remove_legacy_keystore_entry` removes the
-file `<root>/user_<user>/<uid>_<encoded alias>` (`entryFileBytes`). Its bytes are pinned: the
-hypothesis about `fs::remove_file` holds for every path with those bytes. The statement pins the
-outcome `rm` of `remove_file` and the outcome `rdir` of `remove_user_dir_if_empty`. Whether the
-file is removed is file system state that the model does not represent.
+boundary(std::fs::remove_file, std::fs::remove_dir): when the alias does not start with one of
+the four prefixes of Keystore 1.0, `owning_user` returns `user` for `uid` and
+`remove_legacy_keystore_entry` removes the file `<root>/user_<user>/<uid>_<encoded alias>`
+(`entryFileBytes`). The statement pins the outcome `rm` of `remove_file` on the constructed path
+and the outcome `rdir` of `remove_user_dir_if_empty`. Whether the file or user directory is
+removed is file system state that the model does not represent.
 conditional: if the alias starts with one of the four prefixes (`hasKnownPrefix`),
 `remove_legacy_keystore_entry` returns `Ok false`; in the Rust source this path logs a warning and
 returns before any file is touched. Otherwise:
@@ -75,14 +75,19 @@ error and reaches the caller as `SYSTEM_ERROR`. -/
 theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
     (self : legacy_blob.LegacyBlobLoader) (uid : utils.AppUid) (al : Str)
     (pview : std.path.Path → List Std.U8) (view : std.path.PathBuf → List Std.U8)
+    (hps : hasKnownPrefix al.val = false → PathSpecs pview view)
+    (henc : hasKnownPrefix al.val = false → EncodeAliasContract)
     (user : utils.AndroidUserId) (root : anyhow.Error → ErrRoot) (rootIo : IoError → ErrRoot)
     (walks : anyhow.Error → Prop) (rm : core.result.Result Unit IoError)
     (rdir : core.result.Result Unit anyhow.Error)
     (hlog : hasKnownPrefix al.val = true →
       ExternalsMore.LogCallReturnsSpec (toStr "keystore2::legacy_blob") log.Level.Warn)
-    (hpath : hasKnownPrefix al.val = false → LegacyEntryPathContract pview view self uid al user)
+    (hu : hasKnownPrefix al.val = false → utils.AppUid.owning_user uid = ok user)
+    (hlen : hasKnownPrefix al.val = false →
+      2 * (entryFileBytes (view self.path) user uid al.val).length ≤ Std.Isize.max)
     (hrm : hasKnownPrefix al.val = false →
-      ∀ q, pview q = entryFileBytes (view self.path) user uid al.val → removeFileCall q = ok rm)
+      ∀ pb q, make_legacy_keystore_entry_filename self uid al = ok (some pb) →
+        std.path.PathBuf.as_path pb = ok q → removeFileCall q = ok rm)
     (hcalls : hasKnownPrefix al.val = false →
       LegacyEntryRemovalContract self user root rootIo walks rm rdir) :
     remove_legacy_keystore_entry self uid al
@@ -94,15 +99,15 @@ theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
           ∃ e', result = .Err e' ∧ root e' = ErrRoot.other) ∧
         (rm = .Ok () → rdir = .Ok () → result = .Ok true) ∧
         (rm = .Ok () → ∀ e, rdir = .Err e → ∃ e', result = .Err e' ∧ root e' = root e)) ⦄ := by
+  obtain ⟨o, ho, ho_t, ho_f⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (make_legacy_keystore_entry_filename_spec
+      pview view hik self uid al user hlog hps henc hu hlen)
   unfold remove_legacy_keystore_entry
-  step with make_legacy_keystore_entry_filename_spec pview view hik self uid al user hlog
-    (fun h => (hpath h).1) (fun h => (hpath h).2.1) (fun h => (hpath h).2.2.1)
-    (fun h => (hpath h).2.2.2) as ⟨o, ho_t, ho_f⟩
+  rw [ho, bind_ok]
   cases hk : hasKnownPrefix al.val
-  · obtain ⟨p, rfl, hvp⟩ := ho_f hk
-    obtain ⟨hps, _, hu, _⟩ := hpath hk
-    obtain ⟨pp, hpp, hvpp⟩ := hps.2.2.2.2.1 p
-    have hrm' := hrm hk pp (by rw [hvpp, hvp])
+  · obtain ⟨p, rfl, _⟩ := ho_f hk
+    obtain ⟨pp, hpp, _⟩ := (hps hk).2.2.2.2.1 p
+    have hrm' : removeFileCall pp = ok rm := hrm hk p pp ho hpp
     have hcall :
         remove_legacy_keystore_entry.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
           p () = ok rm := by
@@ -119,7 +124,7 @@ theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
     | Ok u =>
       cases u
       obtain ⟨hrd, hfmt, hwc, hwalk⟩ := hc2 rfl
-      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hu as ⟨user', huser'⟩
+      step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hu hk) as ⟨user', huser'⟩
       subst user'
       step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr hrd as ⟨r1', hr1'⟩
       subst r1'
@@ -176,6 +181,7 @@ theorem remove_legacy_keystore_entry_spec (hik : IsKeystoreAliasContract)
                fun _ _ _ _ _ => ⟨_, rfl, Eq.trans ‹_› (hroot eio hfs).2⟩,
                fun h => (by cases h), fun h => (by cases h)⟩)
   · rw [ho_t hk]
-    step*
+    simp only [Aeneas.Std.WP.spec_ok]
+    exact ⟨fun _ => trivial, fun h => by cases h⟩
 
 end keystore2.legacy_blob.LegacyBlobLoader

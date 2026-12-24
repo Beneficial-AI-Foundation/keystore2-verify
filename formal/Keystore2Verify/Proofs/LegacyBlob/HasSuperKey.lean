@@ -27,25 +27,24 @@ boundary(std::path::Path::is_file): the statement pins the path
 `<root>/user_<user>/.masterkey` (`superKeyFileBytes`) and the outcome `b` of `is_file`; whether
 the file exists is file system state that the model does not represent.
 conditional: `has_super_key` returns what `is_file` returns on the super key file of the user: a
-missing file gives `false`; there is no error case. Hypotheses: the outcome of `is_file` on every
-path with those bytes; the assumptions about the external functions that build and view paths
-(`PathSpecs`); and that twice the bytes of the path are at most `isize::MAX` bytes (idealisation
-I5).
+missing file gives `false`; there is no error case. Hypotheses: the outcome of `is_file` on the
+path constructed by `make_super_key_filename` and `PathBuf::deref`; and the assumptions about the
+external functions that build and view paths (`PathSpecs`).
 Intent: the doc comment legacy_blob.rs:1308 ("Returns true if the given user has a super key") and
 the caller legacy_importer.rs:858-861. -/
 @[step]
 theorem has_super_key_spec (pview : std.path.Path → List Std.U8)
     (view : std.path.PathBuf → List Std.U8) (hps : PathSpecs pview view)
     (self : legacy_blob.LegacyBlobLoader) (user : utils.AndroidUserId) (b : Bool)
-    (hlen : 2 * (superKeyFileBytes (view self.path) user).length ≤ Std.Isize.max)
-    (hf : ∀ p, pview p = superKeyFileBytes (view self.path) user → pathIsFile p = ok b) :
+    (hf : ∀ pb p, make_super_key_filename self user = ok pb →
+      std.path.PathBuf.Insts.CoreOpsDerefDerefPath.deref pb = ok p → pathIsFile p = ok b) :
     has_super_key self user ⦃ (result : Bool) =>
       result = b ⦄ := by
   have hderef := hps.2.2.2.1
+  obtain ⟨pb, hpb, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (make_super_key_filename_spec pview view hps self user)
+  obtain ⟨p, hp, _⟩ := hderef pb
   unfold has_super_key
-  step with make_super_key_filename_spec pview view hps self user hlen as ⟨pb, hpb⟩
-  step with Keystore2Verify.SpecStyle.spec_iff_ok.mpr (hderef pb) as ⟨p, hp⟩
-  step with Keystore2Verify.SpecStyle.spec_eq_iff_ok.mpr (hf p (by rw [hp, hpb]))
-  exact result_post
+  rw [hpb, bind_ok, hp, bind_ok, hf pb p hpb hp, Aeneas.Std.WP.spec_ok]
 
 end keystore2.legacy_blob.LegacyBlobLoader

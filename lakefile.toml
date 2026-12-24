@@ -26,5 +26,5 @@ leanOptions = { weak.linter.style.nameCheck = false }
 [[lean_lib]]
 name = "Keystore2Verify"
 srcDir = "formal"
-globs = ["Keystore2Verify.Specs.+", "Keystore2Verify.Proofs.+"]
+globs = ["Keystore2Verify.Specs.+", "Keystore2Verify.Proofs.+", "Keystore2Verify.Tests", "Keystore2Verify.Tests.+"]
 leanOptions = { weak.linter.mathlibStandardSet = true, weak.linter.style.header.license = "Released under Apache 2.0 license as described in the file NOTICE.", relaxedAutoImplicit = false }

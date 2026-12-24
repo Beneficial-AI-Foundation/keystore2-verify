@@ -37,10 +37,9 @@ error), it returns `Ok ()` before the directory is removed. If `is_empty_user` r
 chain of the observed error `e` returns the same root on every walk.
 Hypotheses: the outcome of `is_empty_user`; the `context` assumption for an `anyhow::Error`; and
 the message assumptions. Only on the path of an empty directory: the call `fs::remove_dir` that
-the retry loop makes returns, with `Ok` or with an error whose kind is not `Interrupted`, on every
-path with the bytes of the directory; the assumptions about the external functions that build and
-view paths (`PathSpecs`), with twice the bytes of the directory at most `isize::MAX` bytes
-(idealisation I5). Only on the error path: `walks e`.
+the retry loop makes returns, with `Ok` or with an error whose kind is not `Interrupted`, on the
+path constructed by `make_user_path_name` and `PathBuf::as_path`; and the assumptions about the
+external functions that build and view paths (`PathSpecs`). Only on the error path: `walks e`.
 Domain: first attempts that are final (`CallReturns`, idealisation I4); call site:
 legacy_blob.rs:1233.
 Intent: the doc comment of the caller `remove_keystore_entry` (legacy_blob.rs:1099-1100: "Also
@@ -58,9 +57,9 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
     (r : core.result.Result Bool anyhow.Error) (his : is_empty_user self user = ok r)
     (hwalk : ∀ e, r = .Err e → walks e)
     (hps : r = .Ok true → PathSpecs pview view)
-    (hlen : r = .Ok true → 2 * (userDirBytes (view self.path) user).length ≤ Std.Isize.max)
     (hr : r = .Ok true →
-      ∀ q, pview q = userDirBytes (view self.path) user → CallReturns (removeDirCall q)) :
+      ∀ pb q, make_user_path_name self user = ok pb →
+        std.path.PathBuf.as_path pb = ok q → CallReturns (removeDirCall q)) :
     remove_user_dir_if_empty self user ⦃ (result : core.result.Result Unit anyhow.Error) =>
       match result with
       | .Ok _ => ∃ b, r = .Ok b
@@ -85,18 +84,19 @@ theorem remove_user_dir_if_empty_spec (root : anyhow.Error → ErrRoot) (hmsg : 
     cases b
     · step*
     · have hps' := hps rfl
-      have hlen' := hlen rfl
       step
       subst cf_post
       simp only [↓reduceIte]
-      step with make_user_path_name_spec pview view hps' self user hlen' as ⟨path, hvp⟩
-      obtain ⟨pp, hpp, hvpp⟩ := hps'.2.2.2.2.1 path
+      obtain ⟨path, hpath, _⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+        (make_user_path_name_spec pview view hps' self user)
+      obtain ⟨pp, hpp, _⟩ := hps'.2.2.2.2.1 path
       have hcr : CallReturns
           (remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
             path ()) := by
         unfold remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError.call
         simp only [hpp, bind_ok]
-        exact hr rfl pp (by rw [hvpp, hvp])
+        exact hr rfl path pp hpath hpp
+      rw [hpath, bind_ok]
       step with Keystore2Verify.StepAdapters.retry_callReturns_spec
         remove_user_dir_if_empty.closure.Insts.CoreOpsFunctionFnTupleResultTupleError
         Keystore2Verify.ExternalsMore.DropSafe.pathBuf path hcr
