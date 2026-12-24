@@ -20,6 +20,16 @@ namespace Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionFixture
 open Aeneas Aeneas.Std Result keystore2
 open Keystore2Verify Keystore2Verify.Externals Keystore2Verify.DatabaseKeystoreDb
 open Keystore2Verify.Permission (KeyDesc)
+open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
+open database.KeystoreDB.store_new_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
+open database.KeystoreDB.store_new_certificate.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
+open database.KeystoreDB.unbind_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
+open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
 
 /-- Historical rejected-descriptor precondition of the store specifications. Independent of the
 current production contracts. -/
@@ -115,5 +125,86 @@ theorem shared_tx_model_satisfiable {T F : Type}
     · rw [hb] at hb'; cases hb'; rw [hcall] at hc; exact absurd hc (by simp)
   · simp only [hs, ↓reduceIte]
     exact hwt0 s b' g hconn
+
+/-- The permission callback of `unbind_key`, which captures nothing. -/
+abbrev UnbindInst :=
+  core.ops.function.Fn Unit (KeyDesc × Option permission.KeyPermSet)
+    (core.result.Result Unit anyhow.Error)
+
+/-- The functions that `WithTransactionContract` ranges over at `unbind_key`. -/
+abbrev UnbindWt : Type :=
+  UnbindInst → database.KeystoreDB → database.TransactionBehavior →
+    database.KeystoreDB.unbind_key.closure Unit →
+    Result (core.result.Result Unit anyhow.Error × database.KeystoreDB)
+
+/-- `WithTransactionAssumption` is satisfiable at each of the five closure instances of
+`WithTransactionContract` on one shared set of observations `walks`, `code`, `begin`, `commit`,
+`drops`, `dropsTx`, `stock`, `root`, given the connection-identity clause `hbegin` of `begin`. -/
+theorem five_instance_tx_assumptions_satisfiable
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (hbegin : ∀ self b tx, KeystoreConn stock self.conn → begin self b = .Ok tx →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+        ok self.conn) :
+    ∃ wtDel wtKey wtCert wtDesc, ∃ wtUnbind : UnbindWt,
+      WithTransactionAssumption deletedBlobFn walks code begin commit drops dropsTx stock root
+        wtDel ∧
+      WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root wtKey ∧
+      WithTransactionAssumption newCertFn walks code begin commit drops dropsTx stock root
+        wtCert ∧
+      WithTransactionAssumption descriptorFn walks code begin commit drops dropsTx stock root
+        wtDesc ∧
+      ∀ uinst, WithTransactionAssumption (unbindFn uinst) walks code begin commit drops dropsTx
+        stock root (wtUnbind uinst) := by
+  have h := fun {T F : Type} (inst : core.ops.function.Fn F rusqlite.transaction.Transaction
+      (core.result.Result (Bool × T) anyhow.Error)) =>
+    (WitnessC2.transaction_assumptions_satisfiable T F inst walks code begin commit drops dropsTx
+      stock root hbegin).2.imp fun _ h => h.1
+  have hU := fun uinst : UnbindInst => h (unbindFn uinst)
+  choose wtUnbind hUnbind using hU
+  obtain ⟨wtDel, hDel⟩ := h deletedBlobFn
+  obtain ⟨wtKey, hKey⟩ := h newKeyFn
+  obtain ⟨wtCert, hCert⟩ := h newCertFn
+  obtain ⟨wtDesc, hDesc⟩ := h descriptorFn
+  exact ⟨wtDel, wtKey, wtCert, wtDesc, wtUnbind, hDel, hKey, hCert, hDesc, hUnbind⟩
+
+/-- If `with_transaction` equals the five functions at the five closure instances, then
+`WithTransactionContract` holds, once `WithTransactionAssumption` holds at those functions. -/
+theorem with_transaction_contract_of_eq
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (root : anyhow.Error → ErrRoot)
+    (wtDel wtKey wtCert wtDesc) (wtUnbind : UnbindWt)
+    (hDel : WithTransactionAssumption deletedBlobFn walks code begin commit drops dropsTx stock
+      root wtDel)
+    (hKey : WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root
+      wtKey)
+    (hCert : WithTransactionAssumption newCertFn walks code begin commit drops dropsTx stock root
+      wtCert)
+    (hDesc : WithTransactionAssumption descriptorFn walks code begin commit drops dropsTx stock
+      root wtDesc)
+    (hUnbind : ∀ uinst : UnbindInst,
+      WithTransactionAssumption (unbindFn uinst) walks code begin commit drops dropsTx stock root
+        (wtUnbind uinst))
+    (eDel : database.KeystoreDB.with_transaction deletedBlobFn = wtDel)
+    (eKey : database.KeystoreDB.with_transaction newKeyFn = wtKey)
+    (eCert : database.KeystoreDB.with_transaction newCertFn = wtCert)
+    (eDesc : database.KeystoreDB.with_transaction descriptorFn = wtDesc)
+    (eUnbind : ∀ uinst : UnbindInst,
+      database.KeystoreDB.with_transaction (unbindFn uinst) = wtUnbind uinst) :
+    WithTransactionContract walks code begin commit drops dropsTx stock root := by
+  refine ⟨?_, ?_, ?_, ?_, fun uinst => ?_⟩
+  · rw [eDel]; exact hDel
+  · rw [eKey]; exact hKey
+  · rw [eCert]; exact hCert
+  · rw [eDesc]; exact hDesc
+  · rw [eUnbind]; exact hUnbind uinst
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.TransactionFixture

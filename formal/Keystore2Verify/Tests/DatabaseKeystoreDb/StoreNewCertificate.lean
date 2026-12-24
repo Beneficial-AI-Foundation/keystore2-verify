@@ -23,6 +23,14 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
   renaming INVALID_ARGUMENT → invalidArgument
 open database.KeystoreDB.store_new_certificate.closure.Insts renaming
   CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
+open database.KeystoreDB.store_new_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
+open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
+open database.KeystoreDB.unbind_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
+open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
 
 /-- Accepted `APP` descriptor with an alias and no raw blob. -/
 private def acceptedAppDescriptor : KeyDesc :=
@@ -299,5 +307,94 @@ theorem store_new_certificate_premises_satisfiable
       (fun _ a ha => by rw [hgc] at ha; cases ha) hcall e0 root
   exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wt, fmtFn, fromStrFn, ctxFn,
     hwt, hconn, hfirst, hret, hframe, hwatch, hdrop w, hfmt, hfrom, hctx⟩
+
+/-- One witness meets the transaction premises of `store_new_certificate_spec` at all five
+closure instances: `WithTransactionAssumption` at each, and `WithTransactionContract` once
+`with_transaction` equals the five functions, with `wtCert` returning `Ok g` unchanged. -/
+theorem store_new_certificate_joint_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (rootDt : database.DateTimeError → ErrRoot)
+    (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (hgc : self.gc = none) (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_certificate") = ok wTx)
+    (keyType : database.KeyType) (cert : Slice Std.U8) (kmUuid : database.Uuid)
+    (g : database.KeyIdGuard) (m0 : database.KeyMetaData) (t : database.DateTime)
+    (m1 : database.KeyMetaData) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType kmUuid = ok (.Ok g))
+    (hset : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.CERT_CHAIN
+      (some cert) none = ok (.Ok ()))
+    (hm0 : database.KeyMetaData.new = ok m0) (hnow : database.DateTime.now = ok (.Ok t))
+    (hadd : database.KeyMetaData.add m0 (database.KeyMetaEntry.CreationDate t) = ok m1)
+    (hstore : database.KeyMetaData.store_in_db m1 g tx = ok (.Ok ()))
+    (hsd : ExternalsMore.StringDerefSpec) (hsa : sa.val = ExternalsMore.utf8Bytes "demo")
+    (hreb : database.KeystoreDB.rebind_alias tx g sa acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType = ok (.Ok b))
+    (hflag : RebindAliasFlagContract updated)
+    (hctxG : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (hctxU : ExternalsMore.AnyStrCtxPreservesOkSpec Unit)
+    (hctxB : ExternalsMore.AnyStrCtxPreservesOkSpec Bool)
+    (hdt : DateTimeStrCtxSpec rootDt root) :
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop),
+    ∃ wtDel wtKey wtCert wtDesc, ∃ (wtUnbind : TransactionFixture.UnbindWt)
+      (fmtFn : core.fmt.Arguments → Result String)
+      (fromStrFn : Str → Result core.fmt.Arguments)
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      WithTransactionAssumption deletedBlobFn walks code begin commit drops dropsTx stock root
+        wtDel ∧
+      WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root wtKey ∧
+      WithTransactionAssumption newCertFn walks code begin commit drops dropsTx stock root
+        wtCert ∧
+      WithTransactionAssumption descriptorFn walks code begin commit drops dropsTx stock root
+        wtDesc ∧
+      (∀ uinst, WithTransactionAssumption (unbindFn uinst) walks code begin commit drops dropsTx
+        stock root (wtUnbind uinst)) ∧
+      (database.KeystoreDB.with_transaction deletedBlobFn = wtDel →
+        database.KeystoreDB.with_transaction newKeyFn = wtKey →
+        database.KeystoreDB.with_transaction newCertFn = wtCert →
+        database.KeystoreDB.with_transaction descriptorFn = wtDesc →
+        (∀ uinst, database.KeystoreDB.with_transaction (unbindFn uinst) = wtUnbind uinst) →
+        WithTransactionContract walks code begin commit drops dropsTx stock root) ∧
+      KeystoreConn stock self.conn ∧
+      TxFirstAttempt walks code begin commit drops newCertFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, cert, "demo")
+        self (.Immediate (toStr "TX_store_new_certificate")) (.Ok g) ∧
+      wtCert self (.Immediate (toStr "TX_store_new_certificate"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, cert,
+          "demo") = ok (.Ok g, self) ∧
+      DbFrame self self ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_certificate") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption walks root root ctxFn := by
+  obtain ⟨walks, code, begin, commit, drops, dropsTx, stock, wtCert, fmtFn, fromStrFn, ctxFn,
+    hwtCert, hconn, hfirst, hret, hframe, hw, hdrop, hfmt, hfrom, hctx⟩ :=
+    store_new_certificate_premises_satisfiable root rootDt e0 self hnew hgc tx hderef w hwatch
+      wTx hwatchTx keyType cert kmUuid g m0 t m1 sa b updated hcreate hset hm0 hnow hadd hstore
+      hsd hsa hreb hflag hctxG hctxU hctxB hdt
+  obtain ⟨wtDel, wtKey, -, wtDesc, wtUnbind, hDel, hKey, -, hDesc, hUnbind⟩ :=
+    TransactionFixture.five_instance_tx_assumptions_satisfiable walks code begin commit drops
+      dropsTx stock root fun s b' tx' hc hb =>
+        (hwtCert s b' (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType,
+          kmUuid, cert, "demo") hc).1 tx' hb
+  exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wtDel, wtKey, wtCert, wtDesc,
+    wtUnbind, fmtFn, fromStrFn, ctxFn, hDel, hKey, hwtCert, hDesc, hUnbind,
+    fun eDel eKey eCert eDesc eUnbind =>
+      TransactionFixture.with_transaction_contract_of_eq walks code begin commit drops dropsTx
+        stock root wtDel wtKey wtCert wtDesc wtUnbind hDel hKey hwtCert hDesc hUnbind eDel eKey
+        eCert eDesc eUnbind,
+    hconn, hfirst, hret, hframe, hw, hdrop, hfmt, hfrom, hctx⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewCertificate

@@ -23,6 +23,14 @@ open android_system_keystore2.aidl.android.system.keystore2.ResponseCode.Respons
   renaming INVALID_ARGUMENT → invalidArgument
 open database.KeystoreDB.store_new_key.closure.Insts renaming
   CoreOpsFunctionFnTupleShared10TransactionResultPairBoolKeyIdGuardError → newKeyFn
+open database.KeystoreDB.store_new_certificate.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared6TransactionResultPairBoolKeyIdGuardError → newCertFn
+open database.KeystoreDB.set_deleted_blob.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared2TransactionResultPairBoolTupleError → deletedBlobFn
+open database.KeystoreDB.unbind_key.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared4TransactionResultPairBoolTupleError → unbindFn
+open database.KeystoreDB.load_key_descriptor.closure.Insts renaming
+  CoreOpsFunctionFnTupleShared1TransactionResultPairBoolOptionKeyDescriptorError → descriptorFn
 
 /-- Accepted `APP` descriptor with an alias and no raw blob. -/
 private def acceptedAppDescriptor : KeyDesc :=
@@ -644,5 +652,87 @@ theorem store_new_key_no_superseded_in_domain (bi : database.BlobInfo)
       (acceptedAppDescriptor.domain = 0#i32 ∨ acceptedAppDescriptor.domain = 2#i32) →
       acceptedAppDescriptor.blob = none → StoreNewKeyDistinctSupersededBlob bi :=
   fun _ _ _ _ => store_new_key_no_superseded_distinct bi h
+
+/-- One witness meets both the premise `hdistinct` of `store_new_key_spec` (the accepted
+descriptor with blob information that has no superseded blob) and the transaction premises: all
+five instances of `WithTransactionAssumption`, and `WithTransactionContract` once
+`with_transaction` equals the five functions, with `wtKey` returning `Ok g` unchanged. -/
+theorem store_new_key_joint_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (hgc : self.gc = none) (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_key") = ok wTx)
+    (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blobInfo : database.BlobInfo) (certInfo : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (kmUuid : database.Uuid)
+    (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hok : StoreNewKeyClosureOkGuard tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace
+      keyType kmUuid blobInfo certInfo params metadata "demo" g sa b updated)
+    (hnoSup : blobInfo.superseded_blob = none) :
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop),
+    ∃ wtDel wtKey wtCert wtDesc, ∃ (wtUnbind : TransactionFixture.UnbindWt)
+      (fmtFn : core.fmt.Arguments → Result String)
+      (fromStrFn : Str → Result core.fmt.Arguments)
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      (∀ a, acceptedAppDescriptor.alias = some a →
+        (acceptedAppDescriptor.domain = 0#i32 ∨ acceptedAppDescriptor.domain = 2#i32) →
+        acceptedAppDescriptor.blob = none → StoreNewKeyDistinctSupersededBlob blobInfo) ∧
+      WithTransactionAssumption deletedBlobFn walks code begin commit drops dropsTx stock root
+        wtDel ∧
+      WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root wtKey ∧
+      WithTransactionAssumption newCertFn walks code begin commit drops dropsTx stock root
+        wtCert ∧
+      WithTransactionAssumption descriptorFn walks code begin commit drops dropsTx stock root
+        wtDesc ∧
+      (∀ uinst, WithTransactionAssumption (unbindFn uinst) walks code begin commit drops dropsTx
+        stock root (wtUnbind uinst)) ∧
+      (database.KeystoreDB.with_transaction deletedBlobFn = wtDel →
+        database.KeystoreDB.with_transaction newKeyFn = wtKey →
+        database.KeystoreDB.with_transaction newCertFn = wtCert →
+        database.KeystoreDB.with_transaction descriptorFn = wtDesc →
+        (∀ uinst, database.KeystoreDB.with_transaction (unbindFn uinst) = wtUnbind uinst) →
+        WithTransactionContract walks code begin commit drops dropsTx stock root) ∧
+      KeystoreConn stock self.conn ∧
+      TxFirstAttempt walks code begin commit drops newKeyFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, blobInfo,
+          certInfo, params, metadata, "demo")
+        self (.Immediate (toStr "TX_store_new_key")) (.Ok g) ∧
+      wtKey self (.Immediate (toStr "TX_store_new_key"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid, blobInfo,
+          certInfo, params, metadata, "demo") = ok (.Ok g, self) ∧
+      DbFrame self self ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption walks root root ctxFn := by
+  obtain ⟨walks, code, begin, commit, drops, dropsTx, stock, wtKey, fmtFn, fromStrFn, ctxFn,
+    hwtKey, hconn, hfirst, hret, hframe, hw, hdrop, hfmt, hfrom, hctx⟩ :=
+    store_new_key_premises_satisfiable root e0 self hnew hgc tx hderef w hwatch wTx hwatchTx
+      keyType params blobInfo certInfo metadata kmUuid g sa b updated hok
+  obtain ⟨wtDel, -, wtCert, wtDesc, wtUnbind, hDel, -, hCert, hDesc, hUnbind⟩ :=
+    TransactionFixture.five_instance_tx_assumptions_satisfiable walks code begin commit drops
+      dropsTx stock root fun s b' tx' hc hb =>
+        (hwtKey s b' (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          blobInfo, certInfo, params, metadata, "demo") hc).1 tx' hb
+  exact ⟨walks, code, begin, commit, drops, dropsTx, stock, wtDel, wtKey, wtCert, wtDesc,
+    wtUnbind, fmtFn, fromStrFn, ctxFn, store_new_key_no_superseded_in_domain blobInfo hnoSup,
+    hDel, hwtKey, hCert, hDesc, hUnbind,
+    fun eDel eKey eCert eDesc eUnbind =>
+      TransactionFixture.with_transaction_contract_of_eq walks code begin commit drops dropsTx
+        stock root wtDel wtKey wtCert wtDesc wtUnbind hDel hwtKey hCert hDesc hUnbind eDel eKey
+        eCert eDesc eUnbind,
+    hconn, hfirst, hret, hframe, hw, hdrop, hfmt, hfrom, hctx⟩
 
 end Keystore2Verify.Tests.DatabaseKeystoreDb.StoreNewKey
