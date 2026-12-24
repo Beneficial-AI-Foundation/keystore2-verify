@@ -135,8 +135,6 @@
  ["defsWithUnderscore",
   "Keystore2Verify.DatabaseKeystoreDb.get_storage_stat_auth_token_large_intent"],
  ["defsWithUnderscore",
-  "Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob_intent"],
- ["defsWithUnderscore",
   "Keystore2Verify.Enforcements.after_finish_closure_used_intent"],
  ["defsWithUnderscore",
   "Keystore2Verify.Enforcements.usage_count_commit_accounted_intent"],

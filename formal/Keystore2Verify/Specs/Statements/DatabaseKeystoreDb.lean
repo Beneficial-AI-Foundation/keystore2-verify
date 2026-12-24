@@ -1374,49 +1374,61 @@ recall store_new_key_transaction_fails (root : anyhow.Error → ErrRoot)
 #guard_msgs (whitespace := lax) in
 #print axioms store_new_key_transaction_fails
 
-example : store_new_key_same_superseded_blob_intent =
-  (∀ (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
-    (code : anyhow.Error → SqliteRootCode)
+recall store_new_key_same_superseded_blob (root : anyhow.Error → ErrRoot)
+    (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
     (begin : database.KeystoreDB → database.TransactionBehavior →
       core.result.Result rusqlite.transaction.Transaction anyhow.Error)
     (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
     (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
-    (self : database.KeystoreDB) (key : KeyDesc) (key_type : database.KeyType)
-    (params : Slice key_parameter.KeyParameter) (blob_info : database.BlobInfo)
-    (cert_info : database.CertificateInfo) (metadata : database.KeyMetaData)
-    (km_uuid : database.Uuid) (a : String) (w : Option watchdog_rs.WatchPoint)
-    (tx : rusqlite.transaction.Transaction) (g : database.KeyIdGuard)
-    (firstWrite secondWrite : core.result.Result Unit anyhow.Error) (e : anyhow.Error)
-    (dropsGuard : database.KeyIdGuard → Prop)
-    (_hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
-    (_hwdrop : WatchDropReturns drops w)
-    (_hfmt : AllocFmtFormatSpec) (_hargs : CoreFmtArgumentsFromStrNonconstSpec)
-    (_ha : key.alias = some a) (_hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
-    (_hblob : key.blob = none)
-    (_hsame : blob_info.superseded_blob = some (blob_info.blob, blob_info.metadata))
-    (_hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
-    (_hconn : KeystoreConn stock self.conn)
-    (_hbegin : begin self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) =
+    (self : database.KeystoreDB) (key : KeyDesc)
+    (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (blob_info : database.BlobInfo) (cert_info : database.CertificateInfo)
+    (metadata : database.KeyMetaData) (km_uuid : database.Uuid) (a : String)
+    (w : Option watchdog_rs.WatchPoint) (tx : rusqlite.transaction.Transaction)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (halias : key.alias = some a) (hdom : key.domain = 0#i32 ∨ key.domain = 2#i32)
+    (hblob : key.blob = none)
+    (hsame : blob_info.superseded_blob = some (blob_info.blob, blob_info.metadata))
+    (hbegin : begin self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) =
       .Ok tx)
-    (_hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
-      ok self.conn)
-    (_htw : TxWatchReturns drops
+    (htw : TxWatchReturns drops
       (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")))
-    (_hcreate : database.KeystoreDB.create_key_entry_internal tx key.domain key.nspace key_type
-      km_uuid = ok (.Ok g))
-    (_hdropsGuard : dropsGuard g)
-    (_hfirstWrite : firstWrite = .Ok ())
-    (_hsecondWrite : secondWrite = .Err e)
-    (_hfinal : FinalError walks code e)
-    (_hctxGuard : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
-    (_hctxUnit : ExternalsMore.AnyWalkedStrCtxSpec walks root Unit)
-    (_hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard),
-    ∀ (res : core.result.Result database.KeyIdGuard anyhow.Error) (db1 : database.KeystoreDB),
-      database.KeystoreDB.store_new_key self key key_type params blob_info cert_info metadata
-        km_uuid = ok (res, db1) →
-      (∃ e', res = .Err e' ∧ root e' = root e) ∧ DbFrame self db1) := rfl
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newKeyFn self
+        (.Immediate (toStr "TX_store_new_key"))
+        (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params, metadata, a) =
+        ok (.Err e, db1) → walks e)
+    (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
+    (hret : database.KeystoreDB.store_new_key self key key_type params blob_info cert_info
+      metadata km_uuid = ok (r1, self1)) :
+    DbFrame self self1 ∧
+    (∀ (g : database.KeyIdGuard) (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop),
+      database.KeystoreDB.create_key_entry_internal tx key.domain key.nspace key_type
+        km_uuid = ok (.Ok g) →
+      dropsGuard g →
+      database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+        (some blob_info.blob) (some blob_info.metadata) = ok (.Err e) →
+      ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard →
+      ExternalsMore.AnyWalkedStrCtxSpec walks root Unit →
+      FinalError walks code e →
+      (∀ e1, newKeyFn.call (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info,
+        params, metadata, a) tx = ok (.Err e1) → FinalError walks code e1) →
+      ∃ e', r1 = .Err e' ∧ root e' = root e) ∧
+    (∀ (g : database.KeyIdGuard) (sa : Str) (b : Bool)
+      (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+        Std.I64 → database.KeyType → Nat),
+      StoreNewKeyClosureOkGuard tx key.domain key.nspace key_type km_uuid blob_info cert_info
+        params metadata a g sa b updated →
+      commit newKeyFn (key.domain, key.nspace, key_type, km_uuid, blob_info, cert_info, params,
+        metadata, a) tx = .Ok () →
+      GcNotifyReturns self true →
+      r1 = .Ok g)
 
-/-- info: 'Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob_intent' depends on axioms: [propext,
+/-- info: 'Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  anyhow.Error,
@@ -1496,7 +1508,7 @@ example : store_new_key_same_superseded_blob_intent =
  std.hash.random.DefaultHasher.Insts.CoreHashHasher.write,
  std.hash.random.RandomState.Insts.CoreHashBuildHasherDefaultHasher.build_hasher] -/
 #guard_msgs (whitespace := lax) in
-#print axioms store_new_key_same_superseded_blob_intent
+#print axioms store_new_key_same_superseded_blob
 
 end Keystore2Verify.DatabaseKeystoreDb
 

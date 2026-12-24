@@ -275,6 +275,359 @@ theorem store_new_key_identical_superseded_key_blob_err_guard_false
   rw [h1] at herr'
   simp only [Result.ok.injEq, reduceCtorEq] at herr'
 
+/-- The immediate transaction that `store_new_key` runs. -/
+private abbrev txNewKey : database.TransactionBehavior :=
+  database.TransactionBehavior.Immediate (toStr "TX_store_new_key")
+
+/-- The premises of `store_new_key_same_superseded_blob` (its error arm) are jointly satisfiable on
+the accepted descriptor with identical superseded blob information, conditional on the outcomes of
+the opaque callees (the connection and the begin of the transaction, the two watch points, the
+key entry creation and the one write term returning `Err e`). The closure `newKeyFn` gives the
+error: `newKeyFn.call_spec`, applied to `StoreNewKeyClosureSupersededErrGuard`, gives an `Err e1`
+with the root cause of `e`, and the model of `with_transaction` built from
+`WitnessC2.transaction_assumptions_satisfiable` returns it on that input as its first attempt. -/
+theorem store_new_key_same_superseded_blob_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_key") = ok wTx)
+    (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (certInfo : database.CertificateInfo) (metadata : database.KeyMetaData)
+    (kmUuid : database.Uuid) (b : Slice Std.U8) (md : database.BlobMetaData)
+    (g : database.KeyIdGuard) (e : anyhow.Error) (dropsGuard : database.KeyIdGuard → Prop)
+    (hcreate : database.KeystoreDB.create_key_entry_internal tx acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType kmUuid = ok (.Ok g))
+    (hdg : dropsGuard g)
+    (hwrite : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some b) (some md) = ok (.Err e))
+    (hctxG : ExternalsMore.AnyStrCtxPreservesOkSpec database.KeyIdGuard)
+    (hctxU : ExternalsMore.AnyWalkedStrCtxSpec (fun _ => True) root Unit) :
+    ∃ (e1 : anyhow.Error)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+      (wt : database.KeystoreDB → database.TransactionBehavior →
+        database.KeystoreDB.store_new_key.closure →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error × database.KeystoreDB))
+      (fmtFn : core.fmt.Arguments → Result String)
+      (fromStrFn : Str → Result core.fmt.Arguments)
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      newKeyFn.call (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") tx =
+        ok (.Err e1) ∧ root e1 = root e ∧
+      WithTransactionAssumption newKeyFn (fun _ => True) (fun _ => .notSqlite) begin commit
+        drops dropsTx stock root wt ∧
+      KeystoreConn stock self.conn ∧
+      begin self (.Immediate (toStr "TX_store_new_key")) = .Ok tx ∧
+      TxWatchReturns drops (.Immediate (toStr "TX_store_new_key")) ∧
+      TxFirstAttempt (fun _ => True) (fun _ => .notSqlite) begin commit drops newKeyFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+        self (.Immediate (toStr "TX_store_new_key")) (.Err e1) ∧
+      wt self (.Immediate (toStr "TX_store_new_key"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") =
+        ok (.Err e1, self) ∧
+      DbFrame self self ∧
+      FinalError (fun _ => True) (fun _ => .notSqlite) e ∧
+      (∀ e1', newKeyFn.call (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType,
+        kmUuid, identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") tx =
+        ok (.Err e1') → FinalError (fun _ => True) (fun _ => .notSqlite) e1') ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption (fun _ => True) root root ctxFn := by
+  classical
+  have hguard : StoreNewKeyClosureSupersededErrGuard tx acceptedAppDescriptor.domain
+      acceptedAppDescriptor.nspace keyType kmUuid (identicalSupersededBlobInfo b md) root
+      (fun _ => True) g b md e dropsGuard := ⟨hcreate, hdg, rfl, hwrite, hctxG, hctxU, trivial⟩
+  obtain ⟨r, hr, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+    (newKeyFn.call_spec tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace keyType
+      kmUuid (identicalSupersededBlobInfo b md) certInfo params metadata "demo"
+      (Or.inr (Or.inr (Or.inl ⟨root, fun _ => True, g, b, md, e, dropsGuard, hguard⟩))))
+  obtain ⟨e1, rfl, hroot⟩ := hpost.2.2.1 root (fun _ => True) g b md e dropsGuard hguard
+  let begin' : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error :=
+    fun s b' => if s = self ∧ b' = txNewKey then .Ok tx else .Err e0
+  let commit' : TxCommit := fun _ _ _ => .Ok ()
+  have hbegin : ∀ s b' tx', KeystoreConn (fun _ => True) s.conn → begin' s b' = .Ok tx' →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx' =
+        ok s.conn := by
+    intro s b' tx' _ hb
+    by_cases h : s = self ∧ b' = txNewKey
+    · obtain ⟨rfl, rfl⟩ := h
+      simp only [begin', and_self, ↓reduceIte, core.result.Result.Ok.injEq] at hb
+      subst hb; exact hderef
+    · simp only [begin', h, ↓reduceIte, reduceCtorEq] at hb
+  have hb : begin' self txNewKey = .Ok tx := by simp [begin']
+  have hwTx : TxWatchReturns (fun _ => True) txNewKey :=
+    fun _ hn => by cases hn; exact ⟨wTx, hwatchTx, fun _ _ => trivial⟩
+  have hfinal : FinalError (fun _ => True) (fun _ => .notSqlite) e :=
+    ⟨trivial, rfl⟩
+  have hfirst : TxFirstAttempt (fun _ => True) (fun _ => .notSqlite) begin' commit'
+      (fun _ => True) newKeyFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      self txNewKey (.Err e1) :=
+    Or.inr ⟨tx, hb, hderef, hwTx, Or.inl ⟨e1, hr, ⟨trivial, rfl⟩, rfl⟩⟩
+  -- The first attempt that returns is `Err e1`, whatever result it is given.
+  have huniq : ∀ r0, TxFirstAttempt (fun _ => True) (fun _ => .notSqlite) begin' commit'
+      (fun _ => True) newKeyFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      self txNewKey r0 → r0 = .Err e1 := by
+    rintro r0 (⟨e', he, -⟩ | ⟨tx', hb', -, -, ⟨e', hc, -, rfl⟩ | ⟨g', v', hc, -⟩⟩)
+    · rw [hb] at he; cases he
+    · rw [hb] at hb'; cases hb'
+      simp only [hr, Result.ok.injEq, core.result.Result.Err.injEq] at hc
+      rw [hc]
+    · rw [hb] at hb'; cases hb'
+      simp only [hr, Result.ok.injEq, reduceCtorEq] at hc
+  obtain ⟨-, wt0, hwt0, -⟩ := WitnessC2.transaction_assumptions_satisfiable
+    database.KeyIdGuard database.KeystoreDB.store_new_key.closure newKeyFn
+    (fun _ => True) (fun _ => .notSqlite) begin' commit' (fun _ => True) (fun _ => True)
+    (fun _ => True) root hbegin
+  refine ⟨e1, begin', commit', fun _ => True, fun _ => True, fun _ => True,
+    fun s b' g' => if s = self ∧ b' = txNewKey ∧
+      g' = (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      then ok (.Err e1, self) else wt0 s b' g',
+    fun _ => ok "fmt", fun _ => ok (), fun r _ => ok r, hr, hroot, ?_, ⟨trivial, hnew⟩, hb,
+    hwTx, hfirst, by beta_reduce; exact ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, rfl, rfl⟩),
+    ⟨rfl, rfl⟩, hfinal, ?_, hwatch, fun _ _ => trivial,
+    fun _ => ⟨"fmt", rfl⟩, fun _ => ⟨(), rfl⟩,
+    ⟨fun _ _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩⟩
+  · intro s b' g' hconn
+    by_cases hs : s = self ∧ b' = txNewKey ∧
+      g' = (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+    · beta_reduce
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
+      obtain ⟨rfl, rfl, rfl⟩ := hs
+      refine ⟨fun tx' hb' => hbegin _ _ tx' hconn hb', fun r0 h r self1 hwt => ?_,
+        fun r self1 hwt => ?_, fun tx' err hb' _ _ hc => ?_⟩
+      · obtain rfl := huniq r0 h
+        simp only [Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨rfl, -⟩ := hwt
+        exact ⟨(fun _ h => by cases h), fun e' h => by cases h; exact ⟨e1, rfl, rfl⟩⟩
+      · simp only [Result.ok.injEq, Prod.mk.injEq] at hwt
+        obtain ⟨-, rfl⟩ := hwt
+        exact ⟨rfl, rfl⟩
+      · rw [hb] at hb'; cases hb'; exact absurd (hr.symm.trans hc) (by simp)
+    · simp only [hs, ↓reduceIte]
+      exact hwt0 s b' g' hconn
+  · intro e1' h1
+    rw [hr] at h1
+    simp only [Result.ok.injEq, core.result.Result.Err.injEq] at h1
+    subst h1
+    exact ⟨trivial, rfl⟩
+
+/-- On the accepted descriptor with identical superseded blob information, the statement does not
+exclude an `Ok` return when the one write term returns `Ok ()` and the other steps succeed: the
+premise of the error arm that the write term returns `Err e` cannot hold with the `Ok` guard
+(`StoreNewKeyClosureOkGuard`), and the `Ok` arm of `store_new_key_same_superseded_blob` gives the
+return `Ok g` with the frame of the database. -/
+theorem store_new_key_same_superseded_blob_ok_not_excluded
+    (root : anyhow.Error → ErrRoot) (walks : anyhow.Error → Prop)
+    (code : anyhow.Error → SqliteRootCode)
+    (begin : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+    (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+    (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+    (self : database.KeystoreDB) (keyType : database.KeyType)
+    (params : Slice key_parameter.KeyParameter) (b : Slice Std.U8) (md : database.BlobMetaData)
+    (certInfo : database.CertificateInfo) (metadata : database.KeyMetaData)
+    (kmUuid : database.Uuid) (w : Option watchdog_rs.WatchPoint)
+    (tx : rusqlite.transaction.Transaction)
+    (hwt : WithTransactionContract walks code begin commit drops dropsTx stock root)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (hwdrop : WatchDropReturns drops w) (hconn : KeystoreConn stock self.conn)
+    (hbegin : begin self (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")) =
+      .Ok tx)
+    (htw : TxWatchReturns drops
+      (database.TransactionBehavior.Immediate (toStr "TX_store_new_key")))
+    (hfmt : AllocFmtFormatSpec) (hargs : CoreFmtArgumentsFromStrNonconstSpec)
+    (hctx : ExternalsMore.AnyWalkedCtxSpec walks root database.KeyIdGuard)
+    (hwalk : ∀ (e : anyhow.Error) (db1 : database.KeystoreDB),
+      database.KeystoreDB.with_transaction newKeyFn self
+        (.Immediate (toStr "TX_store_new_key"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") =
+        ok (.Err e, db1) → walks e)
+    (g : database.KeyIdGuard) (sa : Str) (bflag : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hok : StoreNewKeyClosureOkGuard tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace
+      keyType kmUuid (identicalSupersededBlobInfo b md) certInfo params metadata "demo" g sa
+      bflag updated)
+    (hcommit : commit newKeyFn (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace,
+      keyType, kmUuid, identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      tx = .Ok ())
+    (hgc : GcNotifyReturns self true)
+    (r1 : core.result.Result database.KeyIdGuard anyhow.Error) (self1 : database.KeystoreDB)
+    (hret : database.KeystoreDB.store_new_key self acceptedAppDescriptor keyType params
+      (identicalSupersededBlobInfo b md) certInfo metadata kmUuid = ok (r1, self1)) :
+    (∀ e, database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some b) (some md) ≠ ok (.Err e)) ∧ r1 = .Ok g ∧ DbFrame self self1 := by
+  obtain ⟨hframe, -, hokarm⟩ := store_new_key_same_superseded_blob root walks code begin commit
+    drops dropsTx stock self acceptedAppDescriptor keyType params
+    (identicalSupersededBlobInfo b md) certInfo metadata kmUuid "demo" w tx hwt hwatch hwdrop
+    hconn rfl (Or.inl rfl) rfl rfl hbegin htw hfmt hargs hctx hwalk r1 self1 hret
+  refine ⟨fun e hw => ?_, hokarm g sa bflag updated hok hcommit hgc, hframe⟩
+  have h : database.KeystoreDB.set_blob_internal tx g database.SubComponentType.KEY_BLOB
+      (some b) (some md) = ok (.Ok ()) := hok.2.2.1
+  rw [hw] at h
+  simp only [Result.ok.injEq, reduceCtorEq] at h
+
+/-- The premises of the `Ok` arm of `store_new_key_same_superseded_blob` are jointly satisfiable on
+the accepted descriptor with identical superseded blob information (whose superseded blob is the
+key blob with its metadata): the closure `newKeyFn` returns `Ok (true, g)` via `newKeyFn.call_spec`,
+and the transaction model gives `WithTransactionAssumption`, `KeystoreConn`, `begin = .Ok tx`,
+`TxWatchReturns`, `commit = .Ok ()`, `GcNotifyReturns self true`, `TxFirstAttempt` and the return
+`wt ... = ok (.Ok g, self)`. -/
+theorem store_new_key_same_superseded_blob_ok_premises_satisfiable
+    (root : anyhow.Error → ErrRoot) (e0 : anyhow.Error) (self : database.KeystoreDB)
+    (hnew : ∃ dir gc db, database.KeystoreDB.new dir gc = ok (.Ok db) ∧ db.conn = self.conn)
+    (hgc : self.gc = none) (tx : rusqlite.transaction.Transaction)
+    (hderef : rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx =
+      ok self.conn)
+    (w : Option watchdog_rs.WatchPoint)
+    (hwatch : watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w)
+    (wTx : Option watchdog_rs.WatchPoint)
+    (hwatchTx : watchdog_helper.watchdog.watch (toStr "TX_store_new_key") = ok wTx)
+    (keyType : database.KeyType) (params : Slice key_parameter.KeyParameter)
+    (b : Slice Std.U8) (md : database.BlobMetaData)
+    (certInfo : database.CertificateInfo) (metadata : database.KeyMetaData)
+    (kmUuid : database.Uuid)
+    (g : database.KeyIdGuard) (sa : Str) (bflag : Bool)
+    (updated : rusqlite.transaction.Transaction → database.KeyIdGuard → Str → Std.I32 →
+      Std.I64 → database.KeyType → Nat)
+    (hok : StoreNewKeyClosureOkGuard tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace
+      keyType kmUuid (identicalSupersededBlobInfo b md) certInfo params metadata "demo" g sa
+      bflag updated) :
+    (identicalSupersededBlobInfo b md).superseded_blob = some (b, md) ∧
+    ∃ (walks : anyhow.Error → Prop) (code : anyhow.Error → SqliteRootCode)
+      (begin : database.KeystoreDB → database.TransactionBehavior →
+        core.result.Result rusqlite.transaction.Transaction anyhow.Error)
+      (commit : TxCommit) (drops : watchdog_rs.WatchPoint → Prop)
+      (dropsTx : rusqlite.transaction.Transaction → Prop) (stock : rusqlite.Connection → Prop)
+      (wt : database.KeystoreDB → database.TransactionBehavior →
+        database.KeystoreDB.store_new_key.closure →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error × database.KeystoreDB))
+      (fmtFn : core.fmt.Arguments → Result String)
+      (fromStrFn : Str → Result core.fmt.Arguments)
+      (ctxFn : core.result.Result database.KeyIdGuard anyhow.Error → String →
+        Result (core.result.Result database.KeyIdGuard anyhow.Error)),
+      WithTransactionAssumption newKeyFn walks code begin commit drops dropsTx stock root wt ∧
+      KeystoreConn stock self.conn ∧
+      begin self (.Immediate (toStr "TX_store_new_key")) = .Ok tx ∧
+      TxWatchReturns drops (.Immediate (toStr "TX_store_new_key")) ∧
+      commit newKeyFn (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") tx = .Ok () ∧
+      GcNotifyReturns self true ∧
+      TxFirstAttempt walks code begin commit drops newKeyFn
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+        self (.Immediate (toStr "TX_store_new_key")) (.Ok g) ∧
+      wt self (.Immediate (toStr "TX_store_new_key"))
+        (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+          identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") =
+        ok (.Ok g, self) ∧
+      DbFrame self self ∧
+      watchdog_helper.watchdog.watch (toStr "KeystoreDB::store_new_key") = ok w ∧
+      WatchDropReturns drops w ∧
+      TotalAssumption fmtFn ∧ TotalAssumption fromStrFn ∧
+      ExternalsMore.WalkedContextAssumption walks root root ctxFn := by
+  classical
+  have hcall : newKeyFn.call (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType,
+      kmUuid, identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo") tx =
+      ok (.Ok (true, g)) := by
+    obtain ⟨r, hr, hpost⟩ := Keystore2Verify.SpecStyle.spec_iff_ok.mp
+      (newKeyFn.call_spec tx acceptedAppDescriptor.domain acceptedAppDescriptor.nspace keyType
+        kmUuid (identicalSupersededBlobInfo b md) certInfo params metadata "demo"
+        (Or.inl ⟨g, sa, bflag, updated, hok⟩))
+    have hok' := (hpost.1 g sa bflag updated hok).1
+    simp only [identicalSupersededBlobInfo, Option.isSome_some, Bool.or_true] at hok'
+    rw [hok'] at hr
+    exact hr
+  let begin' : database.KeystoreDB → database.TransactionBehavior →
+      core.result.Result rusqlite.transaction.Transaction anyhow.Error :=
+    fun s b' => if s = self ∧ b' = txNewKey then .Ok tx else .Err e0
+  let commit' : TxCommit := fun _ _ _ => .Ok ()
+  have hbegin : ∀ s b' tx', KeystoreConn (fun _ => True) s.conn → begin' s b' = .Ok tx' →
+      rusqlite.transaction.Transaction.Insts.CoreOpsDerefDerefConnection.deref tx' =
+        ok s.conn := by
+    intro s b' tx' _ hb
+    by_cases h : s = self ∧ b' = txNewKey
+    · obtain ⟨rfl, rfl⟩ := h
+      simp only [begin', and_self, ↓reduceIte, core.result.Result.Ok.injEq] at hb
+      subst hb; exact hderef
+    · simp only [begin', h, ↓reduceIte, reduceCtorEq] at hb
+  have hb : begin' self txNewKey = .Ok tx := by simp [begin']
+  have hwTx : TxWatchReturns (fun _ => True) txNewKey :=
+    fun _ hn => by cases hn; exact ⟨wTx, hwatchTx, fun _ _ => trivial⟩
+  have hgcTrue : GcNotifyReturns self true := fun _ a ha => by rw [hgc] at ha; cases ha
+  have hfirst : TxFirstAttempt (fun _ => True) (fun _ => .notSqlite) begin' commit'
+      (fun _ => True) newKeyFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      self txNewKey (.Ok g) :=
+    Or.inr ⟨tx, hb, hderef, hwTx, Or.inr ⟨true, g, hcall, Or.inr ⟨rfl, hgcTrue, rfl⟩⟩⟩
+  have huniq : ∀ r0, TxFirstAttempt (fun _ => True) (fun _ => .notSqlite) begin' commit'
+      (fun _ => True) newKeyFn
+      (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      self txNewKey r0 → r0 = .Ok g := by
+    rintro r0 (⟨e', he, -⟩ |
+      ⟨tx', hb', -, -, ⟨e', hc, -⟩ | ⟨g', v', hc, ⟨e', hcm, -⟩ | ⟨-, -, rfl⟩⟩⟩)
+    · rw [hb] at he; cases he
+    · rw [hb] at hb'; cases hb'; simp [hcall] at hc
+    · rw [hb] at hb'; cases hb'; cases hcm
+    · rw [hb] at hb'; cases hb'
+      simp only [hcall, Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at hc
+      rw [← hc.2]
+  obtain ⟨-, wt0, hwt0, -⟩ := WitnessC2.transaction_assumptions_satisfiable
+    database.KeyIdGuard database.KeystoreDB.store_new_key.closure newKeyFn
+    (fun _ => True) (fun _ => .notSqlite) begin' commit' (fun _ => True) (fun _ => True)
+    (fun _ => True) root hbegin
+  refine ⟨rfl, fun _ => True, fun _ => .notSqlite, begin', commit', fun _ => True, fun _ => True,
+    fun _ => True,
+    fun s b' g' => if s = self ∧ b' = txNewKey ∧
+      g' = (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+        identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+      then ok (.Ok g, self) else wt0 s b' g',
+    fun _ => ok "fmt", fun _ => ok (), fun r _ => ok r, ?_, ⟨trivial, hnew⟩, hb, hwTx, rfl,
+    hgcTrue, hfirst, by beta_reduce; exact ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, rfl, rfl⟩),
+    ⟨rfl, rfl⟩, hwatch, fun _ _ => trivial,
+    fun _ => ⟨"fmt", rfl⟩, fun _ => ⟨(), rfl⟩,
+    ⟨fun _ _ _ => rfl, fun e _ _ => ⟨e, rfl, rfl⟩⟩⟩
+  intro s b' g' hconn
+  by_cases hs : s = self ∧ b' = txNewKey ∧
+    g' = (acceptedAppDescriptor.domain, acceptedAppDescriptor.nspace, keyType, kmUuid,
+      identicalSupersededBlobInfo b md, certInfo, params, metadata, "demo")
+  · beta_reduce
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
+    obtain ⟨rfl, rfl, rfl⟩ := hs
+    refine ⟨fun tx' hb' => hbegin _ _ tx' hconn hb', fun r0 h r self1 hwt => ?_,
+      fun r self1 hwt => ?_, fun tx' err hb' _ _ hc => ?_⟩
+    · obtain rfl := huniq r0 h
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hwt
+      obtain ⟨rfl, -⟩ := hwt
+      exact ⟨fun _ h => h, fun e' h => by cases h⟩
+    · simp only [Result.ok.injEq, Prod.mk.injEq] at hwt
+      obtain ⟨-, rfl⟩ := hwt
+      exact ⟨rfl, rfl⟩
+    · rw [hb] at hb'; cases hb'; exact absurd (hcall.symm.trans hc) (by simp)
+  · simp only [hs, ↓reduceIte]
+    exact hwt0 s b' g' hconn
+
 /-- Blob information without a superseded blob is distinct, so it is in the domain of
 `store_new_key_spec`. -/
 theorem store_new_key_no_superseded_distinct (bi : database.BlobInfo)

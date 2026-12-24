@@ -1684,9 +1684,10 @@ def StoreNewKeySupersededStored (tx : rusqlite.transaction.Transaction)
 /-- The superseded blob (if any) does not carry identical `(blob, metadata)` arguments to the
 current key blob. When `bi.superseded_blob = some (bi.blob, bi.metadata)`, the two successive
 `set_blob_internal` calls of `store_new_key` (database.rs:1962-1983) share one Lean term under
-idealisation I3, so the model cannot represent a run where the first write succeeds and the
-second fails; that case is recorded as `store_new_key_same_superseded_blob_intent` in
-`Specs/OpenIntent/DatabaseKeystoreDb.lean`. -/
+idealisation I3, so the translation cannot represent the split outcome in which the first write
+returns `Ok ()` and the second returns `Err`. `hdistinct` (this predicate) keeps that domain out of
+`store_new_key_spec`, and `Keystore2Verify.DatabaseKeystoreDb.store_new_key_same_superseded_blob`
+proves the single-term behaviour on it. -/
 def StoreNewKeyDistinctSupersededBlob (bi : database.BlobInfo) : Prop :=
   bi.superseded_blob ≠ some (bi.blob, bi.metadata)
 
