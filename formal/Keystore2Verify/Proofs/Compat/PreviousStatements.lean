@@ -193,8 +193,9 @@ theorem store_new_certificate_spec_prev (root : anyhow.Error → ErrRoot)
       · exact h.2 hd
     · exact h hb
 
-/-- Previous rejected-descriptor-only statement of `store_new_key_spec`, derived from the
-full-domain replacement. -/
+/-- Previous rejected-descriptor-only statement of `store_new_key_spec`, derived as a
+projection on rejected descriptors from the replacement statement (whose accepted branch
+excludes identical superseded blobs via `hdistinct` / `StoreNewKeyDistinctSupersededBlob`). -/
 theorem store_new_key_spec_prev (root : anyhow.Error → ErrRoot)
     (self : database.KeystoreDB) (key : KeyDesc)
     (key_type : database.KeyType) (params : Slice key_parameter.KeyParameter)

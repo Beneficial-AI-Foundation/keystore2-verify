@@ -36,9 +36,9 @@
 #   - `Keystore2Verify.AuditLog.AuditInvocation.calling_app` in
 #     `formal/Keystore2Verify/Specs/Defs/AuditLog.lean` (`defsWithUnderscore`):
 #     Rust field name preserved in the frozen specification definitions.
-#   - The 12 `*_intent` definitions in `formal/Keystore2Verify/Specs/OpenIntent/`
-#     (`defsWithUnderscore`): migrated from the kept-sorry statements, keeping
-#     their snake_case names with the `_intent` suffix.
+#   - The 11 `*_intent` definitions in `formal/Keystore2Verify/Specs/OpenIntent/`
+#     (`defsWithUnderscore`): migrated from the 11 kept-sorry statements, sharing
+#     their snake_case naming with the `_intent` suffix.
 
 set -euo pipefail
 
